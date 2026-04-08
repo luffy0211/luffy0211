@@ -1,0 +1,15 @@
+python-dotenv==1.1.0
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+python-multipart==0.0.20
+Pillow==11.1.0
+rembg[gpu]==2.0.62
+httpx==0.28.1
+aiofiles==24.1.0
+torch>=2.5.0
+diffusers>=0.32.0
+transformers>=4.47.0
+accelerate>=1.2.0
+safetensors>=0.4.0
+sentencepiece>=0.2.0
+huggingface-hub>=0.27.0
