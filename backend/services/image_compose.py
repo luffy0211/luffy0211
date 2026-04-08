@@ -1,4 +1,5 @@
 import io
+import random
 from PIL import Image, ImageFilter
 
 
@@ -104,4 +105,82 @@ def resize_for_platform(
 
     buf = io.BytesIO()
     img.convert("RGB").save(buf, format="JPEG", quality=95)
+    return buf.getvalue()
+
+
+def compose_collage(
+    tryon_images: list[bytes],
+    background_bytes: bytes,
+    size: tuple[int, int] = (800, 800),
+) -> bytes:
+    """
+    Place 3 try-on images (with transparent bg) onto a background
+    in a staggered free-form collage layout.
+    """
+    bg = Image.open(io.BytesIO(background_bytes)).convert("RGBA")
+    bg = bg.resize(size, Image.LANCZOS)
+
+    count = len(tryon_images)
+    if count == 0:
+        buf = io.BytesIO()
+        bg.convert("RGB").save(buf, format="JPEG", quality=95)
+        return buf.getvalue()
+
+    # Define staggered positions for up to 3 images
+    # Each slot: (scale_factor, x_ratio, y_ratio) — relative to canvas size
+    layouts = [
+        # Layout for 3 images: left-top, center-right, bottom-left
+        [
+            (0.50, 0.03, 0.02),
+            (0.45, 0.50, 0.08),
+            (0.48, 0.25, 0.45),
+        ],
+        # Alt layout: right-top, left-middle, center-bottom
+        [
+            (0.48, 0.48, 0.00),
+            (0.45, 0.02, 0.20),
+            (0.50, 0.30, 0.42),
+        ],
+        # Alt layout: center-top, left-bottom, right-bottom
+        [
+            (0.46, 0.25, 0.00),
+            (0.44, 0.00, 0.40),
+            (0.44, 0.50, 0.38),
+        ],
+        # Alt layout: diagonal
+        [
+            (0.48, 0.00, 0.00),
+            (0.46, 0.28, 0.22),
+            (0.48, 0.48, 0.42),
+        ],
+    ]
+
+    layout = random.choice(layouts)
+
+    for i, img_bytes in enumerate(tryon_images[:3]):
+        person = Image.open(io.BytesIO(img_bytes)).convert("RGBA")
+
+        slot = layout[i % len(layout)]
+        scale, x_ratio, y_ratio = slot
+
+        # Scale person image
+        target_h = int(size[1] * scale)
+        aspect = person.width / person.height
+        target_w = int(target_h * aspect)
+        person = person.resize((target_w, target_h), Image.LANCZOS)
+
+        # Position
+        x = int(size[0] * x_ratio)
+        y = int(size[1] * y_ratio)
+
+        # Clamp to canvas bounds
+        x = min(x, size[0] - target_w)
+        y = min(y, size[1] - target_h)
+        x = max(0, x)
+        y = max(0, y)
+
+        bg.paste(person, (x, y), person)
+
+    buf = io.BytesIO()
+    bg.convert("RGB").save(buf, format="JPEG", quality=95)
     return buf.getvalue()

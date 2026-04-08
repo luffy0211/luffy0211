@@ -1,6 +1,7 @@
 import os
 import uuid
 import io
+import random
 import zipfile
 
 from fastapi import APIRouter, Request, UploadFile, File, Form
@@ -11,18 +12,45 @@ from services.image_compose import (
     create_white_bg_image,
     compose_product_on_background,
     create_gradient_background,
+    compose_collage,
     resize_for_platform,
 )
 
 router = APIRouter()
 
 OUTPUT_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "outputs")
+BASE_DIR = os.path.dirname(os.path.dirname(__file__))
 
+
+def _resolve_path(url: str) -> str:
+    """Convert a URL (relative or absolute) to a local file path."""
+    for prefix in ("http://localhost:8000", "http://127.0.0.1:8000"):
+        if url.startswith(prefix):
+            url = url[len(prefix):]
+            break
+    return os.path.join(BASE_DIR, url.lstrip("/"))
+
+
+def _read_file(url: str) -> bytes:
+    """Read a file from a URL path."""
+    with open(_resolve_path(url), "rb") as f:
+        return f.read()
+
+
+def _save_output(data: bytes, name: str) -> str:
+    """Save bytes to outputs dir, return URL path."""
+    path = os.path.join(OUTPUT_DIR, name)
+    with open(path, "wb") as f:
+        f.write(data)
+    return f"/outputs/{name}"
+
+
+# ---------- Legacy single-SKU compose (kept for compatibility) ----------
 
 class ComposeRequest(BaseModel):
-    transparent_image_url: str  # URL path like /outputs/xxx_nobg.png
-    background_urls: list[str] = []  # URLs of background images
-    tryon_image_url: str = ""  # URL of try-on result
+    transparent_image_url: str
+    background_urls: list[str] = []
+    tryon_image_url: str = ""
     size_w: int = 800
     size_h: int = 800
     sku_name: str = "sku"
@@ -30,79 +58,112 @@ class ComposeRequest(BaseModel):
 
 @router.post("/compose")
 async def compose_images(req: ComposeRequest):
-    """
-    Compose a full set of images for one SKU:
-    - White background SKU image
-    - Main images with various backgrounds
-    """
-    # Read the transparent product image
-    transparent_path = os.path.join(
-        os.path.dirname(os.path.dirname(__file__)),
-        req.transparent_image_url.lstrip("/"),
-    )
-    with open(transparent_path, "rb") as f:
-        transparent_bytes = f.read()
-
+    """Compose a full set of images for one SKU."""
+    transparent_bytes = _read_file(req.transparent_image_url)
     size = (req.size_w, req.size_h)
     results = []
     sku_id = str(uuid.uuid4())[:8]
 
-    # 1. White background SKU image
+    # White background
     white_bg = create_white_bg_image(transparent_bytes, size=size)
-    white_bg_name = f"{sku_id}_{req.sku_name}_white.jpg"
-    white_bg_path = os.path.join(OUTPUT_DIR, white_bg_name)
-    with open(white_bg_path, "wb") as f:
-        f.write(white_bg)
-    results.append({"type": "white_bg", "url": f"/outputs/{white_bg_name}"})
+    url = _save_output(white_bg, f"{sku_id}_{req.sku_name}_white.jpg")
+    results.append({"type": "white_bg", "url": url})
 
-    # 2. Gradient background
+    # Gradient background
     gradient = create_gradient_background(size=size)
-    gradient_composed = compose_product_on_background(transparent_bytes, gradient, size=size)
-    gradient_name = f"{sku_id}_{req.sku_name}_gradient.jpg"
-    with open(os.path.join(OUTPUT_DIR, gradient_name), "wb") as f:
-        f.write(gradient_composed)
-    results.append({"type": "gradient_bg", "url": f"/outputs/{gradient_name}"})
+    composed = compose_product_on_background(transparent_bytes, gradient, size=size)
+    url = _save_output(composed, f"{sku_id}_{req.sku_name}_gradient.jpg")
+    results.append({"type": "gradient_bg", "url": url})
 
-    # 3. Compose with provided backgrounds
+    # Custom backgrounds
     for i, bg_url in enumerate(req.background_urls):
-        bg_path = os.path.join(
-            os.path.dirname(os.path.dirname(__file__)),
-            bg_url.lstrip("/"),
-        )
+        bg_path = _resolve_path(bg_url)
         if os.path.exists(bg_path):
-            with open(bg_path, "rb") as f:
-                bg_bytes = f.read()
+            bg_bytes = _read_file(bg_url)
             composed = compose_product_on_background(transparent_bytes, bg_bytes, size=size)
-            name = f"{sku_id}_{req.sku_name}_main{i+1}.jpg"
-            with open(os.path.join(OUTPUT_DIR, name), "wb") as f:
-                f.write(composed)
-            results.append({"type": f"main_{i+1}", "url": f"/outputs/{name}"})
+            url = _save_output(composed, f"{sku_id}_{req.sku_name}_main{i+1}.jpg")
+            results.append({"type": f"main_{i+1}", "url": url})
 
-    # 4. Include try-on image if provided
     if req.tryon_image_url:
         results.append({"type": "tryon", "url": req.tryon_image_url})
 
     return {"sku_id": sku_id, "images": results}
 
 
-def _to_local_path(url: str) -> str:
-    """Strip domain prefix from URL to get a relative path."""
-    for prefix in ("http://localhost:8000", "http://127.0.0.1:8000"):
-        if url.startswith(prefix):
-            return url[len(prefix):]
-    return url
+# ---------- Batch compose (new workflow) ----------
 
+class BatchComposeRequest(BaseModel):
+    tryon_image_urls: list[str]       # N 张试穿结果图 URL（去背景的模特穿衣图）
+    transparent_image_urls: list[str]  # N 张去背景透明 SKU 图 URL
+    background_url: str               # 统一背景图 URL
+    size_w: int = 800
+    size_h: int = 800
+
+
+@router.post("/compose-batch")
+async def compose_batch(req: BatchComposeRequest):
+    """
+    一次性批量生成：
+    - 4 张主图：每张随机选 3 个试穿图，拼贴到背景上
+    - 1 张白底图：随机取一个透明 SKU 图
+    - N 张 SKU 展示图：每个试穿图合成到背景上
+    """
+    size = (req.size_w, req.size_h)
+    batch_id = str(uuid.uuid4())[:8]
+
+    # Read background image
+    bg_bytes = _read_file(req.background_url)
+
+    # Read all try-on images
+    tryon_images_bytes = [_read_file(url) for url in req.tryon_image_urls]
+
+    # Read all transparent SKU images
+    transparent_images_bytes = [_read_file(url) for url in req.transparent_image_urls]
+
+    results = {
+        "batch_id": batch_id,
+        "main_images": [],
+        "white_bg": None,
+        "sku_images": [],
+    }
+
+    # --- 4 main images (collage of 3 try-on images each) ---
+    for i in range(4):
+        if len(tryon_images_bytes) <= 3:
+            selected = tryon_images_bytes[:]
+        else:
+            selected = random.sample(tryon_images_bytes, 3)
+
+        collage = compose_collage(selected, bg_bytes, size=size)
+        url = _save_output(collage, f"{batch_id}_main_{i+1}.jpg")
+        results["main_images"].append(url)
+
+    # --- 1 white background image (random SKU) ---
+    if transparent_images_bytes:
+        pick = random.choice(transparent_images_bytes)
+        white = create_white_bg_image(pick, size=size)
+        url = _save_output(white, f"{batch_id}_white.jpg")
+        results["white_bg"] = url
+
+    # --- N SKU display images (each try-on on background) ---
+    for i, tryon_bytes in enumerate(tryon_images_bytes):
+        composed = compose_product_on_background(tryon_bytes, bg_bytes, size=size)
+        url = _save_output(composed, f"{batch_id}_sku_{i+1}.jpg")
+        results["sku_images"].append(url)
+
+    return results
+
+
+# ---------- Download ----------
 
 @router.post("/download-zip")
 async def download_zip(image_urls: list[str]):
     """Package multiple images into a ZIP file for download."""
     buf = io.BytesIO()
-    base_dir = os.path.dirname(os.path.dirname(__file__))
 
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
         for url in image_urls:
-            relative = _to_local_path(url)
-            file_path = os.path.join(base_dir, relative.lstrip("/"))
+            file_path = _resolve_path(url)
             if os.path.exists(file_path):
                 zf.write(file_path, os.path.basename(file_path))
 
