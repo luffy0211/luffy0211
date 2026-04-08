@@ -1,0 +1,237 @@
+"use client";
+
+import { useRef } from "react";
+import { useAppStore } from "@/lib/store";
+import { Button } from "@/components/ui/button";
+import { Progress } from "@/components/ui/progress";
+import {
+  Zap,
+  ImageIcon,
+  Square,
+  LayoutGrid,
+  Loader2,
+} from "lucide-react";
+import {
+  uploadFile,
+  removeBg,
+  tryOn,
+  composeBatch,
+  getFullUrl,
+} from "@/lib/api";
+
+export function GenerationPanel() {
+  const skus = useAppStore((s) => s.skus);
+  const models = useAppStore((s) => s.models);
+  const selectedModelId = useAppStore((s) => s.selectedModelId);
+  const backgrounds = useAppStore((s) => s.backgrounds);
+  const selectedBgId = useAppStore((s) => s.selectedBgId);
+  const isGenerating = useAppStore((s) => s.isGenerating);
+  const setGenerating = useAppStore((s) => s.setGenerating);
+  const globalProgress = useAppStore((s) => s.globalProgress);
+  const setGlobalProgress = useAppStore((s) => s.setGlobalProgress);
+  const globalStatus = useAppStore((s) => s.globalStatus);
+  const setGlobalStatus = useAppStore((s) => s.setGlobalStatus);
+  const updateSku = useAppStore((s) => s.updateSku);
+  const setBatchResult = useAppStore((s) => s.setBatchResult);
+
+  const uploadedModelUrlRef = useRef<{ id: string; url: string } | null>(null);
+
+  const pendingSkus = skus.filter((s) => s.status === "pending");
+  const selectedModel = models.find((m) => m.id === selectedModelId);
+  const selectedBg = backgrounds.find((b) => b.id === selectedBgId);
+
+  const canGenerate =
+    pendingSkus.length > 0 && selectedModel && selectedBg;
+
+  const handleGenerate = async () => {
+    if (!canGenerate || isGenerating) return;
+    setGenerating(true);
+    setGlobalProgress(0);
+    setBatchResult(null);
+
+    try {
+      // Step 1: Upload model photo to backend
+      setGlobalStatus("上传模特照片...");
+      let modelServerUrl: string;
+      if (
+        uploadedModelUrlRef.current &&
+        uploadedModelUrlRef.current.id === selectedModel!.id
+      ) {
+        modelServerUrl = uploadedModelUrlRef.current.url;
+      } else {
+        const resp = await fetch(selectedModel!.url);
+        const blob = await resp.blob();
+        const ext = selectedModel!.url.split(".").pop() || "jpg";
+        const file = new File([blob], `${selectedModel!.id}.${ext}`, { type: blob.type });
+        const uploaded = await uploadFile(file, "models");
+        modelServerUrl = uploaded.url;
+        uploadedModelUrlRef.current = { id: selectedModel!.id, url: uploaded.url };
+      }
+      setGlobalProgress(5);
+
+      // Step 2: Background is already on server
+      setGlobalStatus("准备背景图...");
+      const bgServerUrl = selectedBg!.url;
+      setGlobalProgress(10);
+
+      // Step 3: For each SKU: remove bg → try-on
+      const totalSkus = pendingSkus.length;
+      const tryOnUrls: string[] = [];
+      const transparentUrls: string[] = [];
+
+      for (let i = 0; i < totalSkus; i++) {
+        const sku = pendingSkus[i];
+        updateSku(sku.id, { status: "processing", progress: 0 });
+
+        setGlobalStatus(`去背景: ${sku.file.name} (${i + 1}/${totalSkus})`);
+        const bgResult = await removeBg(sku.file);
+        const transparentPath = bgResult.url;
+        transparentUrls.push(transparentPath);
+        updateSku(sku.id, { transparentUrl: transparentPath, progress: 40 });
+
+        setGlobalStatus(
+          `试穿生成: ${sku.file.name} (${i + 1}/${totalSkus}) — 等待 Kling API 返回...`
+        );
+        const tryOnResult = await tryOn(
+          modelServerUrl,
+          transparentPath,
+          sku.category
+        );
+        tryOnUrls.push(tryOnResult.url);
+        updateSku(sku.id, { tryOnUrl: tryOnResult.url, progress: 80 });
+
+        setGlobalProgress(Math.round(10 + 70 * ((i + 1) / totalSkus)));
+      }
+
+      // Step 4: Batch compose
+      setGlobalStatus("合成最终图片...");
+      const result = await composeBatch({
+        tryon_image_urls: tryOnUrls,
+        transparent_image_urls: transparentUrls,
+        background_url: bgServerUrl,
+      });
+      setGlobalProgress(95);
+
+      setBatchResult({
+        batchId: result.batch_id,
+        mainImages: result.main_images.map(getFullUrl),
+        whiteBg: result.white_bg ? getFullUrl(result.white_bg) : null,
+        skuImages: result.sku_images.map(getFullUrl),
+      });
+
+      pendingSkus.forEach((sku) => {
+        updateSku(sku.id, { status: "done", progress: 100 });
+      });
+
+      setGlobalProgress(100);
+      setGlobalStatus("生成完成!");
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "生成失败";
+      setGlobalStatus(`错误: ${msg}`);
+      pendingSkus.forEach((sku) => {
+        if (sku.status !== "done") {
+          updateSku(sku.id, { status: "error", error: msg });
+        }
+      });
+    } finally {
+      setGenerating(false);
+    }
+  };
+
+  const doneCount = skus.filter((s) => s.status === "done").length;
+  const errorCount = skus.filter((s) => s.status === "error").length;
+
+  const handleRetryErrors = () => {
+    skus.forEach((sku) => {
+      if (sku.status === "error") {
+        updateSku(sku.id, {
+          status: "pending",
+          error: undefined,
+          progress: 0,
+          transparentUrl: undefined,
+          tryOnUrl: undefined,
+        });
+      }
+    });
+    setBatchResult(null);
+    setGlobalProgress(0);
+    setGlobalStatus("");
+  };
+
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center gap-2">
+        <Zap className="w-4 h-4 text-indigo-500" />
+        <h3 className="text-sm font-semibold text-slate-700">生成控制</h3>
+      </div>
+
+      <div className="space-y-1.5 text-xs text-slate-500">
+        <p>SKU 待处理: {pendingSkus.length} / {skus.length}</p>
+        <p>模特: {selectedModel ? selectedModel.label : "—"}</p>
+        <p>背景: {selectedBg ? selectedBg.label : "—"}</p>
+        {doneCount > 0 && (
+          <p className="text-emerald-600 font-medium">已完成: {doneCount}</p>
+        )}
+        {errorCount > 0 && (
+          <p className="text-red-500 font-medium">失败: {errorCount}</p>
+        )}
+      </div>
+
+      {!selectedModel && skus.length > 0 && (
+        <p className="text-xs text-amber-600">请选择一个模特</p>
+      )}
+      {!selectedBg && skus.length > 0 && (
+        <p className="text-xs text-amber-600">请上传并选择一个背景</p>
+      )}
+
+      {isGenerating && (
+        <div className="space-y-2">
+          <Progress value={globalProgress} className="h-2" />
+          <div className="flex items-center gap-1.5">
+            <Loader2 className="w-3 h-3 text-indigo-500 animate-spin" />
+            <p className="text-xs text-indigo-600">{globalStatus}</p>
+          </div>
+        </div>
+      )}
+
+      <div className="rounded-lg bg-slate-50 border border-slate-200 p-3 space-y-2">
+        <p className="text-xs font-medium text-slate-600">将生成：</p>
+        <div className="space-y-1 text-xs text-slate-500">
+          <div className="flex items-center gap-2">
+            <LayoutGrid className="w-3.5 h-3.5" />
+            <span>4 张主图（试穿拼贴 + 背景）</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <Square className="w-3.5 h-3.5" />
+            <span>1 张白底图</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <ImageIcon className="w-3.5 h-3.5" />
+            <span>{pendingSkus.length} 张 SKU 展示图</span>
+          </div>
+        </div>
+      </div>
+
+      <Button
+        className="w-full bg-gradient-to-r from-indigo-500 to-purple-500 hover:from-indigo-600 hover:to-purple-600 text-white shadow-md transition-all duration-200"
+        onClick={handleGenerate}
+        disabled={!canGenerate || isGenerating}
+      >
+        {isGenerating ? (
+          <span className="flex items-center gap-2">
+            <Loader2 className="w-4 h-4 animate-spin" />
+            生成中...
+          </span>
+        ) : (
+          `开始生成 (${pendingSkus.length} 个 SKU)`
+        )}
+      </Button>
+
+      {errorCount > 0 && !isGenerating && (
+        <Button className="w-full" variant="outline" onClick={handleRetryErrors}>
+          重试失败项 ({errorCount})
+        </Button>
+      )}
+    </div>
+  );
+}
