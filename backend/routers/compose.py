@@ -85,6 +85,14 @@ async def compose_images(req: ComposeRequest):
     return {"sku_id": sku_id, "images": results}
 
 
+def _to_local_path(url: str) -> str:
+    """Strip domain prefix from URL to get a relative path."""
+    for prefix in ("http://localhost:8000", "http://127.0.0.1:8000"):
+        if url.startswith(prefix):
+            return url[len(prefix):]
+    return url
+
+
 @router.post("/download-zip")
 async def download_zip(image_urls: list[str]):
     """Package multiple images into a ZIP file for download."""
@@ -93,7 +101,8 @@ async def download_zip(image_urls: list[str]):
 
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
         for url in image_urls:
-            file_path = os.path.join(base_dir, url.lstrip("/"))
+            relative = _to_local_path(url)
+            file_path = os.path.join(base_dir, relative.lstrip("/"))
             if os.path.exists(file_path):
                 zf.write(file_path, os.path.basename(file_path))
 
