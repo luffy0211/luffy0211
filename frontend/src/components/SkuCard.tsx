@@ -3,13 +3,6 @@
 import Image from "next/image";
 import { useAppStore } from "@/lib/store";
 import { Card, CardContent } from "@/components/ui/card";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
@@ -31,6 +24,7 @@ export function SkuCard({ sku }: { sku: SkuItem }) {
   const removeSku = useAppStore((s) => s.removeSku);
 
   const { label, color } = statusConfig[sku.status];
+  const isFemale = sku.gender === "female";
 
   return (
     <Card className="overflow-hidden transition-shadow hover:shadow-md">
@@ -71,38 +65,28 @@ export function SkuCard({ sku }: { sku: SkuItem }) {
               </div>
             </div>
 
-            <div className="flex gap-2">
-              <Select
-                value={sku.gender}
-                onValueChange={(v) =>
-                  updateSku(sku.id, { gender: v as SkuItem["gender"] })
-                }
+            {/* Gender toggle */}
+            <div className="flex gap-1">
+              <button
+                onClick={() => updateSku(sku.id, { gender: "female" })}
+                className={`px-3 py-1 text-xs rounded-full border transition-colors ${
+                  isFemale
+                    ? "bg-pink-50 border-pink-300 text-pink-700 font-medium"
+                    : "border-slate-200 text-slate-400 hover:border-slate-300"
+                }`}
               >
-                <SelectTrigger className="h-7 text-xs w-16">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="female">女</SelectItem>
-                  <SelectItem value="male">男</SelectItem>
-                </SelectContent>
-              </Select>
-
-              <Select
-                value={sku.category}
-                onValueChange={(v) =>
-                  updateSku(sku.id, { category: v as SkuItem["category"] })
-                }
+                女
+              </button>
+              <button
+                onClick={() => updateSku(sku.id, { gender: "male" })}
+                className={`px-3 py-1 text-xs rounded-full border transition-colors ${
+                  !isFemale
+                    ? "bg-blue-50 border-blue-300 text-blue-700 font-medium"
+                    : "border-slate-200 text-slate-400 hover:border-slate-300"
+                }`}
               >
-                <SelectTrigger className="h-7 text-xs w-20">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="tops">上装</SelectItem>
-                  <SelectItem value="bottoms">下装</SelectItem>
-                  <SelectItem value="one-pieces">连衣裙</SelectItem>
-                  <SelectItem value="outerwear">外套</SelectItem>
-                </SelectContent>
-              </Select>
+                男
+              </button>
             </div>
 
             {sku.status === "processing" && (

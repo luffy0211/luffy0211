@@ -5,11 +5,19 @@ import { useAppStore } from "@/lib/store";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
   Zap,
   ImageIcon,
   Square,
   LayoutGrid,
   Loader2,
+  Tag,
 } from "lucide-react";
 import {
   uploadFile,
@@ -18,11 +26,21 @@ import {
   composeBatch,
   getFullUrl,
 } from "@/lib/api";
+import type { SkuCategory } from "@/types";
+
+const categoryLabels: Record<SkuCategory, string> = {
+  tops: "上装",
+  bottoms: "下装",
+  suits: "套装",
+  homewear: "家居服",
+  dresses: "裙子",
+};
 
 export function GenerationPanel() {
   const skus = useAppStore((s) => s.skus);
   const models = useAppStore((s) => s.models);
-  const selectedModelId = useAppStore((s) => s.selectedModelId);
+  const selectedCategory = useAppStore((s) => s.selectedCategory);
+  const setCategory = useAppStore((s) => s.setCategory);
   const backgrounds = useAppStore((s) => s.backgrounds);
   const selectedBgId = useAppStore((s) => s.selectedBgId);
   const isGenerating = useAppStore((s) => s.isGenerating);
@@ -34,14 +52,30 @@ export function GenerationPanel() {
   const updateSku = useAppStore((s) => s.updateSku);
   const setBatchResult = useAppStore((s) => s.setBatchResult);
 
-  const uploadedModelUrlRef = useRef<{ id: string; url: string } | null>(null);
+  // Cache uploaded model URLs by model id
+  const uploadedModelUrlsRef = useRef<Record<string, string>>({});
 
   const pendingSkus = skus.filter((s) => s.status === "pending");
-  const selectedModel = models.find((m) => m.id === selectedModelId);
   const selectedBg = backgrounds.find((b) => b.id === selectedBgId);
 
-  const canGenerate =
-    pendingSkus.length > 0 && selectedModel && selectedBg;
+  const canGenerate = pendingSkus.length > 0 && selectedBg;
+
+  const getModelForGender = (gender: "male" | "female") => {
+    return models.find((m) => m.gender === gender)!;
+  };
+
+  const ensureModelUploaded = async (model: { id: string; url: string }) => {
+    if (uploadedModelUrlsRef.current[model.id]) {
+      return uploadedModelUrlsRef.current[model.id];
+    }
+    const resp = await fetch(model.url);
+    const blob = await resp.blob();
+    const ext = model.url.split(".").pop() || "jpg";
+    const file = new File([blob], `${model.id}.${ext}`, { type: blob.type });
+    const uploaded = await uploadFile(file, "models");
+    uploadedModelUrlsRef.current[model.id] = uploaded.url;
+    return uploaded.url;
+  };
 
   const handleGenerate = async () => {
     if (!canGenerate || isGenerating) return;
@@ -50,37 +84,29 @@ export function GenerationPanel() {
     setBatchResult(null);
 
     try {
-      // Step 1: Upload model photo to backend
+      // Step 1: Upload needed model photos
       setGlobalStatus("上传模特照片...");
-      let modelServerUrl: string;
-      if (
-        uploadedModelUrlRef.current &&
-        uploadedModelUrlRef.current.id === selectedModel!.id
-      ) {
-        modelServerUrl = uploadedModelUrlRef.current.url;
-      } else {
-        const resp = await fetch(selectedModel!.url);
-        const blob = await resp.blob();
-        const ext = selectedModel!.url.split(".").pop() || "jpg";
-        const file = new File([blob], `${selectedModel!.id}.${ext}`, { type: blob.type });
-        const uploaded = await uploadFile(file, "models");
-        modelServerUrl = uploaded.url;
-        uploadedModelUrlRef.current = { id: selectedModel!.id, url: uploaded.url };
+      const neededGenders = new Set(pendingSkus.map((s) => s.gender));
+      for (const gender of neededGenders) {
+        const model = getModelForGender(gender);
+        await ensureModelUploaded(model);
       }
-      setGlobalProgress(5);
-
-      // Step 2: Background is already on server
-      setGlobalStatus("准备背景图...");
-      const bgServerUrl = selectedBg!.url;
       setGlobalProgress(10);
 
-      // Step 3: For each SKU: remove bg → try-on
+      // Step 2: Background
+      setGlobalStatus("准备背景图...");
+      const bgServerUrl = selectedBg!.url;
+      setGlobalProgress(15);
+
+      // Step 3: For each SKU: remove bg → try-on (using gender-matched model)
       const totalSkus = pendingSkus.length;
       const tryOnUrls: string[] = [];
       const transparentUrls: string[] = [];
 
       for (let i = 0; i < totalSkus; i++) {
         const sku = pendingSkus[i];
+        const model = getModelForGender(sku.gender);
+        const modelServerUrl = uploadedModelUrlsRef.current[model.id];
         updateSku(sku.id, { status: "processing", progress: 0 });
 
         setGlobalStatus(`去背景: ${sku.file.name} (${i + 1}/${totalSkus})`);
@@ -95,12 +121,12 @@ export function GenerationPanel() {
         const tryOnResult = await tryOn(
           modelServerUrl,
           transparentPath,
-          sku.category
+          selectedCategory
         );
         tryOnUrls.push(tryOnResult.url);
         updateSku(sku.id, { tryOnUrl: tryOnResult.url, progress: 80 });
 
-        setGlobalProgress(Math.round(10 + 70 * ((i + 1) / totalSkus)));
+        setGlobalProgress(Math.round(15 + 65 * ((i + 1) / totalSkus)));
       }
 
       // Step 4: Batch compose
@@ -165,9 +191,33 @@ export function GenerationPanel() {
         <h3 className="text-sm font-semibold text-slate-700">生成控制</h3>
       </div>
 
+      {/* Global category selector */}
+      <div className="space-y-1.5">
+        <div className="flex items-center gap-1.5 text-xs text-slate-500">
+          <Tag className="w-3.5 h-3.5" />
+          <span>商品类目</span>
+        </div>
+        <Select
+          value={selectedCategory}
+          onValueChange={(v) => setCategory(v as SkuCategory)}
+        >
+          <SelectTrigger className="h-8 text-xs">
+            <SelectValue>
+              {(value) => categoryLabels[value as SkuCategory] ?? value}
+            </SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="tops">上装</SelectItem>
+            <SelectItem value="bottoms">下装</SelectItem>
+            <SelectItem value="suits">套装</SelectItem>
+            <SelectItem value="homewear">家居服</SelectItem>
+            <SelectItem value="dresses">裙子</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+
       <div className="space-y-1.5 text-xs text-slate-500">
         <p>SKU 待处理: {pendingSkus.length} / {skus.length}</p>
-        <p>模特: {selectedModel ? selectedModel.label : "—"}</p>
         <p>背景: {selectedBg ? selectedBg.label : "—"}</p>
         {doneCount > 0 && (
           <p className="text-emerald-600 font-medium">已完成: {doneCount}</p>
@@ -177,9 +227,6 @@ export function GenerationPanel() {
         )}
       </div>
 
-      {!selectedModel && skus.length > 0 && (
-        <p className="text-xs text-amber-600">请选择一个模特</p>
-      )}
       {!selectedBg && skus.length > 0 && (
         <p className="text-xs text-amber-600">请上传并选择一个背景</p>
       )}

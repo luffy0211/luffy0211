@@ -2,7 +2,6 @@
 
 import { SkuUploader } from "@/components/SkuUploader";
 import { SkuCard } from "@/components/SkuCard";
-import { ModelLibrary } from "@/components/ModelLibrary";
 import { BackgroundLibrary } from "@/components/BackgroundLibrary";
 import { GenerationPanel } from "@/components/GenerationPanel";
 import { ResultGallery } from "@/components/ResultGallery";
@@ -36,8 +35,6 @@ export default function Home() {
       <div className="flex h-[calc(100vh-72px)]">
         {/* Left sidebar */}
         <aside className="w-72 border-r border-slate-200 bg-white p-4 overflow-y-auto space-y-5 flex-shrink-0 shadow-sm">
-          <ModelLibrary />
-          <div className="border-t border-slate-100" />
           <BackgroundLibrary />
           <div className="border-t border-slate-100" />
           <GenerationPanel />

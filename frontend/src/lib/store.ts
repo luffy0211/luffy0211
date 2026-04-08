@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import type { SkuItem, ModelPhoto, BackgroundItem, BatchResult } from "@/types";
+import type { SkuItem, SkuCategory, ModelPhoto, BackgroundItem, BatchResult } from "@/types";
 
 interface AppState {
   // SKU list
@@ -9,10 +9,12 @@ interface AppState {
   updateSku: (id: string, updates: Partial<SkuItem>) => void;
   clearSkus: () => void;
 
-  // Model photos (preset only)
+  // Global category
+  selectedCategory: SkuCategory;
+  setCategory: (c: SkuCategory) => void;
+
+  // Model photos (preset, auto-matched by gender)
   models: ModelPhoto[];
-  selectedModelId: string | null;
-  selectModel: (id: string) => void;
 
   // Backgrounds (single select)
   backgrounds: BackgroundItem[];
@@ -48,16 +50,16 @@ export const useAppStore = create<AppState>((set) => ({
     })),
   clearSkus: () => set({ skus: [], batchResult: null }),
 
+  selectedCategory: "tops",
+  setCategory: (c) => set({ selectedCategory: c }),
+
   models: defaultModels,
-  selectedModelId: "model-female",
-  selectModel: (id) => set({ selectedModelId: id }),
 
   backgrounds: [],
   selectedBgId: null,
   addBackground: (bg) =>
     set((s) => ({
       backgrounds: [...s.backgrounds, bg],
-      // Auto-select if first background
       selectedBgId: s.selectedBgId ?? bg.id,
     })),
   selectBackground: (id) => set({ selectedBgId: id }),

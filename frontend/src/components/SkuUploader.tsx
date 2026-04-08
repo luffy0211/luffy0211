@@ -17,7 +17,6 @@ export function SkuUploader() {
           file,
           previewUrl: URL.createObjectURL(file),
           gender: "female",
-          category: "tops",
           status: "pending",
           progress: 0,
         };

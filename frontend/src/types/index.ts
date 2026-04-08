@@ -1,9 +1,10 @@
+export type SkuCategory = "tops" | "bottoms" | "suits" | "homewear" | "dresses";
+
 export interface SkuItem {
   id: string;
   file: File;
   previewUrl: string;
   gender: "male" | "female";
-  category: "tops" | "bottoms" | "one-pieces" | "outerwear";
   status: "pending" | "processing" | "done" | "error";
   progress: number;
   error?: string;
