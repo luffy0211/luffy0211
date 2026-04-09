@@ -26,7 +26,7 @@ import {
   tryOn,
   jimengCompose,
   composeWhiteBg,
-  jimengMain,
+  composeMainLayout,
   getFullUrl,
 } from "@/lib/api";
 import type { SkuCategory } from "@/types";
@@ -96,9 +96,17 @@ export function GenerationPanel() {
       }
       setGlobalProgress(10);
 
-      // Step 2: Background
+      // Step 2: Background pool (子场景轮换)
       setGlobalStatus("准备背景图...");
-      const bgServerUrl = selectedBg!.url;
+      let bgPool: string[];
+      if (selectedBg!.sceneGroupId && !selectedBg!.isCrop) {
+        // 选中原图 → 轮换该组所有子场景
+        bgPool = backgrounds
+          .filter((b) => b.sceneGroupId === selectedBg!.sceneGroupId)
+          .map((b) => b.url);
+      } else {
+        bgPool = [selectedBg!.url];
+      }
       setGlobalProgress(15);
 
       // Step 3: For each SKU: remove bg → try-on (using gender-matched model)
@@ -132,15 +140,16 @@ export function GenerationPanel() {
         setGlobalProgress(Math.round(15 + 35 * ((i + 1) / totalSkus)));
       }
 
-      // Step 4: 即梦场景合成 — 每个 SKU 生成带背景+随机动作的模特上身图
+      // Step 4: 即梦场景合成 — 每个 SKU 用不同子场景背景
       const skuSceneUrls: string[] = [];
       for (let i = 0; i < totalSkus; i++) {
+        const bgUrl = bgPool[i % bgPool.length];
         setGlobalStatus(
           `SKU 场景图: ${i + 1}/${totalSkus} — 等待即梦 AI...`
         );
         const jimengResult = await jimengCompose({
           tryon_image_url: tryOnUrls[i],
-          ref_image_url: bgServerUrl,
+          ref_image_url: bgUrl,
           clothing_desc: categoryLabels[selectedCategory],
         });
         skuSceneUrls.push(jimengResult.url);
@@ -148,13 +157,10 @@ export function GenerationPanel() {
         setGlobalProgress(Math.round(50 + 25 * ((i + 1) / totalSkus)));
       }
 
-      // Step 5: 4 张主图 — 即梦 AI 多人场景合成
-      setGlobalStatus("生成 4 张主图（即梦 AI 多人合成）...");
-      const mainResult = await jimengMain({
-        tryon_image_url: tryOnUrls[0],
-        ref_image_url: bgServerUrl,
-        clothing_desc: categoryLabels[selectedCategory],
-        num_people: Math.min(totalSkus, 3),
+      // Step 5: 4 张主图 — 本地排版（左大右二小 + 浅米色底）
+      setGlobalStatus("排版主图（抠图 + 布局合成）...");
+      const mainResult = await composeMainLayout({
+        scene_image_urls: skuSceneUrls,
         count: 4,
       });
       setGlobalProgress(85);
@@ -168,7 +174,7 @@ export function GenerationPanel() {
 
       // 最终结果: 4 主图 + 1 白底 + N SKU 场景图
       setBatchResult({
-        batchId: "jimeng-" + Date.now(),
+        batchId: mainResult.batch_id,
         mainImages: mainResult.main_images.map(getFullUrl),
         whiteBg: whiteBgResult.url ? getFullUrl(whiteBgResult.url) : null,
         skuImages: skuSceneUrls.map(getFullUrl),
@@ -275,7 +281,7 @@ export function GenerationPanel() {
         <div className="space-y-1 text-xs text-slate-500">
           <div className="flex items-center gap-2">
             <LayoutGrid className="w-3.5 h-3.5" />
-            <span>4 张主图（即梦 AI 场景合成）</span>
+            <span>4 张主图（左大右小排版）</span>
           </div>
           <div className="flex items-center gap-2">
             <Square className="w-3.5 h-3.5" />

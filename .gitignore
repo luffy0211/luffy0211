@@ -23,6 +23,12 @@ backend/outputs/*
 !backend/uploads/.gitkeep
 !backend/outputs/.gitkeep
 
+# AI models (large binaries)
+backend/models/
+
+# Claude Code
+.claude/
+
 # OS
 .DS_Store
 Thumbs.db

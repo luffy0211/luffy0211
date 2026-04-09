@@ -156,39 +156,41 @@ class JimengMainRequest(BaseModel):
 
 @router.post("/jimeng/main")
 async def jimeng_main(req: JimengMainRequest):
-    """Generate main images concurrently: multiple children in different colors."""
+    """Generate main images sequentially to respect API concurrency limits."""
     tryon_b64 = await _url_to_base64(req.tryon_image_url)
     ref_b64 = await _url_to_base64(req.ref_image_url)
 
     service = JimengService(access_key=VOLC_ACCESS_KEY, secret_key=VOLC_SECRET_KEY)
 
-    async def _generate_one(index: int) -> str:
-        """Generate a single main image with retry."""
-        arrangement = pick_random_arrangement()
-        prompt = build_main_prompt(req.clothing_desc, req.num_people, arrangement)
-
-        for attempt in range(MAX_RETRIES + 1):
-            try:
-                # 主图用 2048x2048 正方形（电商主图标准）
-                result_url = await service.compose_scene(
-                    tryon_b64=tryon_b64,
-                    ref_b64=ref_b64,
-                    prompt=prompt,
-                    width=2048,
-                    height=2048,
-                )
-                return await _download_and_save(result_url, f"main_{index}")
-            except Exception as e:
-                if attempt < MAX_RETRIES:
-                    logger.warning(f"main image {index} attempt {attempt+1} failed: {e}, retrying...")
-                    await asyncio.sleep(2)
-                else:
-                    raise
-
     try:
-        # 并发生成所有主图（大幅缩短总耗时）
-        tasks = [_generate_one(i + 1) for i in range(req.count)]
-        main_urls = await asyncio.gather(*tasks)
-        return {"main_images": list(main_urls)}
+        main_urls = []
+        for i in range(req.count):
+            arrangement = pick_random_arrangement()
+            prompt = build_main_prompt(req.clothing_desc, req.num_people, arrangement)
+
+            for attempt in range(MAX_RETRIES + 1):
+                try:
+                    result_url = await service.compose_scene(
+                        tryon_b64=tryon_b64,
+                        ref_b64=ref_b64,
+                        prompt=prompt,
+                        width=2048,
+                        height=2048,
+                    )
+                    local_url = await _download_and_save(result_url, f"main_{i+1}")
+                    main_urls.append(local_url)
+                    break
+                except Exception as e:
+                    if attempt < MAX_RETRIES:
+                        logger.warning(f"main image {i+1} attempt {attempt+1} failed: {e}, retrying...")
+                        await asyncio.sleep(3)
+                    else:
+                        raise
+
+            # 请求间隔，避免触发 API 并发限制
+            if i < req.count - 1:
+                await asyncio.sleep(2)
+
+        return {"main_images": main_urls}
     finally:
         await service.close()

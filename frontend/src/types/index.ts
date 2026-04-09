@@ -32,4 +32,7 @@ export interface BackgroundItem {
   label: string;
   category: string;
   isPreset: boolean;
+  parentId?: string;       // 裁切图指向原图 id
+  sceneGroupId?: string;   // 同一组（原图+裁切）共享此 id
+  isCrop?: boolean;        // true = 自动裁切生成
 }

@@ -133,6 +133,41 @@ export async function jimengMain(params: {
   return res.json();
 }
 
+export async function composeMainLayout(params: {
+  scene_image_urls: string[];
+  count?: number;
+  size_w?: number;
+  size_h?: number;
+}): Promise<{ batch_id: string; main_images: string[] }> {
+  const res = await fetch(`${API_BASE}/api/compose-main-layout`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(params),
+  });
+  if (!res.ok) {
+    const detail = await res.text();
+    throw new Error(`composeMainLayout failed: ${detail}`);
+  }
+  return res.json();
+}
+
+export async function splitScene(params: {
+  image_url: string;
+  parent_id: string;
+  parent_label: string;
+}): Promise<{
+  crops: Array<{ id: string; url: string; label: string; row: number; col: number }>;
+  grid: { rows: number; cols: number };
+}> {
+  const res = await fetch(`${API_BASE}/api/upload/split-scene`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(params),
+  });
+  if (!res.ok) throw new Error(`splitScene failed: ${res.statusText}`);
+  return res.json();
+}
+
 export function getFullUrl(path: string): string {
   if (path.startsWith("http")) return path;
   return `${API_BASE}${path}`;

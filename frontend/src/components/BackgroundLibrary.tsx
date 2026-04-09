@@ -4,17 +4,19 @@ import { useCallback, useState } from "react";
 import Image from "next/image";
 import { useDropzone } from "react-dropzone";
 import { useAppStore } from "@/lib/store";
-import { uploadFile, getFullUrl } from "@/lib/api";
-import { ImageIcon, Check, UploadCloud } from "lucide-react";
+import { uploadFile, splitScene, getFullUrl } from "@/lib/api";
+import { ImageIcon, Check, UploadCloud, Loader2, Scissors } from "lucide-react";
 import type { BackgroundItem } from "@/types";
 
 export function BackgroundLibrary() {
   const backgrounds = useAppStore((s) => s.backgrounds);
   const selectedBgId = useAppStore((s) => s.selectedBgId);
   const addBackground = useAppStore((s) => s.addBackground);
+  const addBackgrounds = useAppStore((s) => s.addBackgrounds);
   const selectBackground = useAppStore((s) => s.selectBackground);
 
   const [isUploading, setIsUploading] = useState(false);
+  const [isSplitting, setIsSplitting] = useState(false);
 
   const onDrop = useCallback(
     async (acceptedFiles: File[]) => {
@@ -22,14 +24,46 @@ export function BackgroundLibrary() {
       try {
         for (const file of acceptedFiles) {
           const result = await uploadFile(file, "backgrounds");
+          const parentId = `bg-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+          const label = file.name.replace(/\.[^.]+$/, "");
+
+          // 添加原图
           const bg: BackgroundItem = {
-            id: `bg-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+            id: parentId,
             url: result.url,
-            label: file.name.replace(/\.[^.]+$/, ""),
+            label: label + " (完整)",
             category: "custom",
             isPreset: false,
+            sceneGroupId: parentId,
           };
           addBackground(bg);
+
+          // 自动裁切子场景
+          setIsSplitting(true);
+          try {
+            const splitResult = await splitScene({
+              image_url: result.url,
+              parent_id: parentId,
+              parent_label: label,
+            });
+            if (splitResult.crops.length > 0) {
+              const cropBgs: BackgroundItem[] = splitResult.crops.map((crop) => ({
+                id: crop.id,
+                url: crop.url,
+                label: crop.label,
+                category: "custom",
+                isPreset: false,
+                parentId: parentId,
+                sceneGroupId: parentId,
+                isCrop: true,
+              }));
+              addBackgrounds(cropBgs);
+            }
+          } catch (err) {
+            console.error("Scene split failed:", err);
+          } finally {
+            setIsSplitting(false);
+          }
         }
       } catch (err) {
         console.error("Background upload failed:", err);
@@ -37,7 +71,7 @@ export function BackgroundLibrary() {
         setIsUploading(false);
       }
     },
-    [addBackground]
+    [addBackground, addBackgrounds]
   );
 
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
@@ -64,7 +98,9 @@ export function BackgroundLibrary() {
                 className={`relative rounded-lg overflow-hidden cursor-pointer border-2 transition-all duration-200 hover:scale-[1.05] ${
                   isSelected
                     ? "border-indigo-500 ring-2 ring-indigo-200 shadow-md"
-                    : "border-slate-200 hover:border-indigo-300"
+                    : bg.isCrop
+                      ? "border-dashed border-slate-300 hover:border-indigo-300"
+                      : "border-slate-200 hover:border-indigo-300"
                 }`}
                 onClick={() => selectBackground(bg.id)}
               >
@@ -82,6 +118,7 @@ export function BackgroundLibrary() {
                 </div>
                 <div className="absolute bottom-0 inset-x-0 bg-gradient-to-t from-black/60 to-transparent p-1">
                   <p className="text-[10px] text-white truncate text-center">
+                    {bg.isCrop && <Scissors className="w-2.5 h-2.5 inline mr-0.5" />}
                     {bg.label}
                   </p>
                 </div>
@@ -93,6 +130,13 @@ export function BackgroundLibrary() {
               </div>
             );
           })}
+        </div>
+      )}
+
+      {isSplitting && (
+        <div className="flex items-center gap-1.5 text-xs text-indigo-600">
+          <Loader2 className="w-3 h-3 animate-spin" />
+          <span>正在裁切子场景...</span>
         </div>
       )}
 
@@ -112,7 +156,7 @@ export function BackgroundLibrary() {
         <div className="flex items-center justify-center gap-2">
           <UploadCloud className="w-4 h-4 text-slate-400" />
           <p className="text-xs text-slate-500">
-            {isUploading ? "上传中..." : "上传场景参考图"}
+            {isUploading ? "上传中..." : "上传场景参考图（大场景自动裁切）"}
           </p>
         </div>
       </div>

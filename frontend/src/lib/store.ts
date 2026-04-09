@@ -20,6 +20,7 @@ interface AppState {
   backgrounds: BackgroundItem[];
   selectedBgId: string | null;
   addBackground: (bg: BackgroundItem) => void;
+  addBackgrounds: (bgs: BackgroundItem[]) => void;
   selectBackground: (id: string) => void;
 
   // Generation state
@@ -61,6 +62,10 @@ export const useAppStore = create<AppState>((set) => ({
     set((s) => ({
       backgrounds: [...s.backgrounds, bg],
       selectedBgId: s.selectedBgId ?? bg.id,
+    })),
+  addBackgrounds: (bgs) =>
+    set((s) => ({
+      backgrounds: [...s.backgrounds, ...bgs],
     })),
   selectBackground: (id) => set({ selectedBgId: id }),
 

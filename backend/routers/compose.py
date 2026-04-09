@@ -13,6 +13,7 @@ from services.image_compose import (
     compose_product_on_background,
     create_gradient_background,
     compose_collage,
+    compose_main_layout,
     resize_for_platform,
 )
 
@@ -192,6 +193,51 @@ async def compose_main_images(req: MainImagesRequest, request: Request):
 
         collage = compose_collage(selected, bg_bytes, size=size)
         url = _save_output(collage, f"{batch_id}_main_{i+1}.jpg")
+        main_urls.append(url)
+
+    return {"batch_id": batch_id, "main_images": main_urls}
+
+
+# ---------- Main layout: 左大右二小电商主图 ----------
+
+class MainLayoutRequest(BaseModel):
+    scene_image_urls: list[str]  # 即梦场景图 URL（带背景的模特图）
+    count: int = 4               # 生成几张主图
+    size_w: int = 800
+    size_h: int = 800
+
+
+@router.post("/compose-main-layout")
+async def compose_main_layout_endpoint(req: MainLayoutRequest, request: Request):
+    """
+    从场景图中抠出人物，按电商主图排版：
+    左侧 2/3 放大特写 + 右侧两张缩小全身图（带白边）+ 浅米色底。
+    通过轮换 hero 位置 + 镜像生成多张变体。
+    """
+    rembg_service = request.app.state.rembg
+    size = (req.size_w, req.size_h)
+    batch_id = str(uuid.uuid4())[:8]
+
+    # 抠图：从场景图中提取透明人物
+    person_images = []
+    for url in req.scene_image_urls:
+        scene_bytes = _read_file(url)
+        transparent_bytes = rembg_service.remove_background(scene_bytes)
+        person_images.append(transparent_bytes)
+
+    if not person_images:
+        return {"batch_id": batch_id, "main_images": []}
+
+    # 生成 count 张主图变体
+    main_urls = []
+    n_persons = len(person_images)
+    for i in range(req.count):
+        hero_index = i % n_persons
+        mirror = (i // n_persons) % 2 == 1  # 交替镜像
+        layout_img = compose_main_layout(
+            person_images, size=size, hero_index=hero_index, mirror=mirror
+        )
+        url = _save_output(layout_img, f"{batch_id}_main_{i+1}.jpg")
         main_urls.append(url)
 
     return {"batch_id": batch_id, "main_images": main_urls}
