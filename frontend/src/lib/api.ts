@@ -63,6 +63,76 @@ export async function downloadZip(imageUrls: string[]): Promise<Blob> {
   return res.blob();
 }
 
+export async function jimengCompose(params: {
+  tryon_image_url: string;
+  ref_image_url: string;
+  clothing_desc?: string;
+  pose?: string;
+}): Promise<{ url: string; pose: string }> {
+  const res = await fetch(`${API_BASE}/api/jimeng/compose`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(params),
+  });
+  if (!res.ok) {
+    const detail = await res.text();
+    throw new Error(`jimengCompose failed: ${detail}`);
+  }
+  return res.json();
+}
+
+export async function composeWhiteBg(
+  transparentImageUrl: string
+): Promise<{ url: string }> {
+  const res = await fetch(`${API_BASE}/api/compose`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      transparent_image_url: transparentImageUrl,
+      background_urls: [],
+      tryon_image_url: "",
+      sku_name: "sku",
+    }),
+  });
+  if (!res.ok) throw new Error(`composeWhiteBg failed: ${res.statusText}`);
+  const data = await res.json();
+  const whiteBg = data.images?.find((img: { type: string }) => img.type === "white_bg");
+  return { url: whiteBg?.url ?? data.images?.[0]?.url };
+}
+
+export async function composeMain(params: {
+  tryon_image_urls: string[];
+  background_url: string;
+  count?: number;
+}): Promise<{ batch_id: string; main_images: string[] }> {
+  const res = await fetch(`${API_BASE}/api/compose-main`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(params),
+  });
+  if (!res.ok) throw new Error(`composeMain failed: ${res.statusText}`);
+  return res.json();
+}
+
+export async function jimengMain(params: {
+  tryon_image_url: string;
+  ref_image_url: string;
+  clothing_desc?: string;
+  num_people?: number;
+  count?: number;
+}): Promise<{ main_images: string[] }> {
+  const res = await fetch(`${API_BASE}/api/jimeng/main`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(params),
+  });
+  if (!res.ok) {
+    const detail = await res.text();
+    throw new Error(`jimengMain failed: ${detail}`);
+  }
+  return res.json();
+}
+
 export function getFullUrl(path: string): string {
   if (path.startsWith("http")) return path;
   return `${API_BASE}${path}`;

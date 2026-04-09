@@ -5,7 +5,8 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-# 加载项目根目录 .env（backend/../.env）
+# 加载 .env（优先 backend/.env，其次项目根 .env）
+load_dotenv(Path(__file__).resolve().parent / ".env")
 load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 
 from fastapi import FastAPI, Request
@@ -13,7 +14,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from routers import remove_bg, try_on, compose, upload
+from routers import remove_bg, try_on, compose, upload, jimeng
 
 
 @asynccontextmanager
@@ -30,6 +31,14 @@ async def lifespan(app: FastAPI):
         print("[warning] KLING_ACCESS_KEY / KLING_SECRET_KEY 未配置，虚拟试穿功能不可用")
     else:
         print("[startup] Kling API 密钥已加载")
+
+    # Check Volc/Jimeng API keys
+    vak = os.environ.get("VOLC_ACCESS_KEY", "")
+    vsk = os.environ.get("VOLC_SECRET_KEY", "")
+    if not vak or not vsk:
+        print("[warning] VOLC_ACCESS_KEY / VOLC_SECRET_KEY 未配置，即梦场景合成不可用")
+    else:
+        print("[startup] 即梦 API 密钥已加载")
 
     yield
 
@@ -68,6 +77,7 @@ app.include_router(upload.router, prefix="/api", tags=["upload"])
 app.include_router(remove_bg.router, prefix="/api", tags=["background-removal"])
 app.include_router(try_on.router, prefix="/api", tags=["virtual-try-on"])
 app.include_router(compose.router, prefix="/api", tags=["image-composition"])
+app.include_router(jimeng.router, prefix="/api", tags=["jimeng-compose"])
 
 
 @app.get("/api/health")

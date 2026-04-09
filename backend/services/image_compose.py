@@ -114,8 +114,9 @@ def compose_collage(
     size: tuple[int, int] = (800, 800),
 ) -> bytes:
     """
-    Place 3 try-on images (with transparent bg) onto a background
-    in a staggered free-form collage layout.
+    Place transparent person images onto a background in a natural layout.
+    Supports 1-5 people with pre-designed layouts for each count.
+    People are placed feet-aligned to bottom, evenly spaced horizontally.
     """
     bg = Image.open(io.BytesIO(background_bytes)).convert("RGBA")
     bg = bg.resize(size, Image.LANCZOS)
@@ -126,58 +127,63 @@ def compose_collage(
         bg.convert("RGB").save(buf, format="JPEG", quality=95)
         return buf.getvalue()
 
-    # Define staggered positions for up to 3 images
-    # Each slot: (scale_factor, x_ratio, y_ratio) — relative to canvas size
-    layouts = [
-        # Layout for 3 images: left-top, center-right, bottom-left
-        [
-            (0.50, 0.03, 0.02),
-            (0.45, 0.50, 0.08),
-            (0.48, 0.25, 0.45),
+    # Layout configs per person count
+    # Each person: (scale, x_center_ratio, y_bottom_ratio)
+    # scale = person height relative to canvas height
+    # x_center_ratio = horizontal center position (0-1)
+    # y_bottom_ratio = how far from bottom (0 = feet at very bottom)
+    layout_options = {
+        1: [
+            [(0.75, 0.50, 0.02)],
         ],
-        # Alt layout: right-top, left-middle, center-bottom
-        [
-            (0.48, 0.48, 0.00),
-            (0.45, 0.02, 0.20),
-            (0.50, 0.30, 0.42),
+        2: [
+            [(0.70, 0.30, 0.02), (0.65, 0.70, 0.02)],
+            [(0.65, 0.28, 0.02), (0.70, 0.72, 0.02)],
         ],
-        # Alt layout: center-top, left-bottom, right-bottom
-        [
-            (0.46, 0.25, 0.00),
-            (0.44, 0.00, 0.40),
-            (0.44, 0.50, 0.38),
+        3: [
+            # 三人横排，中间稍大
+            [(0.60, 0.18, 0.02), (0.68, 0.50, 0.00), (0.60, 0.82, 0.02)],
+            # 三人错落，前一后二
+            [(0.55, 0.25, 0.02), (0.55, 0.75, 0.02), (0.65, 0.50, 0.08)],
+            # 三人自然站位
+            [(0.62, 0.20, 0.03), (0.66, 0.52, 0.00), (0.58, 0.80, 0.05)],
         ],
-        # Alt layout: diagonal
-        [
-            (0.48, 0.00, 0.00),
-            (0.46, 0.28, 0.22),
-            (0.48, 0.48, 0.42),
+        4: [
+            [(0.55, 0.15, 0.02), (0.60, 0.38, 0.00), (0.58, 0.62, 0.01), (0.55, 0.85, 0.03)],
+            [(0.52, 0.18, 0.04), (0.58, 0.42, 0.00), (0.56, 0.65, 0.02), (0.52, 0.88, 0.04)],
         ],
-    ]
+        5: [
+            [(0.48, 0.12, 0.02), (0.52, 0.30, 0.00), (0.55, 0.50, 0.01),
+             (0.52, 0.70, 0.00), (0.48, 0.88, 0.02)],
+        ],
+    }
 
-    layout = random.choice(layouts)
+    n = min(count, 5)
+    options = layout_options.get(n, layout_options[3])
+    layout = random.choice(options)
 
-    for i, img_bytes in enumerate(tryon_images[:3]):
-        person = Image.open(io.BytesIO(img_bytes)).convert("RGBA")
+    imgs = tryon_images[:n]
+    # Shuffle to vary which person goes where
+    indices = list(range(len(imgs)))
+    random.shuffle(indices)
 
-        slot = layout[i % len(layout)]
-        scale, x_ratio, y_ratio = slot
+    for slot_idx, (scale, x_center, y_bottom_offset) in enumerate(layout):
+        img_idx = indices[slot_idx % len(indices)]
+        person = Image.open(io.BytesIO(imgs[img_idx])).convert("RGBA")
 
-        # Scale person image
+        # Scale person
         target_h = int(size[1] * scale)
         aspect = person.width / person.height
         target_w = int(target_h * aspect)
         person = person.resize((target_w, target_h), Image.LANCZOS)
 
-        # Position
-        x = int(size[0] * x_ratio)
-        y = int(size[1] * y_ratio)
+        # Position: center horizontally, align feet to bottom
+        x = int(size[0] * x_center - target_w / 2)
+        y = int(size[1] * (1.0 - y_bottom_offset) - target_h)
 
-        # Clamp to canvas bounds
-        x = min(x, size[0] - target_w)
-        y = min(y, size[1] - target_h)
-        x = max(0, x)
-        y = max(0, y)
+        # Clamp
+        x = max(0, min(x, size[0] - target_w))
+        y = max(0, min(y, size[1] - target_h))
 
         bg.paste(person, (x, y), person)
 

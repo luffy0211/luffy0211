@@ -18,11 +18,11 @@ def _base64url(data: bytes) -> str:
 def _generate_jwt(access_key: str, secret_key: str) -> str:
     now = int(time.time())
     header = {"alg": "HS256", "typ": "JWT"}
-    payload = {"iss": access_key, "exp": now + 1800, "nbf": now - 5}
+    payload = {"iss": access_key, "exp": now + 1800, "nbf": now - 300, "iat": now - 300}
 
     segments = [
-        _base64url(json.dumps(header).encode()),
-        _base64url(json.dumps(payload).encode()),
+        _base64url(json.dumps(header, separators=(",", ":")).encode()),
+        _base64url(json.dumps(payload, separators=(",", ":")).encode()),
     ]
     signing_input = ".".join(segments)
     signature = hmac.new(
@@ -58,8 +58,11 @@ class KlingService:
                 "human_image": model_base64,
             },
         )
-        resp.raise_for_status()
         data = resp.json()
+        if resp.status_code != 200:
+            raise RuntimeError(
+                f"Kling API HTTP {resp.status_code}: code={data.get('code')} message={data.get('message')}"
+            )
         if data.get("code") != 0:
             raise RuntimeError(f"Kling API 错误: {data.get('message')} (code={data.get('code')})")
         return data["data"]["task_id"]

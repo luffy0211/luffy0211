@@ -154,6 +154,49 @@ async def compose_batch(req: BatchComposeRequest):
     return results
 
 
+# ---------- Main images: extract people from try-on, collage onto background ----------
+
+class MainImagesRequest(BaseModel):
+    tryon_image_urls: list[str]  # N 张试穿结果图 URL
+    background_url: str          # 背景图 URL
+    count: int = 4               # 生成几张主图
+    size_w: int = 800
+    size_h: int = 800
+
+
+@router.post("/compose-main")
+async def compose_main_images(req: MainImagesRequest, request: Request):
+    """
+    从试穿结果图中抠出人物（rembg），随机选取并拼贴到背景上，生成 N 张主图。
+    """
+    rembg_service = request.app.state.rembg
+    size = (req.size_w, req.size_h)
+    batch_id = str(uuid.uuid4())[:8]
+
+    bg_bytes = _read_file(req.background_url)
+
+    # 抠出每张试穿图的人物（去背景）
+    person_images = []
+    for url in req.tryon_image_urls:
+        tryon_bytes = _read_file(url)
+        transparent_bytes = rembg_service.remove_background(tryon_bytes)
+        person_images.append(transparent_bytes)
+
+    # 生成 N 张主图，每张随机选 3 个人物拼贴
+    main_urls = []
+    for i in range(req.count):
+        if len(person_images) <= 3:
+            selected = person_images[:]
+        else:
+            selected = random.sample(person_images, 3)
+
+        collage = compose_collage(selected, bg_bytes, size=size)
+        url = _save_output(collage, f"{batch_id}_main_{i+1}.jpg")
+        main_urls.append(url)
+
+    return {"batch_id": batch_id, "main_images": main_urls}
+
+
 # ---------- Download ----------
 
 @router.post("/download-zip")

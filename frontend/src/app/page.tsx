@@ -59,7 +59,7 @@ export default function Home() {
                   清空全部
                 </Button>
               </div>
-              <div className="space-y-2">
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
                 {skus.map((sku) => (
                   <SkuCard key={sku.id} sku={sku} />
                 ))}

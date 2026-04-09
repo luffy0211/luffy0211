@@ -28,75 +28,68 @@ export function SkuCard({ sku }: { sku: SkuItem }) {
 
   return (
     <Card className="overflow-hidden transition-shadow hover:shadow-md">
-      <CardContent className="p-3">
-        <div className="flex gap-3">
-          {/* Thumbnail */}
-          <div className="w-20 h-20 relative rounded-lg overflow-hidden bg-slate-100 flex-shrink-0 ring-1 ring-slate-200">
-            <Image
-              src={sku.previewUrl}
-              alt={sku.id}
-              fill
-              className="object-contain"
-              unoptimized
-            />
-            {sku.status === "processing" && (
-              <div className="absolute inset-0 bg-white/60 animate-pulse" />
-            )}
-          </div>
+      {/* Large image on top */}
+      <div className="aspect-square relative bg-slate-100">
+        <Image
+          src={sku.previewUrl}
+          alt={sku.id}
+          fill
+          className="object-contain"
+          unoptimized
+        />
+        {sku.status === "processing" && (
+          <div className="absolute inset-0 bg-white/60 animate-pulse" />
+        )}
+        {/* Remove button */}
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={() => removeSku(sku.id)}
+          className="absolute top-1.5 right-1.5 h-6 w-6 p-0 bg-black/30 hover:bg-red-500 text-white rounded-full"
+        >
+          <X className="w-3.5 h-3.5" />
+        </Button>
+        {/* Status badge */}
+        <Badge className={`absolute top-1.5 left-1.5 ${color}`} variant="outline">
+          {label}
+        </Badge>
+      </div>
 
-          {/* Info */}
-          <div className="flex-1 space-y-2 min-w-0">
-            <div className="flex items-center justify-between">
-              <span className="text-sm font-medium text-slate-700 truncate">
-                {sku.file.name}
-              </span>
-              <div className="flex items-center gap-1.5 flex-shrink-0">
-                <Badge className={color} variant="outline">
-                  {label}
-                </Badge>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => removeSku(sku.id)}
-                  className="h-6 w-6 p-0 text-slate-300 hover:text-red-500"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </Button>
-              </div>
-            </div>
+      <CardContent className="p-2.5 space-y-2">
+        <p className="text-xs font-medium text-slate-700 truncate">
+          {sku.file.name}
+        </p>
 
-            {/* Gender toggle */}
-            <div className="flex gap-1">
-              <button
-                onClick={() => updateSku(sku.id, { gender: "female" })}
-                className={`px-3 py-1 text-xs rounded-full border transition-colors ${
-                  isFemale
-                    ? "bg-pink-50 border-pink-300 text-pink-700 font-medium"
-                    : "border-slate-200 text-slate-400 hover:border-slate-300"
-                }`}
-              >
-                女
-              </button>
-              <button
-                onClick={() => updateSku(sku.id, { gender: "male" })}
-                className={`px-3 py-1 text-xs rounded-full border transition-colors ${
-                  !isFemale
-                    ? "bg-blue-50 border-blue-300 text-blue-700 font-medium"
-                    : "border-slate-200 text-slate-400 hover:border-slate-300"
-                }`}
-              >
-                男
-              </button>
-            </div>
-
-            {sku.status === "processing" && (
-              <Progress value={sku.progress} className="h-1.5" />
-            )}
-            {sku.error && (
-              <p className="text-xs text-red-500 truncate">{sku.error}</p>
-            )}
-          </div>
+        {/* Gender toggle */}
+        <div className="flex gap-1">
+          <button
+            onClick={() => updateSku(sku.id, { gender: "female" })}
+            className={`flex-1 py-1 text-xs rounded-full border transition-colors ${
+              isFemale
+                ? "bg-pink-50 border-pink-300 text-pink-700 font-medium"
+                : "border-slate-200 text-slate-400 hover:border-slate-300"
+            }`}
+          >
+            女
+          </button>
+          <button
+            onClick={() => updateSku(sku.id, { gender: "male" })}
+            className={`flex-1 py-1 text-xs rounded-full border transition-colors ${
+              !isFemale
+                ? "bg-blue-50 border-blue-300 text-blue-700 font-medium"
+                : "border-slate-200 text-slate-400 hover:border-slate-300"
+            }`}
+          >
+            男
+          </button>
         </div>
+
+        {sku.status === "processing" && (
+          <Progress value={sku.progress} className="h-1.5" />
+        )}
+        {sku.error && (
+          <p className="text-xs text-red-500 truncate">{sku.error}</p>
+        )}
       </CardContent>
     </Card>
   );

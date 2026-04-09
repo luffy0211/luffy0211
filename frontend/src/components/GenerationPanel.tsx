@@ -18,12 +18,15 @@ import {
   LayoutGrid,
   Loader2,
   Tag,
+  User,
 } from "lucide-react";
 import {
   uploadFile,
   removeBg,
   tryOn,
-  composeBatch,
+  jimengCompose,
+  composeWhiteBg,
+  jimengMain,
   getFullUrl,
 } from "@/lib/api";
 import type { SkuCategory } from "@/types";
@@ -113,10 +116,10 @@ export function GenerationPanel() {
         const bgResult = await removeBg(sku.file);
         const transparentPath = bgResult.url;
         transparentUrls.push(transparentPath);
-        updateSku(sku.id, { transparentUrl: transparentPath, progress: 40 });
+        updateSku(sku.id, { transparentUrl: transparentPath, progress: 20 });
 
         setGlobalStatus(
-          `试穿生成: ${sku.file.name} (${i + 1}/${totalSkus}) — 等待 Kling API 返回...`
+          `试穿生成: ${sku.file.name} (${i + 1}/${totalSkus}) — 等待 Kling API...`
         );
         const tryOnResult = await tryOn(
           modelServerUrl,
@@ -124,25 +127,51 @@ export function GenerationPanel() {
           selectedCategory
         );
         tryOnUrls.push(tryOnResult.url);
-        updateSku(sku.id, { tryOnUrl: tryOnResult.url, progress: 80 });
+        updateSku(sku.id, { tryOnUrl: tryOnResult.url, progress: 50 });
 
-        setGlobalProgress(Math.round(15 + 65 * ((i + 1) / totalSkus)));
+        setGlobalProgress(Math.round(15 + 35 * ((i + 1) / totalSkus)));
       }
 
-      // Step 4: Batch compose
-      setGlobalStatus("合成最终图片...");
-      const result = await composeBatch({
-        tryon_image_urls: tryOnUrls,
-        transparent_image_urls: transparentUrls,
-        background_url: bgServerUrl,
+      // Step 4: 即梦场景合成 — 每个 SKU 生成带背景+随机动作的模特上身图
+      const skuSceneUrls: string[] = [];
+      for (let i = 0; i < totalSkus; i++) {
+        setGlobalStatus(
+          `SKU 场景图: ${i + 1}/${totalSkus} — 等待即梦 AI...`
+        );
+        const jimengResult = await jimengCompose({
+          tryon_image_url: tryOnUrls[i],
+          ref_image_url: bgServerUrl,
+          clothing_desc: categoryLabels[selectedCategory],
+        });
+        skuSceneUrls.push(jimengResult.url);
+        updateSku(pendingSkus[i].id, { progress: 70 });
+        setGlobalProgress(Math.round(50 + 25 * ((i + 1) / totalSkus)));
+      }
+
+      // Step 5: 4 张主图 — 即梦 AI 多人场景合成
+      setGlobalStatus("生成 4 张主图（即梦 AI 多人合成）...");
+      const mainResult = await jimengMain({
+        tryon_image_url: tryOnUrls[0],
+        ref_image_url: bgServerUrl,
+        clothing_desc: categoryLabels[selectedCategory],
+        num_people: Math.min(totalSkus, 3),
+        count: 4,
       });
+      setGlobalProgress(85);
+
+      // Step 6: 1 张白底图
+      setGlobalStatus("生成白底图...");
+      const randomTransparent =
+        transparentUrls[Math.floor(Math.random() * transparentUrls.length)];
+      const whiteBgResult = await composeWhiteBg(randomTransparent);
       setGlobalProgress(95);
 
+      // 最终结果: 4 主图 + 1 白底 + N SKU 场景图
       setBatchResult({
-        batchId: result.batch_id,
-        mainImages: result.main_images.map(getFullUrl),
-        whiteBg: result.white_bg ? getFullUrl(result.white_bg) : null,
-        skuImages: result.sku_images.map(getFullUrl),
+        batchId: "jimeng-" + Date.now(),
+        mainImages: mainResult.main_images.map(getFullUrl),
+        whiteBg: whiteBgResult.url ? getFullUrl(whiteBgResult.url) : null,
+        skuImages: skuSceneUrls.map(getFullUrl),
       });
 
       pendingSkus.forEach((sku) => {
@@ -246,15 +275,15 @@ export function GenerationPanel() {
         <div className="space-y-1 text-xs text-slate-500">
           <div className="flex items-center gap-2">
             <LayoutGrid className="w-3.5 h-3.5" />
-            <span>4 张主图（试穿拼贴 + 背景）</span>
+            <span>4 张主图（即梦 AI 场景合成）</span>
           </div>
           <div className="flex items-center gap-2">
             <Square className="w-3.5 h-3.5" />
             <span>1 张白底图</span>
           </div>
           <div className="flex items-center gap-2">
-            <ImageIcon className="w-3.5 h-3.5" />
-            <span>{pendingSkus.length} 张 SKU 展示图</span>
+            <User className="w-3.5 h-3.5" />
+            <span>{pendingSkus.length} 张 SKU 模特上身图</span>
           </div>
         </div>
       </div>

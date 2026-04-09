@@ -51,7 +51,7 @@ export function BackgroundLibrary() {
     <div className="space-y-3">
       <div className="flex items-center gap-2">
         <ImageIcon className="w-4 h-4 text-indigo-500" />
-        <h3 className="text-sm font-semibold text-slate-700">背景选择</h3>
+        <h3 className="text-sm font-semibold text-slate-700">场景参考图</h3>
       </div>
 
       {backgrounds.length > 0 && (
@@ -97,7 +97,7 @@ export function BackgroundLibrary() {
       )}
 
       {backgrounds.length === 0 && (
-        <p className="text-xs text-slate-400">还没有背景图，请上传</p>
+        <p className="text-xs text-slate-400">还没有场景图，请上传</p>
       )}
 
       <div
@@ -112,7 +112,7 @@ export function BackgroundLibrary() {
         <div className="flex items-center justify-center gap-2">
           <UploadCloud className="w-4 h-4 text-slate-400" />
           <p className="text-xs text-slate-500">
-            {isUploading ? "上传中..." : "上传背景图片"}
+            {isUploading ? "上传中..." : "上传场景参考图"}
           </p>
         </div>
       </div>
