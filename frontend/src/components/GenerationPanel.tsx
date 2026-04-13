@@ -13,7 +13,6 @@ import {
 } from "@/components/ui/select";
 import {
   Zap,
-  ImageIcon,
   Square,
   LayoutGrid,
   Loader2,
@@ -22,11 +21,10 @@ import {
 } from "lucide-react";
 import {
   uploadFile,
-  removeBg,
   tryOn,
   jimengCompose,
-  composeWhiteBg,
-  composeMainLayout,
+  jimengSkuWhite,
+  composeHeroMain,
   getFullUrl,
 } from "@/lib/api";
 import type { SkuCategory } from "@/types";
@@ -45,7 +43,7 @@ export function GenerationPanel() {
   const selectedCategory = useAppStore((s) => s.selectedCategory);
   const setCategory = useAppStore((s) => s.setCategory);
   const backgrounds = useAppStore((s) => s.backgrounds);
-  const selectedBgId = useAppStore((s) => s.selectedBgId);
+  const selectedBgIds = useAppStore((s) => s.selectedBgIds);
   const isGenerating = useAppStore((s) => s.isGenerating);
   const setGenerating = useAppStore((s) => s.setGenerating);
   const globalProgress = useAppStore((s) => s.globalProgress);
@@ -59,9 +57,9 @@ export function GenerationPanel() {
   const uploadedModelUrlsRef = useRef<Record<string, string>>({});
 
   const pendingSkus = skus.filter((s) => s.status === "pending");
-  const selectedBg = backgrounds.find((b) => b.id === selectedBgId);
+  const selectedBgs = backgrounds.filter((b) => selectedBgIds.includes(b.id));
 
-  const canGenerate = pendingSkus.length > 0 && selectedBg;
+  const canGenerate = pendingSkus.length > 0 && selectedBgs.length > 0;
 
   const getModelForGender = (gender: "male" | "female") => {
     return models.find((m) => m.gender === gender)!;
@@ -96,101 +94,176 @@ export function GenerationPanel() {
       }
       setGlobalProgress(10);
 
-      // Step 2: Background pool (子场景轮换)
+      // Step 2: Background pool (多选背景 → 合并所有子场景)
       setGlobalStatus("准备背景图...");
-      let bgPool: string[];
-      if (selectedBg!.sceneGroupId && !selectedBg!.isCrop) {
-        // 选中原图 → 轮换该组所有子场景
-        bgPool = backgrounds
-          .filter((b) => b.sceneGroupId === selectedBg!.sceneGroupId)
-          .map((b) => b.url);
-      } else {
-        bgPool = [selectedBg!.url];
+      const bgPool: string[] = [];
+      for (const bg of selectedBgs) {
+        if (bg.sceneGroupId && !bg.isCrop) {
+          const group = backgrounds
+            .filter((b) => b.sceneGroupId === bg.sceneGroupId)
+            .map((b) => b.url);
+          bgPool.push(...group);
+        } else {
+          bgPool.push(bg.url);
+        }
       }
       setGlobalProgress(15);
 
-      // Step 3: For each SKU: remove bg → try-on (using gender-matched model)
+      // Step 3: Per-SKU pipeline (upload → try-on → scene)
+      // Each SKU is isolated: one failure won't kill the batch.
+      // White-bg pre-processing skipped for speed — use original image directly.
       const totalSkus = pendingSkus.length;
-      const tryOnUrls: string[] = [];
-      const transparentUrls: string[] = [];
 
-      for (let i = 0; i < totalSkus; i++) {
+      type SkuPipelineResult = {
+        skuId: string;
+        uploadedUrl: string;
+        tryOnUrl: string;
+        sceneUrl: string;
+      };
+
+      const skuResults: (SkuPipelineResult | null)[] = [];
+
+      const processOneSku = async (
+        i: number
+      ): Promise<SkuPipelineResult | null> => {
         const sku = pendingSkus[i];
         const model = getModelForGender(sku.gender);
         const modelServerUrl = uploadedModelUrlsRef.current[model.id];
-        updateSku(sku.id, { status: "processing", progress: 0 });
-
-        setGlobalStatus(`去背景: ${sku.file.name} (${i + 1}/${totalSkus})`);
-        const bgResult = await removeBg(sku.file);
-        const transparentPath = bgResult.url;
-        transparentUrls.push(transparentPath);
-        updateSku(sku.id, { transparentUrl: transparentPath, progress: 20 });
-
-        setGlobalStatus(
-          `试穿生成: ${sku.file.name} (${i + 1}/${totalSkus}) — 等待 Kling API...`
-        );
-        const tryOnResult = await tryOn(
-          modelServerUrl,
-          transparentPath,
-          selectedCategory
-        );
-        tryOnUrls.push(tryOnResult.url);
-        updateSku(sku.id, { tryOnUrl: tryOnResult.url, progress: 50 });
-
-        setGlobalProgress(Math.round(15 + 35 * ((i + 1) / totalSkus)));
-      }
-
-      // Step 4: 即梦场景合成 — 每个 SKU 用不同子场景背景
-      const skuSceneUrls: string[] = [];
-      for (let i = 0; i < totalSkus; i++) {
         const bgUrl = bgPool[i % bgPool.length];
-        setGlobalStatus(
-          `SKU 场景图: ${i + 1}/${totalSkus} — 等待即梦 AI...`
+
+        try {
+          updateSku(sku.id, { status: "processing", progress: 0 });
+
+          // 3a: Upload original SKU image
+          setGlobalStatus(
+            `上传 SKU 原图: ${sku.file.name} (${i + 1}/${totalSkus})`
+          );
+          const uploadResult = await uploadFile(sku.file, "skus");
+          updateSku(sku.id, { progress: 10 });
+
+          // 3b: AI try-on (use original image directly, skip white-bg preprocessing)
+          setGlobalStatus(
+            `试穿生成: ${sku.file.name} (${i + 1}/${totalSkus})`
+          );
+          const tryOnResult = await tryOn(
+            modelServerUrl,
+            uploadResult.url,
+            selectedCategory
+          );
+          updateSku(sku.id, { tryOnUrl: tryOnResult.url, progress: 50 });
+
+          // 3c: AI scene composition — pass model photo as face anchor
+          setGlobalStatus(
+            `SKU 场景图: ${sku.file.name} (${i + 1}/${totalSkus})`
+          );
+          const jimengResult = await jimengCompose({
+            tryon_image_url: tryOnResult.url,
+            ref_image_url: bgUrl,
+            model_image_url: modelServerUrl,
+            clothing_desc: categoryLabels[selectedCategory],
+          });
+          updateSku(sku.id, { progress: 70 });
+
+          setGlobalProgress(
+            Math.round(15 + 60 * ((i + 1) / totalSkus))
+          );
+
+          return {
+            skuId: sku.id,
+            uploadedUrl: uploadResult.url,
+            tryOnUrl: tryOnResult.url,
+            sceneUrl: jimengResult.url,
+          };
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : "生成失败";
+          console.error(`SKU ${sku.file.name} failed:`, err);
+          updateSku(sku.id, { status: "error", error: msg, progress: 0 });
+          return null;
+        }
+      };
+
+      // Run SKU pipelines with concurrency=3 for speed
+      const CONCURRENCY = 3;
+      for (let start = 0; start < totalSkus; start += CONCURRENCY) {
+        const batch = Array.from(
+          { length: Math.min(CONCURRENCY, totalSkus - start) },
+          (_, j) => processOneSku(start + j)
         );
-        const jimengResult = await jimengCompose({
-          tryon_image_url: tryOnUrls[i],
-          ref_image_url: bgUrl,
-          clothing_desc: categoryLabels[selectedCategory],
-        });
-        skuSceneUrls.push(jimengResult.url);
-        updateSku(pendingSkus[i].id, { progress: 70 });
-        setGlobalProgress(Math.round(50 + 25 * ((i + 1) / totalSkus)));
+        const batchResults = await Promise.allSettled(batch);
+        for (const r of batchResults) {
+          skuResults.push(r.status === "fulfilled" ? r.value : null);
+        }
       }
 
-      // Step 5: 4 张主图 — 本地排版（左大右二小 + 浅米色底）
-      setGlobalStatus("排版主图（抠图 + 布局合成）...");
-      const mainResult = await composeMainLayout({
-        scene_image_urls: skuSceneUrls,
-        count: 4,
-      });
-      setGlobalProgress(85);
+      // Filter out failed SKUs
+      const successResults = skuResults.filter(
+        (r): r is SkuPipelineResult => r !== null
+      );
 
-      // Step 6: 1 张白底图
-      setGlobalStatus("生成白底图...");
-      const randomTransparent =
-        transparentUrls[Math.floor(Math.random() * transparentUrls.length)];
-      const whiteBgResult = await composeWhiteBg(randomTransparent);
+      if (successResults.length === 0) {
+        setGlobalStatus("所有 SKU 均失败，请检查后重试");
+        return;
+      }
+
+      setGlobalProgress(75);
+
+      // Get model photo URL for face anchoring in hero generation
+      const heroModelUrl =
+        uploadedModelUrlsRef.current[
+          getModelForGender(pendingSkus[0].gender).id
+        ];
+
+      // Step 5+6: AI hero main + white-bg image — run in PARALLEL
+      // Hero main uses AI generation with face anchoring for consistency
+      setGlobalStatus("生成主图 + 白底图...");
+      const skuSceneUrls = successResults.map((r) => r.sceneUrl);
+      const skuUploadedUrls = successResults.map((r) => r.uploadedUrl);
+      const skuForWhite =
+        skuUploadedUrls[
+          Math.floor(Math.random() * skuUploadedUrls.length)
+        ] ?? skuUploadedUrls[0];
+
+      const [heroMainResult, whiteBgResult] = await Promise.all([
+        composeHeroMain({
+          scene_image_urls: skuSceneUrls,
+          model_image_url: heroModelUrl,
+          clothing_desc: categoryLabels[selectedCategory],
+          count: 4,
+        }),
+        jimengSkuWhite(skuForWhite),
+      ]);
       setGlobalProgress(95);
 
-      // 最终结果: 4 主图 + 1 白底 + N SKU 场景图
+      // Final result: 4 hero + 1 white-bg + N scene images
       setBatchResult({
-        batchId: mainResult.batch_id,
-        mainImages: mainResult.main_images.map(getFullUrl),
+        batchId: `batch-${Date.now()}`,
+        mainImages: heroMainResult.main_images.map(getFullUrl),
         whiteBg: whiteBgResult.url ? getFullUrl(whiteBgResult.url) : null,
         skuImages: skuSceneUrls.map(getFullUrl),
+        heroContext: {
+          sceneImageUrls: skuSceneUrls,
+          modelImageUrl: heroModelUrl,
+          clothingDesc: categoryLabels[selectedCategory],
+        },
       });
 
-      pendingSkus.forEach((sku) => {
-        updateSku(sku.id, { status: "done", progress: 100 });
+      // Mark successful SKUs as done
+      successResults.forEach((r) => {
+        updateSku(r.skuId, { status: "done", progress: 100 });
       });
 
+      const failedCount = totalSkus - successResults.length;
       setGlobalProgress(100);
-      setGlobalStatus("生成完成!");
+      setGlobalStatus(
+        failedCount > 0
+          ? `生成完成! (${successResults.length} 成功, ${failedCount} 失败)`
+          : "生成完成!"
+      );
     } catch (err) {
       const msg = err instanceof Error ? err.message : "生成失败";
       setGlobalStatus(`错误: ${msg}`);
       pendingSkus.forEach((sku) => {
-        if (sku.status !== "done") {
+        if (sku.status !== "done" && sku.status !== "error") {
           updateSku(sku.id, { status: "error", error: msg });
         }
       });
@@ -253,7 +326,7 @@ export function GenerationPanel() {
 
       <div className="space-y-1.5 text-xs text-slate-500">
         <p>SKU 待处理: {pendingSkus.length} / {skus.length}</p>
-        <p>背景: {selectedBg ? selectedBg.label : "—"}</p>
+        <p>背景: {selectedBgs.length > 0 ? `已选 ${selectedBgs.length} 个` : "—"}</p>
         {doneCount > 0 && (
           <p className="text-emerald-600 font-medium">已完成: {doneCount}</p>
         )}
@@ -262,7 +335,7 @@ export function GenerationPanel() {
         )}
       </div>
 
-      {!selectedBg && skus.length > 0 && (
+      {selectedBgs.length === 0 && skus.length > 0 && (
         <p className="text-xs text-amber-600">请上传并选择一个背景</p>
       )}
 
@@ -281,11 +354,11 @@ export function GenerationPanel() {
         <div className="space-y-1 text-xs text-slate-500">
           <div className="flex items-center gap-2">
             <LayoutGrid className="w-3.5 h-3.5" />
-            <span>4 张主图（左大右小排版）</span>
+            <span>4 张主图（AI 场景合成）</span>
           </div>
           <div className="flex items-center gap-2">
             <Square className="w-3.5 h-3.5" />
-            <span>1 张白底图</span>
+            <span>1 张 AI 白底图</span>
           </div>
           <div className="flex items-center gap-2">
             <User className="w-3.5 h-3.5" />

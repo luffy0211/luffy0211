@@ -16,107 +16,231 @@ VOLC_REGION = "cn-north-1"
 VOLC_SERVICE = "cv"
 REQ_KEY = "jimeng_seedream46_cvtob"
 
-# ── 动作库（50+ 个，按类别整理）──────────────────────────────────────────────
+# ── 互动风格库 ──────────────────────────────────────────────────────────────
+# Google Gemini 最佳实践：用叙事性描述代替关键词堆砌，
+# 描述具体的动作场景而非抽象形容词
 
-POSE_LIBRARY = [
-    # ── 站姿（双手不遮挡身体）──
-    "站立微笑，双手自然垂放在身体两侧，展示全身穿搭",
-    "侧身站立，面朝镜头微笑，双手自然下垂",
-    "微微侧身站立，一只手轻轻放在身侧，另一只手自然下垂",
-    "正面站立，双手放在身体两侧，微微仰头",
-    "站在花丛旁，双手自然下垂，看向镜头",
-    "站在窗前，阳光洒在身上，双手自然垂放",
-    "四分之三侧身站立，双手放在身后",
-    "微微歪头站立，双手自然放在身体两侧",
-    "叉腰站立但手放在胯骨位置不遮挡衣服，自信微笑",
-    "单脚站立，另一只脚轻轻翘起，双手自然下垂",
-    "站在树旁，一只手轻搭树干，身体正面朝向镜头",
-    "背手站立，正面面对镜头",
-
-    # ── 走路（自然摆臂，不遮挡）──
-    "自然走路中，双手摆动在身体两侧，面带微笑",
-    "走路中回头看镜头，双手自然摆动",
-    "轻快地迈步向前走，衣服清晰可见",
-    "沿着小路散步，双手自然摆动在身侧",
-    "蹦蹦跳跳地走，双手自然张开在两侧",
-    "在草地上慢步走，回头微笑",
-    "踩着小碎步走，双手微张保持平衡",
-    "走在林间小道上，正面面对镜头",
-
-    # ── 坐姿（手放膝盖或身侧，不遮挡上身）──
-    "坐在台阶上，双手放在膝盖上，上身衣服完全露出",
-    "坐在长椅上，双手放在身体两侧，双脚轻轻晃动",
-    "坐在矮墙上，双脚悬空，双手撑在身侧",
-    "坐在草地上，双手撑在身后，上身衣服清晰可见",
-    "坐在秋千上，双手握着绳子，身体正面朝前",
-    "盘腿坐在草地上，双手放在膝盖上",
-    "蹲下身，双手放在膝盖上，好奇地看着什么",
-    "侧坐在地上，一只手撑地，上身正面展示",
-
-    # ── 转身/回眸 ──
-    "转身回眸，露出微笑，衣服随动作自然摆动",
-    "半转身看镜头，双手自然垂放",
-    "背对镜头微微回头，展示衣服背面",
-    "慢慢转圈，裙摆飘起，双手自然张开在两侧",
-
-    # ── 轻互动（不遮挡衣服的小道具）──
-    "单手拎着小包放在身侧，另一手自然下垂",
-    "手里拿着一个气球线，气球飘在头顶上方",
-    "一只手轻轻拨弄头发，另一只手自然下垂",
-    "面对镜头挥手打招呼，不遮挡身上衣服",
-    "微微歪头，露出大大的笑容，双手在身侧",
-    "闭着眼感受微风，双手自然放在两侧",
-    "回头看镜头，露出甜甜微笑",
-    "仰头看天空，双手自然垂放在身侧",
+INTERACTION_STYLES = [
+    "站在场景中央自然微笑，一只手轻轻撩动头发，像在拍杂志封面",
+    "背靠着墙壁站立，双手自然放在身前，微微侧头看向镜头",
+    "一边走路一边回头看镜头，步伐轻快自然，像被摄影师叫住回头的瞬间",
+    "双手背在身后站立，微微踮起脚尖，俏皮地歪着头看镜头",
+    "站立着一只手轻轻搭在腰间，另一只手自然下垂，表情甜美自信",
+    "自然站立双手交叠在身前，微微侧身看向镜头，像在拍校园写真",
+    "站立着一只手轻轻托着下巴，歪头露出开心的笑容",
+    "双脚微微交叉站立，一只手轻轻抓着裙摆一角，表情俏皮可爱",
 ]
 
 
-def pick_random_pose() -> str:
-    return random.choice(POSE_LIBRARY)
+def pick_random_style() -> str:
+    return random.choice(INTERACTION_STYLES)
 
 
-def build_prompt(clothing_desc: str, pose_desc: str) -> str:
-    """SKU 模特上身图提示词：单人电商场景图，商业摄影级品质"""
+def build_prompt(clothing_desc: str, style_desc: str) -> str:
+    """SKU 模特上身图提示词：单人电商场景图。
+
+    支持两种模式：
+    - 2图模式：Image 1 = 试穿结果, Image 2 = 背景
+    - 3图模式：Image 1 = 模特原始照片(面部锚点), Image 2 = 试穿结果, Image 3 = 背景
+    调用方根据是否传入 model_image_url 决定传几张图。
+    prompt 使用3图模式编写，2图模式下 Image 1 就是试穿结果本身。
+    """
     return (
-        f"参考第二张图片的场景和背景环境，"
-        f"将第一张图中的小女孩自然地融入第二张图的场景中，"
-        f"严格保持第一张图中女孩的面容特征、发型和衣服款式花纹完全一致（{clothing_desc}），"
-        f"女孩的动作姿态为：{pose_desc}，"
-        f"关键要求：手臂和手必须自然垂放在身体两侧不遮挡衣服，完整展示从肩到脚的全身穿搭细节，"
-        f"衣服的面料质感、褶皱纹理和颜色要真实还原，"
-        f"人物融入场景要自然真实：光源方向与场景一致，皮肤有自然的环境光反射，"
-        f"脚踩地面有清晰真实的投影阴影，人物边缘无生硬抠图痕迹，"
-        f"8K超高清画质，专业商业童装摄影，佳能EOS R5拍摄质感，"
-        f"85mm人像镜头浅景深效果，自然柔光，高级电商广告大片风格，全身照"
+        f"Create a professional children's fashion e-commerce photo with a SQUARE 1:1 aspect ratio. "
+        f"You are given reference images:\n"
+        f"- Image 1: The MODEL's original face photo — this is the FACE ANCHOR. "
+        f"The generated girl's face MUST match this photo exactly.\n"
+        f"- Image 2: The try-on result showing the model wearing the garment.\n"
+        f"- Image 3: The background scene to place the girl into.\n\n"
+        f"Place the girl naturally into the scene from Image 3, "
+        f"as if she was photographed on location. "
+        f"She is {style_desc}.\n\n"
+
+        f"FACE IDENTITY — THE #1 PRIORITY:\n"
+        f"The girl's face MUST be copied from Image 1 — same face shape, same eyes, "
+        f"same nose bridge, same lip shape, same chin, same eyebrows. "
+        f"This is the SAME child across ALL generated images — she must be recognizable as the same person. "
+        f"She is a Chinese little girl with East Asian facial features, straight black hair, "
+        f"and warm ivory skin tone. "
+        f"Do NOT change her ethnicity. Do NOT give her Western/European features. "
+        f"ONLY the facial EXPRESSION may change (smile, grin, laugh) — "
+        f"the underlying facial STRUCTURE must remain UNCHANGED. "
+        f"Think of it as the same child showing a different emotion, NOT a different child.\n\n"
+
+        f"CLOTHING PRESERVATION — #1 ABSOLUTE PRIORITY (ABOVE ALL ELSE):\n"
+        f"The {clothing_desc} she wears must be an EXACT DUPLICATE — a PHOTOCOPY — from Image 2. "
+        f"Image 2 is the ONLY truth source for the garment. "
+        f"You are NOT designing clothing. You are COPYING clothing pixel-by-pixel from Image 2.\n"
+        f"ANY deviation from Image 2's garment is a CRITICAL ERROR. "
+        f"The garment in the output must be INDISTINGUISHABLE from Image 2 when compared side by side.\n\n"
+        f"MANDATORY clothing details to copy EXACTLY (zero tolerance for changes):\n"
+        f"- COLOR: Exact same hue, saturation, brightness. A pink stays the exact same pink. No color shifting.\n"
+        f"- PATTERN/PRINT: If Image 2 shows stripes, output stripes. If plaid, output plaid. "
+        f"If a cartoon character print, reproduce that EXACT character. If text/lettering, reproduce EXACT text. "
+        f"Do NOT substitute any pattern with a different one. Do NOT simplify complex prints.\n"
+        f"- FABRIC TEXTURE: Same material appearance — cotton looks like cotton, satin like satin, denim like denim.\n"
+        f"- COLLAR: Exact same collar shape (round, V-neck, Peter Pan, mandarin, hood, etc.)\n"
+        f"- SLEEVES: Exact same length (short/long/3-quarter), cuff style, shoulder seam position.\n"
+        f"- CLOSURES: Same buttons (exact count, color, size, spacing), zippers, snaps — all in same positions.\n"
+        f"- POCKETS: Same number, shape, position, and pocket flap style.\n"
+        f"- HEMLINE: Same length, same shape (straight, curved, asymmetric).\n"
+        f"- DECORATIONS: Same embroidery, appliqué, lace trim, ribbons, bows, ruffles, sequins.\n"
+        f"- GARMENT SILHOUETTE: Same overall shape — fitted stays fitted, loose stays loose, A-line stays A-line.\n\n"
+        f"STRICTLY FORBIDDEN (doing any of these is an unacceptable error):\n"
+        f"- Adding ANY element not in Image 2 (no extra pockets, no extra buttons, no added patterns)\n"
+        f"- Removing ANY element from Image 2 (no missing pockets, buttons, prints, decorations)\n"
+        f"- Changing colors even slightly (no pink→red, no blue→purple, no white→cream)\n"
+        f"- Replacing a specific print with a generic pattern\n"
+        f"- Simplifying complex designs into simpler ones\n"
+        f"- 'Improving' or 'stylizing' the clothing design\n"
+        f"- Altering the garment silhouette or proportions\n\n"
+
+        f"BACKGROUND / SCENE PRESERVATION — CRITICAL:\n"
+        f"Reproduce the EXACT background from Image 3 with NO modifications. "
+        f"Do NOT add any objects, props, furniture, toys, plants, decorations, or items "
+        f"that are NOT visible in Image 3. "
+        f"Do NOT remove any objects that ARE in Image 3. "
+        f"The scene must be a FAITHFUL reproduction of Image 3's environment — "
+        f"same walls, floor, lighting fixtures, and spatial layout. "
+        f"If Image 3 shows an empty room, the output must show an empty room. "
+        f"NEVER hallucinate or invent background elements.\n\n"
+
+        f"FOOTWEAR — MANDATORY:\n"
+        f"The girl MUST be wearing shoes. She should wear cute, age-appropriate children's shoes "
+        f"(such as white sneakers, Mary Jane shoes, canvas shoes, or small leather shoes) "
+        f"that match the style of her outfit. "
+        f"NEVER show bare feet or socks only. Shoes must be clearly visible.\n\n"
+
+        f"Composition: SQUARE 1:1 format, full-body shot captured with an 85mm portrait lens, "
+        f"the girl is the dominant subject filling most of the frame. "
+        f"Her feet are planted firmly on the ground with a natural shadow beneath. "
+        f"The scene lighting wraps around her naturally, matching the environment's light direction.\n\n"
+
+        f"Style: photorealistic children's fashion editorial, "
+        f"warm natural lighting, shallow depth of field on the background, "
+        f"sharp focus on the girl and her clothing details. "
+        f"Commercial e-commerce quality suitable for Taobao or Douyin product listing."
     )
 
 
 def build_main_prompt(clothing_desc: str, num_people: int, arrangement: str) -> str:
-    """主图提示词：多人合集电商主图，商业摄影级品质"""
+    """主图提示词：多人合集电商主图，保留参考场景背景。
+
+    遵循 Gemini 最佳实践：
+    - 先描述场景保留需求，再描述人物
+    - 用具体摄影参数代替"8K超高清"等泛泛修饰
+    - 结构化但叙事性的描述
+    """
     return (
-        f"在第二张图片的场景背景中，"
-        f"自然地放入{num_people}个可爱的小女孩，"
-        f"每个女孩穿着参考第一张图中相同款式的{clothing_desc}但颜色各不相同（如粉色、蓝色、白色、黄色等），"
-        f"女孩们{arrangement}，"
-        f"关键要求：每个女孩的衣服都完整清晰可见无遮挡，手臂自然下垂不挡衣服，"
-        f"每件衣服的款式细节、花纹和面料质感都清晰可辨，"
-        f"人物与场景融合自然：光源方向统一，皮肤有环境光反射，"
-        f"每个人物脚下有真实投影阴影，人物边缘自然无抠图痕迹，"
-        f"人物之间有自然的互动感和空间层次，"
-        f"8K超高清画质，专业童装电商广告主图，商业摄影级品质，"
-        f"画面构图平衡美观，色彩和谐高级，画面干净整洁无杂物"
+        f"Using the two provided reference images, create a professional children's fashion hero image "
+        f"for an e-commerce product listing. OUTPUT MUST BE SQUARE 1:1 ASPECT RATIO.\n\n"
+
+        f"Scene: Preserve the exact environment from Image 2 — keep the same walls, floor, props, "
+        f"furniture, and spatial layout. Match the original scene's lighting direction, color temperature, "
+        f"and ambient atmosphere. The background must remain unchanged.\n\n"
+
+        f"BACKGROUND FIDELITY — CRITICAL:\n"
+        f"Do NOT add ANY objects, props, furniture, toys, plants, flowers, balloons, bags, "
+        f"decorations, or items that are NOT visible in Image 2. "
+        f"Do NOT remove any objects that ARE in Image 2. "
+        f"The scene must be a FAITHFUL, EXACT reproduction of Image 2's environment. "
+        f"If Image 2 shows a plain wall with no decorations, the output must show a plain wall with no decorations. "
+        f"NEVER hallucinate, invent, or imagine background elements that do not exist in Image 2.\n\n"
+
+        f"Models: Place {num_people} adorable Chinese little girls naturally within this preserved scene. "
+        f"ALL girls MUST be Chinese with East Asian facial features, straight black hair, "
+        f"and warm ivory skin tone — matching the ethnicity of the girl in Image 1. "
+        f"Every girl's face must be recognizably CONSISTENT with the reference — same face shape, "
+        f"same eyes, same nose, same mouth proportions. "
+        f"ONLY the facial EXPRESSION may change (smile, grin, laugh) — "
+        f"the underlying facial STRUCTURE (bone structure, eye shape, nose bridge, lip shape) must remain UNCHANGED. "
+        f"Think of it as the same child showing a different emotion, NOT a different child. "
+        f"Do NOT generate Western/European-looking children. "
+        f"Each girl wears the same style {clothing_desc} as shown in Image 1, but in different colors "
+        f"(such as pink, sky blue, cream white, soft yellow, lavender). "
+        f"The girls are {arrangement}.\n\n"
+
+        f"Clothing requirements: Every garment must be fully visible without obstruction — "
+        f"arms hang naturally at the sides, hands are not covering the clothing. "
+        f"Each outfit's design details, pattern, and fabric texture must be crisp and clearly distinguishable.\n\n"
+
+        f"FOOTWEAR — MANDATORY:\n"
+        f"Every girl MUST be wearing shoes. They should wear cute, age-appropriate children's shoes "
+        f"(such as white sneakers, Mary Jane shoes, canvas shoes, or small leather shoes) "
+        f"that match the style of their outfits. "
+        f"NEVER show bare feet or socks only. Shoes must be clearly visible on every girl.\n\n"
+
+        f"STRICTLY FORBIDDEN:\n"
+        f"- Adding ANY props the girls are NOT holding in the reference images "
+        f"(no bags, no toys, no balloons, no flowers, no umbrellas, no books)\n"
+        f"- Adding ANY background objects not in Image 2 "
+        f"(no extra furniture, no plants, no wall decorations, no rugs, no lamps)\n"
+        f"- Inventing or hallucinating any element not present in the reference images\n"
+        f"- The girls' hands should be EMPTY unless a reference image shows them holding something\n\n"
+
+        f"Integration: Each girl has a realistic cast shadow on the ground matching the scene's light source. "
+        f"Skin tones reflect the ambient environment color. "
+        f"Edges between the girls and the background are seamless and natural.\n\n"
+
+        f"Photography style: SQUARE 1:1 format, shot with a 35mm wide-angle lens at f/4 for environmental context, "
+        f"professional children's fashion advertising campaign quality, "
+        f"balanced composition suitable for a main product listing hero image."
     )
 
 
-# 主图排列方式库（参考电商主图设计规范）
+def build_white_bg_prompt(clothing_desc: str) -> str:
+    """白底图提示词：棚拍电商白底图。
+
+    遵循 Gemini 最佳实践：
+    - 用专业摄影术语代替"8K超高清"等泛泛描述
+    - 对背景用语义否定（描述想要的纯白环境）而非列举不要的东西
+    - 明确指定意图（电商产品图）
+    """
+    return (
+        f"A professional studio e-commerce product photograph of the Chinese little girl from Image 1, "
+        f"wearing the exact same {clothing_desc} with every detail preserved — "
+        f"same pattern, color, fabric texture, collar, buttons, embroidery, and hemline.\n\n"
+
+        f"IDENTITY PRESERVATION:\n"
+        f"The girl MUST remain a Chinese little girl with East Asian facial features, straight black hair, "
+        f"and warm ivory skin tone — exactly as she appears in Image 1. "
+        f"Her face, hairstyle, skin tone, and body proportions must be IDENTICAL to the reference. "
+        f"ONLY the facial EXPRESSION may change — the underlying facial STRUCTURE stays UNCHANGED. "
+        f"Do NOT change her ethnicity.\n\n"
+
+        f"Setting: A pristine white photography studio with pure white seamless backdrop (RGB 255,255,255). "
+        f"The only non-white element in the entire frame is the girl herself "
+        f"and a very subtle, soft natural shadow beneath her feet.\n\n"
+
+        f"FOOTWEAR — MANDATORY:\n"
+        f"The girl MUST be wearing shoes. She should wear cute, age-appropriate children's shoes "
+        f"(such as white sneakers, Mary Jane shoes, canvas shoes, or small leather shoes) "
+        f"that match the style of her outfit. "
+        f"NEVER show bare feet or socks only. Shoes must be clearly visible.\n\n"
+
+        f"Lighting: Three-point softbox studio setup creating soft, even, diffused illumination. "
+        f"High-key lighting that wraps around the subject, eliminating harsh directional shadows. "
+        f"The light is warm and flattering on the skin.\n\n"
+
+        f"Composition: SQUARE 1:1 aspect ratio. Full-body shot from head to toe, the girl stands in a natural, confident pose "
+        f"like a professional child model during a catalog photoshoot. "
+        f"Shot with an 85mm lens at f/5.6 for sharp focus across the entire outfit.\n\n"
+
+        f"Quality standard: Clean edges around the subject with no halo artifacts or color fringing. "
+        f"Comparable to ZARA Kids or H&M Kids official website product photography. "
+        f"Suitable for Taobao Tmall main product listing image."
+    )
+
+
+# 主图排列方式库（叙事性描述，帮助 AI 理解空间关系）
 MAIN_ARRANGEMENTS = [
-    "沿着一条弧线从左到右自然站立，中间的女孩稍微靠前，两边的稍靠后，形成弧线排列",
-    "呈V字形站立，中间一个站在前面，两边各站一个在后面，有前后层次感",
-    "从左到右一字排开站立，身高从矮到高排列，间距均匀",
-    "呈三角形站立，前面一个居中，后面两个分列左右",
-    "沿对角线方向从左下到右上排列，前面的人大一些后面的人小一些，有纵深感",
-    "分成两组站立，左边两个右边一个，有疏密对比",
-    "居中一排站立，互相挽着胳膊或靠近站立，像闺蜜合影",
+    "arranged in a gentle arc from left to right, with the center girl standing slightly forward and the others staggered behind, creating natural depth",
+    "standing in a V-formation with one girl confidently in front and the others flanking her from behind, like a girl band photoshoot",
+    "lined up side by side from left to right, spaced evenly with slight height variation, arms occasionally touching, like best friends posing together",
+    "in a triangular composition with one girl seated on a low prop in front and two standing behind her on either side",
+    "arranged along a gentle diagonal from lower-left to upper-right, the nearest girl larger in frame and the farthest smaller, creating cinematic depth of field",
+    "grouped casually — two girls standing close together on the left whispering, one girl on the right striking a playful pose, creating visual contrast",
+    "standing close together in the center, some linking arms or leaning on each other's shoulders, radiating warmth and friendship",
 ]
 
 

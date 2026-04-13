@@ -6,3 +6,10 @@ Pillow==11.1.0
 rembg[gpu]==2.0.62
 httpx==0.28.1
 aiofiles==24.1.0
+
+# BiRefNet dependencies for advanced background removal
+torch>=2.0.0
+torchvision>=0.15.0
+transformers>=4.30.0
+einops>=0.6.0
+timm>=0.9.0

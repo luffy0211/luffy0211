@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { persist } from "zustand/middleware";
 import type { SkuItem, SkuCategory, ModelPhoto, BackgroundItem, BatchResult } from "@/types";
 
 interface AppState {
@@ -13,15 +14,19 @@ interface AppState {
   selectedCategory: SkuCategory;
   setCategory: (c: SkuCategory) => void;
 
+  // Hero text overlay
+  heroTexts: string[];
+  setHeroTexts: (texts: string[]) => void;
+
   // Model photos (preset, auto-matched by gender)
   models: ModelPhoto[];
 
-  // Backgrounds (single select)
+  // Backgrounds (multi select)
   backgrounds: BackgroundItem[];
-  selectedBgId: string | null;
+  selectedBgIds: string[];
   addBackground: (bg: BackgroundItem) => void;
   addBackgrounds: (bgs: BackgroundItem[]) => void;
-  selectBackground: (id: string) => void;
+  toggleBackground: (id: string) => void;
 
   // Generation state
   isGenerating: boolean;
@@ -41,41 +46,61 @@ const defaultModels: ModelPhoto[] = [
   { id: "model-male", url: "/models/male.jpeg", gender: "male", label: "男模特" },
 ];
 
-export const useAppStore = create<AppState>((set) => ({
-  skus: [],
-  addSku: (sku) => set((s) => ({ skus: [...s.skus, sku] })),
-  removeSku: (id) => set((s) => ({ skus: s.skus.filter((x) => x.id !== id) })),
-  updateSku: (id, updates) =>
-    set((s) => ({
-      skus: s.skus.map((x) => (x.id === id ? { ...x, ...updates } : x)),
-    })),
-  clearSkus: () => set({ skus: [], batchResult: null }),
+export const useAppStore = create<AppState>()(
+  persist(
+    (set) => ({
+      skus: [],
+      addSku: (sku) => set((s) => ({ skus: [...s.skus, sku] })),
+      removeSku: (id) => set((s) => ({ skus: s.skus.filter((x) => x.id !== id) })),
+      updateSku: (id, updates) =>
+        set((s) => ({
+          skus: s.skus.map((x) => (x.id === id ? { ...x, ...updates } : x)),
+        })),
+      clearSkus: () => set({ skus: [], batchResult: null }),
 
-  selectedCategory: "tops",
-  setCategory: (c) => set({ selectedCategory: c }),
+      selectedCategory: "tops",
+      setCategory: (c) => set({ selectedCategory: c }),
 
-  models: defaultModels,
+      heroTexts: [],
+      setHeroTexts: (texts) => set({ heroTexts: texts }),
 
-  backgrounds: [],
-  selectedBgId: null,
-  addBackground: (bg) =>
-    set((s) => ({
-      backgrounds: [...s.backgrounds, bg],
-      selectedBgId: s.selectedBgId ?? bg.id,
-    })),
-  addBackgrounds: (bgs) =>
-    set((s) => ({
-      backgrounds: [...s.backgrounds, ...bgs],
-    })),
-  selectBackground: (id) => set({ selectedBgId: id }),
+      models: defaultModels,
 
-  isGenerating: false,
-  setGenerating: (v) => set({ isGenerating: v }),
-  globalProgress: 0,
-  setGlobalProgress: (v) => set({ globalProgress: v }),
-  globalStatus: "",
-  setGlobalStatus: (v) => set({ globalStatus: v }),
+      backgrounds: [],
+      selectedBgIds: [],
+      addBackground: (bg) =>
+        set((s) => ({
+          backgrounds: [...s.backgrounds, bg],
+          selectedBgIds: s.selectedBgIds.length === 0 ? [bg.id] : s.selectedBgIds,
+        })),
+      addBackgrounds: (bgs) =>
+        set((s) => ({
+          backgrounds: [...s.backgrounds, ...bgs],
+        })),
+      toggleBackground: (id) =>
+        set((s) => ({
+          selectedBgIds: s.selectedBgIds.includes(id)
+            ? s.selectedBgIds.filter((x) => x !== id)
+            : [...s.selectedBgIds, id],
+        })),
 
-  batchResult: null,
-  setBatchResult: (result) => set({ batchResult: result }),
-}));
+      isGenerating: false,
+      setGenerating: (v) => set({ isGenerating: v }),
+      globalProgress: 0,
+      setGlobalProgress: (v) => set({ globalProgress: v }),
+      globalStatus: "",
+      setGlobalStatus: (v) => set({ globalStatus: v }),
+
+      batchResult: null,
+      setBatchResult: (result) => set({ batchResult: result }),
+    }),
+    {
+      name: "ecom-optimizer-store",
+      partialize: (state) => ({
+        batchResult: state.batchResult,
+        selectedCategory: state.selectedCategory,
+        heroTexts: state.heroTexts,
+      }),
+    }
+  )
+);

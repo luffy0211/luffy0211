@@ -10,10 +10,10 @@ import type { BackgroundItem } from "@/types";
 
 export function BackgroundLibrary() {
   const backgrounds = useAppStore((s) => s.backgrounds);
-  const selectedBgId = useAppStore((s) => s.selectedBgId);
+  const selectedBgIds = useAppStore((s) => s.selectedBgIds);
   const addBackground = useAppStore((s) => s.addBackground);
   const addBackgrounds = useAppStore((s) => s.addBackgrounds);
-  const selectBackground = useAppStore((s) => s.selectBackground);
+  const toggleBackground = useAppStore((s) => s.toggleBackground);
 
   const [isUploading, setIsUploading] = useState(false);
   const [isSplitting, setIsSplitting] = useState(false);
@@ -91,7 +91,7 @@ export function BackgroundLibrary() {
       {backgrounds.length > 0 && (
         <div className="grid grid-cols-3 gap-2">
           {backgrounds.map((bg) => {
-            const isSelected = selectedBgId === bg.id;
+            const isSelected = selectedBgIds.includes(bg.id);
             return (
               <div
                 key={bg.id}
@@ -102,7 +102,7 @@ export function BackgroundLibrary() {
                       ? "border-dashed border-slate-300 hover:border-indigo-300"
                       : "border-slate-200 hover:border-indigo-300"
                 }`}
-                onClick={() => selectBackground(bg.id)}
+                onClick={() => toggleBackground(bg.id)}
               >
                 <div className="aspect-square relative bg-slate-100">
                   <Image

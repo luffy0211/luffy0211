@@ -53,11 +53,11 @@ export async function composeBatch(params: {
   return res.json();
 }
 
-export async function downloadZip(imageUrls: string[]): Promise<Blob> {
+export async function downloadZip(imageUrls: string[], labels?: string[]): Promise<Blob> {
   const res = await fetch(`${API_BASE}/api/download-zip`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(imageUrls),
+    body: JSON.stringify({ image_urls: imageUrls, labels: labels ?? [] }),
   });
   if (!res.ok) throw new Error(`downloadZip failed: ${res.statusText}`);
   return res.blob();
@@ -66,9 +66,10 @@ export async function downloadZip(imageUrls: string[]): Promise<Blob> {
 export async function jimengCompose(params: {
   tryon_image_url: string;
   ref_image_url: string;
+  model_image_url?: string;
   clothing_desc?: string;
-  pose?: string;
-}): Promise<{ url: string; pose: string }> {
+  style?: string;
+}): Promise<{ url: string; style: string }> {
   const res = await fetch(`${API_BASE}/api/jimeng/compose`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -77,6 +78,48 @@ export async function jimengCompose(params: {
   if (!res.ok) {
     const detail = await res.text();
     throw new Error(`jimengCompose failed: ${detail}`);
+  }
+  return res.json();
+}
+
+export async function jimengWhite(params: {
+  tryon_image_url: string;
+  clothing_desc?: string;
+}): Promise<{ url: string }> {
+  const res = await fetch(`${API_BASE}/api/jimeng/white`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(params),
+  });
+  if (!res.ok) {
+    const detail = await res.text();
+    throw new Error(`jimengWhite failed: ${detail}`);
+  }
+  return res.json();
+}
+
+export async function jimengRembg(imageUrl: string): Promise<{ url: string }> {
+  const res = await fetch(`${API_BASE}/api/jimeng/rembg`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ image_url: imageUrl }),
+  });
+  if (!res.ok) {
+    const detail = await res.text();
+    throw new Error(`jimengRembg failed: ${detail}`);
+  }
+  return res.json();
+}
+
+export async function jimengSkuWhite(imageUrl: string): Promise<{ url: string }> {
+  const res = await fetch(`${API_BASE}/api/jimeng/sku-white`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ image_url: imageUrl }),
+  });
+  if (!res.ok) {
+    const detail = await res.text();
+    throw new Error(`jimengSkuWhite failed: ${detail}`);
   }
   return res.json();
 }
@@ -151,6 +194,60 @@ export async function composeMainLayout(params: {
   return res.json();
 }
 
+export async function composeHeroSide(params: {
+  scene_image_urls: string[];
+  count?: number;
+  size_w?: number;
+  size_h?: number;
+}): Promise<{ batch_id: string; main_images: string[] }> {
+  const res = await fetch(`${API_BASE}/api/compose-hero-side`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(params),
+  });
+  if (!res.ok) {
+    const detail = await res.text();
+    throw new Error(`composeHeroSide failed: ${detail}`);
+  }
+  return res.json();
+}
+
+export async function composeHeroMain(params: {
+  scene_image_urls: string[];
+  model_image_url?: string;
+  clothing_desc?: string;
+  count?: number;
+}): Promise<{ main_images: string[] }> {
+  const res = await fetch(`${API_BASE}/api/jimeng/hero-main`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(params),
+  });
+  if (!res.ok) {
+    const detail = await res.text();
+    throw new Error(`composeHeroMain failed: ${detail}`);
+  }
+  return res.json();
+}
+
+export async function regenerateHero(params: {
+  scene_image_urls: string[];
+  model_image_url?: string;
+  clothing_desc?: string;
+  index: number;
+}): Promise<{ url: string; index: number }> {
+  const res = await fetch(`${API_BASE}/api/jimeng/hero-regenerate`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(params),
+  });
+  if (!res.ok) {
+    const detail = await res.text();
+    throw new Error(`regenerateHero failed: ${detail}`);
+  }
+  return res.json();
+}
+
 export async function splitScene(params: {
   image_url: string;
   parent_id: string;
@@ -168,7 +265,64 @@ export async function splitScene(params: {
   return res.json();
 }
 
+export async function composeSceneHero(params: {
+  scene_image_urls: string[];
+  count?: number;
+}): Promise<{ batch_id: string; main_images: string[] }> {
+  const res = await fetch(`${API_BASE}/api/compose-scene-hero`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(params),
+  });
+  if (!res.ok) {
+    const detail = await res.text();
+    throw new Error(`composeSceneHero failed: ${detail}`);
+  }
+  return res.json();
+}
+
 export function getFullUrl(path: string): string {
   if (path.startsWith("http")) return path;
   return `${API_BASE}${path}`;
+}
+
+export async function overlayText(params: {
+  image_url: string;
+  texts: string[];
+  position?: string;
+  font_size?: number;
+  offset_x?: number;
+  offset_y?: number;
+  abs_x?: number;
+  abs_y?: number;
+}): Promise<{ url: string }> {
+  const res = await fetch(`${API_BASE}/api/overlay-text`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(params),
+  });
+  if (!res.ok) {
+    const detail = await res.text();
+    throw new Error(`overlayText failed: ${detail}`);
+  }
+  return res.json();
+}
+
+export async function applyTemplate(params: {
+  main_image_url: string;
+  template_url: string;
+  position_x?: number;
+  position_y?: number;
+  scale?: number;
+}): Promise<{ success: boolean; url?: string; error?: string }> {
+  const res = await fetch(`${API_BASE}/api/text-template/apply`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(params),
+  });
+  if (!res.ok) {
+    const detail = await res.text();
+    throw new Error(`applyTemplate failed: ${detail}`);
+  }
+  return res.json();
 }

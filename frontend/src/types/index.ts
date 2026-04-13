@@ -17,6 +17,14 @@ export interface BatchResult {
   mainImages: string[];
   whiteBg: string | null;
   skuImages: string[];
+  // Original main images before text overlay (for undo)
+  originalMainImages?: string[];
+  // Context for regenerating individual hero images
+  heroContext?: {
+    sceneImageUrls: string[];
+    modelImageUrl: string;
+    clothingDesc: string;
+  };
 }
 
 export interface ModelPhoto {

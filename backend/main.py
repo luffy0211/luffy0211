@@ -1,4 +1,5 @@
 import os
+import time
 import traceback
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -6,15 +7,15 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 # 加载 .env（优先 backend/.env，其次项目根 .env）
-load_dotenv(Path(__file__).resolve().parent / ".env")
-load_dotenv(Path(__file__).resolve().parent.parent / ".env")
+load_dotenv(Path(__file__).resolve().parent / ".env", encoding="utf-8")
+load_dotenv(Path(__file__).resolve().parent.parent / ".env", encoding="utf-8")
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from routers import remove_bg, try_on, compose, upload, jimeng
+from routers import remove_bg, try_on, compose, upload, jimeng, text_template
 
 
 @asynccontextmanager
@@ -23,6 +24,10 @@ async def lifespan(app: FastAPI):
     from services.rembg_service import RembgService
     app.state.rembg = RembgService()
     print("[startup] rembg model loaded")
+
+    # Clean up old output files (older than 7 days)
+    _cleanup_old_files(OUTPUT_DIR, max_age_days=7)
+    _cleanup_old_files(UPLOAD_DIR, max_age_days=7)
 
     # Check Kling API keys
     ak = os.environ.get("KLING_ACCESS_KEY", "")
@@ -40,9 +45,35 @@ async def lifespan(app: FastAPI):
     else:
         print("[startup] 即梦 API 密钥已加载")
 
+    # Check Gemini API key
+    gak = os.environ.get("GEMINI_API_KEY", "")
+    if not gak:
+        print("[warning] GEMINI_API_KEY 未配置，Nano Banana Pro 不可用")
+    else:
+        print("[startup] Gemini API 密钥已加载")
+
     yield
 
     print("[shutdown] cleaning up")
+
+
+def _cleanup_old_files(directory: str, max_age_days: int = 7):
+    """Delete files older than max_age_days from a directory."""
+    if not os.path.isdir(directory):
+        return
+    cutoff = time.time() - max_age_days * 86400
+    count = 0
+    for filename in os.listdir(directory):
+        filepath = os.path.join(directory, filename)
+        if os.path.isfile(filepath) and filename != ".gitkeep":
+            try:
+                if os.path.getmtime(filepath) < cutoff:
+                    os.remove(filepath)
+                    count += 1
+            except OSError:
+                pass
+    if count > 0:
+        print(f"[startup] cleaned up {count} old files from {directory}")
 
 
 app = FastAPI(title="E-Commerce Image Optimizer", lifespan=lifespan)
@@ -78,6 +109,7 @@ app.include_router(remove_bg.router, prefix="/api", tags=["background-removal"])
 app.include_router(try_on.router, prefix="/api", tags=["virtual-try-on"])
 app.include_router(compose.router, prefix="/api", tags=["image-composition"])
 app.include_router(jimeng.router, prefix="/api", tags=["jimeng-compose"])
+app.include_router(text_template.router, prefix="/api", tags=["text-template"])
 
 
 @app.get("/api/health")
