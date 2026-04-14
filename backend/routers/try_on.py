@@ -8,6 +8,7 @@ from pydantic import BaseModel
 import httpx
 
 from services.gemini_service import GeminiImageService
+from utils.image_utils import url_to_base64
 
 router = APIRouter()
 
@@ -15,7 +16,7 @@ KLING_ACCESS_KEY = os.environ.get("KLING_ACCESS_KEY", "")
 KLING_SECRET_KEY = os.environ.get("KLING_SECRET_KEY", "")
 
 # Nano Banana Pro 配置（复用 jimeng.py 中的环境变量）
-GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "sk-yn3wTAHzJ1vlAMG2L1ofhMkRtsVWr9jAiKeo06R5ua3zdcPJ")
+GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")
 GEMINI_BASE_URL = os.environ.get("GEMINI_BASE_URL", "https://new.apipudding.com")
 GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "[官逆C]Nano banana pro(大香蕉)")
 
@@ -54,33 +55,11 @@ class TryOnRequest(BaseModel):
     category: str = "tops"
 
 
-async def _url_to_base64(url: str) -> str:
-    """Fetch image from URL and return base64 string."""
-    if url.startswith("/"):
-        local_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), url.lstrip("/"))
-        with open(local_path, "rb") as f:
-            return base64.b64encode(f.read()).decode()
-
-    for prefix in ("http://localhost:8000", "http://127.0.0.1:8000"):
-        if url.startswith(prefix):
-            local_path = os.path.join(
-                os.path.dirname(os.path.dirname(__file__)),
-                url[len(prefix):].lstrip("/"),
-            )
-            with open(local_path, "rb") as f:
-                return base64.b64encode(f.read()).decode()
-
-    async with httpx.AsyncClient(timeout=30.0) as client:
-        resp = await client.get(url)
-        resp.raise_for_status()
-        return base64.b64encode(resp.content).decode()
-
-
 @router.post("/try-on")
 async def virtual_try_on(req: TryOnRequest, request: Request):
     """虚拟试穿：使用 Nano Banana Pro 替代 Kling。"""
-    model_b64 = await _url_to_base64(req.model_image_url)
-    garment_b64 = await _url_to_base64(req.garment_image_url)
+    model_b64 = await url_to_base64(req.model_image_url)
+    garment_b64 = await url_to_base64(req.garment_image_url)
 
     service = GeminiImageService(
         api_key=GEMINI_API_KEY,

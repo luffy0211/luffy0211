@@ -1,4 +1,9 @@
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+const API_BASE = process.env.NEXT_PUBLIC_API_URL || (typeof window !== 'undefined' ? window.location.origin : "http://localhost:8000");
+
+/** Return the API base URL (for use in components that need to build URLs) */
+export function getApiBase(): string {
+  return API_BASE;
+}
 
 export async function uploadFile(file: File, category: string = "skus"): Promise<{ id: string; url: string }> {
   const form = new FormData();
@@ -68,6 +73,7 @@ export async function jimengCompose(params: {
   ref_image_url: string;
   model_image_url?: string;
   clothing_desc?: string;
+  category?: string;
   style?: string;
 }): Promise<{ url: string; style: string }> {
   const res = await fetch(`${API_BASE}/api/jimeng/compose`, {
@@ -161,6 +167,7 @@ export async function jimengMain(params: {
   tryon_image_url: string;
   ref_image_url: string;
   clothing_desc?: string;
+  category?: string;
   num_people?: number;
   count?: number;
 }): Promise<{ main_images: string[] }> {
@@ -216,6 +223,7 @@ export async function composeHeroMain(params: {
   scene_image_urls: string[];
   model_image_url?: string;
   clothing_desc?: string;
+  category?: string;
   count?: number;
 }): Promise<{ main_images: string[] }> {
   const res = await fetch(`${API_BASE}/api/jimeng/hero-main`, {
@@ -284,6 +292,88 @@ export async function composeSceneHero(params: {
 export function getFullUrl(path: string): string {
   if (path.startsWith("http")) return path;
   return `${API_BASE}${path}`;
+}
+
+// ── Dance Video API ──
+
+export async function generateDanceVideo(params: {
+  image_url: string;
+  dance_template_id: string;
+  music_id?: string | null;
+  duration?: number;
+  aspect_ratio?: string;
+  quality?: string;
+  prompt?: string;
+}): Promise<{ task_id: string; status: string; message: string }> {
+  const res = await fetch(`${API_BASE}/api/dance/generate`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(params),
+  });
+  if (!res.ok) {
+    const detail = await res.text();
+    throw new Error(`generateDanceVideo failed: ${detail}`);
+  }
+  return res.json();
+}
+
+export async function getDanceTaskStatus(taskId: string): Promise<{
+  task_id: string;
+  status: string;
+  progress: number;
+  video_url: string | null;
+  error: string | null;
+}> {
+  const res = await fetch(`${API_BASE}/api/dance/status/${taskId}`);
+  if (!res.ok) throw new Error(`getDanceTaskStatus failed: ${res.statusText}`);
+  return res.json();
+}
+
+export async function getDanceTemplates(): Promise<
+  Array<{
+    id: string;
+    name: string;
+    preview_url: string;
+    video_url: string;
+    duration: number;
+    description: string;
+  }>
+> {
+  const res = await fetch(`${API_BASE}/api/dance/templates`);
+  if (!res.ok) throw new Error(`getDanceTemplates failed: ${res.statusText}`);
+  return res.json();
+}
+
+export async function getDanceMusic(): Promise<
+  Array<{
+    id: string;
+    name: string;
+    url: string;
+    duration: number;
+    description: string;
+  }>
+> {
+  const res = await fetch(`${API_BASE}/api/dance/music`);
+  if (!res.ok) throw new Error(`getDanceMusic failed: ${res.statusText}`);
+  return res.json();
+}
+
+export async function uploadDanceTemplate(file: File, name?: string): Promise<{ id: string; name: string; preview_url: string; video_url: string }> {
+  const form = new FormData();
+  form.append("file", file);
+  if (name) form.append("name", name);
+  const res = await fetch(`${API_BASE}/api/dance/upload-template`, { method: "POST", body: form });
+  if (!res.ok) throw new Error(`uploadDanceTemplate failed: ${res.statusText}`);
+  return res.json();
+}
+
+export async function uploadDanceMusic(file: File, name?: string): Promise<{ id: string; name: string; url: string }> {
+  const form = new FormData();
+  form.append("file", file);
+  if (name) form.append("name", name);
+  const res = await fetch(`${API_BASE}/api/dance/upload-music`, { method: "POST", body: form });
+  if (!res.ok) throw new Error(`uploadDanceMusic failed: ${res.statusText}`);
+  return res.json();
 }
 
 export async function overlayText(params: {

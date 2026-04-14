@@ -10,6 +10,8 @@ export interface SkuItem {
   error?: string;
   transparentUrl?: string;
   tryOnUrl?: string;
+  currentStep?: string;
+  retryCount?: number;
 }
 
 export interface BatchResult {
@@ -44,3 +46,6 @@ export interface BackgroundItem {
   sceneGroupId?: string;   // 同一组（原图+裁切）共享此 id
   isCrop?: boolean;        // true = 自动裁切生成
 }
+
+// Re-export API types
+export * from './api';

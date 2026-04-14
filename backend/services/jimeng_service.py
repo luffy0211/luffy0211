@@ -19,21 +19,63 @@ REQ_KEY = "jimeng_seedream46_cvtob"
 # ── 互动风格库 ──────────────────────────────────────────────────────────────
 # Google Gemini 最佳实践：用叙事性描述代替关键词堆砌，
 # 描述具体的动作场景而非抽象形容词
+# 全部使用英文以获得最佳生成效果
+# 去掉死板的立正姿势，保留自然活泼的动作
 
-INTERACTION_STYLES = [
-    "站在场景中央自然微笑，一只手轻轻撩动头发，像在拍杂志封面",
-    "背靠着墙壁站立，双手自然放在身前，微微侧头看向镜头",
-    "一边走路一边回头看镜头，步伐轻快自然，像被摄影师叫住回头的瞬间",
-    "双手背在身后站立，微微踮起脚尖，俏皮地歪着头看镜头",
-    "站立着一只手轻轻搭在腰间，另一只手自然下垂，表情甜美自信",
-    "自然站立双手交叠在身前，微微侧身看向镜头，像在拍校园写真",
-    "站立着一只手轻轻托着下巴，歪头露出开心的笑容",
-    "双脚微微交叉站立，一只手轻轻抓着裙摆一角，表情俏皮可爱",
+# 通用动作（适用于所有服装类别）
+UNIVERSAL_POSES = [
+    "standing naturally with one hand lightly touching her hair, the other hand relaxed at her side, with a gentle smile like posing for a magazine cover",
+    "leaning back against the wall casually, hands naturally placed in front, head slightly tilted toward the camera with a sweet expression",
+    "walking and turning back to look at the camera mid-stride, with light and natural steps, like the moment when called by the photographer",
+    "standing with both hands behind her back playfully, slightly on tiptoes, head tilted with a bright smile",
+    "standing with one hand gently resting on her waist, the other hand naturally hanging down, expression sweet and confident",
+    "standing with one hand lightly touching her chin thoughtfully, head tilted with a happy smile, the other hand at her side",
+    "lifting one foot slightly in a light jumping pose, both hands naturally open to maintain balance, expression lively and cheerful",
+    "standing sideways with one hand gently touching her hair, the other hand naturally hanging down, looking back at the camera over her shoulder",
+    "both hands gently folded across her chest, body leaning slightly forward, expression gentle and sweet",
+    "one hand making a heart gesture in front of her chest, the other hand naturally hanging down, expression playful and cute",
+    "crouching down in a cute pose, both hands on her knees, looking up at the camera with a bright smile",
+    "standing with one hand waving hello to the camera, the other hand at her side, expression cheerful and welcoming",
+    "standing with both hands gently clasped in front, body slightly turned to show the side profile, expression calm and elegant",
+    "one hand pointing upward playfully as if discovering something exciting, the other hand at her side, expression surprised and delighted",
+    "standing with arms spread wide open as if ready for a hug, expression warm and inviting",
+    "one hand gently touching her ear as if listening, head tilted, expression curious and attentive",
+    "standing with one leg crossed over the other, both hands relaxed at sides, expression confident and relaxed",
+    "both hands on hips in a playful superhero pose, chin slightly raised, expression bold and confident",
+    "one hand shielding eyes as if looking into the distance, the other hand at her side, expression adventurous",
+    "standing with one hand gently touching her shoulder, the other hand hanging naturally, expression shy and sweet",
+    "both hands making peace signs near her face, expression cheerful and energetic",
+    "one hand gently placed on her chest, the other hand at her side, expression sincere and heartfelt",
+    "standing with one hand reaching out toward the camera as if inviting someone, expression friendly and warm",
+    "both hands clasped together in front as if making a wish, eyes closed with a gentle smile",
+]
+
+# 裙装专属动作（仅适用于连衣裙）
+DRESS_EXCLUSIVE_POSES = [
+    "standing with feet slightly crossed, one hand gently holding a corner of her skirt, expression playful and cute",
+    "turning around with the skirt or hem naturally flowing, expression surprised and delighted, caught mid-spin",
+    "both hands gently pulling the hem of the skirt to show garment details, expression proud and happy, like showing off a new outfit",
+    "one hand lightly lifting the side of the skirt as if doing a curtsy, the other hand at her side, expression graceful and polite",
 ]
 
 
-def pick_random_style() -> str:
-    return random.choice(INTERACTION_STYLES)
+def pick_random_style(clothing_category: str = "tops") -> str:
+    """
+    根据服装类别随机选择合适的动作。
+    
+    Args:
+        clothing_category: 服装类别 (tops, bottoms, suits, loungewear, dresses)
+    
+    Returns:
+        动作描述字符串
+    """
+    # 连衣裙可以使用所有动作
+    if clothing_category == "dresses":
+        all_poses = UNIVERSAL_POSES + DRESS_EXCLUSIVE_POSES
+        return random.choice(all_poses)
+    else:
+        # 其他类别只使用通用动作
+        return random.choice(UNIVERSAL_POSES)
 
 
 def build_prompt(clothing_desc: str, style_desc: str) -> str:
@@ -83,7 +125,9 @@ def build_prompt(clothing_desc: str, style_desc: str) -> str:
         f"- SLEEVES: Exact same length (short/long/3-quarter), cuff style, shoulder seam position.\n"
         f"- CLOSURES: Same buttons (exact count, color, size, spacing), zippers, snaps — all in same positions.\n"
         f"- POCKETS: Same number, shape, position, and pocket flap style.\n"
-        f"- HEMLINE: Same length, same shape (straight, curved, asymmetric).\n"
+        f"- HEMLINE: Same length, same shape (straight, curved, asymmetric). "
+        f"If Image 2 shows pants ending at the ankle, output pants ending at the ankle. "
+        f"If shorts end mid-thigh, output shorts ending mid-thigh. EXACT length match required.\n"
         f"- DECORATIONS: Same embroidery, appliqué, lace trim, ribbons, bows, ruffles, sequins.\n"
         f"- GARMENT SILHOUETTE: Same overall shape — fitted stays fitted, loose stays loose, A-line stays A-line.\n\n"
         f"STRICTLY FORBIDDEN (doing any of these is an unacceptable error):\n"
@@ -93,7 +137,8 @@ def build_prompt(clothing_desc: str, style_desc: str) -> str:
         f"- Replacing a specific print with a generic pattern\n"
         f"- Simplifying complex designs into simpler ones\n"
         f"- 'Improving' or 'stylizing' the clothing design\n"
-        f"- Altering the garment silhouette or proportions\n\n"
+        f"- Altering the garment silhouette or proportions\n"
+        f"- Changing the garment length (pants/shorts/skirt length must match Image 2 exactly)\n\n"
 
         f"BACKGROUND / SCENE PRESERVATION — CRITICAL:\n"
         f"Reproduce the EXACT background from Image 3 with NO modifications. "
@@ -105,11 +150,14 @@ def build_prompt(clothing_desc: str, style_desc: str) -> str:
         f"If Image 3 shows an empty room, the output must show an empty room. "
         f"NEVER hallucinate or invent background elements.\n\n"
 
-        f"FOOTWEAR — MANDATORY:\n"
-        f"The girl MUST be wearing shoes. She should wear cute, age-appropriate children's shoes "
-        f"(such as white sneakers, Mary Jane shoes, canvas shoes, or small leather shoes) "
-        f"that match the style of her outfit. "
-        f"NEVER show bare feet or socks only. Shoes must be clearly visible.\n\n"
+        f"FOOTWEAR — MANDATORY PRESERVATION:\n"
+        f"The girl MUST be wearing the EXACT SAME shoes as shown in Image 1 (the model reference photo). "
+        f"Copy the shoe style, color, and design from Image 1 precisely. "
+        f"If Image 1 shows white sneakers, use white sneakers. "
+        f"If Image 1 shows Mary Jane shoes, use Mary Jane shoes. "
+        f"NEVER change the shoe style or color from what is shown in Image 1. "
+        f"NEVER show bare feet or socks only. "
+        f"The shoes must match Image 1 exactly.\n\n"
 
         f"Composition: SQUARE 1:1 format, full-body shot captured with an 85mm portrait lens, "
         f"the girl is the dominant subject filling most of the frame. "
@@ -123,14 +171,26 @@ def build_prompt(clothing_desc: str, style_desc: str) -> str:
     )
 
 
-def build_main_prompt(clothing_desc: str, num_people: int, arrangement: str) -> str:
+def build_main_prompt(clothing_desc: str, num_people: int, arrangement: str, poses: list[str]) -> str:
     """主图提示词：多人合集电商主图，保留参考场景背景。
 
     遵循 Gemini 最佳实践：
     - 先描述场景保留需求，再描述人物
     - 用具体摄影参数代替"8K超高清"等泛泛修饰
     - 结构化但叙事性的描述
+    
+    Args:
+        clothing_desc: 服装描述
+        num_people: 人数
+        arrangement: 排列方式
+        poses: 每个人的动作描述列表
     """
+    # 构建每个人的动作描述
+    pose_descriptions = []
+    for i, pose in enumerate(poses[:num_people], 1):
+        pose_descriptions.append(f"Girl {i}: {pose}")
+    poses_text = "\n".join(pose_descriptions)
+    
     return (
         f"Using the two provided reference images, create a professional children's fashion hero image "
         f"for an e-commerce product listing. OUTPUT MUST BE SQUARE 1:1 ASPECT RATIO.\n\n"
@@ -160,14 +220,21 @@ def build_main_prompt(clothing_desc: str, num_people: int, arrangement: str) -> 
         f"(such as pink, sky blue, cream white, soft yellow, lavender). "
         f"The girls are {arrangement}.\n\n"
 
+        f"POSES AND ACTIONS — MANDATORY:\n"
+        f"Each girl must have a DISTINCT, LIVELY pose. NO standing stiffly or rigidly. "
+        f"Use these specific poses for each girl:\n"
+        f"{poses_text}\n\n"
+
         f"Clothing requirements: Every garment must be fully visible without obstruction — "
         f"arms hang naturally at the sides, hands are not covering the clothing. "
         f"Each outfit's design details, pattern, and fabric texture must be crisp and clearly distinguishable.\n\n"
 
-        f"FOOTWEAR — MANDATORY:\n"
-        f"Every girl MUST be wearing shoes. They should wear cute, age-appropriate children's shoes "
-        f"(such as white sneakers, Mary Jane shoes, canvas shoes, or small leather shoes) "
-        f"that match the style of their outfits. "
+        f"FOOTWEAR — MANDATORY PRESERVATION:\n"
+        f"Every girl MUST be wearing the EXACT SAME shoes as shown in Image 1 (the model reference photo). "
+        f"Copy the shoe style, color, and design from Image 1 precisely for ALL girls. "
+        f"If Image 1 shows white sneakers, ALL girls wear white sneakers. "
+        f"If Image 1 shows Mary Jane shoes, ALL girls wear Mary Jane shoes. "
+        f"NEVER change the shoe style or color from what is shown in Image 1. "
         f"NEVER show bare feet or socks only. Shoes must be clearly visible on every girl.\n\n"
 
         f"STRICTLY FORBIDDEN:\n"
@@ -176,7 +243,8 @@ def build_main_prompt(clothing_desc: str, num_people: int, arrangement: str) -> 
         f"- Adding ANY background objects not in Image 2 "
         f"(no extra furniture, no plants, no wall decorations, no rugs, no lamps)\n"
         f"- Inventing or hallucinating any element not present in the reference images\n"
-        f"- The girls' hands should be EMPTY unless a reference image shows them holding something\n\n"
+        f"- The girls' hands should be EMPTY unless a reference image shows them holding something\n"
+        f"- Standing stiffly like taking ID photos — every girl must have a natural, lively pose\n\n"
 
         f"Integration: Each girl has a realistic cast shadow on the ground matching the scene's light source. "
         f"Skin tones reflect the ambient environment color. "

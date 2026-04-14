@@ -13,6 +13,8 @@ import urllib.error
 import http.client
 import time
 
+from utils.logging_utils import log_performance, performance_monitor
+
 logger = logging.getLogger(__name__)
 
 DEFAULT_MODEL = "[官逆C]Nano banana pro(大香蕉)"
@@ -83,6 +85,7 @@ class GeminiImageService:
 
         raise RuntimeError(f"API 连接失败 (重试3次): {last_err}")
 
+    @log_performance("Gemini API request")
     async def generate_image(
         self,
         prompt: str,
@@ -100,6 +103,8 @@ class GeminiImageService:
         Returns:
             Base64 encoded image data of the generated result
         """
+        start_time = time.time()
+        
         # Build message content
         content = []
 
@@ -138,6 +143,8 @@ class GeminiImageService:
                     resp_content,
                 )
                 if b64_match:
+                    duration = time.time() - start_time
+                    performance_monitor.record("gemini_generate_image", duration, True)
                     return b64_match.group(1)
 
                 # If no inline image found, check if the whole content is base64
@@ -145,6 +152,8 @@ class GeminiImageService:
                 if resp_content and len(resp_content) > 1000:
                     try:
                         base64.b64decode(resp_content[:100])
+                        duration = time.time() - start_time
+                        performance_monitor.record("gemini_generate_image", duration, True)
                         return resp_content
                     except Exception:
                         pass
@@ -160,6 +169,8 @@ class GeminiImageService:
                     )
                     await asyncio.sleep(5 + attempt * 3)
                 else:
+                    duration = time.time() - start_time
+                    performance_monitor.record("gemini_generate_image", duration, False)
                     raise RuntimeError(f"Nano Banana Pro 生成失败: {e}") from e
 
     async def close(self):

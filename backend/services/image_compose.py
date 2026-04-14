@@ -1,6 +1,8 @@
 import io
 import os
 import random
+
+import numpy as np
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 
 DEFAULT_COMPOSE_SIZE = (1600, 1600)
@@ -91,17 +93,17 @@ def create_gradient_background(
     color_top: tuple[int, int, int] = (240, 240, 245),
     color_bottom: tuple[int, int, int] = (200, 200, 210),
 ) -> bytes:
-    """Create a gradient background image."""
-    img = Image.new("RGB", size)
-    pixels = img.load()
-    for y in range(size[1]):
-        ratio = y / size[1]
-        r = int(color_top[0] * (1 - ratio) + color_bottom[0] * ratio)
-        g = int(color_top[1] * (1 - ratio) + color_bottom[1] * ratio)
-        b = int(color_top[2] * (1 - ratio) + color_bottom[2] * ratio)
-        for x in range(size[0]):
-            pixels[x, y] = (r, g, b)
-
+    """Create a gradient background image using numpy for performance."""
+    w, h = size
+    # Create vertical gradient ratios (h,) -> (h, 1, 1) for broadcasting
+    ratios = np.linspace(0, 1, h, dtype=np.float32).reshape(h, 1, 1)
+    top = np.array(color_top, dtype=np.float32).reshape(1, 1, 3)
+    bottom = np.array(color_bottom, dtype=np.float32).reshape(1, 1, 3)
+    # Broadcast: (h, 1, 3) * (h, w, 3)
+    gradient = (top * (1 - ratios) + bottom * ratios)
+    # Expand to full width
+    arr = np.broadcast_to(gradient, (h, w, 3)).astype(np.uint8)
+    img = Image.fromarray(arr, "RGB")
     buf = io.BytesIO()
     img.save(buf, format="PNG")
     return buf.getvalue()

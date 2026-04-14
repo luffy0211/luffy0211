@@ -51,12 +51,27 @@ export const useAppStore = create<AppState>()(
     (set) => ({
       skus: [],
       addSku: (sku) => set((s) => ({ skus: [...s.skus, sku] })),
-      removeSku: (id) => set((s) => ({ skus: s.skus.filter((x) => x.id !== id) })),
+      removeSku: (id) =>
+        set((s) => {
+          const target = s.skus.find((x) => x.id === id);
+          if (target?.previewUrl) {
+            URL.revokeObjectURL(target.previewUrl);
+          }
+          return { skus: s.skus.filter((x) => x.id !== id) };
+        }),
       updateSku: (id, updates) =>
         set((s) => ({
           skus: s.skus.map((x) => (x.id === id ? { ...x, ...updates } : x)),
         })),
-      clearSkus: () => set({ skus: [], batchResult: null }),
+      clearSkus: () =>
+        set((s) => {
+          s.skus.forEach((sku) => {
+            if (sku.previewUrl) {
+              URL.revokeObjectURL(sku.previewUrl);
+            }
+          });
+          return { skus: [], batchResult: null };
+        }),
 
       selectedCategory: "tops",
       setCategory: (c) => set({ selectedCategory: c }),

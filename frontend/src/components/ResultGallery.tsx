@@ -1,8 +1,9 @@
 "use client";
 
-import { useState, useRef, useCallback, useEffect } from "react";
+import React, { useState, useRef, useCallback, useEffect } from "react";
 import Image from "next/image";
 import { useAppStore } from "@/lib/store";
+import { toast } from "@/lib/toast";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -10,7 +11,7 @@ import {
   DialogContent,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { downloadZip, overlayText, regenerateHero, getFullUrl, applyTemplate } from "@/lib/api";
+import { downloadZip, overlayText, regenerateHero, getFullUrl, applyTemplate, getApiBase } from "@/lib/api";
 import {
   Download,
   PackageOpen,
@@ -314,7 +315,7 @@ function TextEditorDialog({
   // Load templates when dialog opens
   useEffect(() => {
     if (open && templates.length === 0) {
-      fetch('http://localhost:8000/api/text-template/list')
+      fetch(`${getApiBase()}/api/text-template/list`)
         .then(res => res.json())
         .then(data => setTemplates(data.templates || []))
         .catch(err => console.error('Failed to load templates:', err));
@@ -323,13 +324,13 @@ function TextEditorDialog({
 
   const handleGenerateText = async () => {
     if (!selectedTemplate || !userText.trim() || isGenerating) {
-      alert('请选择模板并输入文字');
+      toast.error('请选择模板并输入文字');
       return;
     }
 
     setIsGenerating(true);
     try {
-      const res = await fetch('http://localhost:8000/api/text-template/generate', {
+      const res = await fetch(`${getApiBase()}/api/text-template/generate`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -343,15 +344,15 @@ function TextEditorDialog({
 
       if (data.id) {
         // 添加时间戳防止缓存
-        const fullUrl = `http://localhost:8000${data.url}?t=${Date.now()}`;
+        const fullUrl = `${getApiBase()}${data.url}?t=${Date.now()}`;
         console.log('Generated template URL:', fullUrl); // 调试信息
         setGeneratedTemplateUrl(fullUrl);
       } else {
-        alert(`生成失败: ${data.error || '未知错误'}`);
+        toast.error(`生成失败: ${data.error || '未知错误'}`);
       }
     } catch (err) {
       console.error('Generate error:', err); // 调试信息
-      alert(`生成失败: ${err}`);
+      toast.error(`生成失败: ${err}`);
     } finally {
       setIsGenerating(false);
     }
@@ -362,16 +363,16 @@ function TextEditorDialog({
 
     // Use generated template if available, otherwise use selected template
     const templateUrl = generatedTemplateUrl ||
-      (selectedTemplate ? `http://localhost:8000${templates.find(t => t.id === selectedTemplate)?.url}` : null);
+      (selectedTemplate ? `${getApiBase()}${templates.find(t => t.id === selectedTemplate)?.url}` : null);
 
     if (!templateUrl) {
-      alert('请先选择模板或生成文字');
+      toast.error('请先选择模板或生成文字');
       return;
     }
 
     setIsApplying(true);
     try {
-      const mainImageUrl = imageUrl.startsWith('http') ? imageUrl : `http://localhost:8000${imageUrl}`;
+      const mainImageUrl = imageUrl.startsWith('http') ? imageUrl : `${getApiBase()}${imageUrl}`;
 
       const result = await applyTemplate({
         main_image_url: mainImageUrl,
@@ -386,11 +387,11 @@ function TextEditorDialog({
         onApply(imageIndex, fullUrl);
         onOpenChange(false);
       } else {
-        alert(`应用失败: ${result.error || '未知错误'}`);
+        toast.error(`应用失败: ${result.error || '未知错误'}`);
       }
     } catch (err) {
       console.error("Template apply failed:", err);
-      alert(`应用失败: ${err}`);
+      toast.error(`应用失败: ${err}`);
     } finally {
       setIsApplying(false);
     }
@@ -418,6 +419,21 @@ function TextEditorDialog({
   const handlePreviewMouseUp = () => {
     setIsDragging(false);
   };
+
+  // Calculate template display size to match backend logic
+  // Backend: template_w = main_w * scale
+  // Preview: we need to calculate the actual pixel size
+  const previewContainerRef = useRef<HTMLDivElement>(null);
+  const [previewImageSize, setPreviewImageSize] = useState({ w: 1, h: 1 });
+
+  useEffect(() => {
+    if (!imageUrl) return;
+    const img = document.createElement('img');
+    img.onload = () => {
+      setPreviewImageSize({ w: img.naturalWidth, h: img.naturalHeight });
+    };
+    img.src = imageUrl;
+  }, [imageUrl]);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -452,7 +468,7 @@ function TextEditorDialog({
                   }`}
                 >
                   <img
-                    src={`http://localhost:8000${template.preview}`}
+                    src={`${getApiBase()}${template.preview}`}
                     alt={template.id}
                     className="w-full h-24 object-cover bg-white"
                   />
@@ -505,6 +521,7 @@ function TextEditorDialog({
                 3. 预览效果（点击或拖动调整位置）
               </label>
               <div
+                ref={previewContainerRef}
                 className="relative border rounded overflow-hidden bg-slate-100 cursor-crosshair"
                 style={{ height: '400px' }}
                 onMouseDown={handlePreviewMouseDown}
@@ -516,26 +533,69 @@ function TextEditorDialog({
                   src={imageUrl}
                   alt="Main"
                   className="absolute inset-0 w-full h-full object-contain pointer-events-none"
-                />
-                <div
-                  className="absolute pointer-events-none"
-                  style={{
-                    left: `${position.x * 100}%`,
-                    top: `${position.y * 100}%`,
-                    transform: 'translate(-50%, -50%)',
-                    width: `${scale * 100}%`,
+                  onLoad={(e) => {
+                    const img = e.currentTarget;
+                    setPreviewImageSize({ w: img.naturalWidth, h: img.naturalHeight });
                   }}
-                >
-                  <img
-                    src={generatedTemplateUrl || `http://localhost:8000${templates.find(t => t.id === selectedTemplate)?.url}`}
-                    alt="Template overlay"
-                    className="w-full h-auto"
-                    onError={(e) => {
-                      console.error('Template image failed to load:', e.currentTarget.src);
-                      e.currentTarget.style.border = '2px solid red';
-                    }}
-                  />
-                </div>
+                />
+                {/* Template overlay - positioned to match backend logic exactly */}
+                {previewContainerRef.current && previewImageSize.w > 0 && (
+                  (() => {
+                    // Calculate the actual displayed size of the main image (object-contain)
+                    const containerW = previewContainerRef.current.clientWidth;
+                    const containerH = previewContainerRef.current.clientHeight;
+                    const imageAspect = previewImageSize.w / previewImageSize.h;
+                    const containerAspect = containerW / containerH;
+                    
+                    let displayedImageW: number;
+                    let displayedImageH: number;
+                    let offsetX: number;
+                    let offsetY: number;
+                    
+                    if (imageAspect > containerAspect) {
+                      // Image is wider - fits to width
+                      displayedImageW = containerW;
+                      displayedImageH = containerW / imageAspect;
+                      offsetX = 0;
+                      offsetY = (containerH - displayedImageH) / 2;
+                    } else {
+                      // Image is taller - fits to height
+                      displayedImageH = containerH;
+                      displayedImageW = containerH * imageAspect;
+                      offsetX = (containerW - displayedImageW) / 2;
+                      offsetY = 0;
+                    }
+                    
+                    // Backend logic: template_w = main_image_w * scale
+                    const templateDisplayW = displayedImageW * scale;
+                    
+                    return (
+                      <div
+                        className="absolute pointer-events-none"
+                        style={{
+                          left: `${offsetX + position.x * displayedImageW}px`,
+                          top: `${offsetY + position.y * displayedImageH}px`,
+                          transform: 'translate(-50%, -50%)',
+                          width: `${templateDisplayW}px`,
+                        }}
+                      >
+                        <img
+                          src={generatedTemplateUrl || `${getApiBase()}${templates.find(t => t.id === selectedTemplate)?.url}`}
+                          alt="Template overlay"
+                          style={{
+                            width: '100%',
+                            height: 'auto',
+                            display: 'block',
+                          }}
+                          onError={(e) => {
+                            console.error('Template image failed to load:', e.currentTarget.src);
+                            e.currentTarget.style.border = '2px solid red';
+                          }}
+                        />
+                      </div>
+                    );
+                  })()
+                )}
               </div>
 
               {/* Scale control */}

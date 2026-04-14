@@ -16,6 +16,7 @@ node_modules/
 
 # Next.js
 .next/
+frontend/out/
 
 # Runtime data
 backend/uploads/*
@@ -26,7 +27,26 @@ backend/outputs/*
 # AI models (large binaries)
 backend/models/
 
-# Claude Code
+# Logs
+*.log
+
+# Test files (keep test_dance_api.py as example)
+backend/test_*.py
+!backend/test_dance_api.py
+backend/test_*.txt
+backend/test_*.jpg
+
+# Temp scripts
+backend/generate_*.py
+backend/remove_template_backgrounds.py
+backend/process_template_library.py
+
+# Internal docs (not needed in repo)
+backend/IMPLEMENTATION_SUMMARY.md
+backend/TEXT_TEMPLATE_FEATURE.md
+
+# Factory / Claude
+.factory/
 .claude/
 
 # OS

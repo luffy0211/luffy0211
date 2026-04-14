@@ -12,10 +12,10 @@ load_dotenv(Path(__file__).resolve().parent.parent / ".env", encoding="utf-8")
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
-from routers import remove_bg, try_on, compose, upload, jimeng, text_template
+from routers import remove_bg, try_on, compose, upload, jimeng, text_template, metrics, dance_video
 
 
 @asynccontextmanager
@@ -29,28 +29,19 @@ async def lifespan(app: FastAPI):
     _cleanup_old_files(OUTPUT_DIR, max_age_days=7)
     _cleanup_old_files(UPLOAD_DIR, max_age_days=7)
 
-    # Check Kling API keys
-    ak = os.environ.get("KLING_ACCESS_KEY", "")
-    sk = os.environ.get("KLING_SECRET_KEY", "")
-    if not ak or not sk or ak.startswith("your_"):
-        print("[warning] KLING_ACCESS_KEY / KLING_SECRET_KEY 未配置，虚拟试穿功能不可用")
-    else:
-        print("[startup] Kling API 密钥已加载")
-
-    # Check Volc/Jimeng API keys
-    vak = os.environ.get("VOLC_ACCESS_KEY", "")
-    vsk = os.environ.get("VOLC_SECRET_KEY", "")
-    if not vak or not vsk:
-        print("[warning] VOLC_ACCESS_KEY / VOLC_SECRET_KEY 未配置，即梦场景合成不可用")
-    else:
-        print("[startup] 即梦 API 密钥已加载")
-
     # Check Gemini API key
     gak = os.environ.get("GEMINI_API_KEY", "")
     if not gak:
         print("[warning] GEMINI_API_KEY 未配置，Nano Banana Pro 不可用")
     else:
         print("[startup] Gemini API 密钥已加载")
+
+    # Check Seedance (MuAPI) key
+    mak = os.environ.get("MUAPI_API_KEY", "")
+    if not mak or mak == "your_muapi_key_here":
+        print("[warning] MUAPI_API_KEY 未配置，跳舞视频生成不可用")
+    else:
+        print("[startup] Seedance (MuAPI) 密钥已加载")
 
     yield
 
@@ -78,9 +69,10 @@ def _cleanup_old_files(directory: str, max_age_days: int = 7):
 
 app = FastAPI(title="E-Commerce Image Optimizer", lifespan=lifespan)
 
+_cors_origins = os.environ.get("CORS_ORIGINS", "*").split(",")
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=_cors_origins,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -89,9 +81,16 @@ app.add_middleware(
 @app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception):
     traceback.print_exc()
+    # Only expose error details in debug mode
+    is_debug = os.environ.get("DEBUG", "").lower() in ("1", "true", "yes")
+    if is_debug:
+        return JSONResponse(
+            status_code=500,
+            content={"detail": str(exc), "type": type(exc).__name__},
+        )
     return JSONResponse(
         status_code=500,
-        content={"detail": str(exc), "type": type(exc).__name__},
+        content={"detail": "Internal server error"},
     )
 
 
@@ -104,14 +103,62 @@ os.makedirs(OUTPUT_DIR, exist_ok=True)
 app.mount("/uploads", StaticFiles(directory=UPLOAD_DIR), name="uploads")
 app.mount("/outputs", StaticFiles(directory=OUTPUT_DIR), name="outputs")
 
+# Dance video assets (templates & music)
+ASSETS_DIR = os.path.join(os.path.dirname(__file__), "assets")
+DANCES_DIR = os.path.join(ASSETS_DIR, "dances")
+MUSIC_DIR = os.path.join(ASSETS_DIR, "music")
+os.makedirs(DANCES_DIR, exist_ok=True)
+os.makedirs(MUSIC_DIR, exist_ok=True)
+app.mount("/assets/dances", StaticFiles(directory=DANCES_DIR), name="dance_templates")
+app.mount("/assets/music", StaticFiles(directory=MUSIC_DIR), name="dance_music")
+
+@app.get("/api/health")
+async def health():
+    return {"status": "ok"}
+
+
+# ── Register API routers (BEFORE the catch-all frontend route) ──
 app.include_router(upload.router, prefix="/api", tags=["upload"])
 app.include_router(remove_bg.router, prefix="/api", tags=["background-removal"])
 app.include_router(try_on.router, prefix="/api", tags=["virtual-try-on"])
 app.include_router(compose.router, prefix="/api", tags=["image-composition"])
 app.include_router(jimeng.router, prefix="/api", tags=["jimeng-compose"])
 app.include_router(text_template.router, prefix="/api", tags=["text-template"])
+app.include_router(metrics.router, prefix="/api", tags=["metrics"])
+app.include_router(dance_video.router, prefix="/api", tags=["dance-video"])
 
 
-@app.get("/api/health")
-async def health():
-    return {"status": "ok"}
+# ── Serve Next.js static export (frontend/out) ──
+# IMPORTANT: This catch-all route MUST be registered LAST, after all API routers.
+FRONTEND_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "frontend", "out")
+if os.path.isdir(FRONTEND_DIR):
+    # Serve static assets (_next/*, fonts/*, etc.)
+    app.mount("/_next", StaticFiles(directory=os.path.join(FRONTEND_DIR, "_next")), name="frontend_next")
+    # Serve other static files (favicon, fonts, etc.)
+    fonts_dir = os.path.join(FRONTEND_DIR, "fonts")
+    if os.path.isdir(fonts_dir):
+        app.mount("/fonts", StaticFiles(directory=fonts_dir), name="frontend_fonts")
+
+    # Catch-all: serve SPA index.html for non-API, non-static paths
+    @app.api_route("/{full_path:path}", methods=["GET"], include_in_schema=False)
+    async def serve_frontend(full_path: str):
+        """Serve frontend SPA - try exact file first, then fallback to index.html."""
+        # Skip API and existing mount paths
+        if full_path.startswith(("api/", "uploads/", "outputs/", "assets/", "_next/", "fonts/")):
+            return JSONResponse(status_code=404, content={"detail": "Not found"})
+
+        # Try exact file (e.g., favicon.ico, file.svg)
+        file_path = os.path.join(FRONTEND_DIR, full_path)
+        if os.path.isfile(file_path):
+            return FileResponse(file_path)
+
+        # Fallback to index.html (SPA)
+        index_path = os.path.join(FRONTEND_DIR, "index.html")
+        if os.path.isfile(index_path):
+            return FileResponse(index_path, media_type="text/html")
+
+        return JSONResponse(status_code=404, content={"detail": "Not found"})
+
+    print(f"[startup] Frontend static files served from: {FRONTEND_DIR}")
+else:
+    print(f"[startup] Frontend not found at {FRONTEND_DIR}, run 'cd frontend && npm run build' first")

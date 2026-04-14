@@ -4,17 +4,18 @@ import base64
 import io
 import asyncio
 import logging
-import imghdr
 
 from fastapi import APIRouter, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from PIL import Image
 
 import httpx
 
 from services.gemini_service import GeminiImageService
+from utils.image_utils import url_to_base64, ensure_square_and_compress
 from services.jimeng_service import (
-    INTERACTION_STYLES,
+    UNIVERSAL_POSES,
+    DRESS_EXCLUSIVE_POSES,
     pick_random_style,
     build_prompt,
     build_main_prompt,
@@ -64,6 +65,16 @@ AI_SKU_WHITE_BG_PROMPT = (
 )
 
 
+def _detect_image_format(image_bytes: bytes) -> str:
+    """Detect image format using PIL instead of deprecated imghdr."""
+    try:
+        img = Image.open(io.BytesIO(image_bytes))
+        fmt = (img.format or "PNG").lower()
+        return "jpg" if fmt == "jpeg" else fmt
+    except Exception:
+        return "png"
+
+
 def _get_gemini_service() -> GeminiImageService:
     return GeminiImageService(
         api_key=GEMINI_API_KEY,
@@ -80,122 +91,8 @@ def _resize_image(img: Image.Image, max_size: int) -> Image.Image:
     return img.resize((int(w * ratio), int(h * ratio)), Image.LANCZOS)
 
 
-def _normalize_image(image_bytes: bytes) -> bytes:
-    """Preserve original bytes when possible; only recompress if oversized."""
-    if len(image_bytes) <= MAX_FILE_BYTES:
-        return image_bytes
-
-    img = Image.open(io.BytesIO(image_bytes))
-    has_alpha = "A" in img.getbands()
-
-    if has_alpha:
-        img = _resize_image(img.convert("RGBA"), MAX_IMAGE_SIZE)
-        for compress_level in (1, 3, 6, 9):
-            buf = io.BytesIO()
-            img.save(buf, format="PNG", optimize=True, compress_level=compress_level)
-            if buf.tell() <= MAX_FILE_BYTES:
-                return buf.getvalue()
-    else:
-        img = _resize_image(img.convert("RGB"), MAX_IMAGE_SIZE)
-        for quality in (96, 94, 92, 90, 88, 85):
-            buf = io.BytesIO()
-            img.save(buf, format="JPEG", quality=quality, optimize=True)
-            if buf.tell() <= MAX_FILE_BYTES:
-                return buf.getvalue()
-
-    buf = io.BytesIO()
-    if has_alpha:
-        img.save(buf, format="PNG", optimize=True, compress_level=9)
-    else:
-        img.save(buf, format="JPEG", quality=85, optimize=True)
-    return buf.getvalue()
-
-
-async def _url_to_base64(url: str) -> str:
-    """Fetch image from URL, compress, and return base64 string."""
-    if url.startswith("/"):
-        local_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), url.lstrip("/"))
-        with open(local_path, "rb") as f:
-            raw = f.read()
-    else:
-        for prefix in ("http://localhost:8000", "http://127.0.0.1:8000"):
-            if url.startswith(prefix):
-                local_path = os.path.join(
-                    os.path.dirname(os.path.dirname(__file__)),
-                    url[len(prefix):].lstrip("/"),
-                )
-                with open(local_path, "rb") as f:
-                    raw = f.read()
-                break
-        else:
-            async with httpx.AsyncClient(timeout=30.0) as client:
-                resp = await client.get(url)
-                resp.raise_for_status()
-                raw = resp.content
-
-    normalized = _normalize_image(raw)
-    return base64.b64encode(normalized).decode()
-
-
 MAX_RETRIES = 2
 MAX_OUTPUT_BYTES = 3 * 1024 * 1024  # 3MB
-
-
-def _ensure_square_and_compress(image_bytes: bytes) -> bytes:
-    """Post-process: center-crop to 1:1 square and compress to < 3MB."""
-    img = Image.open(io.BytesIO(image_bytes))
-    w, h = img.size
-
-    # Center-crop to square
-    if w != h:
-        side = min(w, h)
-        left = (w - side) // 2
-        top = (h - side) // 2
-        img = img.crop((left, top, left + side, top + side))
-
-    has_alpha = "A" in img.getbands()
-
-    # If already small enough, just re-save as square
-    buf = io.BytesIO()
-    if has_alpha:
-        img.save(buf, format="PNG", optimize=True)
-    else:
-        img = img.convert("RGB")
-        img.save(buf, format="JPEG", quality=95, optimize=True)
-
-    if buf.tell() <= MAX_OUTPUT_BYTES:
-        return buf.getvalue()
-
-    # Too large — progressively compress
-    if has_alpha:
-        # PNG: reduce resolution
-        for max_dim in (2048, 1600, 1200, 1024):
-            if img.size[0] > max_dim:
-                img = img.resize((max_dim, max_dim), Image.LANCZOS)
-            buf = io.BytesIO()
-            img.save(buf, format="PNG", optimize=True, compress_level=9)
-            if buf.tell() <= MAX_OUTPUT_BYTES:
-                return buf.getvalue()
-    else:
-        # JPEG: reduce quality, then resolution
-        for quality in (92, 88, 85, 80, 75):
-            buf = io.BytesIO()
-            img.save(buf, format="JPEG", quality=quality, optimize=True)
-            if buf.tell() <= MAX_OUTPUT_BYTES:
-                return buf.getvalue()
-        # Still too large — reduce resolution
-        for max_dim in (2048, 1600, 1200, 1024):
-            if img.size[0] > max_dim:
-                img = img.resize((max_dim, max_dim), Image.LANCZOS)
-            buf = io.BytesIO()
-            img.save(buf, format="JPEG", quality=85, optimize=True)
-            if buf.tell() <= MAX_OUTPUT_BYTES:
-                return buf.getvalue()
-
-    # Final fallback
-    buf = io.BytesIO()
-    img.save(buf, format="JPEG", quality=75, optimize=True)
-    return buf.getvalue()
 
 
 async def _save_b64_image(image_b64: str, suffix: str) -> str:
@@ -203,10 +100,9 @@ async def _save_b64_image(image_b64: str, suffix: str) -> str:
     result_bytes = base64.b64decode(image_b64)
 
     # Post-process: square crop + size limit
-    result_bytes = _ensure_square_and_compress(result_bytes)
+    result_bytes = ensure_square_and_compress(result_bytes)
 
-    detected = imghdr.what(None, result_bytes) or "png"
-    ext = "jpg" if detected == "jpeg" else detected
+    ext = _detect_image_format(result_bytes)
 
     output_id = str(uuid.uuid4())[:8]
     filename = f"{output_id}_{suffix}.{ext}"
@@ -227,10 +123,9 @@ async def _download_and_save(result_url: str, suffix: str) -> str:
         result_bytes = base64.b64decode(result_url)
 
     # Post-process: square crop + size limit
-    result_bytes = _ensure_square_and_compress(result_bytes)
+    result_bytes = ensure_square_and_compress(result_bytes)
 
-    detected = imghdr.what(None, result_bytes) or "jpg"
-    ext = "jpg" if detected == "jpeg" else detected
+    ext = _detect_image_format(result_bytes)
 
     output_id = str(uuid.uuid4())[:8]
     filename = f"{output_id}_{suffix}.{ext}"
@@ -249,22 +144,23 @@ class JimengComposeRequest(BaseModel):
     ref_image_url: str
     model_image_url: str = ""      # 原始模特照片，用于面部锚定
     clothing_desc: str = "衣服"
+    category: str = "tops"         # 服装类别
     style: str = ""
 
 
 @router.post("/jimeng/compose")
 async def jimeng_compose(req: JimengComposeRequest):
     """Scene composition: try-on result + reference background (+ model face anchor) → AI scene image."""
-    tryon_b64 = await _url_to_base64(req.tryon_image_url)
-    ref_b64 = await _url_to_base64(req.ref_image_url)
+    tryon_b64 = await url_to_base64(req.tryon_image_url)
+    ref_b64 = await url_to_base64(req.ref_image_url)
 
-    style = req.style or pick_random_style()
+    style = req.style or pick_random_style(req.category)
     prompt = build_prompt(req.clothing_desc, style)
 
     # Build reference image list: model face anchor (if provided) + try-on + background
     ref_images = []
     if req.model_image_url:
-        model_b64 = await _url_to_base64(req.model_image_url)
+        model_b64 = await url_to_base64(req.model_image_url)
         ref_images.append(model_b64)
     ref_images.append(tryon_b64)
     ref_images.append(ref_b64)
@@ -285,7 +181,7 @@ async def jimeng_compose(req: JimengComposeRequest):
 @router.get("/jimeng/poses")
 async def get_poses():
     """Return the interaction styles library."""
-    return {"poses": INTERACTION_STYLES}
+    return {"poses": UNIVERSAL_POSES + DRESS_EXCLUSIVE_POSES}
 
 
 class JimengWhiteRequest(BaseModel):
@@ -296,7 +192,7 @@ class JimengWhiteRequest(BaseModel):
 @router.post("/jimeng/white")
 async def jimeng_white(req: JimengWhiteRequest):
     """Generate AI white-background ecommerce image from try-on result."""
-    tryon_b64 = await _url_to_base64(req.tryon_image_url)
+    tryon_b64 = await url_to_base64(req.tryon_image_url)
 
     prompt = build_white_bg_prompt(req.clothing_desc)
 
@@ -317,15 +213,16 @@ class JimengMainRequest(BaseModel):
     tryon_image_url: str
     ref_image_url: str
     clothing_desc: str = "衣服"
-    num_people: int = 3
-    count: int = 4
+    category: str = "tops"  # tops, bottoms, suits, loungewear, dresses
+    num_people: int = Field(default=3, ge=1, le=5)
+    count: int = Field(default=4, ge=1, le=8)
 
 
 @router.post("/jimeng/main")
 async def jimeng_main(req: JimengMainRequest):
     """Generate main hero images using Nano Banana Pro."""
-    tryon_b64 = await _url_to_base64(req.tryon_image_url)
-    ref_b64 = await _url_to_base64(req.ref_image_url)
+    tryon_b64 = await url_to_base64(req.tryon_image_url)
+    ref_b64 = await url_to_base64(req.ref_image_url)
 
     service = _get_gemini_service()
 
@@ -333,7 +230,9 @@ async def jimeng_main(req: JimengMainRequest):
         main_urls = []
         for i in range(req.count):
             arrangement = pick_random_arrangement()
-            prompt = build_main_prompt(req.clothing_desc, req.num_people, arrangement)
+            # 为每个人根据服装类别随机选择不同的动作
+            poses = [pick_random_style(req.category) for _ in range(req.num_people)]
+            prompt = build_main_prompt(req.clothing_desc, req.num_people, arrangement, poses)
 
             result_b64 = await service.generate_image(
                 prompt=prompt,
@@ -370,26 +269,43 @@ HERO_PROMPT_VARIANTS = [
         "shown from upper thighs up (large three-quarter shot), VERY LARGE and close to the camera — "
         "she should DOMINATE the image and her outfit details must be clearly visible. "
         "Her head should be near the TOP EDGE and her body fills most of the left half.\n\n"
-        "Supporting girls are on the RIGHT as full-body shots, ~70% of the hero's height, "
-        "each with a thin white outline border around her figure. "
+
+        "EXACTLY 2 supporting girls are on the RIGHT as full-body shots. "
+        "BOTH supporting girls must be the SAME HEIGHT — approximately 70% of the hero's height. "
+        "Each supporting girl has a thin white outline border around her figure. "
         "CRITICAL: ALL supporting girls' feet MUST touch the VERY BOTTOM EDGE of the canvas — "
         "absolutely NO gap or empty space below their feet. Their shoe soles sit exactly on the bottom border.\n\n"
 
         "ABSOLUTE RULES:\n"
-        "1. FACE: Every girl = SAME Chinese little girl from Image 1. Same face shape, eyes, nose, lips. "
+        "1. PEOPLE COUNT: EXACTLY 3 people total. 1 hero + 2 supporting = 3. Count before generating.\n"
+        "2. FACE: Every girl = SAME Chinese little girl from Image 1. Same face shape, eyes, nose, lips. "
         "Only expression may differ. Must look authentically Chinese.\n"
-        "2. CLOTHING: Each girl's outfit is COPIED exactly from her scene image — same color, pattern, "
+        "3. CLOTHING: Each girl's outfit is COPIED exactly from her scene image — same color, pattern, "
         "collar, sleeves, buttons, pockets, hemline, decorations. Do NOT redesign or simplify.\n"
-        "3. POSE: All girls STANDING UPRIGHT only. No spinning, sitting, crouching, or extreme bending. "
+        "4. POSE: All girls STANDING UPRIGHT only. No spinning, sitting, crouching, or extreme bending. "
         "Clothing must hang naturally as in the scene images.\n"
-        "4. SHOES: Every girl wears cute children's shoes (sneakers, Mary Janes, etc.). Never barefoot.\n"
-        "5. BACKGROUND: Use Image 2's scene background for the entire image. "
+        "5. SHOES: Every girl wears white sneakers or white canvas shoes. Never barefoot. "
+        "All shoes must be the SAME style and color (white) for consistency.\n"
+        "6. SIZE CONSISTENCY: The 2 supporting girls on the right must be the SAME SIZE as each other. "
+        "Both should be 70% of the hero's height. No size variation between supporting girls.\n"
+        "7. BACKGROUND: Use Image 2's scene background for the entire image. "
         "Do NOT add ANY objects, props, furniture, toys, plants, flowers, balloons, bags, "
         "or decorations that are NOT visible in Image 2. "
         "The background must be a FAITHFUL reproduction of Image 2's environment — "
         "NEVER hallucinate or invent background elements.\n"
-        "6. HANDS: All girls' hands must be EMPTY. Do NOT add any props, accessories, bags, "
+        "8. HANDS: All girls' hands must be EMPTY. Do NOT add any props, accessories, bags, "
         "flowers, toys, or objects in their hands unless those items appear in the reference images.\n\n"
+
+        "NEGATIVE PROMPT (things you must NEVER generate):\n"
+        "- More than 3 people in the image\n"
+        "- Fewer than 3 people in the image\n"
+        "- Supporting girls of different heights/sizes\n"
+        "- Bare feet or socks without shoes\n"
+        "- Different shoe styles or colors between girls\n"
+        "- Props or objects in hands (bags, toys, flowers, etc.)\n"
+        "- Background objects not in Image 2 (furniture, plants, decorations)\n"
+        "- Sitting, crouching, or non-standing poses\n"
+        "- Gaps between feet and bottom edge\n\n"
 
         "Photography: 35mm wide-angle, children's fashion campaign, natural lighting, "
         "suitable for Douyin/Taobao main product listing."
@@ -398,18 +314,20 @@ HERO_PROMPT_VARIANTS = [
 
 
 class HeroMainRequest(BaseModel):
-    scene_image_urls: list[str]   # SKU scene images (each has one girl in a scene)
+    scene_image_urls: list[str] = Field(..., min_length=1, max_length=10)  # SKU scene images (each has one girl in a scene)
     model_image_url: str = ""     # 模特原始照片，面部锚定
     clothing_desc: str = "衣服"   # 服装描述
-    count: int = 4                # how many hero images to generate
+    category: str = "tops"        # 服装类别
+    count: int = Field(default=4, ge=1, le=8)  # how many hero images to generate
 
 
 class HeroRegenerateRequest(BaseModel):
     """Regenerate a single hero image."""
-    scene_image_urls: list[str]
+    scene_image_urls: list[str] = Field(..., min_length=1, max_length=10)
     model_image_url: str = ""
     clothing_desc: str = "衣服"
-    index: int = 0                # which hero (0-3) to regenerate
+    category: str = "tops"
+    index: int = Field(default=0, ge=0, le=7)  # which hero (0-7) to regenerate
 
 
 # ── Hero 生成核心函数 ──
@@ -421,29 +339,30 @@ async def _build_hero_ref_images(
     """
     Build reference image list for hero generation.
 
-    Strategy to minimize drift:
+    Strategy to minimize drift (especially for image 4):
     - Image 1: face anchor (always the same)
     - Image 2: hero scene (always scene[0] for consistency)
-    - Image 3+: max 2 supporting scenes (rotated for variety)
+    - Image 3+: FIXED 2 supporting scenes (always scene[1] and scene[2] if available)
+    
+    By using the SAME reference images for all 4 hero generations,
+    we minimize drift and ensure consistency.
 
     Total ref images: 2-4 (face + hero + 0-2 support)
     """
     hero_scene = scene_b64_list[0]
 
-    # Supporting scenes: rotate for variety, max 2
+    # Supporting scenes: ALWAYS use the first 2 available (no rotation)
+    # This ensures all 4 hero images see the exact same reference images
     support_pool = scene_b64_list[1:] if len(scene_b64_list) > 1 else []
-    if support_pool:
-        start = index % len(support_pool)
-        rotated = support_pool[start:] + support_pool[:start]
-        support = rotated[:2]
-    else:
-        support = []
+    support = support_pool[:2]  # Take first 2 only, no rotation
 
     ref_images = []
     if model_b64:
         ref_images.append(model_b64)
     ref_images.append(hero_scene)
     ref_images.extend(support)
+    
+    logger.info(f"Hero {index+1}: using {len(ref_images)} ref images (face={bool(model_b64)}, hero=1, support={len(support)})")
     return ref_images
 
 
@@ -451,32 +370,81 @@ async def _generate_single_hero(
     service,
     ref_images: list[str],
     index: int,
-    max_attempts: int = 2,
+    max_attempts: int = 3,  # 增加到3次尝试
 ) -> str:
     """
     Generate one hero image with retry on failure.
     Each attempt uses the same prompt and refs for consistency.
+    Includes validation to detect quality issues.
+    
+    Special handling for index 3 (4th image): extra validation and retries.
     """
-    prompt = HERO_PROMPT_VARIANTS[0]  # 唯一变体：左大右2小
+    from utils.image_validator import ImageValidator
+    
+    # 第4张图使用增强的 prompt
+    is_fourth_image = (index == 3)
+    if is_fourth_image:
+        # 为第4张图添加额外的约束
+        prompt = HERO_PROMPT_VARIANTS[0] + (
+            "\n\nEXTRA CRITICAL FOR THIS IMAGE:\n"
+            "This is the 4th image in a series. You MUST maintain PERFECT consistency with the previous 3 images.\n"
+            "COUNT CAREFULLY: Generate EXACTLY 3 people. Not 2, not 4, not 5. EXACTLY 3.\n"
+            "If you are unsure, COUNT AGAIN before generating.\n"
+            "1 HERO girl on the left + 2 SUPPORTING girls on the right = 3 TOTAL.\n"
+            "Do NOT add any extra people, even partially visible in the background.\n"
+            "Do NOT add the original model photo as a 4th person.\n"
+            "The reference images are for COPYING clothing and face, NOT for adding extra people."
+        )
+    else:
+        prompt = HERO_PROMPT_VARIANTS[0]
+    
+    validator = ImageValidator()
+    
+    # 第4张图使用更严格的验证
+    min_confidence = 0.7 if is_fourth_image else 0.6
 
     last_err = None
     for attempt in range(max_attempts):
         try:
             logger.info(f"hero [{index+1}] attempt {attempt+1}/{max_attempts}, "
-                        f"ref_count={len(ref_images)}")
+                        f"ref_count={len(ref_images)}, is_fourth={is_fourth_image}")
             result_b64 = await service.generate_image(
                 prompt=prompt,
                 ref_images_b64=ref_images,
                 max_retries=MAX_RETRIES,
             )
-            local_url = await _save_b64_image(result_b64, f"hero_{index+1}")
-            logger.info(f"hero [{index+1}] attempt {attempt+1} succeeded: {local_url}")
-            return local_url
+            
+            # 验证生成结果
+            validation = validator.validate_hero_image(result_b64)
+            logger.info(f"hero [{index+1}] validation: valid={validation['valid']}, "
+                       f"confidence={validation['confidence']:.2f}, "
+                       f"issues={validation['issues']}")
+            
+            # 如果验证通过或置信度足够高，接受结果
+            if validation['valid'] or validation['confidence'] >= min_confidence:
+                local_url = await _save_b64_image(result_b64, f"hero_{index+1}")
+                logger.info(f"hero [{index+1}] attempt {attempt+1} succeeded: {local_url}")
+                return local_url
+            else:
+                # 验证失败，记录并重试
+                logger.warning(f"hero [{index+1}] attempt {attempt+1} validation failed: {validation['issues']}")
+                if attempt < max_attempts - 1:
+                    # 第4张图失败时等待更长时间再重试
+                    wait_time = 8 if is_fourth_image else 5
+                    await asyncio.sleep(wait_time)
+                    continue
+                else:
+                    # 最后一次尝试，即使验证失败也保存
+                    local_url = await _save_b64_image(result_b64, f"hero_{index+1}")
+                    logger.warning(f"hero [{index+1}] final attempt with issues: {local_url}")
+                    return local_url
+                    
         except Exception as e:
             last_err = e
             logger.warning(f"hero [{index+1}] attempt {attempt+1} failed: {e}")
             if attempt < max_attempts - 1:
-                await asyncio.sleep(5)
+                wait_time = 8 if is_fourth_image else 5
+                await asyncio.sleep(wait_time)
 
     raise RuntimeError(f"Hero {index+1} 生成失败 ({max_attempts} 次): {last_err}")
 
@@ -489,11 +457,11 @@ async def jimeng_hero_main(req: HeroMainRequest):
 
     model_b64 = None
     if req.model_image_url:
-        model_b64 = await _url_to_base64(req.model_image_url)
+        model_b64 = await url_to_base64(req.model_image_url)
 
     scene_b64_list = []
     for url in req.scene_image_urls:
-        b64 = await _url_to_base64(url)
+        b64 = await url_to_base64(url)
         scene_b64_list.append(b64)
 
     service = _get_gemini_service()
@@ -518,11 +486,11 @@ async def jimeng_hero_regenerate(req: HeroRegenerateRequest):
 
     model_b64 = None
     if req.model_image_url:
-        model_b64 = await _url_to_base64(req.model_image_url)
+        model_b64 = await url_to_base64(req.model_image_url)
 
     scene_b64_list = []
     for url in req.scene_image_urls:
-        b64 = await _url_to_base64(url)
+        b64 = await url_to_base64(url)
         scene_b64_list.append(b64)
 
     service = _get_gemini_service()
@@ -543,7 +511,7 @@ class JimengRembgRequest(BaseModel):
 @router.post("/jimeng/rembg")
 async def jimeng_rembg(req: JimengRembgRequest):
     """Use Nano Banana Pro to remove background from an image."""
-    image_b64 = await _url_to_base64(req.image_url)
+    image_b64 = await url_to_base64(req.image_url)
 
     service = _get_gemini_service()
     try:
@@ -567,7 +535,7 @@ class JimengSkuWhiteRequest(BaseModel):
 @router.post("/jimeng/sku-white")
 async def jimeng_sku_white(req: JimengSkuWhiteRequest):
     """Generate a clean white-background garment image using Nano Banana Pro."""
-    image_b64 = await _url_to_base64(req.image_url)
+    image_b64 = await url_to_base64(req.image_url)
 
     service = _get_gemini_service()
     try:

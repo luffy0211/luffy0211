@@ -53,8 +53,14 @@ class RembgService:
         output_image.save(buf, format="PNG")
         return buf.getvalue()
 
-    def remove_background_bria(self, image_bytes: bytes) -> bytes:
-        """Remove background using BiRefNet (open-source), return transparent PNG"""
+    def remove_background_bria(self, image_bytes: bytes, high_quality: bool = True) -> bytes:
+        """
+        Remove background using BiRefNet (open-source), return transparent PNG
+        
+        Args:
+            image_bytes: Input image bytes
+            high_quality: If True, use higher resolution and post-processing for better quality
+        """
         try:
             # Load model
             model = self._load_birefnet_model()
@@ -63,7 +69,9 @@ class RembgService:
             image = Image.open(io.BytesIO(image_bytes)).convert('RGB')
             original_size = image.size
 
-            image_size = (1024, 1024)
+            # Use higher resolution for better quality
+            image_size = (1024, 1024) if not high_quality else (2048, 2048)
+            
             transform_image = transforms.Compose([
                 transforms.Resize(image_size),
                 transforms.ToTensor(),
@@ -72,17 +80,39 @@ class RembgService:
 
             # Inference
             input_images = transform_image(image).unsqueeze(0).to(self._device)
-
-            # Convert to float32 to avoid dtype issues
             input_images = input_images.float()
 
             with torch.no_grad():
                 preds = model(input_images)[-1].sigmoid().cpu()
 
-            # Post-process
+            # Post-process mask
             pred = preds[0].squeeze()
             pred_pil = transforms.ToPILImage()(pred)
-            mask = pred_pil.resize(original_size)
+            
+            # Resize mask back to original size with high-quality resampling
+            mask = pred_pil.resize(original_size, Image.Resampling.LANCZOS)
+            
+            if high_quality:
+                # Apply advanced post-processing for better edges
+                import numpy as np
+                from scipy import ndimage
+                
+                mask_array = np.array(mask).astype(np.float32) / 255.0
+                
+                # 1. Smooth edges slightly to reduce jaggedness
+                mask_array = ndimage.gaussian_filter(mask_array, sigma=0.5)
+                
+                # 2. Apply adaptive thresholding to preserve fine details
+                # Keep strong foreground (>0.8) and strong background (<0.2) as-is
+                # Smooth the transition zone (0.2-0.8)
+                mask_array = np.where(mask_array > 0.8, 1.0, mask_array)
+                mask_array = np.where(mask_array < 0.2, 0.0, mask_array)
+                
+                # 3. Enhance edge contrast
+                mask_array = np.clip(mask_array * 1.1, 0, 1)
+                
+                # Convert back to PIL
+                mask = Image.fromarray((mask_array * 255).astype(np.uint8))
 
             # Apply transparent background
             image = Image.open(io.BytesIO(image_bytes)).convert('RGBA')
@@ -91,10 +121,20 @@ class RembgService:
             # Convert to bytes
             buf = io.BytesIO()
             image.save(buf, format='PNG')
+            
+            # Clear GPU cache to prevent memory leak
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
+            
             return buf.getvalue()
 
         except Exception as e:
             print(f"[BiRefNet] Error: {e}, falling back to rembg")
             import traceback
             traceback.print_exc()
+            
+            # Clear GPU cache on error
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
+            
             return self.remove_background(image_bytes)

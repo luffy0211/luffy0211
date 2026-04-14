@@ -5,27 +5,27 @@ import asyncio
 from pathlib import Path
 from PIL import Image
 import io
-import requests
+import httpx
 
-from fastapi import APIRouter
-from pydantic import BaseModel
+from fastapi import APIRouter, Request
+from pydantic import BaseModel, Field
 
 from services.gemini_service import GeminiImageService
-from services.rembg_service import RembgService
 
 router = APIRouter(prefix="/text-template")
 
 # Gemini 配置
-GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "sk-yn3wTAHzJ1vlAMG2L1ofhMkRtsVWr9jAiKeo06R5ua3zdcPJ")
+GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")
 GEMINI_BASE_URL = os.environ.get("GEMINI_BASE_URL", "https://new.apipudding.com")
-GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "[官逆C]Nano banana pro(大香蕉)")
+GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "")
 
 OUTPUT_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "outputs")
 TEMPLATE_DIR = os.path.join(OUTPUT_DIR, "template_library")
 os.makedirs(TEMPLATE_DIR, exist_ok=True)
 
 # 参考设计图路径
-REFERENCE_IMAGE_PATH = "C:\\Users\\Administrator\\Pictures\\export.png"
+REFERENCE_IMAGE_PATH = os.path.join(os.path.dirname(os.path.dirname(__file__)), "assets", "reference", "export.png")
+os.makedirs(os.path.dirname(REFERENCE_IMAGE_PATH), exist_ok=True)
 
 
 def build_template_prompt(text_lines: list[str], has_template: bool = False) -> str:
@@ -78,12 +78,12 @@ def build_template_prompt(text_lines: list[str], has_template: bool = False) -> 
 
 
 class GenerateTemplateRequest(BaseModel):
-    text_lines: list[str]
+    text_lines: list[str] = Field(..., min_length=1, max_length=10)
     template_id: str = None  # Optional: reference template ID
 
 
 @router.post("/generate")
-async def generate_template(req: GenerateTemplateRequest):
+async def generate_template(req: GenerateTemplateRequest, request: Request):
     """生成用户自定义文字的模板。"""
 
     # 加载参考图
@@ -124,7 +124,7 @@ async def generate_template(req: GenerateTemplateRequest):
         result_bytes = base64.b64decode(result_b64)
 
         # 使用 BRIA RMBG 2.0 去除背景
-        rembg_service = RembgService()
+        rembg_service = request.app.state.rembg
         transparent_bytes = rembg_service.remove_background_bria(result_bytes)
 
         # 保存透明 PNG
@@ -170,9 +170,9 @@ async def list_templates():
 class ApplyTemplateRequest(BaseModel):
     main_image_url: str
     template_url: str
-    position_x: float = 0.5  # 0-1, center of template
-    position_y: float = 0.15  # 0-1, near top
-    scale: float = 0.4  # relative to main image width
+    position_x: float = Field(default=0.5, ge=0, le=1)  # 0-1, center of template
+    position_y: float = Field(default=0.15, ge=0, le=1)  # 0-1, near top
+    scale: float = Field(default=0.4, ge=0.05, le=1.0)  # relative to main image width
 
 
 @router.post("/apply")
@@ -197,7 +197,7 @@ async def apply_template(req: ApplyTemplateRequest):
                 return Image.open(local_path).convert("RGBA")
             else:
                 # Remote file - download
-                resp = requests.get(url, timeout=10)
+                resp = httpx.get(url, timeout=10.0)
                 resp.raise_for_status()
                 return Image.open(io.BytesIO(resp.content)).convert("RGBA")
 
@@ -205,15 +205,19 @@ async def apply_template(req: ApplyTemplateRequest):
         main_img = load_image(req.main_image_url)
         template_img = load_image(req.template_url)
 
-        # Calculate template size based on scale
+        # Calculate template size based on scale (scale is relative to main image width)
         main_w, main_h = main_img.size
         template_w = int(main_w * req.scale)
         template_h = int(template_img.height * (template_w / template_img.width))
         template_resized = template_img.resize((template_w, template_h), Image.Resampling.LANCZOS)
 
-        # Calculate position (position_x/y is center of template)
+        # Calculate position (position_x/y is center of template, 0-1 range)
         paste_x = int(req.position_x * main_w - template_w / 2)
         paste_y = int(req.position_y * main_h - template_h / 2)
+        
+        print(f"[DEBUG] Main image size: {main_w}x{main_h}")
+        print(f"[DEBUG] Template size: {template_w}x{template_h}")
+        print(f"[DEBUG] Position: ({req.position_x}, {req.position_y}) -> paste at ({paste_x}, {paste_y})")
 
         # Composite
         result = main_img.copy()

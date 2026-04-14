@@ -113,6 +113,7 @@ export function GenerationPanel() {
       // Each SKU is isolated: one failure won't kill the batch.
       // White-bg pre-processing skipped for speed — use original image directly.
       const totalSkus = pendingSkus.length;
+      const isSingleSkuMode = totalSkus === 1;
 
       type SkuPipelineResult = {
         skuId: string;
@@ -123,6 +124,59 @@ export function GenerationPanel() {
 
       const skuResults: (SkuPipelineResult | null)[] = [];
 
+      if (isSingleSkuMode) {
+        // ── 单 SKU 模式：1 次试穿 → 3 次场景合成（不同动作）──
+        const sku = pendingSkus[0];
+        const model = getModelForGender(sku.gender);
+        const modelServerUrl = uploadedModelUrlsRef.current[model.id];
+        const bgUrl = bgPool[0];
+        const SCENE_COUNT = 3;
+
+        try {
+          updateSku(sku.id, { status: "processing", progress: 0, currentStep: "开始处理" });
+
+          // 3a: Upload
+          updateSku(sku.id, { currentStep: "上传图片", progress: 5 });
+          setGlobalStatus(`${sku.file.name} - 上传图片`);
+          const uploadResult = await uploadFile(sku.file, "skus");
+          updateSku(sku.id, { progress: 10 });
+
+          // 3b: Try-on (only once)
+          updateSku(sku.id, { currentStep: "AI 试穿生成 (30-60s)", progress: 15 });
+          setGlobalStatus(`${sku.file.name} - AI 试穿生成...`);
+          const tryOnResult = await tryOn(modelServerUrl, uploadResult.url, selectedCategory);
+          updateSku(sku.id, { tryOnUrl: tryOnResult.url, progress: 30 });
+
+          // 3c: Scene composition x3 (different poses)
+          for (let s = 0; s < SCENE_COUNT; s++) {
+            updateSku(sku.id, {
+              currentStep: `场景合成 ${s + 1}/${SCENE_COUNT} (30-60s)`,
+              progress: 30 + Math.round((s / SCENE_COUNT) * 50),
+            });
+            setGlobalStatus(`${sku.file.name} - 场景合成 ${s + 1}/${SCENE_COUNT}...`);
+            const sceneResult = await jimengCompose({
+              tryon_image_url: tryOnResult.url,
+              ref_image_url: bgPool[s % bgPool.length] || bgUrl,
+              model_image_url: modelServerUrl,
+              clothing_desc: categoryLabels[selectedCategory],
+              category: selectedCategory,
+            });
+            skuResults.push({
+              skuId: sku.id,
+              uploadedUrl: uploadResult.url,
+              tryOnUrl: tryOnResult.url,
+              sceneUrl: sceneResult.url,
+            });
+            setGlobalProgress(Math.round(15 + 60 * ((s + 1) / SCENE_COUNT)));
+          }
+
+          updateSku(sku.id, { progress: 90, currentStep: "完成" });
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : "生成失败";
+          updateSku(sku.id, { status: "error", error: msg, progress: 0, currentStep: "失败" });
+        }
+      } else {
+        // ── 多 SKU 模式（原有逻辑）──
       const processOneSku = async (
         i: number
       ): Promise<SkuPipelineResult | null> => {
@@ -131,55 +185,86 @@ export function GenerationPanel() {
         const modelServerUrl = uploadedModelUrlsRef.current[model.id];
         const bgUrl = bgPool[i % bgPool.length];
 
-        try {
-          updateSku(sku.id, { status: "processing", progress: 0 });
+        const MAX_RETRIES = 2;
+        let lastError: Error | null = null;
 
-          // 3a: Upload original SKU image
-          setGlobalStatus(
-            `上传 SKU 原图: ${sku.file.name} (${i + 1}/${totalSkus})`
-          );
-          const uploadResult = await uploadFile(sku.file, "skus");
-          updateSku(sku.id, { progress: 10 });
+        for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+          try {
+            updateSku(sku.id, { 
+              status: "processing", 
+              progress: 0,
+              currentStep: attempt > 0 ? `重试 ${attempt}/${MAX_RETRIES}` : "开始处理",
+              retryCount: attempt
+            });
 
-          // 3b: AI try-on (use original image directly, skip white-bg preprocessing)
-          setGlobalStatus(
-            `试穿生成: ${sku.file.name} (${i + 1}/${totalSkus})`
-          );
-          const tryOnResult = await tryOn(
-            modelServerUrl,
-            uploadResult.url,
-            selectedCategory
-          );
-          updateSku(sku.id, { tryOnUrl: tryOnResult.url, progress: 50 });
+            // 3a: Upload original SKU image
+            updateSku(sku.id, { currentStep: "上传图片", progress: 5 });
+            setGlobalStatus(
+              `[${i + 1}/${totalSkus}] ${sku.file.name} - 上传图片${attempt > 0 ? ` (重试 ${attempt})` : ""}`
+            );
+            const uploadResult = await uploadFile(sku.file, "skus");
+            updateSku(sku.id, { progress: 15 });
 
-          // 3c: AI scene composition — pass model photo as face anchor
-          setGlobalStatus(
-            `SKU 场景图: ${sku.file.name} (${i + 1}/${totalSkus})`
-          );
-          const jimengResult = await jimengCompose({
-            tryon_image_url: tryOnResult.url,
-            ref_image_url: bgUrl,
-            model_image_url: modelServerUrl,
-            clothing_desc: categoryLabels[selectedCategory],
-          });
-          updateSku(sku.id, { progress: 70 });
+            // 3b: AI try-on (use original image directly, skip white-bg preprocessing)
+            updateSku(sku.id, { currentStep: "AI 试穿生成 (30-60s)", progress: 20 });
+            setGlobalStatus(
+              `[${i + 1}/${totalSkus}] ${sku.file.name} - AI 试穿生成...`
+            );
+            const tryOnResult = await tryOn(
+              modelServerUrl,
+              uploadResult.url,
+              selectedCategory
+            );
+            updateSku(sku.id, { tryOnUrl: tryOnResult.url, progress: 55 });
 
-          setGlobalProgress(
-            Math.round(15 + 60 * ((i + 1) / totalSkus))
-          );
+            // 3c: AI scene composition — pass model photo as face anchor
+            updateSku(sku.id, { currentStep: "场景合成 (30-60s)", progress: 60 });
+            setGlobalStatus(
+              `[${i + 1}/${totalSkus}] ${sku.file.name} - 场景合成...`
+            );
+            const jimengResult = await jimengCompose({
+              tryon_image_url: tryOnResult.url,
+              ref_image_url: bgUrl,
+              model_image_url: modelServerUrl,
+              clothing_desc: categoryLabels[selectedCategory],
+              category: selectedCategory,
+            });
+            updateSku(sku.id, { progress: 90, currentStep: "完成" });
 
-          return {
-            skuId: sku.id,
-            uploadedUrl: uploadResult.url,
-            tryOnUrl: tryOnResult.url,
-            sceneUrl: jimengResult.url,
-          };
-        } catch (err) {
-          const msg = err instanceof Error ? err.message : "生成失败";
-          console.error(`SKU ${sku.file.name} failed:`, err);
-          updateSku(sku.id, { status: "error", error: msg, progress: 0 });
-          return null;
+            setGlobalProgress(
+              Math.round(15 + 60 * ((i + 1) / totalSkus))
+            );
+
+            return {
+              skuId: sku.id,
+              uploadedUrl: uploadResult.url,
+              tryOnUrl: tryOnResult.url,
+              sceneUrl: jimengResult.url,
+            };
+          } catch (err) {
+            lastError = err instanceof Error ? err : new Error("生成失败");
+            console.error(`SKU ${sku.file.name} attempt ${attempt + 1} failed:`, err);
+            
+            if (attempt < MAX_RETRIES) {
+              updateSku(sku.id, { 
+                currentStep: `失败，准备重试 ${attempt + 1}/${MAX_RETRIES}`,
+                progress: 0 
+              });
+              await new Promise(resolve => setTimeout(resolve, 2000 * (attempt + 1)));
+            } else {
+              const msg = lastError.message;
+              updateSku(sku.id, { 
+                status: "error", 
+                error: `失败 (已重试 ${MAX_RETRIES} 次): ${msg}`, 
+                progress: 0,
+                currentStep: "失败"
+              });
+              return null;
+            }
+          }
         }
+        
+        return null;
       };
 
       // Run SKU pipelines with concurrency=3 for speed
@@ -194,6 +279,7 @@ export function GenerationPanel() {
           skuResults.push(r.status === "fulfilled" ? r.value : null);
         }
       }
+      } // end multi-SKU mode
 
       // Filter out failed SKUs
       const successResults = skuResults.filter(
@@ -228,6 +314,7 @@ export function GenerationPanel() {
           scene_image_urls: skuSceneUrls,
           model_image_url: heroModelUrl,
           clothing_desc: categoryLabels[selectedCategory],
+          category: selectedCategory,
           count: 4,
         }),
         jimengSkuWhite(skuForWhite),
@@ -248,8 +335,11 @@ export function GenerationPanel() {
       });
 
       // Mark successful SKUs as done
-      successResults.forEach((r) => {
-        updateSku(r.skuId, { status: "done", progress: 100 });
+      const doneSkuIds = new Set(successResults.map((r) => r.skuId));
+      pendingSkus.forEach((sku) => {
+        if (doneSkuIds.has(sku.id)) {
+          updateSku(sku.id, { status: "done", progress: 100 });
+        }
       });
 
       const failedCount = totalSkus - successResults.length;
@@ -341,10 +431,56 @@ export function GenerationPanel() {
 
       {isGenerating && (
         <div className="space-y-2">
+          {/* Global progress */}
+          <div className="flex items-center justify-between text-xs text-slate-600">
+            <span>{globalStatus || "等待开始..."}</span>
+            <span>{globalProgress}%</span>
+          </div>
           <Progress value={globalProgress} className="h-2" />
+
+          {/* Per-SKU progress details */}
+          {pendingSkus.length > 0 && (
+            <div className="mt-3 space-y-2 max-h-48 overflow-y-auto">
+              {pendingSkus.map((sku) => (
+                <div key={sku.id} className="text-xs bg-slate-50 rounded p-2">
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="font-medium truncate flex-1" title={sku.file.name}>
+                      {sku.file.name}
+                    </span>
+                    <span className={`ml-2 ${
+                      sku.status === "done" ? "text-green-600" :
+                      sku.status === "error" ? "text-red-600" :
+                      sku.status === "processing" ? "text-blue-600" :
+                      "text-slate-400"
+                    }`}>
+                      {sku.status === "done" ? "✓ 完成" :
+                       sku.status === "error" ? "✗ 失败" :
+                       sku.status === "processing" ? "⟳ 处理中" :
+                       "等待"}
+                    </span>
+                  </div>
+                  {sku.status === "processing" && (
+                    <>
+                      <div className="flex items-center justify-between text-[10px] text-slate-500 mb-1">
+                        <span>{sku.currentStep || "处理中..."}</span>
+                        <span>{sku.progress}%</span>
+                      </div>
+                      <Progress value={sku.progress} className="h-1" />
+                    </>
+                  )}
+                  {sku.status === "error" && sku.error && (
+                    <div className="text-[10px] text-red-600 mt-1">
+                      {sku.error}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+
           <div className="flex items-center gap-1.5">
             <Loader2 className="w-3 h-3 text-indigo-500 animate-spin" />
-            <p className="text-xs text-indigo-600">{globalStatus}</p>
+            <p className="text-xs text-indigo-600">处理中...</p>
           </div>
         </div>
       )}

@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Loader2 } from 'lucide-react';
+import { getApiBase, getFullUrl } from '@/lib/api';
+import { toast } from '@/lib/toast';
 
 interface TextTemplate {
   id: string;
@@ -22,7 +24,7 @@ export default function TextOverlayEditor({ mainImageUrl, onApply }: TextOverlay
 
   // 加载模板列表
   useEffect(() => {
-    fetch('http://localhost:8000/api/text-template/list')
+    fetch(`${getApiBase()}/api/text-template/list`)
       .then(res => res.json())
       .then(data => setTemplates(data.templates || []))
       .catch(err => console.error('Failed to load templates:', err));
@@ -31,13 +33,13 @@ export default function TextOverlayEditor({ mainImageUrl, onApply }: TextOverlay
   // 生成文字图片
   const handleGenerate = async () => {
     if (!selectedTemplate || !userText.trim()) {
-      alert('请选择模板并输入文字');
+      toast.error('请选择模板并输入文字');
       return;
     }
 
     setIsGenerating(true);
     try {
-      const res = await fetch('http://localhost:8000/api/text-template/generate', {
+      const res = await fetch(`${getApiBase()}/api/text-template/generate`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -48,12 +50,12 @@ export default function TextOverlayEditor({ mainImageUrl, onApply }: TextOverlay
 
       const data = await res.json();
       if (data.id) {
-        setGeneratedImageUrl(`http://localhost:8000${data.url}`);
+        setGeneratedImageUrl(getFullUrl(data.url));
       } else {
-        alert(`生成失败: ${data.error || '未知错误'}`);
+        toast.error(`生成失败: ${data.error || '未知错误'}`);
       }
     } catch (err) {
-      alert(`生成失败: ${err}`);
+      toast.error(`生成失败: ${err}`);
     } finally {
       setIsGenerating(false);
     }
@@ -101,7 +103,7 @@ export default function TextOverlayEditor({ mainImageUrl, onApply }: TextOverlay
               }`}
             >
               <img
-                src={`http://localhost:8000${template.thumbnail_url}`}
+                src={getFullUrl(template.thumbnail_url)}
                 alt={template.id}
                 className="w-full h-20 object-cover"
               />
