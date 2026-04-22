@@ -7,7 +7,7 @@ from PIL import Image
 import io
 import httpx
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Request, HTTPException
 from pydantic import BaseModel, Field
 
 from services.gemini_service import GeminiImageService
@@ -92,7 +92,8 @@ async def generate_template(req: GenerateTemplateRequest, request: Request):
 
     # 如果提供了 template_id，加载对应模板作为参考
     if req.template_id:
-        template_path = os.path.join(TEMPLATE_DIR, f"variant_{req.template_id}.png")
+        safe_id = os.path.basename(req.template_id)
+        template_path = os.path.join(TEMPLATE_DIR, f"variant_{safe_id}.png")
         if os.path.exists(template_path):
             with open(template_path, "rb") as f:
                 ref_images_b64.append(base64.b64encode(f.read()).decode())
@@ -104,7 +105,7 @@ async def generate_template(req: GenerateTemplateRequest, request: Request):
             ref_images_b64.append(base64.b64encode(f.read()).decode())
 
     if not ref_images_b64:
-        return {"error": "参考图不存在"}
+        raise HTTPException(status_code=404, detail="参考图不存在")
 
     service = GeminiImageService(
         api_key=GEMINI_API_KEY,
@@ -119,6 +120,7 @@ async def generate_template(req: GenerateTemplateRequest, request: Request):
             prompt=prompt,
             ref_images_b64=ref_images_b64,
             max_retries=2,
+            temperature=0.3,  # 降低随机性，提高一致性
         )
 
         result_bytes = base64.b64decode(result_b64)
@@ -186,14 +188,20 @@ async def apply_template(req: ApplyTemplateRequest):
             url = url.split('?')[0]
             print(f"[DEBUG] load_image: {original_url} -> {url}")
 
+            backend_dir = os.path.dirname(os.path.dirname(__file__))
+
             # Handle relative paths like "/outputs/..."
             if url.startswith("/"):
-                local_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), url.lstrip("/"))
+                local_path = os.path.normpath(os.path.join(backend_dir, url.lstrip("/")))
+                if not local_path.startswith(os.path.normpath(backend_dir)):
+                    raise ValueError(f"非法路径: {url}")
                 return Image.open(local_path).convert("RGBA")
             elif url.startswith("http://localhost") or url.startswith("http://127.0.0.1"):
                 # Local file - convert URL to file path
                 path = url.split("://")[1].split("/", 1)[1] if "/" in url.split("://")[1] else ""
-                local_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), path)
+                local_path = os.path.normpath(os.path.join(backend_dir, path))
+                if not local_path.startswith(os.path.normpath(backend_dir)):
+                    raise ValueError(f"非法路径: {url}")
                 return Image.open(local_path).convert("RGBA")
             else:
                 # Remote file - download
@@ -235,7 +243,4 @@ async def apply_template(req: ApplyTemplateRequest):
             "url": f"/outputs/{filename}"
         }
     except Exception as e:
-        return {
-            "success": False,
-            "error": str(e)
-        }
+        raise HTTPException(status_code=500, detail=str(e))
