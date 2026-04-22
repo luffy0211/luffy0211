@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { getFullUrl, getApiBase } from "@/lib/api";
+import { getFullUrl, getApiBase, fetchWithRetry } from "@/lib/api";
 
 describe("getFullUrl", () => {
   it("returns absolute URLs unchanged", () => {
@@ -228,5 +228,64 @@ describe("generateDanceVideo", () => {
     });
     expect(result.task_id).toBe("t1");
     expect(result.status).toBe("pending");
+  });
+});
+
+describe("fetchWithRetry", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("returns response on first success", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => Promise.resolve({ ok: true, status: 200 }))
+    );
+    const res = await fetchWithRetry("http://test/api", { retries: 2 });
+    expect(res.ok).toBe(true);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("retries on 500 and succeeds on second attempt", async () => {
+    const mockFetch = vi
+      .fn()
+      .mockResolvedValueOnce({ ok: false, status: 500 })
+      .mockResolvedValueOnce({ ok: true, status: 200 });
+    vi.stubGlobal("fetch", mockFetch);
+    const res = await fetchWithRetry("http://test/api", { retries: 1 });
+    expect(res.ok).toBe(true);
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("retries on network error and succeeds", async () => {
+    const mockFetch = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("network error"))
+      .mockResolvedValueOnce({ ok: true, status: 200 });
+    vi.stubGlobal("fetch", mockFetch);
+    const res = await fetchWithRetry("http://test/api", { retries: 1 });
+    expect(res.ok).toBe(true);
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("throws after all retries exhausted", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => Promise.reject(new Error("offline")))
+    );
+    await expect(
+      fetchWithRetry("http://test/api", { retries: 1 })
+    ).rejects.toThrow("offline");
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("returns 4xx without retrying", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() => Promise.resolve({ ok: false, status: 400 }))
+    );
+    const res = await fetchWithRetry("http://test/api", { retries: 2 });
+    expect(res.status).toBe(400);
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 });

@@ -5,9 +5,118 @@ export function getApiBase(): string {
   return API_BASE;
 }
 
+async function fetchWithTimeout(
+  input: RequestInfo | URL,
+  init?: RequestInit & { timeoutMs?: number },
+): Promise<Response> {
+  const { timeoutMs = 300_000, ...fetchInit } = init ?? {};
+  const controller = new AbortController();
+  const existing = fetchInit.signal;
+  if (existing) {
+    existing.addEventListener("abort", () => controller.abort(existing.reason));
+  }
+  const timer = setTimeout(() => controller.abort("timeout"), timeoutMs);
+  try {
+    return await fetch(input, { ...fetchInit, signal: controller.signal });
+  } catch (err: any) {
+    if (err?.name === "AbortError" || err === "timeout") {
+      throw new Error(`Request timed out after ${timeoutMs}ms`);
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function fetchWithRetry(
+  input: RequestInfo | URL,
+  init?: RequestInit & { timeoutMs?: number; retries?: number },
+): Promise<Response> {
+  const { retries = 2, ...rest } = init ?? {};
+  let lastError: Error | null = null;
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    try {
+      const res = await fetchWithTimeout(input, rest);
+      if (res.status >= 500 && attempt < retries) {
+        lastError = new Error(`Server error ${res.status}`);
+        await new Promise((r) => setTimeout(r, 1000 * 2 ** attempt));
+        continue;
+      }
+      return res;
+    } catch (err: any) {
+      lastError = err;
+      if (attempt < retries) {
+        await new Promise((r) => setTimeout(r, 1000 * 2 ** attempt));
+      }
+    }
+  }
+  throw lastError ?? new Error("Request failed after retries");
+}
+
+/**
+ * Compress an image file if it exceeds maxSizeKB.
+ * Resizes to fit within maxDim and uses JPEG quality stepping.
+ */
+async function compressImage(
+  file: File,
+  maxSizeKB = 2000,
+  maxDim = 2048,
+): Promise<File> {
+  // Skip non-image or already small files
+  if (!file.type.startsWith("image/") || file.size <= maxSizeKB * 1024) {
+    return file;
+  }
+
+  return new Promise((resolve) => {
+    const img = new window.Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+
+      // Calculate scaled dimensions
+      let { width, height } = img;
+      if (width > maxDim || height > maxDim) {
+        const ratio = Math.min(maxDim / width, maxDim / height);
+        width = Math.round(width * ratio);
+        height = Math.round(height * ratio);
+      }
+
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext("2d")!;
+      ctx.drawImage(img, 0, 0, width, height);
+
+      // Try decreasing quality until under limit
+      const tryQuality = (q: number) => {
+        canvas.toBlob(
+          (blob) => {
+            if (!blob) { resolve(file); return; }
+            if (blob.size <= maxSizeKB * 1024 || q <= 0.4) {
+              const name = file.name.replace(/\.[^.]+$/, ".jpg");
+              resolve(new File([blob], name, { type: "image/jpeg" }));
+            } else {
+              tryQuality(q - 0.1);
+            }
+          },
+          "image/jpeg",
+          q,
+        );
+      };
+      tryQuality(0.85);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); resolve(file); };
+    img.src = url;
+  });
+}
+
 export async function uploadFile(file: File, category: string = "skus"): Promise<{ id: string; url: string }> {
+  // Compress large images before upload (helps with cpolar bandwidth limits)
+  console.log(`[uploadFile] Original: ${file.name}, ${(file.size / 1024).toFixed(0)}KB`);
+  const compressed = await compressImage(file);
+  console.log(`[uploadFile] Compressed: ${compressed.name}, ${(compressed.size / 1024).toFixed(0)}KB`);
   const form = new FormData();
-  form.append("file", file);
+  form.append("file", compressed);
   const res = await fetch(`${API_BASE}/api/upload?category=${category}`, { method: "POST", body: form });
   if (!res.ok) throw new Error(`upload failed: ${res.statusText}`);
   return res.json();
@@ -26,7 +135,7 @@ export async function tryOn(
   garmentImageUrl: string,
   category: string
 ): Promise<{ id: string; url: string }> {
-  const res = await fetch(`${API_BASE}/api/try-on`, {
+  const res = await fetchWithRetry(`${API_BASE}/api/try-on`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -34,6 +143,7 @@ export async function tryOn(
       garment_image_url: garmentImageUrl,
       category,
     }),
+    timeoutMs: 120_000,
   });
   if (!res.ok) throw new Error(`tryOn failed: ${res.statusText}`);
   return res.json();
@@ -76,10 +186,11 @@ export async function jimengCompose(params: {
   category?: string;
   style?: string;
 }): Promise<{ url: string; style: string }> {
-  const res = await fetch(`${API_BASE}/api/jimeng/compose`, {
+  const res = await fetchWithRetry(`${API_BASE}/api/jimeng/compose`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(params),
+    timeoutMs: 120_000,
   });
   if (!res.ok) {
     const detail = await res.text();
@@ -92,10 +203,11 @@ export async function jimengWhite(params: {
   tryon_image_url: string;
   clothing_desc?: string;
 }): Promise<{ url: string }> {
-  const res = await fetch(`${API_BASE}/api/jimeng/white`, {
+  const res = await fetchWithRetry(`${API_BASE}/api/jimeng/white`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(params),
+    timeoutMs: 120_000,
   });
   if (!res.ok) {
     const detail = await res.text();
@@ -171,10 +283,11 @@ export async function jimengMain(params: {
   num_people?: number;
   count?: number;
 }): Promise<{ main_images: string[] }> {
-  const res = await fetch(`${API_BASE}/api/jimeng/main`, {
+  const res = await fetchWithRetry(`${API_BASE}/api/jimeng/main`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(params),
+    timeoutMs: 120_000,
   });
   if (!res.ok) {
     const detail = await res.text();
@@ -225,17 +338,28 @@ export async function composeHeroMain(params: {
   clothing_desc?: string;
   category?: string;
   count?: number;
-}): Promise<{ main_images: string[] }> {
-  const res = await fetch(`${API_BASE}/api/jimeng/hero-main`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(params),
-  });
-  if (!res.ok) {
-    const detail = await res.text();
-    throw new Error(`composeHeroMain failed: ${detail}`);
+}, onProgress?: (done: number, total: number) => void): Promise<{ main_images: string[] }> {
+  const count = params.count ?? 4;
+  const main_images: string[] = [];
+
+  for (let i = 0; i < count; i++) {
+    const res = await fetchWithRetry(`${API_BASE}/api/jimeng/hero-main`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ...params, count: 1 }),
+      timeoutMs: 180_000,
+      retries: 1,
+    });
+    if (!res.ok) {
+      const detail = await res.text();
+      throw new Error(`composeHeroMain failed (image ${i + 1}): ${detail}`);
+    }
+    const data = await res.json();
+    main_images.push(...data.main_images);
+    onProgress?.(i + 1, count);
   }
-  return res.json();
+
+  return { main_images };
 }
 
 export async function regenerateHero(params: {
@@ -244,10 +368,12 @@ export async function regenerateHero(params: {
   clothing_desc?: string;
   index: number;
 }): Promise<{ url: string; index: number }> {
-  const res = await fetch(`${API_BASE}/api/jimeng/hero-regenerate`, {
+  const res = await fetchWithRetry(`${API_BASE}/api/jimeng/hero-regenerate`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(params),
+    timeoutMs: 180_000,
+    retries: 1,
   });
   if (!res.ok) {
     const detail = await res.text();
@@ -296,25 +422,41 @@ export function getFullUrl(path: string): string {
 
 // ── Dance Video API ──
 
+export async function getDancePrompts() {
+  const res = await fetch(`${API_BASE}/api/dance/prompts`);
+  if (!res.ok) throw new Error("Failed to fetch prompt templates");
+  return res.json();
+}
+
 export async function generateDanceVideo(params: {
   image_url: string;
   dance_template_id: string;
+  dance_video_url?: string | null;
   music_id?: string | null;
+  music_url?: string | null;
   duration?: number;
   aspect_ratio?: string;
   quality?: string;
   prompt?: string;
 }): Promise<{ task_id: string; status: string; message: string }> {
-  const res = await fetch(`${API_BASE}/api/dance/generate`, {
+  const res = await fetchWithRetry(`${API_BASE}/api/dance/generate`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(params),
+    timeoutMs: 120_000,
   });
   if (!res.ok) {
     const detail = await res.text();
     throw new Error(`generateDanceVideo failed: ${detail}`);
   }
-  return res.json();
+  const data = await res.json();
+  
+  // Check if backend returned a failed status
+  if (data.status === "failed") {
+    throw new Error(data.message || "任务提交失败");
+  }
+  
+  return data;
 }
 
 export async function getDanceTaskStatus(taskId: string): Promise<{
