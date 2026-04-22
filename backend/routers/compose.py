@@ -36,10 +36,11 @@ ALLOWED_ROOTS = (
 
 def _resolve_path(url: str) -> str:
     """Convert a URL (relative or absolute) to a safe local file path."""
-    for prefix in ("http://localhost:8000", "http://127.0.0.1:8000"):
-        if url.startswith(prefix):
-            url = url[len(prefix):]
-            break
+    # Strip any host prefix (localhost, cpolar, custom domain, etc.)
+    if url.startswith(("http://", "https://")):
+        from urllib.parse import urlparse
+        parsed = urlparse(url)
+        url = parsed.path
 
     normalized = os.path.normpath(url.lstrip("/\\"))
     path = os.path.realpath(os.path.join(BASE_DIR, normalized))
@@ -196,7 +197,7 @@ async def compose_main_images(req: MainImagesRequest, request: Request):
     person_images = []
     for url in req.tryon_image_urls:
         tryon_bytes = _read_file(url)
-        transparent_bytes = rembg_service.remove_background(tryon_bytes)
+        transparent_bytes = await rembg_service.async_remove_background(tryon_bytes)
         person_images.append(transparent_bytes)
 
     # 生成 N 张主图，每张随机选 3 个人物拼贴
@@ -238,7 +239,7 @@ async def compose_main_layout_endpoint(req: MainLayoutRequest, request: Request)
     person_images = []
     for url in req.scene_image_urls:
         scene_bytes = _read_file(url)
-        transparent_bytes = rembg_service.remove_background(scene_bytes)
+        transparent_bytes = await rembg_service.async_remove_background(scene_bytes)
         person_images.append(transparent_bytes)
 
     if not person_images:
@@ -328,14 +329,14 @@ async def compose_hero_side_endpoint(req: HeroSideLayoutRequest, request: Reques
                             # fallback to rembg
                             logger.warning(f"AI rembg failed for image {i+1}, falling back to rembg")
                             rembg_service = request.app.state.rembg
-                            transparent_bytes = rembg_service.remove_background(scene_bytes_list[i])
+                            transparent_bytes = await rembg_service.async_remove_background(scene_bytes_list[i])
                             person_images.append(transparent_bytes)
         finally:
             await service.close()
     else:
         rembg_service = request.app.state.rembg
         for scene_bytes in scene_bytes_list:
-            transparent_bytes = rembg_service.remove_background(scene_bytes)
+            transparent_bytes = await rembg_service.async_remove_background(scene_bytes)
             person_images.append(transparent_bytes)
 
     # 生成 count 张主图变体

@@ -5,7 +5,7 @@ import io
 import asyncio
 import logging
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Request, HTTPException
 from pydantic import BaseModel, Field
 from PIL import Image
 
@@ -167,13 +167,51 @@ async def jimeng_compose(req: JimengComposeRequest):
 
     service = _get_gemini_service()
     try:
-        result_b64 = await service.generate_image(
-            prompt=prompt,
-            ref_images_b64=ref_images,
-            max_retries=MAX_RETRIES,
-        )
-        local_url = await _save_b64_image(result_b64, "scene")
-        return {"url": local_url, "style": style}
+        # 添加验证重试机制
+        from utils.image_validator import ImageValidator
+        validator = ImageValidator()
+        
+        max_attempts = 3
+        last_err = None
+        
+        for attempt in range(max_attempts):
+            try:
+                result_b64 = await service.generate_image(
+                    prompt=prompt,
+                    ref_images_b64=ref_images,
+                    max_retries=MAX_RETRIES,
+                    temperature=0.3,  # 降低随机性
+                )
+                
+                # 验证生成结果
+                validation = validator.validate_sku_scene(result_b64)
+                logger.info(f"scene compose validation: valid={validation['valid']}, "
+                           f"confidence={validation['confidence']:.2f}, issues={validation['issues']}")
+                
+                # 如果验证通过或置信度足够高，接受结果
+                if validation['valid'] or validation['confidence'] >= 0.6:
+                    local_url = await _save_b64_image(result_b64, "scene")
+                    logger.info(f"scene compose attempt {attempt+1} succeeded: {local_url}")
+                    return {"url": local_url, "style": style}
+                else:
+                    # 验证失败，记录并重试
+                    logger.warning(f"scene compose attempt {attempt+1} validation failed: {validation['issues']}")
+                    if attempt < max_attempts - 1:
+                        await asyncio.sleep(5)
+                        continue
+                    else:
+                        # 最后一次尝试，即使验证失败也保存
+                        local_url = await _save_b64_image(result_b64, "scene")
+                        logger.warning(f"scene compose final attempt with issues: {local_url}")
+                        return {"url": local_url, "style": style}
+                        
+            except Exception as e:
+                last_err = e
+                logger.warning(f"scene compose attempt {attempt+1} failed: {e}")
+                if attempt < max_attempts - 1:
+                    await asyncio.sleep(5)
+        
+        raise RuntimeError(f"Scene compose 生成失败 ({max_attempts} 次): {last_err}")
     finally:
         await service.close()
 
@@ -202,6 +240,7 @@ async def jimeng_white(req: JimengWhiteRequest):
             prompt=prompt,
             ref_images_b64=[tryon_b64],
             max_retries=MAX_RETRIES,
+            temperature=0.3,  # 降低随机性
         )
         local_url = await _save_b64_image(result_b64, "white")
         return {"url": local_url}
@@ -238,6 +277,7 @@ async def jimeng_main(req: JimengMainRequest):
                 prompt=prompt,
                 ref_images_b64=[tryon_b64, ref_b64],
                 max_retries=MAX_RETRIES,
+                temperature=0.3,  # 降低随机性
             )
             local_url = await _save_b64_image(result_b64, f"main_{i+1}")
             main_urls.append(local_url)
@@ -252,65 +292,96 @@ async def jimeng_main(req: JimengMainRequest):
 
 # ---------- 主图：多场景合并为一张 Hero ----------
 
-# 主图 prompt 模板：只保留最稳定的"左大右2小"布局，4 张主图全用同一布局避免漂移
-HERO_PROMPT_VARIANTS = [
-    # 唯一变体: 经典左大右小
+# 主图 prompt 模板：保持核心布局一致（左大右2小），但通过不同的 pose 指令产生变化
+# 每张主图随机选一个 pose 变体，参考图始终相同以保证服装/面部一致性
+HERO_POSE_VARIANTS = [
+    # Variant A: 自信站姿 + 微笑
     (
-        "Create a professional children's fashion e-commerce hero image. "
-        "OUTPUT MUST BE SQUARE 1:1 ASPECT RATIO. ONE single cohesive photo, NOT a collage or split panels.\n\n"
-
-        "REFERENCE IMAGES:\n"
-        "- Image 1: FACE ANCHOR — the model's original face photo. ALL girls must have THIS EXACT face.\n"
-        "- Image 2: HERO girl's scene (she wears the HERO outfit and stands in this background).\n"
-        "- Image 3+: SUPPORTING girls' scenes (each wears her own outfit).\n\n"
-
-        "LAYOUT:\n"
-        "The HERO girl (from Image 2) is on the LEFT, taking ~60% of the frame width, "
-        "shown from upper thighs up (large three-quarter shot), VERY LARGE and close to the camera — "
-        "she should DOMINATE the image and her outfit details must be clearly visible. "
-        "Her head should be near the TOP EDGE and her body fills most of the left half.\n\n"
-
-        "EXACTLY 2 supporting girls are on the RIGHT as full-body shots. "
-        "BOTH supporting girls must be the SAME HEIGHT — approximately 70% of the hero's height. "
-        "Each supporting girl has a thin white outline border around her figure. "
-        "CRITICAL: ALL supporting girls' feet MUST touch the VERY BOTTOM EDGE of the canvas — "
-        "absolutely NO gap or empty space below their feet. Their shoe soles sit exactly on the bottom border.\n\n"
-
-        "ABSOLUTE RULES:\n"
-        "1. PEOPLE COUNT: EXACTLY 3 people total. 1 hero + 2 supporting = 3. Count before generating.\n"
-        "2. FACE: Every girl = SAME Chinese little girl from Image 1. Same face shape, eyes, nose, lips. "
-        "Only expression may differ. Must look authentically Chinese.\n"
-        "3. CLOTHING: Each girl's outfit is COPIED exactly from her scene image — same color, pattern, "
-        "collar, sleeves, buttons, pockets, hemline, decorations. Do NOT redesign or simplify.\n"
-        "4. POSE: All girls STANDING UPRIGHT only. No spinning, sitting, crouching, or extreme bending. "
-        "Clothing must hang naturally as in the scene images.\n"
-        "5. SHOES: Every girl wears white sneakers or white canvas shoes. Never barefoot. "
-        "All shoes must be the SAME style and color (white) for consistency.\n"
-        "6. SIZE CONSISTENCY: The 2 supporting girls on the right must be the SAME SIZE as each other. "
-        "Both should be 70% of the hero's height. No size variation between supporting girls.\n"
-        "7. BACKGROUND: Use Image 2's scene background for the entire image. "
-        "Do NOT add ANY objects, props, furniture, toys, plants, flowers, balloons, bags, "
-        "or decorations that are NOT visible in Image 2. "
-        "The background must be a FAITHFUL reproduction of Image 2's environment — "
-        "NEVER hallucinate or invent background elements.\n"
-        "8. HANDS: All girls' hands must be EMPTY. Do NOT add any props, accessories, bags, "
-        "flowers, toys, or objects in their hands unless those items appear in the reference images.\n\n"
-
-        "NEGATIVE PROMPT (things you must NEVER generate):\n"
-        "- More than 3 people in the image\n"
-        "- Fewer than 3 people in the image\n"
-        "- Supporting girls of different heights/sizes\n"
-        "- Bare feet or socks without shoes\n"
-        "- Different shoe styles or colors between girls\n"
-        "- Props or objects in hands (bags, toys, flowers, etc.)\n"
-        "- Background objects not in Image 2 (furniture, plants, decorations)\n"
-        "- Sitting, crouching, or non-standing poses\n"
-        "- Gaps between feet and bottom edge\n\n"
-
-        "Photography: 35mm wide-angle, children's fashion campaign, natural lighting, "
-        "suitable for Douyin/Taobao main product listing."
+        "POSE DIRECTION:\n"
+        "- HERO girl: confident stance, one hand on hip, slight head tilt, bright smile.\n"
+        "- Supporting girl 1: hands clasped in front, looking at camera with a gentle smile.\n"
+        "- Supporting girl 2: arms relaxed at sides, cheerful expression, slight body turn.\n"
+    ),
+    # Variant B: 走路动感
+    (
+        "POSE DIRECTION:\n"
+        "- HERO girl: mid-stride walking pose, one foot slightly forward, natural arm swing, lively expression.\n"
+        "- Supporting girl 1: standing with weight on one leg, hand touching hair, playful smile.\n"
+        "- Supporting girl 2: slight lean forward, hands behind back, curious look.\n"
+    ),
+    # Variant C: 互动可爱
+    (
+        "POSE DIRECTION:\n"
+        "- HERO girl: hands forming a heart shape near chest, big joyful smile, shoulders slightly raised.\n"
+        "- Supporting girl 1: peace sign near face, winking or smiling, energetic stance.\n"
+        "- Supporting girl 2: arms slightly outstretched, twirling motion frozen, happy expression.\n"
+    ),
+    # Variant D: 优雅大方
+    (
+        "POSE DIRECTION:\n"
+        "- HERO girl: elegant posture, chin slightly raised, serene confident smile, one hand lightly touching collar.\n"
+        "- Supporting girl 1: standing straight with crossed ankles, gentle head tilt, soft smile.\n"
+        "- Supporting girl 2: three-quarter turn showing outfit's side profile, looking over shoulder.\n"
     ),
 ]
+
+HERO_BASE_PROMPT = (
+    "Create a professional children's fashion e-commerce hero image. "
+    "OUTPUT MUST BE SQUARE 1:1 ASPECT RATIO. ONE single cohesive photo, NOT a collage or split panels.\n\n"
+
+    "REFERENCE IMAGES:\n"
+    "- Image 1: FACE ANCHOR — the model's original face photo. ALL girls must have THIS EXACT face.\n"
+    "- Image 2: HERO girl's scene (she wears the HERO outfit and stands in this background).\n"
+    "- Image 3+: SUPPORTING girls' scenes (each wears her own outfit).\n\n"
+
+    "LAYOUT:\n"
+    "The HERO girl (from Image 2) is on the LEFT, taking ~60% of the frame width, "
+    "shown from upper thighs up (large three-quarter shot), VERY LARGE and close to the camera — "
+    "she should DOMINATE the image and her outfit details must be clearly visible. "
+    "Her head should be near the TOP EDGE and her body fills most of the left half.\n\n"
+
+    "EXACTLY 2 supporting girls are on the RIGHT as full-body shots. "
+    "BOTH supporting girls must be the SAME HEIGHT — approximately 70% of the hero's height. "
+    "Each supporting girl has a thin white outline border around her figure. "
+    "CRITICAL: ALL supporting girls' feet MUST touch the VERY BOTTOM EDGE of the canvas — "
+    "absolutely NO gap or empty space below their feet. Their shoe soles sit exactly on the bottom border.\n\n"
+
+    "{pose_direction}\n"
+
+    "ABSOLUTE RULES:\n"
+    "1. PEOPLE COUNT: EXACTLY 3 people total. 1 hero + 2 supporting = 3. Count before generating.\n"
+    "2. FACE: Every girl = SAME Chinese little girl from Image 1. Same face shape, eyes, nose, lips. "
+    "Only expression may differ. Must look authentically Chinese.\n"
+    "3. CLOTHING: Each girl's outfit is COPIED exactly from her scene image — same color, pattern, "
+    "collar, sleeves, buttons, pockets, hemline, decorations. Do NOT redesign or simplify.\n"
+    "4. POSE: Girls should look NATURAL and LIVELY — not stiff mannequin poses. "
+    "Follow the POSE DIRECTION above. Clothing must hang naturally.\n"
+    "5. SHOES: Every girl wears white sneakers or white canvas shoes. Never barefoot. "
+    "All shoes must be the SAME style and color (white) for consistency.\n"
+    "6. SIZE CONSISTENCY: The 2 supporting girls on the right must be the SAME SIZE as each other. "
+    "Both should be 70% of the hero's height. No size variation between supporting girls.\n"
+    "7. BACKGROUND: Use Image 2's scene background for the entire image. "
+    "Do NOT add ANY objects, props, furniture, toys, plants, flowers, balloons, bags, "
+    "or decorations that are NOT visible in Image 2. "
+    "The background must be a FAITHFUL reproduction of Image 2's environment — "
+    "NEVER hallucinate or invent background elements.\n"
+    "8. HANDS: All girls' hands must be EMPTY unless the pose direction specifies a gesture. "
+    "Do NOT add any props, accessories, bags, flowers, toys, or objects in their hands.\n\n"
+
+    "NEGATIVE PROMPT (things you must NEVER generate):\n"
+    "- More than 3 people in the image\n"
+    "- Fewer than 3 people in the image\n"
+    "- Supporting girls of different heights/sizes\n"
+    "- Bare feet or socks without shoes\n"
+    "- Different shoe styles or colors between girls\n"
+    "- Props or objects in hands (bags, toys, flowers, etc.)\n"
+    "- Background objects not in Image 2 (furniture, plants, decorations)\n"
+    "- Stiff, rigid, mannequin-like poses — girls should look alive and natural\n"
+    "- Gaps between feet and bottom edge\n\n"
+
+    "Photography: 35mm wide-angle, children's fashion campaign, natural lighting, "
+    "suitable for Douyin/Taobao main product listing."
+)
 
 
 class HeroMainRequest(BaseModel):
@@ -370,22 +441,24 @@ async def _generate_single_hero(
     service,
     ref_images: list[str],
     index: int,
-    max_attempts: int = 3,  # 增加到3次尝试
+    max_attempts: int = 3,
 ) -> str:
     """
     Generate one hero image with retry on failure.
-    Each attempt uses the same prompt and refs for consistency.
-    Includes validation to detect quality issues.
-    
-    Special handling for index 3 (4th image): extra validation and retries.
+    Each image gets a different random pose variant for variety,
+    while reference images stay the same for consistency.
     """
+    import random
     from utils.image_validator import ImageValidator
+    
+    # Pick a random pose variant for this image (different each time)
+    pose = random.choice(HERO_POSE_VARIANTS)
+    prompt = HERO_BASE_PROMPT.format(pose_direction=pose)
     
     # 第4张图使用增强的 prompt
     is_fourth_image = (index == 3)
     if is_fourth_image:
-        # 为第4张图添加额外的约束
-        prompt = HERO_PROMPT_VARIANTS[0] + (
+        prompt += (
             "\n\nEXTRA CRITICAL FOR THIS IMAGE:\n"
             "This is the 4th image in a series. You MUST maintain PERFECT consistency with the previous 3 images.\n"
             "COUNT CAREFULLY: Generate EXACTLY 3 people. Not 2, not 4, not 5. EXACTLY 3.\n"
@@ -395,19 +468,15 @@ async def _generate_single_hero(
             "Do NOT add the original model photo as a 4th person.\n"
             "The reference images are for COPYING clothing and face, NOT for adding extra people."
         )
-    else:
-        prompt = HERO_PROMPT_VARIANTS[0]
     
     validator = ImageValidator()
-    
-    # 第4张图使用更严格的验证
     min_confidence = 0.7 if is_fourth_image else 0.6
 
     last_err = None
     for attempt in range(max_attempts):
         try:
             logger.info(f"hero [{index+1}] attempt {attempt+1}/{max_attempts}, "
-                        f"ref_count={len(ref_images)}, is_fourth={is_fourth_image}")
+                        f"ref_count={len(ref_images)}, pose_variant=random, is_fourth={is_fourth_image}")
             result_b64 = await service.generate_image(
                 prompt=prompt,
                 ref_images_b64=ref_images,
@@ -453,7 +522,7 @@ async def _generate_single_hero(
 async def jimeng_hero_main(req: HeroMainRequest):
     """Generate hero images by compositing all girls from scene images into one cohesive photo."""
     if len(req.scene_image_urls) < 1:
-        return {"error": "At least 1 scene image required", "main_images": []}
+        raise HTTPException(status_code=400, detail="At least 1 scene image required")
 
     model_b64 = None
     if req.model_image_url:
@@ -473,6 +542,12 @@ async def jimeng_hero_main(req: HeroMainRequest):
             main_urls.append(url)
             if i < req.count - 1:
                 await asyncio.sleep(3)
+        # 飞书通知批量完成
+        from services.notification_service import notify_task_complete
+        try:
+            await notify_task_complete("主图批量生成", f"共生成 {len(main_urls)} 张主图")
+        except Exception:
+            pass
         return {"main_images": main_urls}
     finally:
         await service.close()
@@ -482,7 +557,7 @@ async def jimeng_hero_main(req: HeroMainRequest):
 async def jimeng_hero_regenerate(req: HeroRegenerateRequest):
     """Regenerate a single hero image (for when one drifts)."""
     if len(req.scene_image_urls) < 1:
-        return {"error": "At least 1 scene image required"}
+        raise HTTPException(status_code=400, detail="At least 1 scene image required")
 
     model_b64 = None
     if req.model_image_url:
@@ -519,6 +594,7 @@ async def jimeng_rembg(req: JimengRembgRequest):
             prompt=AI_REMBG_PROMPT,
             ref_images_b64=[image_b64],
             max_retries=MAX_RETRIES,
+            temperature=0.3,  # 降低随机性
         )
         local_url = await _save_b64_image(result_b64, "ai_rembg")
         return {"url": local_url}
@@ -543,6 +619,7 @@ async def jimeng_sku_white(req: JimengSkuWhiteRequest):
             prompt=AI_SKU_WHITE_BG_PROMPT,
             ref_images_b64=[image_b64],
             max_retries=MAX_RETRIES,
+            temperature=0.3,  # 降低随机性
         )
         local_url = await _save_b64_image(result_b64, "sku_white")
         return {"url": local_url}

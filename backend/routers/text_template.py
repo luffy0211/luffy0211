@@ -127,7 +127,7 @@ async def generate_template(req: GenerateTemplateRequest, request: Request):
 
         # 使用 BRIA RMBG 2.0 去除背景
         rembg_service = request.app.state.rembg
-        transparent_bytes = rembg_service.remove_background_bria(result_bytes)
+        transparent_bytes = await rembg_service.async_remove_background_bria(result_bytes)
 
         # 保存透明 PNG
         template_id = str(uuid.uuid4())[:8]

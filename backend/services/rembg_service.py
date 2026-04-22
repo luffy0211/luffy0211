@@ -1,9 +1,13 @@
 import io
+import asyncio
 from rembg import remove, new_session
 from PIL import Image
 import torch
 from torchvision import transforms
 from transformers import AutoModelForImageSegmentation
+
+# GPU 推理并发控制：同一时间只允许 1 个推理任务使用 GPU，防止 OOM
+_gpu_semaphore = asyncio.Semaphore(1)
 
 
 class RembgService:
@@ -52,6 +56,16 @@ class RembgService:
         buf = io.BytesIO()
         output_image.save(buf, format="PNG")
         return buf.getvalue()
+
+    async def async_remove_background(self, image_bytes: bytes) -> bytes:
+        """Async version with GPU concurrency control."""
+        async with _gpu_semaphore:
+            return await asyncio.to_thread(self.remove_background, image_bytes)
+
+    async def async_remove_background_bria(self, image_bytes: bytes, high_quality: bool = True) -> bytes:
+        """Async version of BiRefNet removal with GPU concurrency control."""
+        async with _gpu_semaphore:
+            return await asyncio.to_thread(self.remove_background_bria, image_bytes, high_quality)
 
     def remove_background_bria(self, image_bytes: bytes, high_quality: bool = True) -> bytes:
         """

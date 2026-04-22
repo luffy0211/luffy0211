@@ -11,7 +11,7 @@ async def remove_background(request: Request, file: UploadFile = File(...)):
     """Remove background from uploaded image, return transparent PNG."""
     image_bytes = await file.read()
     rembg_service = request.app.state.rembg
-    result_bytes = rembg_service.remove_background(image_bytes)
+    result_bytes = await rembg_service.async_remove_background(image_bytes)
 
     # Save result
     output_id = str(uuid.uuid4())
