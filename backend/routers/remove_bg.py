@@ -5,6 +5,8 @@ from fastapi import APIRouter, UploadFile, File, Request
 
 router = APIRouter()
 
+OUTPUT_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "outputs")
+
 
 @router.post("/remove-bg")
 async def remove_background(request: Request, file: UploadFile = File(...)):
@@ -15,9 +17,8 @@ async def remove_background(request: Request, file: UploadFile = File(...)):
 
     # Save result
     output_id = str(uuid.uuid4())
-    output_path = os.path.join(
-        os.path.dirname(os.path.dirname(__file__)), "outputs", f"{output_id}_nobg.png"
-    )
+    os.makedirs(OUTPUT_DIR, exist_ok=True)
+    output_path = os.path.join(OUTPUT_DIR, f"{output_id}_nobg.png")
     with open(output_path, "wb") as f:
         f.write(result_bytes)
 

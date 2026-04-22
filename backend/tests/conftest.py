@@ -60,9 +60,10 @@ def app(mock_rembg, tmp_path):
     # Inject mock rembg
     test_app.state.rembg = mock_rembg
 
-    # Override dirs used by upload router
+    # Override dirs used by upload and remove_bg routers
     upload.UPLOAD_DIR = str(upload_dir)
     upload.OUTPUT_DIR = str(output_dir)
+    remove_bg.OUTPUT_DIR = str(output_dir)
 
     return test_app
 
