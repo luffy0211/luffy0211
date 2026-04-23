@@ -1,0 +1,359 @@
+"""Agent 对话编排:状态机 + Qwen 流式 (叮当风格)。"""
+from __future__ import annotations
+
+import json
+from typing import AsyncIterator, Optional
+
+from sqlmodel import select
+
+from services_v2 import qwen_chat
+from services_v2.db import Floor, Message, Task, Variant, get_session
+from services_v2.prompt_builder import (
+    AGENT_SYSTEM_PROMPT,
+    PLAN_3_STYLES_PROMPT,
+    FLOOR_PLAN_PROMPT,
+    GENERATION_SUMMARY_PROMPT,
+)
+
+
+def _load_history(task_id: int, limit: int = 20) -> list[dict]:
+    with get_session() as s:
+        msgs = s.exec(
+            select(Message).where(Message.task_id == task_id).order_by(Message.id.desc()).limit(limit)
+        ).all()
+    msgs = list(reversed(msgs))
+    return [{"role": m.role, "content": m.content} for m in msgs if m.role in ("user", "assistant")]
+
+
+def _clean_markdown(text: str) -> str:
+    """去掉 LLM 有时会把整段回复包在 ``` ... ``` 里的坏习惯。"""
+    t = text.strip()
+    if t.startswith("```"):
+        # 去掉首行 ``` 或 ```xxx
+        first_nl = t.find("\n")
+        if first_nl >= 0:
+            t = t[first_nl + 1:]
+        else:
+            t = t[3:]
+        # 去掉末尾 ```
+        if t.rstrip().endswith("```"):
+            t = t.rstrip()[:-3].rstrip()
+    return t
+
+
+def _save_message(task_id: int, role: str, content: str, meta: Optional[dict] = None) -> None:
+    if role == "assistant":
+        content = _clean_markdown(content)
+    with get_session() as s:
+        m = Message(task_id=task_id, role=role, content=content, meta=json.dumps(meta, ensure_ascii=False) if meta else None)
+        s.add(m); s.commit()
+
+
+def _get_task(task_id: int) -> Optional[Task]:
+    with get_session() as s:
+        return s.get(Task, task_id)
+
+
+def _build_system_prompt(task: Task) -> str:
+    info = task.product_info or "{}"
+    return AGENT_SYSTEM_PROMPT.format(product_info=info, status=task.status)
+
+
+KICKOFF_PROMPT = """基于以下商品反推信息,请按你的回复模板格式,输出**第一条对话**:
+
+## 商品反推(JSON)
+{product_info}
+
+## 用户表单填写
+- 任务类型: {task_type}
+- 商品名称: {product_name}
+- 商品信息: {product_basic_info}
+- 楼层数量: {layer}
+- 图片分辨率: {image_size}
+- 目标平台: {platform}
+- 设计要求: {design_req}
+
+请严格按以下结构输出 Markdown(**直接输出 Markdown 文本,禁止用 ``` 反引号包裹任何部分!**):
+
+---模板开始---
+
+通过观察产品图片,我识别到这是一款**[X 风格 + 品类]**,包含:
+- [设计细节要点 1,具体到颜色/版型/配件]
+- [设计细节要点 2]
+- [设计细节要点 3,可选]
+
+为了设计更精准的详情页策略,我需要补充以下产品信息:
+
+### 📋 需补充信息清单
+
+| 信息类别 | 需要了解的内容 |
+|---------|--------------|
+| **面料材质** | 具体成分(如:纯棉、莫代尔、冰丝等)及含量百分比 |
+| **尺码规格** | 适用年龄范围、身高体重建议、具体尺码表 |
+| **核心卖点** | 主打功能(如:透气吸汗、柔软亲肤、不起球等) |
+| **使用场景** | 适合季节(夏季/四季)、穿着场合(睡觉/居家玩耍等) |
+| **工艺细节** | 特殊工艺(如无骨缝制、环保印染等) |
+| **目标人群** | 具体年龄段(如:3-8 岁女童) |
+
+请回复"继续"或提供上述参数,我将进入下一阶段为您生成创意方案。
+
+---模板结束---
+
+要求:
+- 第一段"识别结果"必须结合反推里的具体信息(品类/配色/版型/装饰细节)
+- 信息清单中"需要了解的内容"部分,如果用户已在商品信息里提到,简化为"(已提供:XXX)"
+- **禁止**用 ```markdown 或 ``` 把整个回复包起来!直接输出 Markdown 原文
+- 不要输出 "---模板开始---" / "---模板结束---" 这两行,只输出模板里的内容"""
+
+
+async def kickoff_intro(task_id: int) -> str:
+    """创建任务 + 反推完成后,让 Agent 主动发第一条识别 + 清单消息。"""
+    task = _get_task(task_id)
+    if not task:
+        return ""
+    info = task.product_info or "{}"
+    settings = json.loads(task.settings or "{}")
+    type_map = {"detail": "详情页", "hero": "主图", "replica": "复刻"}
+
+    prompt = KICKOFF_PROMPT.format(
+        product_info=info,
+        task_type=type_map.get(task.type, task.type),
+        product_name=task.title or "",
+        product_basic_info=settings.get("product_info", ""),
+        layer=settings.get("floors_count", 4),
+        image_size=settings.get("resolution", "2K"),
+        platform=settings.get("platform", "淘宝"),
+        design_req=settings.get("extra", ""),
+    )
+    text = await qwen_chat.chat(
+        [{"role": "user", "content": prompt}],
+        temperature=0.5,
+        max_tokens=1200,
+    )
+    _save_message(task_id, "assistant", text)
+    return text
+
+
+async def chat_stream(task_id: int, user_message: str) -> AsyncIterator[str]:
+    task = _get_task(task_id)
+    if not task:
+        yield f"[错误] 任务 {task_id} 不存在"
+        return
+
+    _save_message(task_id, "user", user_message)
+    history = _load_history(task_id, limit=20)
+    messages = [{"role": "system", "content": _build_system_prompt(task)}, *history]
+
+    buf = []
+    async for chunk in qwen_chat.chat_stream(messages, max_tokens=1500, temperature=0.7):
+        buf.append(chunk)
+        yield chunk
+
+    full = "".join(buf)
+    _save_message(task_id, "assistant", full)
+
+
+async def generate_plans(task_id: int, user_requirements: str = "") -> dict:
+    """生成 3 风格方案并持久化,消息里用叮当风格 Markdown 呈现。"""
+    task = _get_task(task_id)
+    if not task:
+        raise ValueError(f"任务 {task_id} 不存在")
+
+    info_text = task.product_info or "{}"
+    settings = json.loads(task.settings or "{}")
+    platform = settings.get("platform", "淘宝")
+    n_floors = settings.get("floors_count", 4)
+    history = _load_history(task_id, limit=30)
+    history_str = "\n".join(f"{m['role']}: {m['content']}" for m in history[-8:])
+
+    messages = [
+        {"role": "system", "content": PLAN_3_STYLES_PROMPT},
+        {"role": "user", "content": (
+            f"商品反推信息(JSON):\n{info_text}\n\n"
+            f"目标平台:{platform}\n"
+            f"楼层数:{n_floors}\n"
+            f"用户补充需求:{user_requirements or '无'}\n\n"
+            f"最近对话摘要:\n{history_str}"
+        )},
+    ]
+    result = await qwen_chat.chat_json(messages, temperature=0.8, max_tokens=3500)
+    plans = result.get("plans") if isinstance(result, dict) else None
+    if not plans or len(plans) < 2:
+        raise RuntimeError(f"方案生成失败: {result}")
+
+    with get_session() as s:
+        t = s.get(Task, task_id)
+        t.plans_json = json.dumps(result, ensure_ascii=False)
+        t.status = "planning"
+        s.add(t); s.commit()
+
+    # 生成叮当风格的方案呈现消息
+    expert = result.get("expert_suggestion") or {}
+    rec_id = expert.get("recommended_id", "")
+    lines = ["收到!基于产品信息,我来为您设计三套差异化的创意方案:", "", "## 🎨 创意方案对比", ""]
+
+    for p in plans:
+        pid = p.get("id")
+        title = p.get("title", "")
+        subtitle = p.get("subtitle", "")
+        badge = " ⭐推荐" if p.get("recommended") or pid == rec_id else ""
+        lines.append(f"### 方案{pid}:「{title}」{subtitle}{badge}")
+        lines.append("")
+        lines.append("| 维度 | 内容 |")
+        lines.append("|------|------|")
+        lines.append(f"| **视觉风格** | {p.get('style_desc','')} |")
+        lines.append(f"| **楼层逻辑** | {p.get('floor_logic','')} |")
+        lines.append(f"| **核心记忆点** | {p.get('memory_point','')} |")
+        lines.append(f"| **适合场景** | {p.get('target_audience','')} |")
+        lines.append("")
+
+    if expert:
+        lines.append("## 💡 专家建议")
+        lines.append("")
+        lines.append(f"**推荐选择**:方案{rec_id} ⭐")
+        lines.append("")
+        lines.append("理由:")
+        for r in expert.get("reasons", []):
+            lines.append(f"- {r}")
+        lines.append("")
+
+    lines.append('请选择您倾向的方案(回复 **A / B / C**,或点击卡片"选它"按钮),或提出修改意见。')
+    _save_message(task_id, "assistant", "\n".join(lines), meta={"plans": result})
+    return result
+
+
+async def adjust_plans(task_id: int, base_plan_id: str, feedback: str) -> dict:
+    """以某个已有方案为基底,结合用户反馈重新产出 3 套(基底方案保留骨架,两套为差异化变体)。"""
+    task = _get_task(task_id)
+    if not task:
+        raise ValueError(f"任务 {task_id} 不存在")
+    plans_obj = json.loads(task.plans_json or "{}")
+    base = next((p for p in plans_obj.get("plans", []) if p.get("id") == base_plan_id), None)
+    if not base:
+        raise ValueError(f"方案 {base_plan_id} 不存在")
+
+    info_text = task.product_info or "{}"
+    settings = json.loads(task.settings or "{}")
+    platform = settings.get("platform", "淘宝")
+    n_floors = settings.get("floors_count", 4)
+
+    messages = [
+        {"role": "system", "content": PLAN_3_STYLES_PROMPT},
+        {"role": "user", "content": (
+            f"商品反推信息:\n{info_text}\n\n"
+            f"目标平台:{platform}\n楼层数:{n_floors}\n\n"
+            f"## 用户基于方案「{base.get('title','')}」提出的调整要求:\n{feedback}\n\n"
+            f"## 基底方案骨架(需沿用主思路,按用户反馈调整):\n"
+            f"{json.dumps(base, ensure_ascii=False)}\n\n"
+            f"请输出 3 套新方案:方案A 严格按用户反馈微调基底;方案B 在反馈基础上做更大胆的变体;"
+            f"方案C 完全另起炉灶的差异化方向。严格返回之前约定的 JSON schema。"
+        )},
+    ]
+    result = await qwen_chat.chat_json(messages, temperature=0.75, max_tokens=3500)
+    plans = result.get("plans") if isinstance(result, dict) else None
+    if not plans or len(plans) < 2:
+        raise RuntimeError(f"方案微调失败: {result}")
+
+    with get_session() as s:
+        t = s.get(Task, task_id)
+        t.plans_json = json.dumps(result, ensure_ascii=False)
+        t.status = "planning"
+        t.plan_selected = None
+        s.add(t); s.commit()
+
+    expert = result.get("expert_suggestion") or {}
+    rec_id = expert.get("recommended_id", "")
+    lines = [f"好的,基于您对「{base.get('title','')}」的反馈,我重新调整了三套方案:", ""]
+    lines.append(f"> 您的反馈:{feedback}")
+    lines.append("")
+    lines.append("## 🎨 微调后的方案")
+    lines.append("")
+    for p in plans:
+        pid = p.get("id")
+        title = p.get("title", "")
+        subtitle = p.get("subtitle", "")
+        badge = " ⭐推荐" if p.get("recommended") or pid == rec_id else ""
+        lines.append(f"### 方案{pid}:「{title}」{subtitle}{badge}")
+        lines.append("")
+        lines.append(f"- **视觉风格**:{p.get('style_desc','')}")
+        lines.append(f"- **楼层逻辑**:{p.get('floor_logic','')}")
+        lines.append(f"- **记忆点**:{p.get('memory_point','')}")
+        lines.append("")
+    lines.append("请选择 A / B / C,或继续提出调整意见。")
+    _save_message(task_id, "assistant", "\n".join(lines), meta={"plans": result, "adjusted_from": base_plan_id, "feedback": feedback})
+    return result
+
+
+def confirm_plan(task_id: int, plan_id: str) -> Task:
+    with get_session() as s:
+        t = s.get(Task, task_id)
+        if not t:
+            raise ValueError(f"任务 {task_id} 不存在")
+        t.plan_selected = plan_id.upper()
+        t.status = "confirmed"
+        s.add(t); s.commit(); s.refresh(t)
+
+    _save_message(task_id, "user", f"{plan_id.lower()}")
+    _save_message(task_id, "assistant", f"已确认方案{plan_id.upper()},正在为您规划楼层细节…")
+    return t
+
+
+async def narrate_floor_plan(task_id: int) -> str:
+    """在生成前,输出叮当风格的楼层规划说明。"""
+    task = _get_task(task_id)
+    if not task:
+        return ""
+    info = task.product_info or "{}"
+    plans_obj = json.loads(task.plans_json or "{}")
+    selected = task.plan_selected or "A"
+    plan = next((p for p in plans_obj.get("plans", []) if p.get("id") == selected), {})
+    settings = json.loads(task.settings or "{}")
+    n_floors = settings.get("floors_count", 4)
+
+    prompt = FLOOR_PLAN_PROMPT.format(
+        plan_title=plan.get("title", ""),
+        plan_style=plan.get("style_desc", ""),
+        plan_color=plan.get("color_scheme", ""),
+        product_info=info,
+        n_floors=n_floors,
+    )
+    text = await qwen_chat.chat(
+        [{"role": "user", "content": prompt}],
+        temperature=0.6,
+        max_tokens=1200,
+    )
+    intro = f"基于「方案{selected}·{plan.get('title','')}」,为{settings.get('platform','淘宝')}平台设计的 {n_floors} 层精简详情页:\n\n"
+    full = intro + text + "\n\n你已确认该方案,系统正在继续生成…"
+    _save_message(task_id, "assistant", full)
+    return full
+
+
+async def narrate_generation_summary(task_id: int) -> str:
+    """生成完毕后,输出叮当风格的完成总结。"""
+    task = _get_task(task_id)
+    if not task:
+        return ""
+    info = json.loads(task.product_info or "{}")
+    settings = json.loads(task.settings or "{}")
+
+    with get_session() as s:
+        floors = s.exec(select(Floor).where(Floor.task_id == task_id).order_by(Floor.order)).all()
+
+    floors_info_lines = []
+    for f in floors:
+        floors_info_lines.append(f"- L{f.order + 1}({f.name}):比例 {f.aspect_ratio},prompt: {(f.prompt or '')[:120]}")
+    floors_info = "\n".join(floors_info_lines)
+
+    prompt = GENERATION_SUMMARY_PROMPT.format(
+        category=info.get("subcategory") or info.get("category", "商品"),
+        platform=settings.get("platform", "淘宝"),
+        n_floors=len(floors),
+        floors_info=floors_info,
+    )
+    text = await qwen_chat.chat(
+        [{"role": "user", "content": prompt}],
+        temperature=0.5,
+        max_tokens=1500,
+    )
+    _save_message(task_id, "assistant", text)
+    return text

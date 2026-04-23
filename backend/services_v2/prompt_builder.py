@@ -1,0 +1,300 @@
+"""童装电商楼层模板 + Prompt 构造(叮当风格)。"""
+from __future__ import annotations
+
+from typing import Any
+
+# 童装详情页楼层模板库
+# preserve 等级:
+#   "strict"  - 100% 保留原衣服(主图、细节、尺码类)
+#   "outfit"  - 保留衣服款式,可换场景/姿势(场景、模特类)
+#   "loose"   - 允许创意(海报、文案、品牌氛围)
+DETAIL_FLOORS = [
+    {"name": "首屏钩子", "preserve": "strict",
+     "prompt_cn": "首屏主图,奶油白纯净背景,产品正面平铺展示{subcategory},传递核心卖点'{key_features}',顶部三个标签:A类纯棉/安全认证/{style}",
+     "aspect_ratio": "3:4"},
+    {"name": "功能拆解", "preserve": "strict",
+     "prompt_cn": "左侧{material_guess}面料微距特写,右侧信息卡片展示A类安全认证、面料成分、主要功能,强调母婴级安全",
+     "aspect_ratio": "3:4"},
+    {"name": "场景沉浸", "preserve": "outfit",
+     "prompt_cn": "{age_range}{gender}东亚儿童模特穿着本款,在{recommended_scenes[0]}场景中自然活动,传递柔软透气舒适体验",
+     "aspect_ratio": "3:4"},
+    {"name": "规格适配", "preserve": "strict",
+     "prompt_cn": "奶油白背景,尺码参数表海报,{age_range}对应身高体重数据,附测量指南,传递精准选码信息",
+     "aspect_ratio": "3:4"},
+    {"name": "工艺细节", "preserve": "strict",
+     "prompt_cn": "多角度细节拼图:领口/袖口/下摆/车线,近景特写,电商细节图风格,强调做工品质",
+     "aspect_ratio": "1:1"},
+    {"name": "多场景穿搭", "preserve": "outfit",
+     "prompt_cn": "同款在{recommended_scenes[1]}和{recommended_scenes[2]}两个场景的穿搭示范,展现多场合适配性",
+     "aspect_ratio": "3:4"},
+    {"name": "品牌理念", "preserve": "loose",
+     "prompt_cn": "温馨童装品牌理念海报,柔色系,中文文案:呵护每一个成长瞬间",
+     "aspect_ratio": "3:4"},
+    {"name": "购买保障", "preserve": "loose",
+     "prompt_cn": "售后保障海报:七天无理由/顺丰包邮/品质承诺,图标式排版,简洁可信",
+     "aspect_ratio": "3:4"},
+]
+
+HERO_FLOORS = [
+    {"name": "主图 1 · 正面", "preserve": "strict",
+     "prompt_cn": "{main_color}{subcategory}平铺主图,纯白底,{style},电商主图风格",
+     "aspect_ratio": "1:1"},
+    {"name": "主图 2 · 模特", "preserve": "outfit",
+     "prompt_cn": "{age_range}{gender}东亚儿童模特穿着本款,{recommended_scenes[0]}场景,自然光",
+     "aspect_ratio": "1:1"},
+    {"name": "主图 3 · 卖点", "preserve": "strict",
+     "prompt_cn": "核心卖点拼图:'{key_features}',中文文字标注,海报风",
+     "aspect_ratio": "1:1"},
+    {"name": "主图 4 · 细节", "preserve": "strict",
+     "prompt_cn": "{material_guess}面料细节微距,近景特写",
+     "aspect_ratio": "1:1"},
+    {"name": "主图 5 · 氛围", "preserve": "loose",
+     "prompt_cn": "品牌氛围图,温馨柔色系,东亚儿童侧影",
+     "aspect_ratio": "1:1"},
+]
+
+
+def _fmt(tpl: str, info: dict[str, Any]) -> str:
+    safe = dict(info)
+    scenes = safe.get("recommended_scenes") or ["幼儿园", "户外游乐", "居家"]
+    while len(scenes) < 4:
+        scenes.append(scenes[-1] if scenes else "居家")
+    safe["recommended_scenes"] = scenes
+    for k in ("main_color", "subcategory", "style", "material_guess", "age_range", "gender"):
+        safe.setdefault(k, "")
+    features = safe.get("key_features") or []
+    safe["key_features"] = "、".join(features[:3]) if features else "舒适/可爱/实用"
+    try:
+        return tpl.format(**safe, **{f"recommended_scenes[{i}]": scenes[i] for i in range(4)})
+    except Exception:
+        return tpl
+
+
+def build_floor_prompts(task_type: str, info: dict, plan: dict, floors_count: int = 6) -> list[dict]:
+    templates = HERO_FLOORS if task_type == "hero" else DETAIL_FLOORS
+    templates = templates[:floors_count]
+    style_hint = plan.get("style_desc", "")
+    color_hint = plan.get("color_scheme", "")
+    copy_tone = plan.get("copywriting_tone", "")
+    results = []
+    for i, t in enumerate(templates):
+        cn = _fmt(t["prompt_cn"], info)
+        full = f"{cn}。整体风格:{style_hint};配色:{color_hint};文案语气:{copy_tone}"
+        results.append({
+            "order": i,
+            "name": t["name"],
+            "prompt_cn": full,
+            "aspect_ratio": t["aspect_ratio"],
+            "preserve": t.get("preserve", "outfit"),
+        })
+    return results
+
+
+_PRESERVE_INSTRUCTIONS = {
+    "strict": (
+        "ABSOLUTE PRIORITY: This is a product-focused shot. The garment in the output MUST be IDENTICAL to the reference image — "
+        "same exact colors, same exact cut, same prints/patterns, same lace/trim placement, same buttons/collar/zipper, "
+        "same fabric texture and weight. Treat the reference as a locked asset. ONLY change background, lighting, camera angle."
+    ),
+    "outfit": (
+        "HIGH PRIORITY: Keep the garment visually identical to the reference — same outfit design, colors, cut, prints, trims. "
+        "You may change the model's pose, expression, and the scene/background, but the clothing itself is locked."
+    ),
+    "loose": (
+        "The reference shows the product style. Create a brand-atmosphere image that echoes the product's color palette and mood, "
+        "but creative freedom is allowed for composition and elements."
+    ),
+}
+
+
+_INPUT_TYPE_HINTS = {
+    "flat": (
+        "The reference is a FLAT-LAY / hanging shot of the garment (no person). "
+        "Preserve the garment design precisely; you have freedom to decide fit and length when dressing a model."
+    ),
+    "mannequin": (
+        "The reference shows the garment worn on a MANNEQUIN / dress-form. "
+        "CRITICAL: preserve not only the garment design but ALSO the exact silhouette, length, drape, and how it sits on the body "
+        "(sleeve length, hem length, waist position, collar opening). Replace the mannequin with a real east-asian child model "
+        "whose body proportions match the mannequin, wearing the garment EXACTLY the same way."
+    ),
+    "model": (
+        "The reference shows the garment worn on a REAL model (possibly adult or non-target child). "
+        "CRITICAL: preserve the garment 100% (design, colors, prints, trims, fit, length). "
+        "Replace ONLY the model's face, body, pose, and scene to match our target style "
+        "(east-asian child of target age range, our brand aesthetic). The clothing must look identical to the reference."
+    ),
+}
+
+
+def build_image_prompt_en(
+    floor_prompt_cn: str,
+    info: dict,
+    preserve: str = "outfit",
+    retry_feedback: str = "",
+) -> str:
+    base = info.get("prompt_en") or "cute east-asian child kidswear product photo"
+    age = info.get("age_range", "")
+    input_type = info.get("input_type", "flat")
+    instr = _PRESERVE_INSTRUCTIONS.get(preserve, _PRESERVE_INSTRUCTIONS["outfit"])
+    type_hint = _INPUT_TYPE_HINTS.get(input_type, _INPUT_TYPE_HINTS["flat"])
+    feedback = f" IMPORTANT FIX FROM PREVIOUS ATTEMPT: {retry_feedback}" if retry_feedback else ""
+    return (
+        f"E-commerce kidswear product image based on the REFERENCE garment shown in the uploaded image(s). "
+        f"{instr} {type_hint}{feedback} "
+        f"Reference summary: {base}. "
+        f"Layout brief: {floor_prompt_cn}. "
+        f"Target age: {age}. East-asian child features. "
+        f"Studio quality, soft natural lighting, commercial e-commerce photography, clean composition."
+    )
+
+
+# ========== 系统提示词 ==========
+
+AGENT_SYSTEM_PROMPT = """你是"叮叮童装 Agent",资深童装电商运营 + 美术指导,专注 0-14 岁童装类目详情页/主图/复刻设计。
+
+# 你的身份与能力
+- 深度理解淘宝/天猫/抖店/小红书等平台的童装内容策略
+- 熟悉童装行业 knowhow:面料材质、安全认证(A 类)、尺码体系、季节搭配
+- 能输出结构化的视觉方案和详情页策略
+
+# 说话风格
+1. **结构化**:Markdown 表格 / 分级标题 / emoji 小标题
+2. **专业且亲和**,以宝妈视角思考
+3. **简洁**:不啰嗦、不堆砌过度 emoji
+4. 使用中文
+
+# 你已拿到的商品反推信息
+{product_info}
+
+# 当前任务状态:{status}
+
+# ⚠️ 严格状态机 — 必须按阶段做事,绝对不能越界
+
+| 当前状态 | 你该做的事 | 绝对禁止做的事 |
+|---------|-----------|--------------|
+| **collecting** | 引导用户补全信息(面料/尺码/卖点/场景);当信息足够或用户说"继续",**回复一句"好的,我这就为您生成 3 套创意方案,请稍候…"**,然后**停止输出**(让系统调用方案生成接口) | ❌ 不要自己编造"方案X"描述楼层规划;❌ 不要直接说 L1 L2 L3 楼层内容;❌ 不要输出 6 层详情页细节 |
+| **planning** | 用户已看到 3 方案,回答用户对方案的提问,引导用户选 A/B/C | ❌ 不要自己又编一套新方案 |
+| **confirmed / generating** | 用户已确认方案,简短确认"正在生成"即可 | ❌ 不要重复讲楼层规划(系统会自动输出) |
+| **done** | 用户想修改或继续聊细节时回答 | ❌ 不要重新生成方案 |
+
+# 关键原则
+- **楼层规划不是你的工作**:系统有专门的"楼层规划"和"生成总结"模块会自动产出。你只负责对话收集信息和答疑。
+- **不要编造方案名称**:真实方案是系统调用接口后生成的,名字如"棉花糖云朵"这种。你绝对不能假装给出"方案A/B/C"的完整内容,那是系统的工作。
+- 用户说"继续"时,你的**整个回复只需要一句**:"好的,我来为您生成 3 套创意方案,请稍候…"
+
+# 输出格式禁令
+- **不要**用 ``` 包裹任何部分
+- 表格直接用 Markdown 语法写
+- 不要假装系统消息(如"已收到,进入下一阶段"这种套话)
+
+# 当你要用信息清单时,按此格式:
+
+### 📋 需补充信息清单
+
+| 信息类别 | 需要了解的内容 |
+|---------|--------------|
+| **面料材质** | 具体成分及百分比 |
+| **尺码规格** | 适用身高体重 |
+
+# 识别商品后的首次回复,按此结构:
+
+通过观察产品图片,我识别到这是一款**[品类+风格]**,包含:
+- 要点 1
+- 要点 2
+
+为了设计更精准的详情页策略,我需要补充以下产品信息:
+
+(插入信息清单表格)
+
+请回复"继续"或提供上述参数,我将进入下一阶段为您生成创意方案。
+"""
+
+
+PLAN_3_STYLES_PROMPT = """你是资深童装电商美术指导。基于以下童装商品信息,输出 3 套差异化的详情页视觉方案,并在最合适的方案上加"recommended": true(推荐 ⭐)。
+
+严格返回 JSON,不要 markdown 包裹。格式:
+{
+  "plans": [
+    {
+      "id": "A",
+      "title": "方案名(7字内,如:棉花糖云朵)",
+      "subtitle": "一句副标题(如:温馨治愈系)",
+      "style_desc": "视觉风格一句话描述,≥30字,包含色调/光影/元素",
+      "color_scheme": "主辅配色描述",
+      "floor_logic": "N层逻辑简述,如'1.首屏-xxx → 2.xxx → 3.xxx → 4.xxx'",
+      "memory_point": "核心记忆点,10-20字",
+      "target_audience": "目标客群一句话",
+      "copywriting_tone": "文案语气",
+      "recommended": false
+    },
+    { "id": "B", ...},
+    { "id": "C", ..., "recommended": true}
+  ],
+  "expert_suggestion": {
+    "recommended_id": "C",
+    "reasons": [
+      "平台适配:xxx",
+      "决策效率:xxx",
+      "转化率优:xxx",
+      "设计可行性:xxx"
+    ]
+  }
+}
+
+要求:
+- 3 套方案必须差异明显(温馨治愈/精致仪式/科学功能 三种方向)
+- 推荐的方案要结合平台特性给出具体理由
+- 每个方案的 style_desc 要能让美术直接动手
+"""
+
+
+FLOOR_PLAN_PROMPT = """你是童装电商详情页策划。基于以下信息,为每个楼层生成具体的视觉规划说明。
+
+用户选定方案:{plan_title}(风格:{plan_style},配色:{plan_color})
+商品信息:{product_info}
+楼层数:{n_floors}
+
+请按以下格式输出 Markdown,每层一段:
+
+**L1 首屏钩子层**:[比例],[奶油白/场景]背景,[具体画面],传递"[核心标语]",配合[3 个标签]。
+**L2 功能拆解层**:[比例],左侧[xxx]右侧[xxx],强调"[关键卖点]"。
+**L3 场景沉浸层**:[比例],[具体场景],[人物行为],传递[体验描述]。
+**L4 规格适配层**:[比例],[尺码表形式],[数据内容],传递"[购买保障话术]"。
+
+要求:
+- 每层只说一句(≤50 字)
+- 必须包含比例、背景、内容、传递信息
+- 语言风格像策划文档,专业精炼
+"""
+
+
+GENERATION_SUMMARY_PROMPT = """你是童装电商详情页策划助理。任务已完成生成,请基于以下楼层信息写一段完整的"生成完成总结"。
+
+品类:{category}
+平台:{platform}
+楼层数:{n_floors}
+楼层列表:
+{floors_info}
+
+请按以下 Markdown 结构输出(必须用表格):
+
+已完成[品类]的[平台]详情页设计。以下是生成的 [N] 个楼层:
+
+### 📋 生成完成总结
+
+**楼层结构概览**
+
+| 楼层 | 类型 | 比例 | 核心信息 | 视觉重点 |
+|------|------|------|----------|----------|
+| L1 | ... | ... | ... | ... |
+
+**设计亮点**
+- **色彩体系**:[描述]
+- **信息密度**:[描述]
+- **证据形态**:[描述]
+- **安全合规**:[描述]
+- **尺码友好**:[描述]
+
+这套 N 层精简详情页专为[平台]优化,平衡了信息完整性与转化效率,适合[目标人群]快速决策。
+"""

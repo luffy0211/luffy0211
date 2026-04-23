@@ -104,6 +104,10 @@ class PerformanceMonitor:
             m['success_count'] += 1
         else:
             m['failure_count'] += 1
+
+        # 失败率告警检查
+        from services.notification_service import check_failure_rate
+        check_failure_rate(operation, m['count'], m['failure_count'])
     
     def get_stats(self, operation: str) -> dict:
         """Get statistics for an operation."""

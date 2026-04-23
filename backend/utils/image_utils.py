@@ -12,6 +12,28 @@ logger = logging.getLogger(__name__)
 MAX_IMAGE_SIZE = 3072
 MAX_FILE_BYTES = 10 * 1024 * 1024
 
+_BACKEND_DIR = os.path.dirname(os.path.dirname(__file__))
+_LOCAL_PREFIXES = ("/uploads/", "/outputs/", "/assets/")
+
+
+def _try_resolve_local(url: str) -> Optional[str]:
+    """Try to resolve a URL to a local file path.
+
+    Handles: relative paths (/uploads/...), localhost URLs, cpolar URLs,
+    custom domain URLs - any URL whose path starts with known local prefixes.
+    """
+    path = url
+    if url.startswith(("http://", "https://")):
+        from urllib.parse import urlparse
+        path = urlparse(url).path
+
+    if path.startswith("/"):
+        # Check if it's a known local path
+        if any(path.startswith(p) for p in _LOCAL_PREFIXES):
+            return os.path.join(_BACKEND_DIR, path.lstrip("/"))
+
+    return None
+
 
 def normalize_image(image_bytes: bytes) -> bytes:
     """Preserve original bytes when possible; only recompress if oversized."""
@@ -54,25 +76,13 @@ def _resize_image(img: Image.Image, max_size: int) -> Image.Image:
 
 async def url_to_base64(url: str, max_retries: int = 3) -> str:
     """Fetch image from URL and return base64 string with retry logic."""
-    # Handle local file paths
-    if url.startswith("/"):
-        local_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), url.lstrip("/"))
+    # Handle any URL pointing to our own server (localhost, cpolar, custom domain, etc.)
+    local_path = _try_resolve_local(url)
+    if local_path and os.path.exists(local_path):
         with open(local_path, "rb") as f:
             raw = f.read()
         normalized = normalize_image(raw)
         return base64.b64encode(normalized).decode()
-
-    # Handle localhost URLs
-    for prefix in ("http://localhost:8000", "http://127.0.0.1:8000"):
-        if url.startswith(prefix):
-            local_path = os.path.join(
-                os.path.dirname(os.path.dirname(__file__)),
-                url[len(prefix):].lstrip("/"),
-            )
-            with open(local_path, "rb") as f:
-                raw = f.read()
-            normalized = normalize_image(raw)
-            return base64.b64encode(normalized).decode()
 
     # Fetch remote URL with retry
     last_error = None

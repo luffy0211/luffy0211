@@ -4,8 +4,6 @@ import uuid
 from fastapi import APIRouter, UploadFile, File, Query, HTTPException
 from pydantic import BaseModel
 
-from services.scene_splitter import split_scene
-
 router = APIRouter()
 
 UPLOAD_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "uploads")
@@ -55,26 +53,4 @@ class SplitSceneRequest(BaseModel):
     parent_label: str
 
 
-@router.post("/upload/split-scene")
-async def split_scene_endpoint(req: SplitSceneRequest):
-    """Split a large scene image into sub-scene crops."""
-    # Resolve URL to local path (support localhost, cpolar, custom domain, etc.)
-    url = req.image_url
-    if url.startswith(("http://", "https://")):
-        from urllib.parse import urlparse
-        url = urlparse(url).path
-    local_path = os.path.normpath(os.path.join(BASE_DIR, url.lstrip("/")))
-
-    if not local_path.startswith(os.path.normpath(BASE_DIR)):
-        raise HTTPException(status_code=400, detail="非法路径")
-
-    if not os.path.exists(local_path):
-        raise HTTPException(status_code=404, detail="图片不存在")
-
-    with open(local_path, "rb") as f:
-        image_bytes = f.read()
-
-    bg_dir = os.path.join(UPLOAD_DIR, "backgrounds")
-    crops, grid = split_scene(image_bytes, req.parent_label, bg_dir)
-
-    return {"crops": crops, "grid": grid}
+# split-scene 端点已废弃(旧功能)

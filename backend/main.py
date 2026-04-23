@@ -1,10 +1,17 @@
 import os
 import time
 import traceback
+import mimetypes
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 from dotenv import load_dotenv
+
+# Add MIME types for common image/video formats
+mimetypes.add_type('image/webp', '.webp')
+mimetypes.add_type('video/mp4', '.mp4')
+mimetypes.add_type('audio/mpeg', '.mp3')
+mimetypes.add_type('audio/wav', '.wav')
 
 # 加载 .env（优先 backend/.env，其次项目根 .env）
 load_dotenv(Path(__file__).resolve().parent / ".env", encoding="utf-8")
@@ -15,33 +22,34 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
-from routers import remove_bg, try_on, compose, upload, jimeng, text_template, metrics, dance_video
+from routers import upload, metrics
+from routers_v2 import probe as probe_v2
+from routers_v2 import tasks as tasks_v2
+from routers_v2 import agent as agent_v2
+from routers_v2 import generate as generate_v2
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Startup: preload lightweight models
-    from services.rembg_service import RembgService
-    app.state.rembg = RembgService()
-    print("[startup] rembg model loaded")
+    # Initialize SQLite DB
+    from services_v2.db import init_db
+    init_db()
+    print("[startup] sqlite initialized")
 
     # Clean up old output files (older than 7 days)
     _cleanup_old_files(OUTPUT_DIR, max_age_days=7)
     _cleanup_old_files(UPLOAD_DIR, max_age_days=7)
 
-    # Check Gemini API key
-    gak = os.environ.get("GEMINI_API_KEY", "")
-    if not gak:
-        print("[warning] GEMINI_API_KEY 未配置，Nano Banana Pro 不可用")
+    # Check API keys
+    if not os.environ.get("OPENAI_API_KEY"):
+        print("[warning] OPENAI_API_KEY 未配置,图像生成不可用")
     else:
-        print("[startup] Gemini API 密钥已加载")
+        print("[startup] DMX 图像密钥已加载")
 
-    # Check Seedance (MuAPI) key
-    mak = os.environ.get("MUAPI_API_KEY", "")
-    if not mak or mak == "your_muapi_key_here":
-        print("[warning] MUAPI_API_KEY 未配置，跳舞视频生成不可用")
+    if not os.environ.get("DASHSCOPE_API_KEY"):
+        print("[warning] DASHSCOPE_API_KEY 未配置,Qwen 对话不可用")
     else:
-        print("[startup] Seedance (MuAPI) 密钥已加载")
+        print("[startup] 硅基流动 Qwen 密钥已加载")
 
     yield
 
@@ -67,6 +75,8 @@ def _cleanup_old_files(directory: str, max_age_days: int = 7):
         print(f"[startup] cleaned up {count} old files from {directory}")
 
 
+START_TIME = time.time()
+
 app = FastAPI(title="E-Commerce Image Optimizer", lifespan=lifespan)
 
 _cors_origins = os.environ.get("CORS_ORIGINS", "*").split(",")
@@ -81,16 +91,20 @@ app.add_middleware(
 @app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception):
     traceback.print_exc()
-    # Only expose error details in debug mode
-    is_debug = os.environ.get("DEBUG", "").lower() in ("1", "true", "yes")
-    if is_debug:
-        return JSONResponse(
-            status_code=500,
-            content={"detail": str(exc), "type": type(exc).__name__},
+    # 飞书通知未捕获异常
+    from services.notification_service import notify_task_failed
+    try:
+        await notify_task_failed(
+            "后端异常",
+            f"{type(exc).__name__}: {str(exc)[:200]}",
+            f"路径: {request.url.path}",
         )
+    except Exception:
+        pass
+    # Always expose error details (tool is internal, not public-facing)
     return JSONResponse(
         status_code=500,
-        content={"detail": "Internal server error"},
+        content={"detail": str(exc), "type": type(exc).__name__},
     )
 
 
@@ -103,29 +117,24 @@ os.makedirs(OUTPUT_DIR, exist_ok=True)
 app.mount("/uploads", StaticFiles(directory=UPLOAD_DIR), name="uploads")
 app.mount("/outputs", StaticFiles(directory=OUTPUT_DIR), name="outputs")
 
-# Dance video assets (templates & music)
-ASSETS_DIR = os.path.join(os.path.dirname(__file__), "assets")
-DANCES_DIR = os.path.join(ASSETS_DIR, "dances")
-MUSIC_DIR = os.path.join(ASSETS_DIR, "music")
-os.makedirs(DANCES_DIR, exist_ok=True)
-os.makedirs(MUSIC_DIR, exist_ok=True)
-app.mount("/assets/dances", StaticFiles(directory=DANCES_DIR), name="dance_templates")
-app.mount("/assets/music", StaticFiles(directory=MUSIC_DIR), name="dance_music")
-
 @app.get("/api/health")
 async def health():
-    return {"status": "ok"}
+    return {
+        "status": "ok",
+        "uptime_seconds": round(time.time() - START_TIME),
+        "image_configured": bool(os.environ.get("OPENAI_API_KEY")),
+        "qwen_configured": bool(os.environ.get("DASHSCOPE_API_KEY")),
+        "feishu_configured": bool(os.environ.get("FEISHU_WEBHOOK_URL")),
+    }
 
 
 # ── Register API routers (BEFORE the catch-all frontend route) ──
 app.include_router(upload.router, prefix="/api", tags=["upload"])
-app.include_router(remove_bg.router, prefix="/api", tags=["background-removal"])
-app.include_router(try_on.router, prefix="/api", tags=["virtual-try-on"])
-app.include_router(compose.router, prefix="/api", tags=["image-composition"])
-app.include_router(jimeng.router, prefix="/api", tags=["jimeng-compose"])
-app.include_router(text_template.router, prefix="/api", tags=["text-template"])
 app.include_router(metrics.router, prefix="/api", tags=["metrics"])
-app.include_router(dance_video.router, prefix="/api", tags=["dance-video"])
+app.include_router(probe_v2.router, tags=["probe"])
+app.include_router(tasks_v2.router, tags=["tasks"])
+app.include_router(agent_v2.router, tags=["agent"])
+app.include_router(generate_v2.router, tags=["generate"])
 
 
 # ── Serve Next.js static export (frontend/out) ──
