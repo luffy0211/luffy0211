@@ -206,6 +206,87 @@ async def set_current_variant(task_id: int, variant_id: int):
     return {"ok": True}
 
 
+@router.get("/{task_id}/export")
+async def export_task(task_id: int):
+    """导出任务完整数据(含 QC 原文、prompt、meta 等)用于调试/复现。"""
+    from datetime import datetime
+    from fastapi.responses import JSONResponse
+
+    def _loads(s):
+        if not s: return None
+        try: return json.loads(s)
+        except Exception: return s  # 保留原文,便于排查序列化坏数据
+
+    with get_session() as s:
+        t = s.get(Task, task_id)
+        if not t:
+            raise HTTPException(404, "任务不存在")
+        floors = s.exec(select(Floor).where(Floor.task_id == task_id).order_by(Floor.order)).all()
+        msgs = s.exec(select(Message).where(Message.task_id == task_id).order_by(Message.id)).all()
+        vmap: dict = {}
+        for v in s.exec(select(Variant)).all():
+            vmap.setdefault(v.floor_id, []).append(v)
+
+        payload = {
+            "export_version": 1,
+            "exported_at": datetime.utcnow().isoformat(),
+            "task": {
+                "id": t.id,
+                "type": t.type,
+                "title": t.title,
+                "status": t.status,
+                "plan_selected": t.plan_selected,
+                "upload_ids": _loads(t.upload_ids) or [],
+                "settings": _loads(t.settings) or {},
+                "product_info": _loads(t.product_info),
+                "plans": _loads(t.plans_json),
+                "created_at": t.created_at.isoformat(),
+                "updated_at": t.updated_at.isoformat(),
+            },
+            "floors": [
+                {
+                    "id": f.id,
+                    "order": f.order,
+                    "name": f.name,
+                    "prompt": f.prompt,
+                    "aspect_ratio": f.aspect_ratio,
+                    "resolution": f.resolution,
+                    "preserve": f.preserve,
+                    "created_at": f.created_at.isoformat(),
+                    "variants": [
+                        {
+                            "id": v.id,
+                            "image_url": v.image_url,
+                            "is_current": v.is_current,
+                            "quality_score": v.quality_score,
+                            "quality": _loads(v.quality_json),
+                            "created_at": v.created_at.isoformat(),
+                        }
+                        for v in vmap.get(f.id, [])
+                    ],
+                }
+                for f in floors
+            ],
+            "messages": [
+                {
+                    "id": m.id,
+                    "role": m.role,
+                    "content": m.content,
+                    "meta": _loads(m.meta),
+                    "created_at": m.created_at.isoformat(),
+                }
+                for m in msgs
+            ],
+        }
+
+    return JSONResponse(
+        content=payload,
+        headers={
+            "Content-Disposition": f'attachment; filename="task_{task_id}_export.json"',
+        },
+    )
+
+
 @router.get("/{task_id}/download")
 async def download_zip(task_id: int):
     import io, os, zipfile

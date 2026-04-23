@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import type { Task, Floor } from "@/types";
 import * as api from "@/lib/api";
-import { RefreshCw, Edit3, Download, Loader2, Image as ImageIcon, Inbox, X, Star, Check, FileImage, GripVertical } from "lucide-react";
+import { RefreshCw, Edit3, Download, Loader2, Image as ImageIcon, Inbox, X, Star, Check, FileImage, FileJson, GripVertical } from "lucide-react";
 import {
   DndContext,
   closestCenter,
@@ -150,6 +150,15 @@ export function FloorGallery({ task, onRefresh }: Props) {
                     长图预览
                   </button>
                 )}
+                <a
+                  href={api.apiUrl(`/api/tasks/${task.id}/export`)}
+                  download={`task_${task.id}_export.json`}
+                  className="h-8 px-3 rounded-lg text-xs font-semibold bg-white border border-[#c7d2fe] text-[#4158d0] hover:bg-[#eef0ff] flex items-center gap-1"
+                  title="导出任务完整数据(含 QC 细节、prompt、消息),方便调试和复现"
+                >
+                  <FileJson className="w-3.5 h-3.5" />
+                  导出 JSON
+                </a>
                 <a
                   href={api.apiUrl(`/api/tasks/${task.id}/download`)}
                   download
