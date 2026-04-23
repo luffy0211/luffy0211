@@ -10,6 +10,7 @@ import uuid
 from typing import Callable, Optional
 
 from curl_cffi import requests as cc_requests
+from curl_cffi import CurlMime
 
 OUTPUT_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "outputs")
 os.makedirs(OUTPUT_DIR, exist_ok=True)
@@ -61,24 +62,35 @@ def _call_sync(model: str, prompt: str, size: str, n: int, timeout: int) -> list
     return [_save_image(d) for d in js.get("data", [])]
 
 
+def _build_edit_mime(model: str, prompt: str, image_paths: list[str], size: str, n: int, extra: Optional[dict] = None) -> CurlMime:
+    """Build multipart form for /images/edits. curl_cffi 要求用 CurlMime,不再支持 files=."""
+    mp = CurlMime()
+    field = "image[]" if len(image_paths) > 1 else "image"
+    for p in image_paths[:4]:  # gpt-image-2 supports up to multiple refs
+        mp.addpart(
+            name=field,
+            content_type="image/png",
+            filename=os.path.basename(p),
+            local_path=p,
+        )
+    form = {"model": model, "prompt": prompt, "size": size, "n": str(n)}
+    if extra:
+        form.update({k: str(v) for k, v in extra.items()})
+    for k, v in form.items():
+        mp.addpart(name=k, data=v.encode("utf-8"))
+    return mp
+
+
 def _call_edit_sync(model: str, prompt: str, image_paths: list[str], size: str, n: int, timeout: int) -> list[str]:
     """调用 images/edits — 以参考图为基底生成,保 SKU 样式。"""
     url = f"{_BASE_URL}/images/edits"
     headers = {"Authorization": f"Bearer {_API_KEY}"}
-    files = []
-    opened = []
+    mp = _build_edit_mime(model, prompt, image_paths, size, n)
     try:
-        for i, p in enumerate(image_paths[:4]):  # gpt-image-2 支持多张参考
-            fh = open(p, "rb")
-            opened.append(fh)
-            field = "image[]" if len(image_paths) > 1 else "image"
-            files.append((field, (os.path.basename(p), fh, "image/png")))
-        data = {"model": model, "prompt": prompt, "size": size, "n": str(n)}
-        r = cc_requests.post(url, headers=headers, data=data, files=files, timeout=timeout, impersonate="chrome120")
+        r = cc_requests.post(url, headers=headers, multipart=mp, timeout=timeout, impersonate="chrome120")
     finally:
-        for fh in opened:
-            try: fh.close()
-            except Exception: pass
+        try: mp.close()
+        except Exception: pass
     if r.status_code >= 400:
         raise RuntimeError(f"DMX edit {r.status_code}: {r.text[:500]}")
     js = r.json()
@@ -131,21 +143,16 @@ def _call_stream_sync(
     if image_paths:
         url = f"{_BASE_URL}/images/edits"
         headers = {"Authorization": f"Bearer {_API_KEY}", "Accept": "text/event-stream"}
-        files = []
-        opened = []
-        for p in image_paths[:4]:
-            fh = open(p, "rb")
-            opened.append(fh)
-            field = "image[]" if len(image_paths) > 1 else "image"
-            files.append((field, (os.path.basename(p), fh, "image/png")))
-        data = {"model": model, "prompt": prompt, "size": size, "n": str(n), "stream": "true", "partial_images": "2"}
+        mp = _build_edit_mime(
+            model, prompt, image_paths, size, n,
+            extra={"stream": "true", "partial_images": "2"},
+        )
         try:
-            r = cc_requests.post(url, headers=headers, data=data, files=files, timeout=timeout, impersonate="chrome120", stream=True)
+            r = cc_requests.post(url, headers=headers, multipart=mp, timeout=timeout, impersonate="chrome120", stream=True)
             urls = _consume_stream(r, on_partial)
         finally:
-            for fh in opened:
-                try: fh.close()
-                except Exception: pass
+            try: mp.close()
+            except Exception: pass
         return urls
 
     url = f"{_BASE_URL}/images/generations"
