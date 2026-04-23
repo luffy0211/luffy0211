@@ -56,7 +56,7 @@ def _get_task(task_id: int) -> Optional[Task]:
 
 def _build_system_prompt(task: Task) -> str:
     info = task.product_info or "{}"
-    return AGENT_SYSTEM_PROMPT.format(product_info=info, status=task.status)
+    return _localize(AGENT_SYSTEM_PROMPT.format(product_info=info, status=task.status), task.type)
 
 
 KICKOFF_PROMPT = """基于以下商品反推信息,请按你的回复模板格式,输出**第一条对话**:
@@ -82,18 +82,11 @@ KICKOFF_PROMPT = """基于以下商品反推信息,请按你的回复模板格�
 - [设计细节要点 2]
 - [设计细节要点 3,可选]
 
-为了设计更精准的详情页策略,我需要补充以下产品信息:
+为了设计更精准的{task_goal}策略,我需要补充以下产品信息:
 
 ### 📋 需补充信息清单
 
-| 信息类别 | 需要了解的内容 |
-|---------|--------------|
-| **面料材质** | 具体成分(如:纯棉、莫代尔、冰丝等)及含量百分比 |
-| **尺码规格** | 适用年龄范围、身高体重建议、具体尺码表 |
-| **核心卖点** | 主打功能(如:透气吸汗、柔软亲肤、不起球等) |
-| **使用场景** | 适合季节(夏季/四季)、穿着场合(睡觉/居家玩耍等) |
-| **工艺细节** | 特殊工艺(如无骨缝制、环保印染等) |
-| **目标人群** | 具体年龄段(如:3-8 岁女童) |
+{checklist_table}
 
 请回复"继续"或提供上述参数,我将进入下一阶段为您生成创意方案。
 
@@ -104,6 +97,62 @@ KICKOFF_PROMPT = """基于以下商品反推信息,请按你的回复模板格�
 - 信息清单中"需要了解的内容"部分,如果用户已在商品信息里提到,简化为"(已提供:XXX)"
 - **禁止**用 ```markdown 或 ``` 把整个回复包起来!直接输出 Markdown 原文
 - 不要输出 "---模板开始---" / "---模板结束---" 这两行,只输出模板里的内容"""
+
+
+# Different checklists for different task types.
+# Hero (主图): focus on platform rules + 1-2 core selling points + visual style;
+# don't ask about craftsmanship or long scene lists.
+_CHECKLIST_HERO = """| 信息类别 | 需要了解的内容 |
+|---------|--------------|
+| **核心卖点** | 1-2 个必须出现在主图里的强卖点(如:A 类、不起球、凉感) |
+| **目标人群** | 具体年龄段(如:3-6 岁女童) |
+| **平台风格偏好** | 淘宝偏信任感 / 抖店偏冲击力 / 小红书偏氛围感 |
+| **视觉禁区** | 不想出现的元素(如:不要真人脸、不要竞品色) |"""
+
+_CHECKLIST_DETAIL = """| 信息类别 | 需要了解的内容 |
+|---------|--------------|
+| **面料材质** | 具体成分(如:纯棉、莫代尔、冰丝等)及含量百分比 |
+| **尺码规格** | 适用年龄范围、身高体重建议、具体尺码表 |
+| **核心卖点** | 主打功能(如:透气吸汗、柔软亲肤、不起球等) |
+| **使用场景** | 适合季节(夏季/四季)、穿着场合(睡觉/居家玩耍等) |
+| **工艺细节** | 特殊工艺(如无骨缝制、环保印染等) |
+| **目标人群** | 具体年龄段(如:3-8 岁女童) |"""
+
+_CHECKLIST_REPLICA = """| 信息类别 | 需要了解的内容 |
+|---------|--------------|
+| **复刻目标** | 想复刻的爆款链接/截图要点 |
+| **可变元素** | 换模特 / 换背景 / 换配色 哪些可以改 |
+| **不可变元素** | 必须 100% 保留的细节(版型/花纹/配件) |
+| **目标人群** | 具体年龄段 |"""
+
+_CHECKLIST_MAP = {
+    "hero": _CHECKLIST_HERO,
+    "detail": _CHECKLIST_DETAIL,
+    "replica": _CHECKLIST_REPLICA,
+}
+
+_TASK_GOAL_MAP = {
+    "hero": "主图视觉",
+    "detail": "详情页",
+    "replica": "复刻",
+}
+
+
+def _localize(text: str, task_type: str) -> str:
+    """Adapt detail-page-centric prompt templates to hero/replica tasks
+    by swapping '详情页' → '主图' / '复刻' and '楼层' → '主图张' / '复刻帧'.
+    No-op for detail tasks."""
+    if task_type == "detail" or not task_type:
+        return text
+    if task_type == "hero":
+        return (
+            text.replace("详情页", "主图")
+                .replace("楼层规划说明", "主图规划说明")
+                .replace("楼层", "主图")
+        )
+    if task_type == "replica":
+        return text.replace("详情页", "复刻").replace("楼层", "复刻帧")
+    return text
 
 
 async def kickoff_intro(task_id: int) -> str:
@@ -124,6 +173,8 @@ async def kickoff_intro(task_id: int) -> str:
         image_size=settings.get("resolution", "2K"),
         platform=settings.get("platform", "淘宝"),
         design_req=settings.get("extra", ""),
+        task_goal=_TASK_GOAL_MAP.get(task.type, "内容"),
+        checklist_table=_CHECKLIST_MAP.get(task.type, _CHECKLIST_DETAIL),
     )
     text = await qwen_chat.chat(
         [{"role": "user", "content": prompt}],
@@ -167,7 +218,7 @@ async def generate_plans(task_id: int, user_requirements: str = "") -> dict:
     history_str = "\n".join(f"{m['role']}: {m['content']}" for m in history[-8:])
 
     messages = [
-        {"role": "system", "content": PLAN_3_STYLES_PROMPT},
+        {"role": "system", "content": _localize(PLAN_3_STYLES_PROMPT, task.type)},
         {"role": "user", "content": (
             f"商品反推信息(JSON):\n{info_text}\n\n"
             f"目标平台:{platform}\n"
@@ -238,7 +289,7 @@ async def adjust_plans(task_id: int, base_plan_id: str, feedback: str) -> dict:
     n_floors = settings.get("floors_count", 4)
 
     messages = [
-        {"role": "system", "content": PLAN_3_STYLES_PROMPT},
+        {"role": "system", "content": _localize(PLAN_3_STYLES_PROMPT, task.type)},
         {"role": "user", "content": (
             f"商品反推信息:\n{info_text}\n\n"
             f"目标平台:{platform}\n楼层数:{n_floors}\n\n"
@@ -310,7 +361,7 @@ async def narrate_floor_plan(task_id: int) -> str:
     settings = json.loads(task.settings or "{}")
     n_floors = settings.get("floors_count", 4)
 
-    prompt = FLOOR_PLAN_PROMPT.format(
+    prompt = _localize(FLOOR_PLAN_PROMPT, task.type).format(
         plan_title=plan.get("title", ""),
         plan_style=plan.get("style_desc", ""),
         plan_color=plan.get("color_scheme", ""),
@@ -322,7 +373,8 @@ async def narrate_floor_plan(task_id: int) -> str:
         temperature=0.6,
         max_tokens=1200,
     )
-    intro = f"基于「方案{selected}·{plan.get('title','')}」,为{settings.get('platform','淘宝')}平台设计的 {n_floors} 层精简详情页:\n\n"
+    goal = _TASK_GOAL_MAP.get(task.type, "内容")
+    intro = f"基于「方案{selected}·{plan.get('title','')}」,为{settings.get('platform','淘宝')}平台设计的 {n_floors} 张{goal}:\n\n"
     full = intro + text + "\n\n你已确认该方案,系统正在继续生成…"
     _save_message(task_id, "assistant", full)
     return full
@@ -344,7 +396,7 @@ async def narrate_generation_summary(task_id: int) -> str:
         floors_info_lines.append(f"- L{f.order + 1}({f.name}):比例 {f.aspect_ratio},prompt: {(f.prompt or '')[:120]}")
     floors_info = "\n".join(floors_info_lines)
 
-    prompt = GENERATION_SUMMARY_PROMPT.format(
+    prompt = _localize(GENERATION_SUMMARY_PROMPT, task.type).format(
         category=info.get("subcategory") or info.get("category", "商品"),
         platform=settings.get("platform", "淘宝"),
         n_floors=len(floors),
