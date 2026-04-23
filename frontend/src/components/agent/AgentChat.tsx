@@ -62,8 +62,10 @@ export function AgentChat({ task, onTaskUpdate, onStartGenerate }: Props) {
     // 正常流式对话
     setMessages((prev) => [...prev, { role: "assistant", content: "" }]);
     setStreaming(true);
+    let assistantFinal = "";
     try {
       await api.agentChat(task.id, userMsg, (delta) => {
+        assistantFinal += delta;
         setMessages((prev) => {
           const copy = [...prev];
           copy[copy.length - 1] = { role: "assistant", content: copy[copy.length - 1].content + delta };
@@ -75,6 +77,25 @@ export function AgentChat({ task, onTaskUpdate, onStartGenerate }: Props) {
     } finally {
       setStreaming(false);
       onTaskUpdate();
+    }
+
+    // 后端 Agent 说"我这就为您生成 3 套创意方案"时,前端自动补调方案生成
+    // 避免"信息已齐但用户没输入'继续'"这类卡死场景
+    const agentTrigger = /(生成\s*3\s*套(创意)?方案|生成创意方案|进入.*方案生成|开始设计方案)/i;
+    if (
+      task.status === "collecting" &&
+      plans.length === 0 &&
+      agentTrigger.test(assistantFinal)
+    ) {
+      setPlanning(true);
+      try {
+        await api.generatePlans(task.id, "");
+        await onTaskUpdate();
+      } catch (e: any) {
+        setMessages((prev) => [...prev, { role: "assistant", content: `❌ 方案生成失败: ${e.message}` }]);
+      } finally {
+        setPlanning(false);
+      }
     }
   }
 
