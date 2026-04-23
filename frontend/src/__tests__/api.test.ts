@@ -1,291 +1,225 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { getFullUrl, getApiBase, fetchWithRetry } from "@/lib/api";
+import {
+  apiUrl,
+  uploadImage,
+  listTasks,
+  createTask,
+  getTask,
+  deleteTask,
+  reorderFloors,
+  generatePlans,
+  adjustPlans,
+  confirmPlan,
+  generateAll,
+  regenerateFloor,
+  editVariant,
+  agentChat,
+} from "@/lib/api";
 
-describe("getFullUrl", () => {
-  it("returns absolute URLs unchanged", () => {
-    expect(getFullUrl("https://example.com/img.png")).toBe(
-      "https://example.com/img.png"
-    );
-    expect(getFullUrl("http://localhost:8000/outputs/test.png")).toBe(
-      "http://localhost:8000/outputs/test.png"
-    );
+function mockJsonResponse(body: unknown, init: Partial<Response> = {}) {
+  return new Response(JSON.stringify(body), {
+    status: 200,
+    headers: { "Content-Type": "application/json" },
+    ...(init as ResponseInit),
+  });
+}
+
+function mockTextResponse(text: string, status = 500) {
+  return new Response(text, { status });
+}
+
+describe("apiUrl", () => {
+  it("passes through absolute URLs", () => {
+    expect(apiUrl("http://x.com/a")).toBe("http://x.com/a");
+    expect(apiUrl("https://x.com/a")).toBe("https://x.com/a");
   });
 
-  it("prepends API_BASE to relative paths", () => {
-    const base = getApiBase();
-    expect(getFullUrl("/outputs/abc.png")).toBe(`${base}/outputs/abc.png`);
-    expect(getFullUrl("/uploads/skus/img.jpg")).toBe(
-      `${base}/uploads/skus/img.jpg`
-    );
+  it("prepends base for relative paths", () => {
+    expect(apiUrl("/api/health")).toMatch(/\/api\/health$/);
+    expect(apiUrl("api/health")).toMatch(/\/api\/health$/);
   });
 
-  it("handles empty string", () => {
-    const base = getApiBase();
-    expect(getFullUrl("")).toBe(`${base}`);
-  });
-});
-
-describe("getApiBase", () => {
-  it("returns a string", () => {
-    expect(typeof getApiBase()).toBe("string");
-  });
-
-  it("returns a URL-like value", () => {
-    const base = getApiBase();
-    expect(base).toMatch(/^https?:\/\//);
-  });
-});
-
-describe("API functions throw on non-ok responses", () => {
-  beforeEach(() => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(() =>
-        Promise.resolve({
-          ok: false,
-          statusText: "Bad Request",
-          text: () => Promise.resolve("error detail"),
-        })
-      )
-    );
-  });
-
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
-  it("uploadFile throws on error", async () => {
-    const { uploadFile } = await import("@/lib/api");
-    const file = new File(["x"], "test.jpg", { type: "image/jpeg" });
-    // File is small enough to skip compression
-    await expect(uploadFile(file, "skus")).rejects.toThrow("upload failed");
-  });
-
-  it("removeBg throws on error", async () => {
-    const { removeBg } = await import("@/lib/api");
-    const file = new File(["x"], "test.jpg", { type: "image/jpeg" });
-    await expect(removeBg(file)).rejects.toThrow("removeBg failed");
-  });
-
-  it("downloadZip throws on error", async () => {
-    const { downloadZip } = await import("@/lib/api");
-    await expect(downloadZip(["/a.png"], ["A"])).rejects.toThrow(
-      "downloadZip failed"
-    );
-  });
-
-  it("getDanceTemplates throws on error", async () => {
-    const { getDanceTemplates } = await import("@/lib/api");
-    await expect(getDanceTemplates()).rejects.toThrow(
-      "getDanceTemplates failed"
-    );
-  });
-
-  it("getDanceMusic throws on error", async () => {
-    const { getDanceMusic } = await import("@/lib/api");
-    await expect(getDanceMusic()).rejects.toThrow("getDanceMusic failed");
+  it("returns a string for empty path", () => {
+    expect(typeof apiUrl("")).toBe("string");
   });
 });
 
-describe("API functions call correct endpoints", () => {
-  let fetchMock: ReturnType<typeof vi.fn>;
+describe("v2 API functions — happy path", () => {
+  let fetchSpy: ReturnType<typeof vi.spyOn>;
 
   beforeEach(() => {
-    fetchMock = vi.fn(() =>
-      Promise.resolve({
-        ok: true,
-        json: () => Promise.resolve({ id: "123", url: "/test" }),
-        blob: () => Promise.resolve(new Blob(["zip"])),
-        text: () => Promise.resolve("ok"),
-      })
-    );
-    vi.stubGlobal("fetch", fetchMock);
+    fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(mockJsonResponse({}));
   });
-
   afterEach(() => {
-    vi.restoreAllMocks();
+    fetchSpy.mockRestore();
   });
 
-  it("removeBg posts to /api/remove-bg", async () => {
-    const { removeBg } = await import("@/lib/api");
-    const file = new File(["x"], "test.jpg", { type: "image/jpeg" });
-    await removeBg(file);
-    expect(fetchMock).toHaveBeenCalledWith(
-      expect.stringContaining("/api/remove-bg"),
-      expect.objectContaining({ method: "POST" })
-    );
+  it("uploadImage posts FormData to /api/upload", async () => {
+    fetchSpy.mockResolvedValueOnce(mockJsonResponse({ id: "abc", url: "/uploads/skus/abc.jpg" }));
+    const f = new File(["x"], "t.jpg", { type: "image/jpeg" });
+    const r = await uploadImage(f, "skus");
+    expect(r.id).toBe("abc");
+    const [url, init] = fetchSpy.mock.calls[0];
+    expect(String(url)).toMatch(/\/api\/upload\?category=skus$/);
+    expect((init as RequestInit).method).toBe("POST");
+    expect((init as RequestInit).body).toBeInstanceOf(FormData);
   });
 
-  it("tryOn posts JSON to /api/try-on", async () => {
-    const { tryOn } = await import("@/lib/api");
-    await tryOn("/model.jpg", "/garment.jpg", "tops");
-    expect(fetchMock).toHaveBeenCalledWith(
-      expect.stringContaining("/api/try-on"),
-      expect.objectContaining({
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-      })
-    );
-    const body = JSON.parse(fetchMock.mock.calls[0][1].body);
-    expect(body.model_image_url).toBe("/model.jpg");
-    expect(body.garment_image_url).toBe("/garment.jpg");
-    expect(body.category).toBe("tops");
+  it("listTasks GETs /api/tasks", async () => {
+    fetchSpy.mockResolvedValueOnce(mockJsonResponse({ tasks: [] }));
+    const r = await listTasks();
+    expect(r.tasks).toEqual([]);
+    expect(String(fetchSpy.mock.calls[0][0])).toMatch(/\/api\/tasks/);
   });
 
-  it("getDanceTemplates fetches /api/dance/templates", async () => {
-    fetchMock.mockResolvedValueOnce({
-      ok: true,
-      json: () => Promise.resolve([]),
+  it("createTask POSTs JSON payload", async () => {
+    fetchSpy.mockResolvedValueOnce(mockJsonResponse({ id: 1 }));
+    await createTask({
+      type: "detail" as any,
+      title: "t",
+      upload_ids: ["a"],
+      settings: {} as any,
     });
-    const { getDanceTemplates } = await import("@/lib/api");
-    await getDanceTemplates();
-    expect(fetchMock).toHaveBeenCalledWith(
-      expect.stringContaining("/api/dance/templates")
-    );
+    const init = fetchSpy.mock.calls[0][1] as RequestInit;
+    expect(init.method).toBe("POST");
+    expect(String(init.body)).toContain('"title":"t"');
   });
 
-  it("splitScene posts to /api/upload/split-scene", async () => {
-    const { splitScene } = await import("@/lib/api");
-    await splitScene({
-      image_url: "/img.jpg",
-      parent_id: "p1",
-      parent_label: "Scene",
-    });
-    expect(fetchMock).toHaveBeenCalledWith(
-      expect.stringContaining("/api/upload/split-scene"),
-      expect.objectContaining({ method: "POST" })
-    );
+  it("getTask GETs /api/tasks/{id}", async () => {
+    fetchSpy.mockResolvedValueOnce(mockJsonResponse({ id: 42 }));
+    await getTask(42);
+    expect(String(fetchSpy.mock.calls[0][0])).toMatch(/\/api\/tasks\/42$/);
   });
 
-  it("applyTemplate posts to /api/text-template/apply", async () => {
-    fetchMock.mockResolvedValueOnce({
-      ok: true,
-      json: () => Promise.resolve({ success: true, url: "/result.png" }),
-    });
-    const { applyTemplate } = await import("@/lib/api");
-    await applyTemplate({
-      main_image_url: "/main.jpg",
-      template_url: "/tpl.png",
-      position_x: 0.5,
-      position_y: 0.5,
-      scale: 1.0,
-    });
-    expect(fetchMock).toHaveBeenCalledWith(
-      expect.stringContaining("/api/text-template/apply"),
-      expect.objectContaining({ method: "POST" })
+  it("deleteTask sends DELETE", async () => {
+    await deleteTask(5);
+    const init = fetchSpy.mock.calls[0][1] as RequestInit;
+    expect(init.method).toBe("DELETE");
+    expect(String(fetchSpy.mock.calls[0][0])).toMatch(/\/api\/tasks\/5$/);
+  });
+
+  it("reorderFloors PATCHes ordered ids", async () => {
+    await reorderFloors(3, [10, 11, 12]);
+    const init = fetchSpy.mock.calls[0][1] as RequestInit;
+    expect(init.method).toBe("PATCH");
+    expect(String(init.body)).toContain('"floor_ids":[10,11,12]');
+  });
+
+  it("generatePlans returns plans array", async () => {
+    fetchSpy.mockResolvedValueOnce(
+      mockJsonResponse({ ok: true, plans: [{ id: "A" }, { id: "B" }, { id: "C" }] }),
     );
+    const plans = await generatePlans(1, "req");
+    expect(plans).toHaveLength(3);
+    expect(plans[0].id).toBe("A");
+  });
+
+  it("adjustPlans POSTs base_plan_id and feedback", async () => {
+    fetchSpy.mockResolvedValueOnce(mockJsonResponse({ ok: true, plans: [] }));
+    await adjustPlans(7, "A", "配色换马卡龙");
+    const body = String((fetchSpy.mock.calls[0][1] as RequestInit).body);
+    expect(body).toContain('"base_plan_id":"A"');
+    expect(body).toContain("马卡龙");
+  });
+
+  it("confirmPlan POSTs plan_id", async () => {
+    await confirmPlan(7, "C");
+    expect(String(fetchSpy.mock.calls[0][0])).toMatch(/\/api\/agent\/confirm$/);
+    expect(String((fetchSpy.mock.calls[0][1] as RequestInit).body)).toContain('"plan_id":"C"');
+  });
+
+  it("generateAll POSTs to /api/generate/all", async () => {
+    fetchSpy.mockResolvedValueOnce(mockJsonResponse({ ok: 4, failed: 0 }));
+    const r = await generateAll(1);
+    expect(r.ok).toBe(4);
+    expect(String(fetchSpy.mock.calls[0][0])).toMatch(/\/api\/generate\/all$/);
+  });
+
+  it("regenerateFloor POSTs floor_id and extra_prompt", async () => {
+    await regenerateFloor(9, "更清新");
+    const body = String((fetchSpy.mock.calls[0][1] as RequestInit).body);
+    expect(body).toContain('"floor_id":9');
+    expect(body).toContain("更清新");
+  });
+
+  it("editVariant POSTs variant_id and instruction", async () => {
+    await editVariant(21, "把背景换成白色");
+    const body = String((fetchSpy.mock.calls[0][1] as RequestInit).body);
+    expect(body).toContain('"variant_id":21');
+    expect(body).toContain("白色");
   });
 });
 
-describe("generateDanceVideo", () => {
+describe("v2 API — error path", () => {
+  let fetchSpy: ReturnType<typeof vi.spyOn>;
+  beforeEach(() => {
+    fetchSpy = vi.spyOn(globalThis, "fetch");
+  });
   afterEach(() => {
-    vi.restoreAllMocks();
+    fetchSpy.mockRestore();
   });
 
-  it("throws when backend returns failed status", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(() =>
-        Promise.resolve({
-          ok: true,
-          json: () =>
-            Promise.resolve({
-              task_id: "t1",
-              status: "failed",
-              message: "GPU busy",
-            }),
-        })
-      )
-    );
-    const { generateDanceVideo } = await import("@/lib/api");
-    await expect(
-      generateDanceVideo({
-        image_url: "/img.jpg",
-        dance_template_id: "d1",
-      })
-    ).rejects.toThrow("GPU busy");
+  it("uploadImage throws on non-ok", async () => {
+    fetchSpy.mockResolvedValueOnce(mockTextResponse("too big", 413));
+    const f = new File(["x"], "t.jpg");
+    await expect(uploadImage(f)).rejects.toThrow();
   });
 
-  it("returns task data on success", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(() =>
-        Promise.resolve({
-          ok: true,
-          json: () =>
-            Promise.resolve({
-              task_id: "t1",
-              status: "pending",
-              message: "ok",
-            }),
-        })
-      )
-    );
-    const { generateDanceVideo } = await import("@/lib/api");
-    const result = await generateDanceVideo({
-      image_url: "/img.jpg",
-      dance_template_id: "d1",
-    });
-    expect(result.task_id).toBe("t1");
-    expect(result.status).toBe("pending");
+  it("listTasks throws on 500", async () => {
+    fetchSpy.mockResolvedValueOnce(mockTextResponse("boom", 500));
+    await expect(listTasks()).rejects.toThrow();
   });
 });
 
-describe("fetchWithRetry", () => {
+describe("agentChat SSE + retry", () => {
+  let fetchSpy: ReturnType<typeof vi.spyOn>;
+
+  function makeSseResponse(lines: string[]): Response {
+    const encoder = new TextEncoder();
+    const stream = new ReadableStream({
+      start(controller) {
+        for (const l of lines) controller.enqueue(encoder.encode(l));
+        controller.close();
+      },
+    });
+    return new Response(stream, {
+      status: 200,
+      headers: { "Content-Type": "text/event-stream" },
+    });
+  }
+
+  beforeEach(() => {
+    fetchSpy = vi.spyOn(globalThis, "fetch");
+  });
   afterEach(() => {
-    vi.restoreAllMocks();
+    fetchSpy.mockRestore();
   });
 
-  it("returns response on first success", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(() => Promise.resolve({ ok: true, status: 200 }))
+  it("accumulates deltas from SSE stream", async () => {
+    fetchSpy.mockResolvedValueOnce(
+      makeSseResponse([
+        'data: {"delta":"你"}\n\n',
+        'data: {"delta":"好"}\n\n',
+        "data: [DONE]\n\n",
+      ]),
     );
-    const res = await fetchWithRetry("http://test/api", { retries: 2 });
-    expect(res.ok).toBe(true);
-    expect(fetch).toHaveBeenCalledTimes(1);
+    const received: string[] = [];
+    await agentChat(1, "hi", (d) => received.push(d));
+    expect(received.join("")).toBe("你好");
   });
 
-  it("retries on 500 and succeeds on second attempt", async () => {
-    const mockFetch = vi
-      .fn()
-      .mockResolvedValueOnce({ ok: false, status: 500 })
-      .mockResolvedValueOnce({ ok: true, status: 200 });
-    vi.stubGlobal("fetch", mockFetch);
-    const res = await fetchWithRetry("http://test/api", { retries: 1 });
-    expect(res.ok).toBe(true);
-    expect(mockFetch).toHaveBeenCalledTimes(2);
+  it("does NOT retry on HTTP 4xx", async () => {
+    fetchSpy.mockResolvedValueOnce(mockTextResponse("bad request", 400));
+    await expect(agentChat(1, "hi", () => {})).rejects.toThrow();
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
   });
 
-  it("retries on network error and succeeds", async () => {
-    const mockFetch = vi
-      .fn()
-      .mockRejectedValueOnce(new Error("network error"))
-      .mockResolvedValueOnce({ ok: true, status: 200 });
-    vi.stubGlobal("fetch", mockFetch);
-    const res = await fetchWithRetry("http://test/api", { retries: 1 });
-    expect(res.ok).toBe(true);
-    expect(mockFetch).toHaveBeenCalledTimes(2);
-  });
-
-  it("throws after all retries exhausted", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(() => Promise.reject(new Error("offline")))
-    );
-    await expect(
-      fetchWithRetry("http://test/api", { retries: 1 })
-    ).rejects.toThrow("offline");
-    expect(fetch).toHaveBeenCalledTimes(2);
-  });
-
-  it("returns 4xx without retrying", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(() => Promise.resolve({ ok: false, status: 400 }))
-    );
-    const res = await fetchWithRetry("http://test/api", { retries: 2 });
-    expect(res.status).toBe(400);
-    expect(fetch).toHaveBeenCalledTimes(1);
+  it("does NOT retry after AbortError", async () => {
+    const ac = new AbortController();
+    const abortErr = Object.assign(new Error("aborted"), { name: "AbortError" });
+    fetchSpy.mockRejectedValueOnce(abortErr);
+    ac.abort();
+    await expect(agentChat(1, "hi", () => {}, ac.signal)).rejects.toThrow();
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
   });
 });

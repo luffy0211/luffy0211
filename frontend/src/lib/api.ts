@@ -91,9 +91,9 @@ export async function agentChat(
       });
       if (!r.ok || !r.body) {
         const text = await r.text();
-        // 4xx = client error, no retry
-        if (r.status >= 400 && r.status < 500) throw new Error(text);
-        throw new Error(`HTTP ${r.status}: ${text}`);
+        const err = new Error(text || `HTTP ${r.status}`) as Error & { status?: number };
+        err.status = r.status;
+        throw err;
       }
       const reader = r.body.getReader();
       const dec = new TextDecoder();
@@ -124,13 +124,13 @@ export async function agentChat(
     } catch (err) {
       // User-initiated abort: surface immediately, no retry
       if (signal?.aborted || (err as Error)?.name === "AbortError") throw err;
-      // Client error: no retry
-      const msg = (err as Error)?.message || "";
-      if (/^HTTP 4\d\d/.test(msg) || msg.includes("HTTP 4")) throw err;
+      // Client error (4xx): no retry
+      const status = (err as { status?: number })?.status;
+      if (typeof status === "number" && status >= 400 && status < 500) throw err;
       attempt += 1;
       if (attempt > MAX_RETRIES) throw err;
       const backoff = Math.min(8000, 500 * 2 ** (attempt - 1));
-      console.warn(`[agentChat] transient error, retry ${attempt}/${MAX_RETRIES} in ${backoff}ms:`, msg);
+      console.warn(`[agentChat] transient error, retry ${attempt}/${MAX_RETRIES} in ${backoff}ms:`, (err as Error)?.message);
       await new Promise((r) => setTimeout(r, backoff));
     }
   }
