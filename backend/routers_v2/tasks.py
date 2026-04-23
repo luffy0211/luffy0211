@@ -100,6 +100,26 @@ async def create_task(req: TaskCreateReq):
             except Exception as e:
                 print(f"[tasks] 反推失败: {e}")
 
+    # 参考图结构拆解(hero/detail 场景,提供"高还原复刻版"依据)
+    ref_ids = (req.settings or {}).get("reference_ids") or []
+    if ref_ids:
+        import os
+        UPLOAD_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "uploads")
+        ref_paths = [os.path.join(UPLOAD_DIR, r) for r in ref_ids if os.path.isfile(os.path.join(UPLOAD_DIR, r))]
+        if ref_paths:
+            try:
+                analysis = await qwen_vision.describe_reference(ref_paths)
+                with get_session() as s:
+                    tt = s.get(Task, t.id)
+                    settings = json.loads(tt.settings or "{}")
+                    settings["reference_analysis"] = analysis
+                    tt.settings = json.dumps(settings, ensure_ascii=False)
+                    s.add(tt); s.commit(); s.refresh(tt)
+                    t = tt
+                print(f"[tasks] 参考图拆解完成: {list(analysis.keys()) if isinstance(analysis, dict) else '?'}")
+            except Exception as e:
+                print(f"[tasks] 参考图拆解失败: {e}")
+
     # 反推完成后,Agent 主动发第一条开场白(识别 + 需补充清单)
     try:
         from services_v2 import agent_orchestrator

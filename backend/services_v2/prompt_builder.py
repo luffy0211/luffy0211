@@ -298,3 +298,50 @@ GENERATION_SUMMARY_PROMPT = """你是童装电商详情页策划助理。任务�
 
 这套 N 层精简详情页专为[平台]优化,平衡了信息完整性与转化效率,适合[目标人群]快速决策。
 """
+
+
+PLAN_REFERENCE_PROMPT = """你是资深童装电商美术指导。用户上传了参考图并已经做过结构化拆解(composition / visual_path / layout / color_tone / background_type / typography / core_technique / style_keywords)。
+请基于参考图特征 + 商品信息,输出 **恰好 2 套** 方案(不是 3 套):
+
+- 方案 A「高还原复刻版」**推荐**:尽可能复用参考图的构图骨架/视觉路径/排版/色调/字体/背景类型,把当前商品替换进去即可。recommended: true。
+- 方案 B「品质简约版」备选:保留参考图的**色调 + 关键记忆点**,但换成更简约、留白更多的构图(平台品质感方向),降低复刻相似度的风险。recommended: false。
+
+严格返回 JSON,不要 markdown 包裹。格式:
+{
+  "plans": [
+    {
+      "id": "A",
+      "title": "方案名(如:高还原复刻版 / 三模特拼图复刻版)",
+      "subtitle": "一句副标题(如:最大化沿用参考图调性)",
+      "style_desc": "视觉风格描述,≥30字。必须引用参考图的 composition / color_tone / typography 具体词汇",
+      "color_scheme": "主辅配色(直接从参考图 color_tone 继承)",
+      "floor_logic": "N 张图的逻辑链,每张 12 字内,如'1.首图-复刻参考拼图结构 → 2.单模特承接卖点 → ...'",
+      "memory_point": "核心记忆点(可复用参考图 core_technique)",
+      "target_audience": "目标客群",
+      "copywriting_tone": "文案语气",
+      "recommended": true
+    },
+    {
+      "id": "B",
+      "title": "品质简约版",
+      ...
+      "recommended": false
+    }
+  ],
+  "expert_suggestion": {
+    "recommended_id": "A",
+    "reasons": [
+      "复刻优势:参考图结构是经过市场验证的模板,直接复用点击率更有保障",
+      "品类适配:...",
+      "平台契合:...",
+      "转化承接:..."
+    ]
+  }
+}
+
+硬性要求:
+- 绝对不要硬编码"三模特拼图""粉色笔刷标签"这类具体元素 —— 必须从用户给的 reference_analysis JSON 字段里取值。如果参考图是"单模特留白",方案 A 就应该复刻"单模特留白",而不是照搬别的案例。
+- 方案 A 的 style_desc 必须出现 composition / color_tone / typography 三者里至少 2 个原文关键词。
+- 方案 A 的 memory_point 尽量复用 reference_analysis 的 core_technique。
+- 文案语气结合 style_keywords 前 2 个。
+"""

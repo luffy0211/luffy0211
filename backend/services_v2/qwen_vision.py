@@ -87,6 +87,32 @@ async def describe_product(image_paths: list[str]) -> dict:
     return _parse_json(text)
 
 
+REFERENCE_DESCRIBE_PROMPT = """你是资深电商美术指导。用户上传了 1-5 张"希望参考"的竞品/爆款主图或详情页。
+请对这些参考图做**结构化拆解**,严格返回 JSON(不要 markdown):
+{
+  "composition": "构图骨架(如:三模特拼图 左大+右双小;单模特居中留白)",
+  "visual_path": "视觉路径(如:从左侧大模特 → 右上手写体标题 → 右下产品展示)",
+  "layout": "排版结构(字体/标题/标签布局,如:手写体英文标题+粉色笔刷标签+副标题)",
+  "color_tone": "色调氛围(主色+氛围词,如:暖灰背景+粉色标签+白色描边,甜美少女感)",
+  "background_type": "背景类型(如:室内实景 沙发/墙面;纯白摄影棚;户外自然光)",
+  "typography": "字体特征(如:手写体英文+圆润中文;衬线体+极简标签)",
+  "core_technique": "1-2 条值得复用的设计手法(如:三模特拼图做首图;笔刷标签突出卖点)",
+  "style_keywords": ["3-5 个关键词,如:甜美少女感、暖灰粉色调、手写体、笔刷标签"]
+}
+不要评论质量,只做客观拆解。如果多张图风格差异大,以第 1 张为主、其他作为补充。"""
+
+
+async def describe_reference(image_paths: list[str]) -> dict:
+    """参考图结构化拆解 — 为 hero/detail 的"高还原复刻版"方案提供依据。"""
+    if not image_paths:
+        return {}
+    content: list[dict] = [{"type": "text", "text": REFERENCE_DESCRIBE_PROMPT}]
+    for p in image_paths[:5]:
+        content.append({"type": "image_url", "image_url": {"url": _img_to_data_url(p)}})
+    text = await _call([{"role": "user", "content": content}], max_tokens=1200)
+    return _parse_json(text)
+
+
 QC_PROMPT = """你是电商图片质检员,检查这张童装商品图,返回 JSON(不要 markdown):
 {
   "clarity": 0-10,

@@ -11,6 +11,7 @@ from services_v2.db import Floor, Message, Task, Variant, get_session
 from services_v2.prompt_builder import (
     AGENT_SYSTEM_PROMPT,
     PLAN_3_STYLES_PROMPT,
+    PLAN_REFERENCE_PROMPT,
     FLOOR_PLAN_PROMPT,
     GENERATION_SUMMARY_PROMPT,
 )
@@ -214,18 +215,28 @@ async def generate_plans(task_id: int, user_requirements: str = "") -> dict:
     settings = json.loads(task.settings or "{}")
     platform = settings.get("platform", "淘宝")
     n_floors = settings.get("floors_count", 4)
+    ref_analysis = settings.get("reference_analysis") or {}
     history = _load_history(task_id, limit=30)
     history_str = "\n".join(f"{m['role']}: {m['content']}" for m in history[-8:])
 
+    # 如果用户上传了参考图,用 2 方案(高还原复刻版 + 品质简约版)
+    # 否则沿用 3 方案(温馨 / 精致 / 科学)
+    use_reference_mode = bool(ref_analysis)
+    system_prompt = _localize(PLAN_REFERENCE_PROMPT if use_reference_mode else PLAN_3_STYLES_PROMPT, task.type)
+
+    user_blocks = [
+        f"商品反推信息(JSON):\n{info_text}",
+        f"目标平台:{platform}",
+        f"楼层数:{n_floors}",
+        f"用户补充需求:{user_requirements or '无'}",
+    ]
+    if use_reference_mode:
+        user_blocks.append(f"## 用户上传的参考图拆解(必须复用):\n{json.dumps(ref_analysis, ensure_ascii=False, indent=2)}")
+    user_blocks.append(f"最近对话摘要:\n{history_str}")
+
     messages = [
-        {"role": "system", "content": _localize(PLAN_3_STYLES_PROMPT, task.type)},
-        {"role": "user", "content": (
-            f"商品反推信息(JSON):\n{info_text}\n\n"
-            f"目标平台:{platform}\n"
-            f"楼层数:{n_floors}\n"
-            f"用户补充需求:{user_requirements or '无'}\n\n"
-            f"最近对话摘要:\n{history_str}"
-        )},
+        {"role": "system", "content": system_prompt},
+        {"role": "user", "content": "\n\n".join(user_blocks)},
     ]
     result = await qwen_chat.chat_json(messages, temperature=0.8, max_tokens=3500)
     plans = result.get("plans") if isinstance(result, dict) else None
