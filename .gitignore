@@ -52,3 +52,12 @@ backend/TEXT_TEMPLATE_FEATURE.md
 # OS
 .DS_Store
 Thumbs.db
+
+# v2 SQLite
+backend/data/
+# Stray plan file
+frontend/UsersAdministrator.claudeplansasync-singing-hinton.md
+# Ad-hoc root test/debug scripts
+/test_*.py
+/check_status.py
+/monitor_dance.py
