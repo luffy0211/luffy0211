@@ -9,6 +9,7 @@ describe("useAppStore", () => {
       skus: [],
       selectedCategory: "",
       heroTexts: [],
+      defaultInputType: "flat-lay",
       backgrounds: [],
       selectedBgIds: [],
       isGenerating: false,
@@ -29,6 +30,7 @@ describe("useAppStore", () => {
       previewUrl: "blob:test",
       status: "uploaded" as const,
       uploadedUrl: "/uploads/skus/test.jpg",
+      inputType: "flat-lay" as const,
     };
     useAppStore.getState().addSku(sku);
     expect(useAppStore.getState().skus).toHaveLength(1);
@@ -111,6 +113,17 @@ describe("useAppStore", () => {
   it("setHeroTexts updates heroTexts", () => {
     useAppStore.getState().setHeroTexts(["Hello", "World"]);
     expect(useAppStore.getState().heroTexts).toEqual(["Hello", "World"]);
+  });
+
+  it("defaultInputType defaults to flat-lay", () => {
+    expect(useAppStore.getState().defaultInputType).toBe("flat-lay");
+  });
+
+  it("setDefaultInputType updates defaultInputType", () => {
+    useAppStore.getState().setDefaultInputType("mannequin");
+    expect(useAppStore.getState().defaultInputType).toBe("mannequin");
+    useAppStore.getState().setDefaultInputType("model-wearing");
+    expect(useAppStore.getState().defaultInputType).toBe("model-wearing");
   });
 
   it("has default models", () => {

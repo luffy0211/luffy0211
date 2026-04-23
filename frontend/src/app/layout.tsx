@@ -15,8 +15,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "电商 SKU 图片优化工具",
-  description: "AI 自动生成电商主图、白底图、模特上身图",
+  title: "叮叮童装 AI 详情页",
+  description: "上传童装 SKU,AI 自动生成主图/详情页/复刻图",
 };
 
 export default function RootLayout({

@@ -1,123 +1,131 @@
 "use client";
 
-import { useState } from "react";
-import { SkuUploader } from "@/components/SkuUploader";
-import { SkuCard } from "@/components/SkuCard";
-import { BackgroundLibrary } from "@/components/BackgroundLibrary";
-import { GenerationPanel } from "@/components/GenerationPanel";
-import { ResultGallery } from "@/components/ResultGallery";
-import { TextTemplateGenerator } from "@/components/TextTemplateGenerator";
-import { DanceVideoPanel } from "@/components/DanceVideoPanel";
+import { useCallback, useEffect, useState } from "react";
+import { Sidebar } from "@/components/layout/Sidebar";
+import { TopBar } from "@/components/layout/TopBar";
+import { TaskForm } from "@/components/task/TaskForm";
+import { AgentChat } from "@/components/agent/AgentChat";
+import { FloorGallery } from "@/components/gallery/FloorGallery";
+import * as api from "@/lib/api";
 import { useAppStore } from "@/lib/store";
-import { Button } from "@/components/ui/button";
-import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { Sparkles, Video } from "lucide-react";
+import type { Task, TaskType } from "@/types";
 
 export default function Home() {
-  const skus = useAppStore((s) => s.skus);
-  const clearSkus = useAppStore((s) => s.clearSkus);
-  const [activeTab, setActiveTab] = useState("image");
+  const { tasks, setTasks, currentTaskId, setCurrentTaskId } = useAppStore();
+  const [currentTask, setCurrentTask] = useState<Task | null>(null);
+  const [pendingType, setPendingType] = useState<TaskType>("detail");
+
+  const refreshTasks = useCallback(async () => {
+    try {
+      const r = await api.listTasks();
+      setTasks(r.tasks);
+    } catch (e) { console.error(e); }
+  }, [setTasks]);
+
+  const refreshCurrentTask = useCallback(async () => {
+    if (!currentTaskId) { setCurrentTask(null); return; }
+    try {
+      const t = await api.getTask(currentTaskId);
+      setCurrentTask(t);
+    } catch (e) { console.error(e); }
+  }, [currentTaskId]);
+
+  useEffect(() => { refreshTasks(); }, [refreshTasks]);
+  useEffect(() => { refreshCurrentTask(); }, [refreshCurrentTask]);
+
+  useEffect(() => {
+    if (currentTask?.status !== "generating") return;
+    const t = setInterval(refreshCurrentTask, 2500);
+    return () => clearInterval(t);
+  }, [currentTask?.status, refreshCurrentTask]);
+
+  // 全局任务轮询:只要有任意任务在 generating / planning,就刷新列表
+  useEffect(() => {
+    const hasActive = tasks.some((t) => t.status === "generating" || t.status === "planning");
+    if (!hasActive) return;
+    const t = setInterval(refreshTasks, 15000);
+    return () => clearInterval(t);
+  }, [tasks, refreshTasks]);
+
+  async function handleStartGenerate() {
+    if (!currentTaskId || !currentTask) return;
+    try {
+      const count = currentTask.settings?.floors_count || (currentTask.type === "hero" ? 5 : 6);
+      await api.planFloors(currentTaskId, count);
+      await refreshCurrentTask();
+      api.generateAll(currentTaskId)
+        .then(() => refreshCurrentTask())
+        .catch((e) => alert("生成失败: " + e.message));
+    } catch (e: any) {
+      alert(e.message);
+    }
+  }
 
   return (
-    <div className="min-h-screen bg-slate-50">
-      {/* Header */}
-      <header className="bg-gradient-to-r from-indigo-600 to-purple-600 px-6 py-4 shadow-lg">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="flex items-center justify-center w-9 h-9 rounded-lg bg-white/20">
-              <Sparkles className="w-5 h-5 text-white" />
-            </div>
-            <div>
-              <h1 className="text-lg font-bold text-white tracking-wide">
-                SKU 图片优化工具
-              </h1>
-              <p className="text-xs text-white/70">
-                上传商品图 → 自动生成白底图、模特上身图、场景主图、跳舞视频
-              </p>
-            </div>
-          </div>
+    <div className="h-screen flex flex-col bg-gradient-to-br from-[#f0f2ff] via-[#eef3ff] to-[#f6f4ff]">
+      <TopBar />
+      <div className="flex-1 flex overflow-hidden">
+        <Sidebar
+          tasks={tasks}
+          currentId={currentTaskId}
+          onSelect={(id) => setCurrentTaskId(id)}
+          onRefresh={refreshTasks}
+          onNewTask={(t) => { setPendingType(t); setCurrentTaskId(null); }}
+        />
 
-          {/* Tab switcher in header */}
-          <div className="flex bg-white/10 rounded-lg p-0.5">
-            <button
-              onClick={() => setActiveTab("image")}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium transition-colors ${
-                activeTab === "image"
-                  ? "bg-white/20 text-white"
-                  : "text-white/60 hover:text-white/80"
-              }`}
-            >
-              <Sparkles className="w-3.5 h-3.5" />
-              图片优化
-            </button>
-            <button
-              onClick={() => setActiveTab("dance")}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-sm font-medium transition-colors ${
-                activeTab === "dance"
-                  ? "bg-white/20 text-white"
-                  : "text-white/60 hover:text-white/80"
-              }`}
-            >
-              <Video className="w-3.5 h-3.5" />
-              跳舞视频
-            </button>
-          </div>
-        </div>
-      </header>
-
-      {/* Image optimization tab */}
-      {activeTab === "image" && (
-        <div className="flex h-[calc(100vh-72px)]">
-          {/* Left sidebar */}
-          <aside className="w-72 border-r border-slate-200 bg-white p-4 overflow-y-auto space-y-5 flex-shrink-0 shadow-sm">
-            <BackgroundLibrary />
-            <div className="border-t border-slate-100" />
-            <GenerationPanel />
-          </aside>
-
-          {/* Main area */}
-          <main className="flex-1 p-6 overflow-y-auto space-y-5">
-            <SkuUploader />
-
-            {skus.length > 0 && (
-              <div className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <h2 className="text-sm font-semibold text-slate-700">
-                    SKU 列表 ({skus.length})
-                  </h2>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="text-xs text-slate-400 hover:text-red-500"
-                    onClick={clearSkus}
-                  >
-                    清空全部
-                  </Button>
-                </div>
-                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
-                  {skus.map((sku) => (
-                    <SkuCard key={sku.id} sku={sku} />
-                  ))}
-                </div>
-              </div>
+        <main className="flex-1 flex overflow-hidden">
+          {/* 中间栏:有当前任务显示对话,没有就显示表单 */}
+          <div className="w-[440px] min-w-[440px] border-r border-[rgba(199,210,254,0.5)] bg-white/40">
+            {currentTask ? (
+              <AgentChat task={currentTask} onTaskUpdate={refreshCurrentTask} onStartGenerate={handleStartGenerate} />
+            ) : (
+              <TaskForm
+                defaultType={pendingType}
+                onCreated={(id) => { setCurrentTaskId(id); refreshTasks(); }}
+              />
             )}
+          </div>
 
-            <ResultGallery />
-          </main>
+          {/* 右侧:始终显示(有任务显示画廊,没任务显示空态) */}
+          <div className="flex-1 overflow-hidden">
+            {currentTask ? (
+              <FloorGallery task={currentTask} onRefresh={refreshCurrentTask} />
+            ) : (
+              <FloorGalleryEmpty />
+            )}
+          </div>
+        </main>
+      </div>
+    </div>
+  );
+}
 
-          {/* Right sidebar - Text Template Generator */}
-          <aside className="w-80 border-l border-slate-200 bg-white p-4 overflow-y-auto flex-shrink-0 shadow-sm">
-            <TextTemplateGenerator />
-          </aside>
+function FloorGalleryEmpty() {
+  return (
+    <div className="h-full flex flex-col">
+      <div className="px-5 py-3 border-b border-[rgba(199,210,254,0.5)] bg-white/70 flex items-center gap-3">
+        <div className="text-xs font-semibold text-neutral-500">操作引导:</div>
+        <div className="flex-1 flex items-center gap-1 text-xs">
+          {["输入信息", "定制方案", "确认方案", "生成图片", "打包下载"].map((s, i) => (
+            <div key={i} className="flex items-center gap-1">
+              <div className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold ${
+                i === 0 ? "bg-gradient-to-br from-[#4158d0] to-[#c850c0] text-white" : "bg-neutral-200 text-neutral-400"
+              }`}>{i + 1}</div>
+              <span className={i === 0 ? "text-neutral-700 font-medium" : "text-neutral-400"}>{s}</span>
+              {i < 4 && <div className="w-6 h-0.5 mx-1 bg-neutral-200" />}
+            </div>
+          ))}
         </div>
-      )}
-
-      {/* Dance video tab */}
-      {activeTab === "dance" && (
-        <div className="h-[calc(100vh-72px)]">
-          <DanceVideoPanel />
+      </div>
+      <div className="flex-1 flex items-center justify-center">
+        <div className="text-center text-neutral-400">
+          <div className="w-28 h-28 mx-auto mb-3 rounded-full bg-gradient-to-br from-[#edeefe] to-[#f6f4ff] flex items-center justify-center text-4xl">
+            📥
+          </div>
+          <div className="text-sm font-semibold dd-gradient-text">智能详情生成</div>
+          <div className="text-xs mt-1.5">请先在左侧填写商品信息表单</div>
         </div>
-      )}
+      </div>
     </div>
   );
 }

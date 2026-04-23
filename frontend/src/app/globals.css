@@ -119,12 +119,308 @@
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
-  }
-  body {
-    @apply bg-background text-foreground;
+    border-color: rgba(199,210,254,0.5);
   }
   html {
-    @apply font-sans;
+    font-family: PingFangSC, "PingFang SC", "Microsoft YaHei", sans-serif;
   }
+}
+
+@keyframes fade-in-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-in-up {
+  animation: fade-in-up 0.3s ease-out both;
+}
+
+@keyframes pulse-slow {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.7; }
+}
+
+.animate-pulse-slow {
+  animation: pulse-slow 2s ease-in-out infinite;
+}
+/* ========== 叮当风主题色 ========== */
+:root {
+  --dd-primary: #4158d0;
+  --dd-secondary: #c850c0;
+  --dd-accent: #756aff;
+  --dd-bg: #f6f4ff;
+  --dd-card-border: rgba(199,210,254,.78);
+  --dd-card-bg: linear-gradient(180deg,#edeefe,#f6f4ff);
+  --dd-gradient: linear-gradient(135deg,#4158d0,#c850c0);
+  --dd-gradient-soft: linear-gradient(135deg,rgba(65,88,208,.08),rgba(200,80,192,.08));
+}
+
+body {
+  font-family: PingFangSC, "PingFang SC", "Microsoft YaHei", sans-serif;
+  background: #f5f6fb;
+}
+
+.dd-gradient-text {
+  background: var(--dd-gradient);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.dd-btn-primary {
+  background: var(--dd-gradient);
+  color: #fff;
+  border-radius: 8px;
+  font-weight: 600;
+  box-shadow: 0 8px 18px rgba(79, 70, 229, 0.24);
+  transition: filter 0.2s, transform 0.2s;
+}
+.dd-btn-primary:hover { filter: brightness(1.08); }
+.dd-btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.dd-btn-pill {
+  background: var(--dd-gradient);
+  color: #fff;
+  border-radius: 999px;
+  padding: 0 14px;
+  height: 30px;
+  font-size: 13px;
+  font-weight: 600;
+  box-shadow: 0 8px 18px rgba(79, 70, 229, 0.24);
+}
+
+.dd-card {
+  background: #fff;
+  border: 1px solid rgba(199,210,254,.6);
+  border-radius: 16px;
+  box-shadow: 0 4px 18px rgba(65, 88, 208, 0.06);
+}
+
+.dd-plan-card {
+  border: 1px solid rgba(199,210,254,.6);
+  border-radius: 18px;
+  background: #fff;
+  transition: transform .35s cubic-bezier(.34,1.2,.64,1), box-shadow .35s ease;
+}
+.dd-plan-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 6px 2px 20px rgba(117,106,255,.2);
+}
+.dd-plan-card.selected {
+  border: 1px solid #756aff;
+  background: linear-gradient(180deg,#edeefe,#f6f4ff);
+  box-shadow: 6px 2px 20px rgba(117,106,255,.24);
+}
+
+.dd-input {
+  height: 42px;
+  border-radius: 8px;
+  border: 1px solid rgba(65,88,208,.3);
+  background: #f0f2ff;
+  padding: 0 14px;
+  font-size: 14px;
+}
+.dd-input:focus {
+  outline: none;
+  border-color: rgba(65,88,208,.67);
+  background: #fff;
+}
+
+.dd-sidebar-item {
+  border-radius: 10px;
+  padding: 10px 12px;
+  cursor: pointer;
+  transition: background .2s;
+}
+.dd-sidebar-item:hover { background: rgba(65,88,208,.06); }
+.dd-sidebar-item.active {
+  background: linear-gradient(135deg, rgba(65,88,208,.10), rgba(200,80,192,.10));
+  border: 1px solid rgba(117,106,255,.3);
+}
+
+.dd-chat-bubble-user {
+  background: var(--dd-gradient);
+  color: #fff;
+  border-radius: 16px 16px 4px 16px;
+  padding: 10px 14px;
+  font-size: 14px;
+  box-shadow: 0 4px 12px rgba(79, 70, 229, 0.16);
+}
+.dd-chat-bubble-ai {
+  background: #fff;
+  color: #1e293b;
+  border: 1px solid rgba(199,210,254,.6);
+  border-radius: 16px 16px 16px 4px;
+  padding: 10px 14px;
+  font-size: 14px;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+}
+
+.dd-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 10px;
+  height: 22px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  background: rgba(65,88,208,.08);
+  color: #4158d0;
+}
+.dd-badge.success { background: rgba(16,185,129,.1); color: #10b981; }
+.dd-badge.warning { background: rgba(249,115,22,.1); color: #f97316; }
+.dd-badge.error { background: rgba(239,68,68,.1); color: #ef4444; }
+
+.dd-floor-card {
+  background: #fff;
+  border: 1px solid rgba(199,210,254,.5);
+  border-radius: 14px;
+  overflow: hidden;
+  transition: box-shadow .25s, transform .25s;
+}
+.dd-floor-card:hover {
+  box-shadow: 0 10px 28px rgba(65,88,208,.12);
+  transform: translateY(-1px);
+}
+
+/* ========== Markdown 气泡内容渲染 ========== */
+.md-body { font-size: 13px; line-height: 1.65; color: #1e293b; word-break: break-word; }
+.md-body p { margin: 0.35em 0; }
+.md-body h1, .md-body h2, .md-body h3, .md-body h4 {
+  margin: 0.8em 0 0.4em;
+  font-weight: 700;
+  color: #0f172a;
+}
+.md-body h1 { font-size: 15px; }
+.md-body h2 { font-size: 14px; }
+.md-body h3 { font-size: 13px; }
+.md-body h4 { font-size: 12.5px; }
+.md-body strong, .md-body b { font-weight: 700; color: #4158d0; }
+.md-body ul, .md-body ol { margin: 0.4em 0; padding-left: 1.4em; }
+.md-body ul li { list-style: disc; margin: 0.15em 0; }
+.md-body ol li { list-style: decimal; margin: 0.15em 0; }
+.md-body code {
+  background: rgba(65,88,208,0.08);
+  color: #4158d0;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+.md-body pre {
+  background: #0f172a;
+  color: #e2e8f0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  overflow-x: auto;
+  margin: 0.5em 0;
+  font-size: 12px;
+}
+.md-body pre code { background: transparent; color: inherit; padding: 0; }
+.md-body blockquote {
+  border-left: 3px solid #756aff;
+  padding-left: 10px;
+  margin: 0.5em 0;
+  color: #64748b;
+}
+.md-body hr { border: none; border-top: 1px dashed rgba(117,106,255,0.3); margin: 0.8em 0; }
+.md-body a { color: #4158d0; text-decoration: underline; }
+
+/* 表格 */
+.md-body table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0.6em 0;
+  font-size: 12px;
+  display: block;
+  overflow-x: auto;
+}
+.md-body thead { background: linear-gradient(135deg, rgba(65,88,208,0.08), rgba(200,80,192,0.06)); }
+.md-body th {
+  padding: 7px 10px;
+  text-align: left;
+  font-weight: 600;
+  color: #4158d0;
+  border: 1px solid rgba(117,106,255,0.2);
+  white-space: nowrap;
+}
+.md-body td {
+  padding: 6px 10px;
+  border: 1px solid rgba(117,106,255,0.15);
+  vertical-align: top;
+}
+.md-body tbody tr:nth-child(even) { background: rgba(237,238,254,0.35); }
+.md-body tbody tr:hover { background: rgba(117,106,255,0.06); }
+
+.md-body > :first-child { margin-top: 0; }
+.md-body > :last-child { margin-bottom: 0; }
+
+/* 聊天气泡 — 覆盖之前的 max-width 限制让 markdown 用全宽 */
+.dd-chat-bubble-ai {
+  background: #fff;
+  color: #1e293b;
+  border: 1px solid rgba(199,210,254,.6);
+  border-radius: 16px 16px 16px 4px;
+  padding: 10px 14px;
+  font-size: 14px;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+}
+
+/* 强制覆盖 shadcn 主题变量,保证 AI 气泡白底黑字 */
+.dd-chat-bubble-ai {
+  background: #ffffff !important;
+  color: #1e293b !important;
+  border: 1px solid rgba(199,210,254,.6) !important;
+  border-radius: 16px 16px 16px 4px !important;
+  padding: 12px 16px !important;
+  font-size: 14px !important;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04) !important;
+  max-width: 100% !important;
+  overflow-wrap: anywhere !important;
+  word-break: break-word !important;
+}
+.dd-chat-bubble-ai * {
+  color: inherit;
+}
+.dd-chat-bubble-ai strong,
+.dd-chat-bubble-ai b {
+  color: #4158d0 !important;
+  font-weight: 700 !important;
+}
+.dd-chat-bubble-ai table {
+  background: #fff !important;
+}
+.md-body {
+  color: #1e293b !important;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+/* 防止浏览器/插件强制暗色 */
+html { color-scheme: light !important; }
+html, body { background-color: #f5f6fb !important; color: #1e293b !important; }
+
+/* 再加一层保护,所有根容器白底 */
+.dd-chat-bubble-ai,
+.dd-chat-bubble-ai > *,
+.dd-chat-bubble-ai div,
+.dd-chat-bubble-ai p,
+.dd-chat-bubble-ai table,
+.dd-chat-bubble-ai tr,
+.dd-chat-bubble-ai td,
+.dd-chat-bubble-ai th {
+  background-color: #ffffff !important;
+  color: #1e293b !important;
+}
+.dd-chat-bubble-ai thead,
+.dd-chat-bubble-ai thead th {
+  background: linear-gradient(135deg, rgba(65,88,208,0.08), rgba(200,80,192,0.06)) !important;
+  color: #4158d0 !important;
 }
