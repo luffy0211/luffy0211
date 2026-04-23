@@ -49,7 +49,7 @@ async def lifespan(app: FastAPI):
     if not os.environ.get("DASHSCOPE_API_KEY"):
         print("[warning] DASHSCOPE_API_KEY 未配置,Qwen 对话不可用")
     else:
-        print("[startup] 硅基流动 Qwen 密钥已加载")
+        print("[startup] 百炼 DashScope Qwen 密钥已加载")
 
     yield
 
