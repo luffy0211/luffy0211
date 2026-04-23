@@ -321,7 +321,8 @@ function FloorCard({
   const [hover, setHover] = useState(false);
 
   const current = floor.variants.find((v) => v.is_current) || floor.variants[floor.variants.length - 1];
-  const imgUrl = current ? apiBase + current.image_url : null;
+  const failedVariant = floor.variants.find((v) => !v.image_url);
+  const imgUrl = current && current.image_url ? apiBase + current.image_url : null;
   const isGenerating = !imgUrl && taskStatus === "generating";
 
   async function handleSwitchByOffset(delta: number) {
@@ -378,6 +379,24 @@ function FloorCard({
       <div className="relative bg-neutral-50">
         {imgUrl ? (
           <img src={imgUrl} alt={floor.name} className="w-full block" />
+        ) : failedVariant && !isGenerating ? (
+          <div className="aspect-[3/4] flex items-center justify-center bg-gradient-to-br from-[#ffecec] to-[#fff5f5] relative">
+            <div className="relative text-center px-4">
+              <div className="text-2xl mb-2">⚠️</div>
+              <div className="text-xs text-[#c53030] font-semibold mb-1">本层生成失败</div>
+              <div className="text-[10px] text-neutral-500 mb-3 break-words">
+                可能是 AI 超时或文字排版难度过高,点下方重新生成
+              </div>
+              <button
+                onClick={handleRegen}
+                disabled={busy}
+                className="dd-btn-primary h-7 px-3 rounded text-[11px] font-semibold text-white inline-flex items-center gap-1 disabled:opacity-50"
+              >
+                {busy ? <Loader2 className="w-3 h-3 animate-spin" /> : <RefreshCw className="w-3 h-3" />}
+                重新生成
+              </button>
+            </div>
+          </div>
         ) : isGenerating ? (
           <div className="aspect-[3/4] flex items-center justify-center bg-gradient-to-br from-[#eef0ff] to-[#f6f4ff] relative overflow-hidden">
             <div className="absolute inset-0 animate-pulse-slow bg-[linear-gradient(110deg,transparent_30%,rgba(117,106,255,0.1)_50%,transparent_70%)] bg-[length:200%_100%]" />

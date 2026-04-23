@@ -165,6 +165,55 @@ async def _generate_one_floor(floor: Floor, info: dict, ref_images: Optional[lis
     return best_variant
 
 
+async def _generate_one_floor_safe(
+    floor: Floor,
+    info: dict,
+    ref_images: Optional[list[str]] = None,
+    model: Optional[str] = None,
+    per_floor_timeout: float = 300.0,
+) -> Variant:
+    """Wrap _generate_one_floor with a hard per-floor timeout.
+    On timeout / unhandled exception, write a marker Variant so the
+    frontend can surface the failure instead of hanging in 'generating'.
+    """
+    floor_id = floor.id
+    try:
+        return await asyncio.wait_for(
+            _generate_one_floor(floor, info, ref_images=ref_images, model=model),
+            timeout=per_floor_timeout,
+        )
+    except asyncio.TimeoutError:
+        err_msg = f"楼层生成超时(>{int(per_floor_timeout)}s)"
+        print(f"[floor {floor_id}] {err_msg}")
+    except Exception as e:
+        err_msg = f"{type(e).__name__}: {str(e)[:200]}"
+        print(f"[floor {floor_id}] 生成失败: {err_msg}")
+
+    # Write an error-marker Variant so the floor isn't silently empty
+    try:
+        with get_session() as s:
+            # 清理本轮 preview
+            for ev in s.exec(__import__("sqlmodel").select(Variant).where(Variant.floor_id == floor_id)).all():
+                try:
+                    meta = json.loads(ev.quality_json or "{}")
+                    if meta.get("preview"):
+                        s.delete(ev)
+                except Exception:
+                    pass
+            mv = Variant(
+                floor_id=floor_id,
+                image_url="",
+                is_current=False,
+                quality_score=None,
+                quality_json=json.dumps({"error": err_msg, "fatal": True}, ensure_ascii=False),
+            )
+            s.add(mv); s.commit(); s.refresh(mv)
+            return mv
+    except Exception as we:
+        print(f"[floor {floor_id}] 写 error variant 失败: {we}")
+        raise RuntimeError(err_msg)
+
+
 async def generate_all_floors(task_id: int, model: Optional[str] = None) -> dict:
     """为一个任务的所有楼层并发生成(每个楼层都带原 SKU 图做 edit,保样式)。"""
     with get_session() as s:
@@ -188,15 +237,24 @@ async def generate_all_floors(task_id: int, model: Optional[str] = None) -> dict
         ]
 
     results = await asyncio.gather(
-        *[_generate_one_floor(f, info, ref_images=ref_images, model=model) for f in floors],
+        *[_generate_one_floor_safe(f, info, ref_images=ref_images, model=model) for f in floors],
         return_exceptions=True,
     )
 
-    ok = sum(1 for r in results if not isinstance(r, Exception))
-    fail = len(results) - ok
+    # A floor "succeeded" if we got a Variant with a non-empty image_url
+    ok = 0
+    fail = 0
+    for r in results:
+        if isinstance(r, Exception):
+            fail += 1
+        elif isinstance(r, Variant) and r.image_url:
+            ok += 1
+        else:
+            fail += 1
     with get_session() as s:
         task = s.get(Task, task_id)
-        task.status = "done" if fail == 0 else "failed"
+        # Partial success still counts as done — user can regenerate the failed floors
+        task.status = "done" if ok > 0 else "failed"
         s.add(task); s.commit()
 
     # 生成完毕 → 叮当风格完成总结
@@ -207,7 +265,12 @@ async def generate_all_floors(task_id: int, model: Optional[str] = None) -> dict
         except Exception as e:
             print(f"[summary] 失败: {e}")
 
-    return {"ok": ok, "failed": fail, "total": len(results), "errors": [str(r) for r in results if isinstance(r, Exception)]}
+    return {
+        "ok": ok,
+        "failed": fail,
+        "total": len(results),
+        "errors": [str(r) for r in results if isinstance(r, Exception)],
+    }
 
 
 async def plan_floors(task_id: int, floors_count: int = 6) -> list[Floor]:
