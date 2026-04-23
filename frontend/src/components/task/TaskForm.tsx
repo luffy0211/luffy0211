@@ -36,12 +36,18 @@ export function TaskForm({ defaultType = "detail", onCreated }: Props) {
   async function submit() {
     if (!productName.trim()) return alert("请填写商品名称");
     if (files.length === 0) return alert("至少上传 1 张商品图");
+    if (type === "replica" && refFiles.length === 0) return alert("复刻任务必须上传至少 1 张参考图");
     setLoading(true);
     try {
       const uploads: string[] = [];
       for (const f of files) {
         const r = await api.uploadImage(f, "skus");
         uploads.push(r.url.replace(/^\/?uploads\//, ""));
+      }
+      const refUploads: string[] = [];
+      for (const f of refFiles) {
+        const r = await api.uploadImage(f, "backgrounds");
+        refUploads.push(r.url.replace(/^\/?uploads\//, ""));
       }
       const task = await api.createTask({
         type,
@@ -55,6 +61,7 @@ export function TaskForm({ defaultType = "detail", onCreated }: Props) {
           platform,
           extra: designReq,
           product_info: productInfo,
+          reference_ids: refUploads,
         } as any,
       });
       onCreated(task.id);
@@ -126,7 +133,7 @@ export function TaskForm({ defaultType = "detail", onCreated }: Props) {
             </div>
             <div className="flex items-center justify-between mt-2">
               <div className="text-[11px] text-neutral-500">已上传 {files.length} / 10 张</div>
-              <div className="text-[10px] text-neutral-400">≤3MB,推荐 600×600 以上</div>
+              <div className="text-[10px] text-neutral-400">1-10 张,至少 1 张正面图,≤3MB,推荐 600×600 以上</div>
             </div>
             {files.length > 0 && (
               <div className="mt-2 flex flex-wrap gap-2">
@@ -167,10 +174,10 @@ export function TaskForm({ defaultType = "detail", onCreated }: Props) {
           </Field>
 
           <div className="grid grid-cols-2 gap-3">
-            <Field label="楼层数量">
+            <Field label={type === "hero" ? "主图数量" : type === "replica" ? "复刻数量" : "楼层数量"}>
               <Select value={String(floorsCount)} onChange={(v) => setFloorsCount(Number(v))} options={["3","4","5","6","7","8","10"]} />
             </Field>
-            <Field label="楼层比例">
+            <Field label="图片比例">
               <Select value={aspect} onChange={setAspect} options={["智能规划","9:16","3:4","1:1","4:3","16:9"]} />
             </Field>
             <Field label="图片分辨率">
@@ -187,16 +194,38 @@ export function TaskForm({ defaultType = "detail", onCreated }: Props) {
           <Field label={type === "replica" ? "参考图(复刻必填)" : "参考图(选填)"}>
             <div
               onClick={() => refRef.current?.click()}
+              onDragOver={(e) => e.preventDefault()}
+              onDrop={(e) => {
+                e.preventDefault();
+                const imgs = Array.from(e.dataTransfer.files).filter((f) => f.type.startsWith("image/"));
+                setRefFiles((prev) => [...prev, ...imgs].slice(0, 5));
+              }}
               className="border-2 border-dashed border-[rgba(65,88,208,0.3)] rounded-xl p-4 text-center cursor-pointer hover:border-[#756aff] bg-[#f7f8ff]"
             >
               <ImageIcon className="w-5 h-5 mx-auto text-[#756aff] mb-1" />
               <div className="text-xs text-neutral-500">拖拽文件或点击上传</div>
-              <div className="text-[10px] text-neutral-400 mt-0.5">仅支持 1 张参考长图,≤20MB</div>
-              {refFiles.length > 0 && <div className="text-[11px] text-[#756aff] mt-1">✓ {refFiles[0].name}</div>}
+              <div className="text-[10px] text-neutral-400 mt-0.5">最多支持 5 张参考长图</div>
             </div>
-            <div className="text-[10px] text-neutral-400 mt-1">建议上传历史转化效果好的详情页</div>
-            <input ref={refRef} type="file" accept="image/*" className="hidden"
-                   onChange={(e) => setRefFiles(Array.from(e.target.files || []).slice(0, 1))} />
+            <div className="flex items-center justify-between mt-2">
+              <div className="text-[11px] text-neutral-500">已上传 {refFiles.length} / 5 张</div>
+              <div className="text-[10px] text-neutral-400">≤20MB,建议上传历史转化效果好的详情页</div>
+            </div>
+            {refFiles.length > 0 && (
+              <div className="mt-2 flex flex-wrap gap-2">
+                {refFiles.map((f, i) => (
+                  <div key={i} className="relative group">
+                    <img src={URL.createObjectURL(f)} className="w-16 h-16 object-cover rounded-lg border border-[rgba(65,88,208,0.2)]" alt="" />
+                    <button
+                      onClick={(e) => { e.stopPropagation(); setRefFiles((prev) => prev.filter((_, idx) => idx !== i)); }}
+                      className="absolute -top-1 -right-1 w-4 h-4 bg-red-500 text-white rounded-full text-[10px] leading-none opacity-0 group-hover:opacity-100"
+                    >×</button>
+                    <div className="absolute bottom-0 left-0 right-0 text-[9px] text-white bg-black/50 px-1 truncate">{f.name}</div>
+                  </div>
+                ))}
+              </div>
+            )}
+            <input ref={refRef} type="file" multiple accept="image/*" className="hidden"
+                   onChange={(e) => setRefFiles((prev) => [...prev, ...Array.from(e.target.files || [])].slice(0, 5))} />
           </Field>
         </div>
       </div>
