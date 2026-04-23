@@ -289,11 +289,17 @@ async def plan_floors(task_id: int, floors_count: int = 6) -> list[Floor]:
 
         floors_list = build_floor_prompts(task.type, info, plan, floors_count=floors_count)
 
-        # 清空旧楼层
+        # 清空旧楼层 —— 必须先删 Variant,否则 Variant.floor_id 会变成孤儿,
+        # SQLite PK 回收后会被新 Floor "继承",导致新任务瞬间显示老图的 ghost bug
         old = s.exec(
             __import__("sqlmodel").select(Floor).where(Floor.task_id == task_id)
         ).all()
         for of in old:
+            old_variants = s.exec(
+                __import__("sqlmodel").select(Variant).where(Variant.floor_id == of.id)
+            ).all()
+            for ov in old_variants:
+                s.delete(ov)
             s.delete(of)
         s.commit()
 
