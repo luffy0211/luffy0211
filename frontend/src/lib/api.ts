@@ -76,33 +76,62 @@ export async function agentChat(
   onDelta: (delta: string) => void,
   signal?: AbortSignal,
 ): Promise<void> {
-  const r = await fetch(apiUrl("/api/agent/chat"), {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ task_id: taskId, message }),
-    signal,
-  });
-  if (!r.ok || !r.body) throw new Error(await r.text());
-  const reader = r.body.getReader();
-  const dec = new TextDecoder();
-  let buf = "";
+  // Retry with exponential backoff on transient network errors.
+  // User abort (signal) is not retried. HTTP 4xx is not retried.
+  const MAX_RETRIES = 3;
+  let attempt = 0;
+  let receivedAny = false;
   while (true) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    buf += dec.decode(value, { stream: true });
-    const parts = buf.split("\n\n");
-    buf = parts.pop() || "";
-    for (const p of parts) {
-      const line = p.trim();
-      if (!line.startsWith("data:")) continue;
-      const data = line.slice(5).trim();
-      if (data === "[DONE]") return;
-      try {
-        const obj = JSON.parse(data);
-        if (obj.delta) onDelta(obj.delta);
-      } catch {
-        /* ignore */
+    try {
+      const r = await fetch(apiUrl("/api/agent/chat"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ task_id: taskId, message, resume: receivedAny }),
+        signal,
+      });
+      if (!r.ok || !r.body) {
+        const text = await r.text();
+        // 4xx = client error, no retry
+        if (r.status >= 400 && r.status < 500) throw new Error(text);
+        throw new Error(`HTTP ${r.status}: ${text}`);
       }
+      const reader = r.body.getReader();
+      const dec = new TextDecoder();
+      let buf = "";
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true });
+        const parts = buf.split("\n\n");
+        buf = parts.pop() || "";
+        for (const p of parts) {
+          const line = p.trim();
+          if (!line.startsWith("data:")) continue;
+          const data = line.slice(5).trim();
+          if (data === "[DONE]") return;
+          try {
+            const obj = JSON.parse(data);
+            if (obj.delta) {
+              receivedAny = true;
+              onDelta(obj.delta);
+            }
+          } catch {
+            /* ignore */
+          }
+        }
+      }
+      return;
+    } catch (err) {
+      // User-initiated abort: surface immediately, no retry
+      if (signal?.aborted || (err as Error)?.name === "AbortError") throw err;
+      // Client error: no retry
+      const msg = (err as Error)?.message || "";
+      if (/^HTTP 4\d\d/.test(msg) || msg.includes("HTTP 4")) throw err;
+      attempt += 1;
+      if (attempt > MAX_RETRIES) throw err;
+      const backoff = Math.min(8000, 500 * 2 ** (attempt - 1));
+      console.warn(`[agentChat] transient error, retry ${attempt}/${MAX_RETRIES} in ${backoff}ms:`, msg);
+      await new Promise((r) => setTimeout(r, backoff));
     }
   }
 }

@@ -15,6 +15,7 @@ router = APIRouter(prefix="/api/agent", tags=["agent"])
 class ChatReq(BaseModel):
     task_id: int
     message: str
+    resume: bool = False  # client retry signal; reserved for future resume-from-offset
 
 
 class PlanReq(BaseModel):

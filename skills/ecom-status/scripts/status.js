@@ -52,10 +52,12 @@ async function main() {
     } else {
       console.log('🎮 GPU: ❌ 不可用 (CPU 模式)');
     }
-    const g = h.gemini_configured ? '✅' : '❌';
-    const s = h.seedance_configured ? '✅' : '❌';
+    // v2 keys: image_configured (DMX gpt-image-2) + qwen_configured (百炼)
+    // v1 keys (legacy): gemini_configured / seedance_configured
+    const img = (h.image_configured ?? h.gemini_configured) ? '✅' : '❌';
+    const qw = (h.qwen_configured ?? h.seedance_configured) ? '✅' : '❌';
     const f = h.feishu_configured ? '✅' : '❌';
-    console.log(`🔑 API: Gemini ${g} | Seedance ${s} | 飞书 ${f}`);
+    console.log(`🔑 API: 图像(DMX) ${img} | Qwen ${qw} | 飞书 ${f}`);
   } else {
     console.log('🖥️  后端: ❌ 未运行');
     console.log('   启动: cd backend && uvicorn main:app --host 0.0.0.0 --port 8000');
