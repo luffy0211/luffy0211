@@ -102,10 +102,11 @@ async def regenerate(req: RegenerateReq):
         task = s.get(Task, f.task_id)
         info = json.loads(task.product_info or "{}") if task else {}
         upload_ids = json.loads(task.upload_ids or "[]") if task else []
-        if req.extra_prompt:
-            f.prompt = (f.prompt or "") + f" 追加要求:{req.extra_prompt}"
-            s.add(f); s.commit(); s.refresh(f)
+        # 不把 extra_prompt 累积回 DB(否则多次重生 prompt 越滚越长)
+        # 只在内存副本里拼,生成完即丢
         floor_copy = Floor(**{c.name: getattr(f, c.name) for c in Floor.__table__.columns})
+        if req.extra_prompt:
+            floor_copy.prompt = (floor_copy.prompt or "") + f" 追加要求:{req.extra_prompt}"
 
     from utils.path_safety import safe_upload_path
     ref_images = [p for p in (safe_upload_path(uid) for uid in upload_ids) if p]
@@ -123,9 +124,9 @@ async def edit_variant(req: EditReq):
         task = s.get(Task, f.task_id)
         info = json.loads(task.product_info or "{}") if task else {}
         upload_ids = json.loads(task.upload_ids or "[]") if task else []
-        f.prompt = (f.prompt or "") + f" 修改要求:{req.instruction}"
-        s.add(f); s.commit(); s.refresh(f)
+        # 同上:修改要求只作用于本次,不累积到 DB
         floor_copy = Floor(**{c.name: getattr(f, c.name) for c in Floor.__table__.columns})
+        floor_copy.prompt = (floor_copy.prompt or "") + f" 修改要求:{req.instruction}"
 
     from utils.path_safety import safe_upload_path
     ref_images = [p for p in (safe_upload_path(uid) for uid in upload_ids) if p]

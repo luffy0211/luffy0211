@@ -1,25 +1,60 @@
 """硅基流动 Qwen-VL 视觉服务:图片反推 + 质检。"""
 from __future__ import annotations
 
+import asyncio
 import base64
+import io
 import json
 import os
+import re
 from typing import Optional
 
 import httpx
+from PIL import Image
 
-_BASE_URL = os.environ.get("DASHSCOPE_BASE_URL", "https://api.siliconflow.cn/v1").rstrip("/")
-_API_KEY = os.environ.get("DASHSCOPE_API_KEY", "")
+# 环境变量:优先读 QWEN_API_KEY / QWEN_BASE_URL,向后兼容旧的 DASHSCOPE_*
+_BASE_URL = (
+    os.environ.get("QWEN_BASE_URL")
+    or os.environ.get("DASHSCOPE_BASE_URL")
+    or "https://api.siliconflow.cn/v1"
+).rstrip("/")
+_API_KEY = os.environ.get("QWEN_API_KEY") or os.environ.get("DASHSCOPE_API_KEY", "")
 _MODEL = os.environ.get("QWEN_VISION_MODEL", "Qwen/Qwen3-VL-32B-Instruct")
 
+# 降采样上限:长边 > 1600 的图先缩到 1600,base64 体积降到 ~1/4,降本也降网络延迟
+_MAX_SIDE = 1600
+_JPEG_QUALITY = 85
 
-def _img_to_data_url(path: str) -> str:
-    """本地图片 → base64 data URL。"""
-    with open(path, "rb") as f:
-        b64 = base64.b64encode(f.read()).decode()
-    ext = os.path.splitext(path)[1].lower().lstrip(".") or "jpeg"
-    mime = "jpeg" if ext in ("jpg", "jpeg") else ext
-    return f"data:image/{mime};base64,{b64}"
+
+def _encode_image_sync(path: str) -> str:
+    """Pillow 降采样 + JPEG 压缩后 base64。CPU 重活,放到线程跑。"""
+    try:
+        with Image.open(path) as im:
+            im = im.convert("RGB")
+            w, h = im.size
+            if max(w, h) > _MAX_SIDE:
+                ratio = _MAX_SIDE / max(w, h)
+                im = im.resize((int(w * ratio), int(h * ratio)), Image.LANCZOS)
+            buf = io.BytesIO()
+            im.save(buf, format="JPEG", quality=_JPEG_QUALITY, optimize=True)
+            b64 = base64.b64encode(buf.getvalue()).decode()
+            return f"data:image/jpeg;base64,{b64}"
+    except Exception:
+        # 降级:Pillow 打不开(如 WebP 动图/AVIF),直接读原文件
+        with open(path, "rb") as f:
+            b64 = base64.b64encode(f.read()).decode()
+        ext = os.path.splitext(path)[1].lower().lstrip(".") or "jpeg"
+        mime = "jpeg" if ext in ("jpg", "jpeg") else ext
+        return f"data:image/{mime};base64,{b64}"
+
+
+async def _img_to_data_url(path: str) -> str:
+    """Async wrapper — 避免阻塞事件循环。"""
+    return await asyncio.to_thread(_encode_image_sync, path)
+
+
+async def _encode_many(paths: list[str]) -> list[str]:
+    return await asyncio.gather(*(_img_to_data_url(p) for p in paths))
 
 
 async def _call(messages: list[dict], temperature: float = 0.3, max_tokens: int = 1500, timeout: int = 120) -> str:
@@ -40,14 +75,15 @@ async def _call(messages: list[dict], temperature: float = 0.3, max_tokens: int 
         return r.json()["choices"][0]["message"]["content"]
 
 
+# 匹配 ```json\n{...}\n``` 或 ```\n{...}\n``` 或者首尾裸 JSON,提取中间主体
+_CODEFENCE_RE = re.compile(r"```(?:json)?\s*(.*?)```", re.DOTALL | re.IGNORECASE)
+
+
 def _parse_json(text: str) -> dict:
-    text = text.strip()
-    if text.startswith("```"):
-        text = text.split("```")[1]
-        if text.startswith("json"):
-            text = text[4:]
-        text = text.strip()
-    # 尝试截取第一个 {...}
+    text = (text or "").strip()
+    m = _CODEFENCE_RE.search(text)
+    if m:
+        text = m.group(1).strip()
     start = text.find("{")
     end = text.rfind("}")
     if start >= 0 and end > start:
@@ -109,9 +145,10 @@ input_type 判断规则:
 
 async def describe_product(image_paths: list[str]) -> dict:
     """多图反推 → 结构化童装商品信息 JSON。"""
+    urls = await _encode_many(image_paths[:4])
     content: list[dict] = [{"type": "text", "text": DESCRIBE_PROMPT}]
-    for p in image_paths[:4]:
-        content.append({"type": "image_url", "image_url": {"url": _img_to_data_url(p)}})
+    for u in urls:
+        content.append({"type": "image_url", "image_url": {"url": u}})
     text = await _call([{"role": "user", "content": content}])
     return _parse_json(text)
 
@@ -189,9 +226,10 @@ async def describe_reference(image_paths: list[str]) -> dict:
     """参考图结构化拆解 — 为 hero/detail 的"高还原复刻版"方案提供依据。"""
     if not image_paths:
         return {}
+    urls = await _encode_many(image_paths[:5])
     content: list[dict] = [{"type": "text", "text": REFERENCE_DESCRIBE_PROMPT}]
-    for p in image_paths[:5]:
-        content.append({"type": "image_url", "image_url": {"url": _img_to_data_url(p)}})
+    for u in urls:
+        content.append({"type": "image_url", "image_url": {"url": u}})
     text = await _call([{"role": "user", "content": content}], max_tokens=1200)
     return _parse_json(text)
 
@@ -210,13 +248,15 @@ QC_PROMPT = """你是电商图片质检员,检查这张童装商品图,返回 JS
 
 
 async def check_quality(image_path: str, reference_paths: Optional[list[str]] = None) -> dict:
+    main_url = await _img_to_data_url(image_path)
     content: list[dict] = [{"type": "text", "text": QC_PROMPT}]
-    content.append({"type": "image_url", "image_url": {"url": _img_to_data_url(image_path)}})
+    content.append({"type": "image_url", "image_url": {"url": main_url}})
     if reference_paths:
+        ref_urls = await _encode_many(reference_paths[:2])
         content.append({"type": "text", "text": "以下是原始商品参考图,检查主体一致性:"})
-        for p in reference_paths[:2]:
-            content.append({"type": "image_url", "image_url": {"url": _img_to_data_url(p)}})
-    text = await _call(content if False else [{"role": "user", "content": content}], temperature=0.2)
+        for u in ref_urls:
+            content.append({"type": "image_url", "image_url": {"url": u}})
+    text = await _call([{"role": "user", "content": content}], temperature=0.2)
     try:
         return _parse_json(text)
     except Exception:
@@ -234,9 +274,10 @@ OCR_PROMPT = """这是一张电商海报/详情图,请专项检查图中所有�
 
 async def check_text_errors(image_path: str) -> dict:
     """海报楼层专项 OCR 错字检查。"""
+    url = await _img_to_data_url(image_path)
     content = [
         {"type": "text", "text": OCR_PROMPT},
-        {"type": "image_url", "image_url": {"url": _img_to_data_url(image_path)}},
+        {"type": "image_url", "image_url": {"url": url}},
     ]
     try:
         text = await _call([{"role": "user", "content": content}], temperature=0.1, max_tokens=800)

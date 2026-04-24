@@ -4,6 +4,19 @@
 > 最新在顶部。用于下次启动时快速知道"上次做到哪"。
 
 
+## 2026-04-25 01:54
+
+**最后一条 commit**: 6c3169e fix(backend): P1 ops batch — WAL mode + CORS hardening + journald/default nginx (43 seconds ago)
+
+**本次会话改动的文件**:
+  - backend/main.py
+  - backend/services_v2/db.py
+  - frontend/src/components/agent/AgentChat.tsx
+  - frontend/src/lib/api.ts
+  - JOURNAL.md
+
+---
+
 ## 2026-04-25 01:47
 
 **最后一条 commit**: d2bcd06 fix(frontend): P0 UX fixes - stale closures, blob leaks, dup submits, kbd focus (12 seconds ago)
