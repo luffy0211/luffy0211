@@ -117,7 +117,21 @@ export function AgentChat({ task, onTaskUpdate, onStartGenerate }: Props) {
     try {
       await api.confirmPlan(task.id, planId);
       await onTaskUpdate();
-      await onStartGenerate();
+      // 不依赖父组件的 onStartGenerate 闭包(容易拿到旧 state),
+      // 直接在本地用 task.id 触发整条 plan-floors + preflight + 生成链路
+      try {
+        const count = task.settings?.floors_count || (task.type === "hero" ? 5 : 6);
+        console.log("[AgentChat.handleConfirm] start generate task=", task.id, "count=", count);
+        await api.planFloors(task.id, count);
+        await onTaskUpdate();
+        const r = await api.startGeneration(task.id);
+        console.log("[AgentChat.handleConfirm] started:", r);
+        await onTaskUpdate();
+      } catch (ge: any) {
+        console.error("[AgentChat.handleConfirm] start-generate failed:", ge);
+        alert(`启动生成失败: ${ge.message}\n\n任务保持在"已确认"状态,可点右侧"开始生成"重试`);
+        await onTaskUpdate();
+      }
     } catch (e: any) {
       alert("确认失败: " + e.message);
     } finally {

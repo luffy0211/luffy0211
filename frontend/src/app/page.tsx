@@ -51,15 +51,21 @@ export default function Home() {
   }, [tasks, refreshTasks]);
 
   async function handleStartGenerate() {
-    if (!currentTaskId || !currentTask) return;
+    if (!currentTaskId) return;
     try {
-      const count = currentTask.settings?.floors_count || (currentTask.type === "hero" ? 5 : 6);
+      // 不依赖 React state — 直接拉最新 task,避免 confirmPlan 后的竞态
+      const t = await api.getTask(currentTaskId);
+      const count = t.settings?.floors_count || (t.type === "hero" ? 5 : 6);
+      console.log("[handleStartGenerate] task=", t.id, "status=", t.status, "count=", count);
+
       await api.planFloors(currentTaskId, count);
       await refreshCurrentTask();
+
       const r = await api.startGeneration(currentTaskId);
       console.log("[handleStartGenerate] started:", r);
       await refreshCurrentTask();
     } catch (e: any) {
+      console.error("[handleStartGenerate] failed:", e);
       alert(`启动生成失败: ${e.message}\n\n任务保持在"已确认"状态,可再次点击"开始生成"重试`);
       await refreshCurrentTask();
     }
