@@ -170,7 +170,7 @@ async def _generate_one_floor_safe(
     info: dict,
     ref_images: Optional[list[str]] = None,
     model: Optional[str] = None,
-    per_floor_timeout: float = 300.0,
+    per_floor_timeout: float = 600.0,
 ) -> Variant:
     """Wrap _generate_one_floor with a hard per-floor timeout.
     On timeout / unhandled exception, write a marker Variant so the

@@ -19,7 +19,7 @@ _BASE_URL = os.environ.get("OPENAI_BASE_URL", "https://www.dmxapi.com/v1").rstri
 _API_KEY = os.environ.get("OPENAI_API_KEY", "")
 _MODEL = os.environ.get("OPENAI_IMAGE_MODEL", "gpt-image-2")
 _FALLBACK = os.environ.get("OPENAI_IMAGE_FALLBACK", "dall-e-3")
-_CONCURRENCY = int(os.environ.get("IMAGE_CONCURRENCY", "3"))
+_CONCURRENCY = int(os.environ.get("IMAGE_CONCURRENCY", "2"))
 
 _sem: Optional[asyncio.Semaphore] = None
 
@@ -82,19 +82,33 @@ def _build_edit_mime(model: str, prompt: str, image_paths: list[str], size: str,
 
 
 def _call_edit_sync(model: str, prompt: str, image_paths: list[str], size: str, n: int, timeout: int) -> list[str]:
-    """调用 images/edits — 以参考图为基底生成,保 SKU 样式。"""
+    """调用 images/edits — 以参考图为基底生成,保 SKU 样式。内置 1 次重试,DMX 偶发 timeout 常见。"""
     url = f"{_BASE_URL}/images/edits"
     headers = {"Authorization": f"Bearer {_API_KEY}"}
-    mp = _build_edit_mime(model, prompt, image_paths, size, n)
-    try:
-        r = cc_requests.post(url, headers=headers, multipart=mp, timeout=timeout, impersonate="chrome120")
-    finally:
-        try: mp.close()
-        except Exception: pass
-    if r.status_code >= 400:
-        raise RuntimeError(f"DMX edit {r.status_code}: {r.text[:500]}")
-    js = r.json()
-    return [_save_image(d) for d in js.get("data", [])]
+    last_err: Optional[Exception] = None
+    for attempt in range(2):
+        mp = _build_edit_mime(model, prompt, image_paths, size, n)
+        try:
+            r = cc_requests.post(url, headers=headers, multipart=mp, timeout=timeout, impersonate="chrome120")
+        except Exception as e:
+            last_err = e
+            print(f"[image.edit] 尝试 {attempt+1}/2 异常: {type(e).__name__}: {str(e)[:150]}")
+            try: mp.close()
+            except Exception: pass
+            continue
+        finally:
+            try: mp.close()
+            except Exception: pass
+        if r.status_code >= 500:
+            last_err = RuntimeError(f"DMX edit {r.status_code}: {r.text[:200]}")
+            print(f"[image.edit] 尝试 {attempt+1}/2 服务端 {r.status_code},重试")
+            continue
+        if r.status_code >= 400:
+            raise RuntimeError(f"DMX edit {r.status_code}: {r.text[:500]}")
+        js = r.json()
+        return [_save_image(d) for d in js.get("data", [])]
+    # 两次都失败
+    raise last_err or RuntimeError("DMX edit 两次尝试均失败")
 
 
 async def generate(
@@ -114,15 +128,21 @@ async def generate(
     target_model = model or _MODEL
     sem = _get_sem()
     async with sem:
-        # 流式路径(仅 gpt-image-2 支持;失败降级)
-        if on_partial and target_model.startswith("gpt-image"):
+        # 流式路径(仅 gpt-image-2 支持,且必须没有参考图 —— curl_cffi 的
+        # multipart+stream 组合在实测中会永久 hang,没 exception。所以只对
+        # 纯文本生图启用流式。带参考图时直接走非流式 edit,保稳定性)。
+        if on_partial and target_model.startswith("gpt-image") and not reference_images:
             try:
-                return await asyncio.to_thread(
-                    _call_stream_sync, target_model, prompt,
-                    reference_images or None, size, n, timeout, on_partial,
+                # 额外包一层硬超时(流式首次 partial 通常 <30s,超过 60s 肯定卡了)
+                return await asyncio.wait_for(
+                    asyncio.to_thread(
+                        _call_stream_sync, target_model, prompt,
+                        None, size, n, timeout, on_partial,
+                    ),
+                    timeout=90,
                 )
-            except Exception as e:
-                print(f"[image] 流式失败,降级为普通模式: {e}")
+            except (asyncio.TimeoutError, Exception) as e:
+                print(f"[image] 流式失败,降级为普通模式: {type(e).__name__}: {str(e)[:120]}")
         if reference_images:
             valid = [p for p in reference_images if os.path.isfile(p)]
             if valid:
