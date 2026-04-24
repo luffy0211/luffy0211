@@ -19,7 +19,7 @@ DETAIL_FLOORS = [
      "prompt_cn": "{age_range}{gender}东亚儿童模特穿着本款,在{recommended_scenes[0]}场景中自然活动,传递柔软透气舒适体验",
      "aspect_ratio": "3:4"},
     {"name": "规格适配", "preserve": "strict",
-     "prompt_cn": "奶油白背景,尺码参数表海报,{age_range}对应身高体重数据,附测量指南,传递精准选码信息",
+     "prompt_cn": "奶油白背景,尺码参数表海报,**严格使用尺码 {size_label}**(共 {size_count} 档,不得增减不得改数值),{age_range}对应身高体重数据,附测量指南,传递精准选码信息",
      "aspect_ratio": "3:4"},
     {"name": "工艺细节", "preserve": "strict",
      "prompt_cn": "多角度细节拼图:领口/袖口/下摆/车线,近景特写,电商细节图风格,强调做工品质",
@@ -54,6 +54,28 @@ HERO_FLOORS = [
 ]
 
 
+def _parse_size_range(user_text: str) -> tuple[str, int]:
+    """从用户原文提取尺码档位,返回 (label, count)。
+    例: '90-140' → ('90/100/110/120/130/140', 6)
+        '100-130' → ('100/110/120/130', 4)
+        无法解析时返回 ('', 0),交给 AI 自由生成。
+    """
+    import re
+    if not user_text:
+        return "", 0
+    m = re.search(r'(\d{2,3})\s*[-~到至]\s*(\d{2,3})', user_text)
+    if not m:
+        return "", 0
+    lo, hi = int(m.group(1)), int(m.group(2))
+    if not (60 <= lo <= hi <= 180) or (hi - lo) > 100:
+        return "", 0
+    # 童装尺码一般每 10cm 一档
+    sizes = list(range(lo, hi + 1, 10))
+    if sizes and sizes[-1] != hi:
+        sizes.append(hi)
+    return "/".join(str(s) for s in sizes), len(sizes)
+
+
 def _fmt(tpl: str, info: dict[str, Any]) -> str:
     safe = dict(info)
     scenes = safe.get("recommended_scenes") or ["幼儿园", "户外游乐", "居家"]
@@ -64,6 +86,11 @@ def _fmt(tpl: str, info: dict[str, Any]) -> str:
         safe.setdefault(k, "")
     features = safe.get("key_features") or []
     safe["key_features"] = "、".join(features[:3]) if features else "舒适/可爱/实用"
+    # 尺码解析(优先用 user_product_info 用户原话,其次 age_range)
+    user_text = safe.get("user_product_info", "") or safe.get("age_range", "")
+    size_label, size_count = _parse_size_range(user_text)
+    safe.setdefault("size_label", size_label or "按实际尺码")
+    safe.setdefault("size_count", size_count or 4)
     try:
         return tpl.format(**safe, **{f"recommended_scenes[{i}]": scenes[i] for i in range(4)})
     except Exception:
@@ -139,9 +166,21 @@ def build_image_prompt_en(
     instr = _PRESERVE_INSTRUCTIONS.get(preserve, _PRESERVE_INSTRUCTIONS["outfit"])
     type_hint = _INPUT_TYPE_HINTS.get(input_type, _INPUT_TYPE_HINTS["flat"])
     feedback = f" IMPORTANT FIX FROM PREVIOUS ATTEMPT: {retry_feedback}" if retry_feedback else ""
+
+    # 硬约束:如果用户给了尺码范围,英文 prompt 也要强制
+    size_label, size_count = _parse_size_range(
+        info.get("user_product_info", "") or info.get("age_range", "")
+    )
+    size_hint = ""
+    if size_label and "尺码" in floor_prompt_cn:
+        size_hint = (
+            f" CRITICAL: if this image contains a size chart or size labels, use EXACTLY these sizes: "
+            f"{size_label} ({size_count} sizes total). DO NOT invent other numbers like 110-150 or similar."
+        )
+
     return (
         f"E-commerce kidswear product image based on the REFERENCE garment shown in the uploaded image(s). "
-        f"{instr} {type_hint}{feedback} "
+        f"{instr} {type_hint}{feedback}{size_hint} "
         f"Reference summary: {base}. "
         f"Layout brief: {floor_prompt_cn}. "
         f"Target age: {age}. East-asian child features. "

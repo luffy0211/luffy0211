@@ -286,6 +286,9 @@ async def plan_floors(task_id: int, floors_count: int = 6) -> list[Floor]:
         settings = json.loads(task.settings or "{}")
         aspect = settings.get("aspect_ratio", "3:4")
         resolution = settings.get("resolution", "2K")
+        # 把用户表单"商品信息"原文注入 info,让 prompt_builder 能提取尺码等硬约束
+        info["user_product_info"] = settings.get("product_info", "") or ""
+        info["user_extra"] = settings.get("extra", "") or ""
 
         floors_list = build_floor_prompts(task.type, info, plan, floors_count=floors_count)
 
