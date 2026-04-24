@@ -1,4 +1,12 @@
-"""DMX 图像生成服务 (OpenAI 兼容, 用 curl_cffi 绕开 DMX 的 TLS 指纹问题)。"""
+"""DMX 图像生成服务 (OpenAI 兼容)。
+
+HTTP 客户端策略(2026-04-25 调整):
+- DMX `.cn` 国内镜像:用标准 `requests`,无需 TLS 指纹(照官方文档)
+- DMX `.com` 境外:走 Cloudflare,需要 curl_cffi chrome120 impersonate
+
+实测 curl_cffi 0.15 在 Ubuntu 22.04 上打 `.cn` 会 hang (120s 0 bytes),
+所以两种后端都保留,按 base url 自动切换。
+"""
 from __future__ import annotations
 
 import asyncio
@@ -9,6 +17,7 @@ import time
 import uuid
 from typing import Callable, Optional
 
+import requests as py_requests
 from curl_cffi import requests as cc_requests
 from curl_cffi import CurlMime
 
@@ -17,6 +26,56 @@ os.makedirs(OUTPUT_DIR, exist_ok=True)
 
 _BASE_URL = os.environ.get("OPENAI_BASE_URL", "https://www.dmxapi.com/v1").rstrip("/")
 _API_KEY = os.environ.get("OPENAI_API_KEY", "")
+
+# `.cn` 国内镜像用 requests,`.com`/其他用 curl_cffi+chrome120
+_USE_CURL_CFFI = ".cn/" not in f"{_BASE_URL}/"
+
+
+def _post(url, **kwargs):
+    """POST: .cn 用 requests, .com 用 curl_cffi+chrome120."""
+    if _USE_CURL_CFFI:
+        kwargs.setdefault("impersonate", "chrome120")
+        return cc_requests.post(url, **kwargs)
+    # requests 不认识 impersonate/multipart 参数,做一层转换
+    kwargs.pop("impersonate", None)
+    mp = kwargs.pop("multipart", None)
+    if mp is not None:
+        # curl_cffi.CurlMime → 转成 requests.files 格式
+        # 但我们的代码里 multipart 只在 edit/stream 场景用, .cn 镜像也一样支持 multipart
+        # 遇到 CurlMime 就降级,让上层自己构造 requests.files
+        raise RuntimeError("requests backend 不支持 CurlMime,请用 _post_files 代替")
+    stream = kwargs.pop("stream", False)
+    return py_requests.post(url, stream=stream, **kwargs)
+
+
+def _post_files(url, *, headers, data, files, timeout, stream=False):
+    """POST multipart,自动根据后端选 requests 或 curl_cffi."""
+    if _USE_CURL_CFFI:
+        mp = CurlMime()
+        # files: [(name, (filename, fh_or_bytes, content_type)), ...]
+        for name, (fname, payload, ctype) in files:
+            if hasattr(payload, 'read'):
+                payload = payload.read()
+            mp.addpart(name=name, content_type=ctype, filename=fname, data=payload)
+        for k, v in (data or {}).items():
+            mp.addpart(name=k, data=str(v).encode("utf-8"))
+        return cc_requests.post(url, headers=headers, multipart=mp, timeout=timeout,
+                                stream=stream, impersonate="chrome120"), mp
+    # requests 原生 multipart
+    return py_requests.post(url, headers=headers, data=data, files=files,
+                            timeout=timeout, stream=stream), None
+
+
+def _get(url, **kwargs):
+    if _USE_CURL_CFFI:
+        kwargs.setdefault("impersonate", "chrome120")
+        return cc_requests.get(url, **kwargs)
+    kwargs.pop("impersonate", None)
+    stream = kwargs.pop("stream", False)
+    return py_requests.get(url, stream=stream, **kwargs)
+
+
+
 _MODEL = os.environ.get("OPENAI_IMAGE_MODEL", "gpt-image-2")
 _FALLBACK = os.environ.get("OPENAI_IMAGE_FALLBACK", "dall-e-3")
 _CONCURRENCY = int(os.environ.get("IMAGE_CONCURRENCY", "2"))
@@ -39,7 +98,7 @@ def _save_image(data: dict) -> str:
         with open(fpath, "wb") as f:
             f.write(base64.b64decode(data["b64_json"]))
     elif data.get("url"):
-        r = cc_requests.get(data["url"], timeout=60, impersonate="chrome120")
+        r = _get(data["url"], timeout=60)
         r.raise_for_status()
         with open(fpath, "wb") as f:
             f.write(r.content)
@@ -55,7 +114,7 @@ def _call_sync(model: str, prompt: str, size: str, n: int, timeout: int) -> list
         "Content-Type": "application/json",
     }
     payload = {"model": model, "prompt": prompt, "size": size, "n": n}
-    r = cc_requests.post(url, headers=headers, json=payload, timeout=timeout, impersonate="chrome120")
+    r = _post(url, headers=headers, json=payload, timeout=timeout)
     if r.status_code >= 400:
         raise RuntimeError(f"DMX {r.status_code}: {r.text[:500]}")
     js = r.json()
@@ -87,26 +146,39 @@ def _call_edit_sync(model: str, prompt: str, image_paths: list[str], size: str, 
     headers = {"Authorization": f"Bearer {_API_KEY}"}
     last_err: Optional[Exception] = None
     for attempt in range(2):
-        mp = _build_edit_mime(model, prompt, image_paths, size, n)
+        # 按官方文档构造 multipart (files + data form fields)
+        fhs = []
         try:
-            r = cc_requests.post(url, headers=headers, multipart=mp, timeout=timeout, impersonate="chrome120")
-        except Exception as e:
-            last_err = e
-            print(f"[image.edit] 尝试 {attempt+1}/2 异常: {type(e).__name__}: {str(e)[:150]}")
-            try: mp.close()
-            except Exception: pass
-            continue
+            files_list = []
+            for p in image_paths[:4]:
+                fh = open(p, "rb")
+                fhs.append(fh)
+                ext = p.lower().rsplit(".", 1)[-1]
+                mime = {"png":"image/png","jpg":"image/jpeg","jpeg":"image/jpeg","webp":"image/webp"}.get(ext,"image/png")
+                files_list.append(("image", (os.path.basename(p), fh, mime)))
+            data = {"model": model, "prompt": prompt, "size": size, "n": str(n)}
+            try:
+                r, mp = _post_files(url, headers=headers, data=data, files=files_list, timeout=timeout)
+            except Exception as e:
+                last_err = e
+                print(f"[image.edit] 尝试 {attempt+1}/2 异常: {type(e).__name__}: {str(e)[:150]}")
+                continue
+            finally:
+                try:
+                    if 'mp' in dir() and mp is not None: mp.close()
+                except Exception: pass
+            if r.status_code >= 500:
+                last_err = RuntimeError(f"DMX edit {r.status_code}: {r.text[:200]}")
+                print(f"[image.edit] 尝试 {attempt+1}/2 服务端 {r.status_code},重试")
+                continue
+            if r.status_code >= 400:
+                raise RuntimeError(f"DMX edit {r.status_code}: {r.text[:500]}")
+            js = r.json()
+            return [_save_image(d) for d in js.get("data", [])]
         finally:
-            try: mp.close()
-            except Exception: pass
-        if r.status_code >= 500:
-            last_err = RuntimeError(f"DMX edit {r.status_code}: {r.text[:200]}")
-            print(f"[image.edit] 尝试 {attempt+1}/2 服务端 {r.status_code},重试")
-            continue
-        if r.status_code >= 400:
-            raise RuntimeError(f"DMX edit {r.status_code}: {r.text[:500]}")
-        js = r.json()
-        return [_save_image(d) for d in js.get("data", [])]
+            for fh in fhs:
+                try: fh.close()
+                except Exception: pass
     # 两次都失败
     raise last_err or RuntimeError("DMX edit 两次尝试均失败")
 
@@ -128,12 +200,9 @@ async def generate(
     target_model = model or _MODEL
     sem = _get_sem()
     async with sem:
-        # 流式路径(仅 gpt-image-2 支持,且必须没有参考图 —— curl_cffi 的
-        # multipart+stream 组合在实测中会永久 hang,没 exception。所以只对
-        # 纯文本生图启用流式。带参考图时直接走非流式 edit,保稳定性)。
-        if on_partial and target_model.startswith("gpt-image") and not reference_images:
+        # 流式路径仅在使用 curl_cffi 的 .com 镜像时启用;.cn 用 requests 不做流式(简化,也更稳)
+        if on_partial and _USE_CURL_CFFI and target_model.startswith("gpt-image") and not reference_images:
             try:
-                # 额外包一层硬超时(流式首次 partial 通常 <30s,超过 60s 肯定卡了)
                 return await asyncio.wait_for(
                     asyncio.to_thread(
                         _call_stream_sync, target_model, prompt,
@@ -168,7 +237,7 @@ def _call_stream_sync(
             extra={"stream": "true", "partial_images": "2"},
         )
         try:
-            r = cc_requests.post(url, headers=headers, multipart=mp, timeout=timeout, impersonate="chrome120", stream=True)
+            r = _post(url, headers=headers, multipart=mp, timeout=timeout, stream=True)
             urls = _consume_stream(r, on_partial)
         finally:
             try: mp.close()
@@ -178,7 +247,7 @@ def _call_stream_sync(
     url = f"{_BASE_URL}/images/generations"
     headers = {"Authorization": f"Bearer {_API_KEY}", "Content-Type": "application/json", "Accept": "text/event-stream"}
     payload = {"model": model, "prompt": prompt, "size": size, "n": n, "stream": True, "partial_images": 2}
-    r = cc_requests.post(url, headers=headers, json=payload, timeout=timeout, impersonate="chrome120", stream=True)
+    r = _post(url, headers=headers, json=payload, timeout=timeout, stream=True)
     return _consume_stream(r, on_partial)
 
 
@@ -219,3 +288,15 @@ def _consume_stream(r, on_partial: Callable[[str, int], None]) -> list[str]:
 
 def is_configured() -> bool:
     return bool(_API_KEY)
+
+
+def probe_models() -> bool:
+    """轻量探活:打 /v1/models,秒级返回。成功则网络+密钥都 OK。"""
+    url = f"{_BASE_URL}/models"
+    headers = {"Authorization": f"Bearer {_API_KEY}"}
+    r = _get(url, headers=headers, timeout=15)
+    if r.status_code == 401:
+        raise RuntimeError("API 密钥无效")
+    if r.status_code >= 400:
+        raise RuntimeError(f"HTTP {r.status_code}")
+    return True

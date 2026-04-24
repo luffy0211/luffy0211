@@ -173,6 +173,14 @@ export async function generateAll(taskId: number, model?: string): Promise<{ ok:
   });
 }
 
+/** 安全启动生成:先后端做 DMX preflight,通过才进入 generating 状态;失败抛错 */
+export async function startGeneration(taskId: number, model?: string): Promise<{ ok: boolean; started: boolean; message: string }> {
+  return fetchJson("/api/generate/start", {
+    method: "POST",
+    body: JSON.stringify({ task_id: taskId, model }),
+  });
+}
+
 export async function regenerateFloor(floorId: number, extraPrompt?: string, model?: string) {
   return fetchJson("/api/generate/regenerate", {
     method: "POST",

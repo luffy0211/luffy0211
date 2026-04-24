@@ -53,11 +53,16 @@ export default function Home() {
       const count = currentTask.settings?.floors_count || (currentTask.type === "hero" ? 5 : 6);
       await api.planFloors(currentTaskId, count);
       await refreshCurrentTask();
-      api.generateAll(currentTaskId)
-        .then(() => refreshCurrentTask())
-        .catch((e) => alert("生成失败: " + e.message));
+
+      // 用 /start 做 preflight:只有 DMX 真正可用才会进入 generating
+      // preflight 失败会直接抛错,前端弹错误消息,任务留在 confirmed 状态
+      const r = await api.startGeneration(currentTaskId);
+      console.log("[handleStartGenerate] started:", r);
+      await refreshCurrentTask();
     } catch (e: any) {
-      alert(e.message);
+      // preflight 失败或其他错误 — 明确告诉用户,不进入虚假 generating
+      alert(`启动生成失败: ${e.message}\n\n任务保持在"已确认"状态,可再次点击"开始生成"重试`);
+      await refreshCurrentTask();
     }
   }
 

@@ -15,7 +15,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "叮叮童装 AI 详情页",
+  title: "巨浪童装 AI 详情页",
   description: "上传童装 SKU,AI 自动生成主图/详情页/复刻图",
 };
 

@@ -36,6 +36,29 @@ async def lifespan(app: FastAPI):
     init_db()
     print("[startup] sqlite initialized")
 
+    # 僵尸任务恢复:上一次进程在 generating 阶段被杀死的任务,
+    # 它们的后台协程已随进程死去,不会再推进。把它们回滚到 confirmed,
+    # 用户可以重新点"开始生成"而不会永远卡住。
+    try:
+        from services_v2.db import Task, Variant, get_session
+        from sqlmodel import select
+        with get_session() as s:
+            stuck = s.exec(select(Task).where(Task.status == "generating")).all()
+            for t in stuck:
+                t.status = "confirmed"
+                s.add(t)
+                print(f"[startup] 回滚僵尸任务 #{t.id} ({t.title}): generating -> confirmed")
+            # 顺带清理这些任务上没写完的 preview variants
+            for t in stuck:
+                prevs = s.exec(select(Variant).where(Variant.image_url == "")).all()
+                for v in prevs:
+                    s.delete(v)
+            if stuck:
+                s.commit()
+                print(f"[startup] 已回滚 {len(stuck)} 个僵尸任务")
+    except Exception as e:
+        print(f"[startup] 僵尸任务回滚失败: {e}")
+
     # Clean up old output files (older than 7 days)
     _cleanup_old_files(OUTPUT_DIR, max_age_days=7)
     _cleanup_old_files(UPLOAD_DIR, max_age_days=7)

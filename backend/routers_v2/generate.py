@@ -46,6 +46,37 @@ async def generate_all(req: GenerateAllReq):
     return await generate_service.generate_all_floors(req.task_id, model=req.model)
 
 
+@router.post("/start")
+async def start_generation(req: GenerateAllReq):
+    """Preflight (轻量) + 异步启动生成:
+    1. 只做 /v1/models 探活(秒级),不做真实生成(生成单张要 200-250s)
+    2. 通过 → 后台启动 generate_all_floors,立即返回
+    3. 失败 → 502/504 + 明确错误,前端弹错误不进入 generating
+    """
+    import asyncio
+    from services_v2 import image_service
+
+    if not image_service.is_configured():
+        raise HTTPException(503, "图像 API 未配置,请检查 OPENAI_API_KEY")
+
+    # 轻量 preflight:只验证网络+密钥,不做真实生成(真实生成单张 200-250s,preflight 等不起)
+    try:
+        await asyncio.wait_for(
+            asyncio.to_thread(image_service.probe_models),
+            timeout=30,
+        )
+    except asyncio.TimeoutError:
+        raise HTTPException(504, "图像服务响应超时(>30s),请稍后重试")
+    except RuntimeError as e:
+        raise HTTPException(502, f"图像服务异常: {str(e)[:200]}")
+    except Exception as e:
+        raise HTTPException(502, f"图像服务连接失败: {type(e).__name__}: {str(e)[:200]}")
+
+    # 探活通过 → 后台启动真正的生成
+    asyncio.create_task(generate_service.generate_all_floors(req.task_id, model=req.model))
+    return {"ok": True, "started": True, "message": "图像服务就绪,已开始生成(预计 4-10 分钟)"}
+
+
 @router.post("/regenerate")
 async def regenerate(req: RegenerateReq):
     with get_session() as s:

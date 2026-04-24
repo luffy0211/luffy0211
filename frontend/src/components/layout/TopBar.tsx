@@ -10,7 +10,7 @@ export function TopBar() {
         <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-[#4158d0] to-[#c850c0] flex items-center justify-center text-white text-sm font-bold">
           叮
         </div>
-        <div className="text-[17px] font-bold dd-gradient-text">叮叮童装AI</div>
+        <div className="text-[17px] font-bold dd-gradient-text">巨浪童装AI</div>
         <span className="text-[11px] px-1.5 py-0.5 rounded bg-[rgba(200,80,192,0.1)] text-[#c850c0] font-semibold ml-1">BETA</span>
       </div>
 

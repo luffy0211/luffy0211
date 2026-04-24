@@ -4,6 +4,230 @@
 > 最新在顶部。用于下次启动时快速知道"上次做到哪"。
 
 
+## 2026-04-24 23:39
+
+**最后一条 commit**: e7ba207 feat(deploy): production deployment config for 2C2G cloud server (2 hours ago)
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/main.py
+   M backend/requirements.prod.txt
+   M backend/routers_v2/generate.py
+   M backend/services_v2/generate_service.py
+   M backend/services_v2/prompt_builder.py
+   M frontend/src/app/layout.tsx
+   M frontend/src/app/page.tsx
+```
+
+---
+
+## 2026-04-24 23:05
+
+**最后一条 commit**: e7ba207 feat(deploy): production deployment config for 2C2G cloud server (85 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/main.py
+  - backend/routers_v2/generate.py
+  - backend/services_v2/prompt_builder.py
+  - frontend/src/app/page.tsx
+  - frontend/src/lib/api.ts
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/main.py
+   M backend/requirements.prod.txt
+   M backend/routers_v2/generate.py
+   M backend/services_v2/generate_service.py
+   M backend/services_v2/prompt_builder.py
+   M frontend/src/app/layout.tsx
+   M frontend/src/app/page.tsx
+```
+
+---
+
+## 2026-04-24 22:52
+
+**最后一条 commit**: e7ba207 feat(deploy): production deployment config for 2C2G cloud server (72 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/services_v2/generate_service.py
+  - frontend/src/app/layout.tsx
+  - frontend/src/app/page.tsx
+  - frontend/src/components/layout/TopBar.tsx
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/requirements.prod.txt
+   M backend/services_v2/generate_service.py
+   M frontend/src/app/layout.tsx
+   M frontend/src/app/page.tsx
+   M frontend/src/components/layout/TopBar.tsx
+```
+
+---
+
+## 2026-04-24 22:51
+
+**最后一条 commit**: e7ba207 feat(deploy): production deployment config for 2C2G cloud server (71 minutes ago)
+
+**本次会话改动的文件**:
+  - frontend/src/app/layout.tsx
+  - frontend/src/app/page.tsx
+  - frontend/src/components/layout/TopBar.tsx
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/requirements.prod.txt
+   M frontend/src/app/layout.tsx
+   M frontend/src/app/page.tsx
+   M frontend/src/components/layout/TopBar.tsx
+```
+
+---
+
+## 2026-04-24 22:34
+
+**最后一条 commit**: e7ba207 feat(deploy): production deployment config for 2C2G cloud server (54 minutes ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/requirements.prod.txt
+```
+
+---
+
+## 2026-04-24 22:32
+
+**最后一条 commit**: e7ba207 feat(deploy): production deployment config for 2C2G cloud server (53 minutes ago)
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/requirements.prod.txt
+```
+
+---
+
+## 2026-04-24 22:18
+
+**最后一条 commit**: e7ba207 feat(deploy): production deployment config for 2C2G cloud server (38 minutes ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/requirements.prod.txt
+```
+
+---
+
+## 2026-04-24 22:16
+
+**最后一条 commit**: e7ba207 feat(deploy): production deployment config for 2C2G cloud server (37 minutes ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/requirements.prod.txt
+```
+
+---
+
+## 2026-04-24 22:12
+
+**最后一条 commit**: e7ba207 feat(deploy): production deployment config for 2C2G cloud server (33 minutes ago)
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/requirements.prod.txt
+```
+
+---
+
+## 2026-04-24 21:54
+
+**最后一条 commit**: e7ba207 feat(deploy): production deployment config for 2C2G cloud server (15 minutes ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+```
+
+---
+
+## 2026-04-24 21:46
+
+**最后一条 commit**: e7ba207 feat(deploy): production deployment config for 2C2G cloud server (7 minutes ago)
+
+**本次会话改动的文件**:
+  - deploy/DEPLOY.md
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+```
+
+---
+
+## 2026-04-24 21:42
+
+**最后一条 commit**: e7ba207 feat(deploy): production deployment config for 2C2G cloud server (3 minutes ago)
+
+**本次会话改动的文件**:
+  - deploy/DEPLOY.md
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+```
+
+---
+
+## 2026-04-24 21:40
+
+**最后一条 commit**: e7ba207 feat(deploy): production deployment config for 2C2G cloud server (20 seconds ago)
+
+**本次会话改动的文件**:
+  - deploy/DEPLOY.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+```
+
+---
+
+## 2026-04-24 08:11
+
+**最后一条 commit**: 456d177 chore: cleanup — remove v1 test files and dead service (29 seconds ago)
+
+**本次会话改动的文件**:
+  - backend/services_v2/generate_service.py
+  - backend/services_v2/image_service.py
+  - JOURNAL.md
+
+---
+
 ## 2026-04-24 08:05
 
 **最后一条 commit**: 1fb941b fix(image): disable stream+refs combo, retry edits, lower concurrency (26 seconds ago)
