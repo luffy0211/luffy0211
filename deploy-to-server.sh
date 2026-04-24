@@ -1,43 +1,69 @@
 #!/usr/bin/env bash
 # 本地 (Windows Git Bash) 一键推送到云服务器
-# 用法:改下面 SERVER / DOMAIN / REMOTE_DIR 后 ./deploy-to-server.sh
+# 前提: 已跑过一次 DEPLOY.md 里的服务器初始化
 set -euo pipefail
 
-# ============ 首次部署前改这里 ============
-SERVER="ecom@your-domain.com"        # ssh 目标
-DOMAIN="your-domain.com"             # 用于最后健康检查
+# ============ 部署目标(已填好,直接能跑) ============
+SERVER="root@47.118.16.115"
+SSH_KEY="$HOME/.ssh/ZS.pem"
+DOMAIN="jvlangai.com"
 REMOTE_DIR="/opt/ecom-image-optimizer"
-BRANCH="master"
-# ==========================================
+# ==================================================
+
+SSH="ssh -i $SSH_KEY -o StrictHostKeyChecking=no"
+SCP="scp -i $SSH_KEY -o StrictHostKeyChecking=no"
 
 echo "==> [1/4] 本地构建前端 (frontend/out/)"
 ( cd frontend && npm run build )
 
-echo "==> [2/4] Git push"
-git push origin "$BRANCH"
+echo "==> [2/4] 打包后端代码 (排除 venv / 测试数据 / git)"
+tar czf /tmp/ecom-code.tar.gz \
+  --exclude='.git' \
+  --exclude='frontend/node_modules' \
+  --exclude='frontend/out' \
+  --exclude='frontend/.next' \
+  --exclude='backend/.venv' \
+  --exclude='backend/uploads/*' \
+  --exclude='backend/outputs/*' \
+  --exclude='backend/data/*' \
+  --exclude='*.pyc' \
+  --exclude='__pycache__' \
+  backend deploy skills 2>/dev/null || true
 
-echo "==> [3/4] 服务器 git pull + 打包传 frontend/out (tar|ssh,不依赖 rsync)"
-ssh "$SERVER" "cd $REMOTE_DIR && git pull --ff-only origin $BRANCH"
+echo "==> [3/4] 上传后端代码 + 前端产物 (tar|ssh)"
+$SCP /tmp/ecom-code.tar.gz "$SERVER:/tmp/ecom-code.tar.gz" >/dev/null
 
-# 原子替换:先传到临时目录,成功后整体 mv 覆盖
-tar czf - -C frontend out | ssh "$SERVER" "
+$SSH "$SERVER" bash <<EOF
+set -e
+# 解压后端(覆盖,不动 uploads/outputs/data/.venv/.env)
+tar xzf /tmp/ecom-code.tar.gz -C $REMOTE_DIR
+chown -R ecom:ecom $REMOTE_DIR/backend $REMOTE_DIR/deploy $REMOTE_DIR/skills 2>/dev/null || true
+rm /tmp/ecom-code.tar.gz
+echo "  backend code updated"
+EOF
+
+# 前端 out 原子替换
+tar czf - -C frontend out 2>/dev/null | $SSH "$SERVER" "
   set -e
-  cd $REMOTE_DIR/frontend
-  rm -rf out.new
-  mkdir out.new
-  tar xzf - -C out.new
-  rm -rf out
-  mv out.new/out out
-  rmdir out.new
+  rm -rf $REMOTE_DIR/frontend/out.new
+  mkdir -p $REMOTE_DIR/frontend/out.new
+  tar xzf - -C $REMOTE_DIR/frontend/out.new 2>/dev/null
+  rm -rf $REMOTE_DIR/frontend/out
+  mv $REMOTE_DIR/frontend/out.new/out $REMOTE_DIR/frontend/out
+  rmdir $REMOTE_DIR/frontend/out.new 2>/dev/null || true
+  chown -R ecom:ecom $REMOTE_DIR/frontend/out
+  echo '  frontend out updated'
 "
 
-echo "==> [4/4] 装依赖 + 重启后端"
-ssh "$SERVER" bash <<'EOF'
+echo "==> [4/4] 装依赖(如有更新) + 重启后端"
+$SSH "$SERVER" bash <<'EOF'
 set -e
 cd /opt/ecom-image-optimizer/backend
-source .venv/bin/activate
-pip install -q -r requirements.prod.txt
-sudo systemctl restart ecom-backend
+sudo -u ecom bash -c '
+  source .venv/bin/activate
+  pip install -q -r requirements.prod.txt -i https://mirrors.aliyun.com/pypi/simple/
+' 2>&1 | tail -2
+systemctl restart ecom-backend
 sleep 3
 systemctl is-active ecom-backend
 EOF
@@ -48,7 +74,8 @@ if curl -sf "https://$DOMAIN/api/health" >/dev/null; then
   curl -s "https://$DOMAIN/api/health"
   echo
 else
-  echo "❌ 健康检查失败,ssh $SERVER 'journalctl -u ecom-backend -n 50' 看日志"
+  echo "❌ 健康检查失败"
+  $SSH "$SERVER" "journalctl -u ecom-backend -n 30 --no-pager"
   exit 1
 fi
 
