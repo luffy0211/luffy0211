@@ -2,10 +2,11 @@
 from __future__ import annotations
 
 import os
-from datetime import datetime
+import secrets
+from datetime import datetime, timedelta
 from typing import Optional
 
-from sqlalchemy import event
+from sqlalchemy import event, inspect, text
 from sqlmodel import Field, Session, SQLModel, create_engine, select
 
 DB_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "data")
@@ -27,8 +28,45 @@ def _sqlite_pragmas(dbapi_conn, _):
     cur.close()
 
 
+class UserAccount(SQLModel, table=True):
+    id: Optional[int] = Field(default=None, primary_key=True)
+    username: str = Field(index=True, unique=True)
+    password_hash: str
+    display_name: str = ""
+    role: str = "user"
+    is_active: bool = True
+    created_at: datetime = Field(default_factory=datetime.utcnow)
+    updated_at: datetime = Field(default_factory=datetime.utcnow)
+
+
+class AuthSession(SQLModel, table=True):
+    id: Optional[int] = Field(default=None, primary_key=True)
+    user_id: int = Field(foreign_key="useraccount.id", index=True)
+    token: str = Field(index=True, unique=True)
+    expires_at: datetime
+    created_at: datetime = Field(default_factory=datetime.utcnow)
+
+
+class ModelProfile(SQLModel, table=True):
+    id: Optional[int] = Field(default=None, primary_key=True)
+    owner_user_id: int = Field(foreign_key="useraccount.id", index=True)
+    name: str
+    reference_image_ids: str = "[]"
+    persona_prompt: Optional[str] = None
+    gender: Optional[str] = None
+    age_group: Optional[str] = None
+    style_tags: Optional[str] = None
+    is_default: bool = False
+    status: str = "active"
+    created_at: datetime = Field(default_factory=datetime.utcnow)
+    updated_at: datetime = Field(default_factory=datetime.utcnow)
+
+
 class Task(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
+    owner_user_id: Optional[int] = Field(default=None, foreign_key="useraccount.id", index=True)
+    model_profile_id: Optional[int] = Field(default=None, foreign_key="modelprofile.id", index=True)
+    model_profile_snapshot: Optional[str] = None
     type: str  # hero | detail | replica
     title: str
     status: str = "collecting"  # collecting | planning | confirmed | generating | done | failed
@@ -72,8 +110,70 @@ class Message(SQLModel, table=True):
     created_at: datetime = Field(default_factory=datetime.utcnow)
 
 
+def _hash_default_password(password: str) -> str:
+    import hashlib
+
+    salt = secrets.token_hex(16)
+    digest = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt.encode("utf-8"), 120_000)
+    return f"pbkdf2_sha256$120000${salt}${digest.hex()}"
+
+
+def _add_column_if_missing(table: str, column: str, ddl: str) -> None:
+    inspector = inspect(_engine)
+    columns = {c["name"] for c in inspector.get_columns(table)}
+    if column in columns:
+        return
+    with _engine.begin() as conn:
+        conn.execute(text(f"ALTER TABLE {table} ADD COLUMN {ddl}"))
+
+
+def _migrate_task_columns() -> None:
+    inspector = inspect(_engine)
+    if "task" not in inspector.get_table_names():
+        return
+    _add_column_if_missing("task", "owner_user_id", "owner_user_id INTEGER")
+    _add_column_if_missing("task", "model_profile_id", "model_profile_id INTEGER")
+    _add_column_if_missing("task", "model_profile_snapshot", "model_profile_snapshot TEXT")
+
+
+def _ensure_default_admin() -> UserAccount:
+    username = os.environ.get("ECOM_ADMIN_USERNAME", "admin")
+    password = os.environ.get("ECOM_ADMIN_PASSWORD", "admin123")
+    display_name = os.environ.get("ECOM_ADMIN_DISPLAY_NAME", "管理员")
+    with get_session() as s:
+        user = s.exec(select(UserAccount).where(UserAccount.username == username)).first()
+        if user:
+            return user
+        user = UserAccount(
+            username=username,
+            password_hash=_hash_default_password(password),
+            display_name=display_name,
+            role="owner",
+        )
+        s.add(user)
+        s.commit()
+        s.refresh(user)
+        print(f"[startup] 默认账号已创建: {username} / {password}")
+        return user
+
+
+def _backfill_legacy_tasks(owner_user_id: int) -> None:
+    with get_session() as s:
+        tasks = s.exec(select(Task).where(Task.owner_user_id == None)).all()
+        for task in tasks:
+            task.owner_user_id = owner_user_id
+            s.add(task)
+        if tasks:
+            s.commit()
+            print(f"[startup] 已回填 {len(tasks)} 个旧任务到默认账号")
+
+
 def init_db() -> None:
     SQLModel.metadata.create_all(_engine)
+    _migrate_task_columns()
+    admin = _ensure_default_admin()
+    if admin.id is not None:
+        _backfill_legacy_tasks(admin.id)
 
 
 def get_session() -> Session:

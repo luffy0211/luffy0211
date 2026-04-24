@@ -1,4 +1,4 @@
-import type { Task, TaskSettings, TaskType, Plan } from "@/types";
+import type { Task, TaskSettings, TaskType, Plan, UserAccount, LoginResponse, ModelProfile } from "@/types";
 
 const API_BASE_RAW =
   process.env.NEXT_PUBLIC_API_URL ||
@@ -9,6 +9,24 @@ export function apiUrl(path: string): string {
   if (!path) return API_BASE;
   if (path.startsWith("http")) return path;
   return `${API_BASE}${path.startsWith("/") ? path : `/${path}`}`;
+}
+
+const TOKEN_KEY = "ecom_auth_token";
+
+export function getAuthToken(): string | null {
+  if (typeof window === "undefined") return null;
+  return window.localStorage.getItem(TOKEN_KEY);
+}
+
+export function setAuthToken(token: string | null): void {
+  if (typeof window === "undefined") return;
+  if (token) window.localStorage.setItem(TOKEN_KEY, token);
+  else window.localStorage.removeItem(TOKEN_KEY);
+}
+
+function authHeaders(): Record<string, string> {
+  const token = getAuthToken();
+  return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
 export class ApiError extends Error {
@@ -39,7 +57,7 @@ async function fetchJson<T>(url: string, init?: RequestInit, timeoutMs = 60000):
     const r = await fetch(apiUrl(url), {
       ...init,
       signal: init?.signal ?? ctrl.signal,
-      headers: { "Content-Type": "application/json", ...(init?.headers || {}) },
+      headers: { "Content-Type": "application/json", ...authHeaders(), ...(init?.headers || {}) },
     });
     if (!r.ok) {
       const text = await r.text();
@@ -54,9 +72,54 @@ async function fetchJson<T>(url: string, init?: RequestInit, timeoutMs = 60000):
 export async function uploadImage(file: File, category: string = "skus"): Promise<{ id: string; url: string }> {
   const fd = new FormData();
   fd.append("file", file);
-  const r = await fetch(apiUrl(`/api/upload?category=${category}`), { method: "POST", body: fd });
+  const r = await fetch(apiUrl(`/api/upload?category=${category}`), { method: "POST", body: fd, headers: authHeaders() });
   if (!r.ok) throw new Error(await r.text());
   return r.json();
+}
+
+export async function login(username: string, password: string): Promise<LoginResponse> {
+  const r = await fetchJson<LoginResponse>("/api/auth/login", {
+    method: "POST",
+    body: JSON.stringify({ username, password }),
+  });
+  setAuthToken(r.token);
+  return r;
+}
+
+export async function logout(): Promise<void> {
+  try {
+    await fetchJson("/api/auth/logout", { method: "POST" });
+  } finally {
+    setAuthToken(null);
+  }
+}
+
+export async function me(): Promise<{ user: UserAccount }> {
+  return fetchJson("/api/auth/me");
+}
+
+export async function listModelProfiles(): Promise<{ profiles: ModelProfile[] }> {
+  return fetchJson("/api/model-profiles");
+}
+
+export async function createModelProfile(payload: {
+  name: string;
+  reference_image_ids: string[];
+  persona_prompt?: string;
+  gender?: string;
+  age_group?: string;
+  style_tags?: string[];
+  is_default?: boolean;
+}): Promise<ModelProfile> {
+  return fetchJson("/api/model-profiles", { method: "POST", body: JSON.stringify(payload) });
+}
+
+export async function updateModelProfile(id: number, patch: Partial<ModelProfile>): Promise<ModelProfile> {
+  return fetchJson(`/api/model-profiles/${id}`, { method: "PATCH", body: JSON.stringify(patch) });
+}
+
+export async function deleteModelProfile(id: number): Promise<void> {
+  await fetchJson(`/api/model-profiles/${id}`, { method: "DELETE" });
 }
 
 export async function listTasks(q?: string): Promise<{ tasks: Task[] }> {
@@ -69,6 +132,8 @@ export async function createTask(payload: {
   title?: string;
   upload_ids: string[];
   settings?: TaskSettings;
+  model_profile_id?: number | null;
+  model_mode?: "auto" | "none";
 }): Promise<Task> {
   return fetchJson("/api/tasks", { method: "POST", body: JSON.stringify(payload) });
 }
@@ -116,7 +181,7 @@ export async function agentChat(
     try {
       const r = await fetch(apiUrl("/api/agent/chat"), {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...authHeaders() },
         body: JSON.stringify({ task_id: taskId, message, resume: receivedAny }),
         signal,
       });

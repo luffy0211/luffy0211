@@ -15,10 +15,12 @@ OUTPUT_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "outputs")
 
 
 def _resolve_size(aspect: str, resolution: str, model: Optional[str] = None) -> str:
-    """把比例+分辨率转成 OpenAI images.size。
-    gpt-image-2: 1024x1024 / 1024x1536 / 1536x1024 / auto
-    dall-e-3:    1024x1024 / 1024x1792 / 1792x1024
+    """Convert aspect/resolution to a supported image size.
+    高清/4K use the largest supported size for the selected aspect; 标准/2K keep square for speed.
     """
+    high_res = resolution in ("高清", "4K")
+    if not high_res:
+        return "1024x1024"
     if (model or "").startswith("dall-e-3") or model == "dall-e-3":
         table = {
             "1:1": "1024x1024",
@@ -36,6 +38,42 @@ def _resolve_size(aspect: str, resolution: str, model: Optional[str] = None) -> 
             "16:9": "1536x1024",
         }
     return table.get(aspect, "1024x1024")
+
+
+def _model_snapshot(task: Task) -> dict:
+    try:
+        return json.loads(task.model_profile_snapshot or "{}")
+    except Exception:
+        return {}
+
+
+def _needs_model_reference(floor: Floor) -> bool:
+    return (getattr(floor, "preserve", None) or "outfit") == "outfit"
+
+
+def _style_reference_images(task: Task) -> list[str]:
+    try:
+        settings = json.loads(task.settings or "{}")
+    except Exception:
+        settings = {}
+    ref_ids = settings.get("reference_ids") or []
+    from utils.path_safety import safe_upload_path
+    return [p for p in (safe_upload_path(uid) for uid in ref_ids) if p]
+
+
+def _reference_images_for_floor(
+    floor: Floor,
+    sku_images: list[str],
+    model_images: list[str],
+    style_images: Optional[list[str]] = None,
+) -> list[str]:
+    refs = sku_images[:2]
+    style_images = style_images or []
+    if _needs_model_reference(floor):
+        refs += model_images[:2]
+    elif style_images:
+        refs += style_images[:1]
+    return refs[:4]
 
 
 async def _generate_one_floor(floor: Floor, info: dict, ref_images: Optional[list[str]] = None, model: Optional[str] = None, max_retries: int = 2) -> Variant:
@@ -228,13 +266,40 @@ async def generate_all_floors(task_id: int, model: Optional[str] = None) -> dict
         s.add(task)
         s.commit()
         info = json.loads(task.product_info or "{}")
+        snapshot = _model_snapshot(task)
+        if snapshot:
+            info["model_profile"] = snapshot
         # 载入原商品 SKU 图作为参考,强约束保留原衣服样式
         upload_ids = json.loads(task.upload_ids or "[]")
         from utils.path_safety import safe_upload_path
-        ref_images = [p for p in (safe_upload_path(uid) for uid in upload_ids) if p]
+        sku_images = [p for p in (safe_upload_path(uid) for uid in upload_ids) if p]
+        model_ids = snapshot.get("reference_image_ids") or []
+        model_images = [p for p in (safe_upload_path(uid) for uid in model_ids) if p]
+        style_images = _style_reference_images(task)
+        try:
+            settings = json.loads(task.settings or "{}")
+        except Exception:
+            settings = {}
+        if settings.get("platform"):
+            info["platform"] = settings.get("platform")
+        if settings.get("language"):
+            info["language"] = settings.get("language")
+        if settings.get("reference_analysis"):
+            info["reference_analysis"] = settings.get("reference_analysis")
+        for key in ("hero_selling_points", "hero_first_image_style", "hero_model_requirement", "hero_text_level", "hero_visual_taboo"):
+            if settings.get(key):
+                info[key] = settings.get(key)
 
     results = await asyncio.gather(
-        *[_generate_one_floor_safe(f, info, ref_images=ref_images, model=model) for f in floors],
+        *[
+            _generate_one_floor_safe(
+                f,
+                info,
+                ref_images=_reference_images_for_floor(f, sku_images, model_images, style_images),
+                model=model,
+            )
+            for f in floors
+        ],
         return_exceptions=True,
     )
 
@@ -283,10 +348,19 @@ async def plan_floors(task_id: int, floors_count: int = 6) -> list[Floor]:
         plan = next((p for p in plans_obj.get("plans", []) if p.get("id") == selected), {})
         settings = json.loads(task.settings or "{}")
         aspect = settings.get("aspect_ratio", "3:4")
-        resolution = settings.get("resolution", "2K")
+        resolution = settings.get("resolution", "高清")
+        language = settings.get("language", "中文")
         # 注入用户表单原文供 prompt_builder 解析尺码等硬约束
         info["user_product_info"] = settings.get("product_info", "") or ""
         info["user_extra"] = settings.get("extra", "") or ""
+        info["platform"] = settings.get("platform", "") or ""
+        info["language"] = language
+        ref_analysis = settings.get("reference_analysis") or {}
+        if ref_analysis:
+            info["reference_analysis"] = ref_analysis
+        for key in ("hero_selling_points", "hero_first_image_style", "hero_model_requirement", "hero_text_level", "hero_visual_taboo"):
+            if settings.get(key):
+                info[key] = settings.get(key)
         # 收集对话历史(让 Qwen 合并 user chat 里透露的信息,例如"聚酯纤维")
         msgs = s.exec(
             __import__("sqlmodel").select(Message).where(Message.task_id == task_id).order_by(Message.id)
@@ -337,7 +411,7 @@ async def plan_floors(task_id: int, floors_count: int = 6) -> list[Floor]:
                 order=fl["order"],
                 name=fl["name"],
                 prompt=fl["prompt_cn"],
-                aspect_ratio=fl.get("aspect_ratio", aspect),
+                aspect_ratio=aspect if aspect else fl.get("aspect_ratio", "3:4"),
                 resolution=resolution,
                 preserve=fl.get("preserve", "outfit"),
             )

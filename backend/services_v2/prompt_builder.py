@@ -10,48 +10,114 @@ from typing import Any
 #   "loose"   - 允许创意(海报、文案、品牌氛围)
 DETAIL_FLOORS = [
     {"name": "首屏钩子", "preserve": "strict",
-     "prompt_cn": "首屏主图,奶油白纯净背景,产品正面平铺展示{subcategory},传递核心卖点'{key_features}',顶部三个标签:A类纯棉/安全认证/{style}",
+     "prompt_cn": "首屏主图,奶油白大留白背景,只展示单件产品正面平铺{subcategory},最多一个核心卖点'{key_features}',不做多标签堆叠",
      "aspect_ratio": "3:4"},
-    {"name": "功能拆解", "preserve": "strict",
-     "prompt_cn": "左侧{material_guess}面料微距特写,右侧信息卡片展示A类安全认证、面料成分、主要功能,强调母婴级安全",
+    {"name": "面料卖点", "preserve": "strict",
+     "prompt_cn": "单一面料微距特写,右下角一张小信息卡,只写{material_guess}和一个安全/舒适卖点,整体简洁安静",
      "aspect_ratio": "3:4"},
     {"name": "场景沉浸", "preserve": "outfit",
-     "prompt_cn": "{age_range}{gender}东亚儿童模特穿着本款,在{recommended_scenes[0]}场景中自然活动,传递柔软透气舒适体验",
+     "prompt_cn": "{age_range}{gender}东亚儿童模特穿着本款,在{recommended_scenes[0]}场景中自然活动,画面干净,只突出穿着效果和舒适感",
      "aspect_ratio": "3:4"},
-    {"name": "规格适配", "preserve": "strict",
-     "prompt_cn": "奶油白背景,尺码参数表海报,**严格使用尺码 {size_label}**(共 {size_count} 档,不得增减不得改数值),{age_range}对应身高体重数据,附测量指南,传递精准选码信息",
+    {"name": "尺码建议", "preserve": "strict",
+     "prompt_cn": "奶油白背景,简洁尺码建议卡片,**严格使用尺码 {size_label}**(共 {size_count} 档,不得增减不得改数值),只保留必要尺码信息和测量提示",
      "aspect_ratio": "3:4"},
     {"name": "工艺细节", "preserve": "strict",
-     "prompt_cn": "多角度细节拼图:领口/袖口/下摆/车线,近景特写,电商细节图风格,强调做工品质",
+     "prompt_cn": "只展示一个关键工艺细节近景,如领口或袖口或车线任选其一,大留白,少文字,突出质感",
      "aspect_ratio": "1:1"},
-    {"name": "多场景穿搭", "preserve": "outfit",
-     "prompt_cn": "同款在{recommended_scenes[1]}和{recommended_scenes[2]}两个场景的穿搭示范,展现多场合适配性",
+    {"name": "穿搭示范", "preserve": "outfit",
+     "prompt_cn": "同一模特穿着本款在{recommended_scenes[1]}场景中自然站立或行走,单场景单主体,不做拼图",
      "aspect_ratio": "3:4"},
     {"name": "品牌理念", "preserve": "loose",
-     "prompt_cn": "温馨童装品牌理念海报,柔色系,中文文案:呵护每一个成长瞬间",
+     "prompt_cn": "温馨童装品牌氛围图,柔色系,大留白,只放一句中文文案:呵护每一个成长瞬间",
      "aspect_ratio": "3:4"},
     {"name": "购买保障", "preserve": "loose",
-     "prompt_cn": "售后保障海报:七天无理由/顺丰包邮/品质承诺,图标式排版,简洁可信",
+     "prompt_cn": "极简售后保障卡片,只保留三个小图标:七天无理由/包邮/品质承诺,排版清爽可信",
      "aspect_ratio": "3:4"},
 ]
 
 HERO_FLOORS = [
-    {"name": "主图 1 · 正面", "preserve": "strict",
-     "prompt_cn": "{main_color}{subcategory}平铺主图,纯白底,{style},电商主图风格",
+    {"name": "主图 1 · 首图", "preserve": "strict",
+     "prompt_cn": "{hero_l1_prompt}",
      "aspect_ratio": "1:1"},
-    {"name": "主图 2 · 模特", "preserve": "outfit",
-     "prompt_cn": "{age_range}{gender}东亚儿童模特穿着本款,{recommended_scenes[0]}场景,自然光",
+    {"name": "主图 2 · 穿着效果", "preserve": "outfit",
+     "prompt_cn": "{hero_l2_prompt}",
      "aspect_ratio": "1:1"},
-    {"name": "主图 3 · 卖点", "preserve": "strict",
-     "prompt_cn": "核心卖点拼图:'{key_features}',中文文字标注,海报风",
+    {"name": "主图 3 · 核心卖点", "preserve": "strict",
+     "prompt_cn": "{hero_l3_prompt}",
      "aspect_ratio": "1:1"},
-    {"name": "主图 4 · 细节", "preserve": "strict",
-     "prompt_cn": "{material_guess}面料细节微距,近景特写",
+    {"name": "主图 4 · 细节质感", "preserve": "strict",
+     "prompt_cn": "{material_guess}面料或关键工艺细节微距,只展示一个细节,大留白,少文字,突出真实质感和做工",
      "aspect_ratio": "1:1"},
-    {"name": "主图 5 · 氛围", "preserve": "loose",
-     "prompt_cn": "品牌氛围图,温馨柔色系,东亚儿童侧影",
+    {"name": "主图 5 · 氛围信任", "preserve": "loose",
+     "prompt_cn": "{hero_l5_prompt}",
      "aspect_ratio": "1:1"},
 ]
+
+
+_PLATFORM_HERO_STYLE = {
+    "淘宝": "淘宝主图偏纯净白底和可信商品展示,主体清晰,避免夸张贴纸",
+    "天猫": "天猫主图偏品牌质感和高级留白,强调品质与信任感",
+    "抖店": "抖店主图偏强记忆点和快速决策,允许一个醒目卖点但不能杂乱",
+    "拼多多": "拼多多主图偏价格/卖点直给和高识别度,信息要短促清楚",
+    "京东": "京东主图偏专业可信和参数清晰,画面干净规整",
+    "小红书": "小红书主图偏生活方式氛围和柔和审美,减少硬广感",
+    "TikTok": "TikTok主图偏国际化短视频封面感,主体强、背景轻、文字极少",
+}
+
+
+def _list_text(value: Any) -> str:
+    if isinstance(value, list):
+        return "、".join(str(v).strip() for v in value if str(v).strip())
+    return str(value or "").strip()
+
+
+def _hero_context(info: dict[str, Any]) -> dict[str, str]:
+    safe = dict(info)
+    points = _list_text(safe.get("hero_selling_points")) or _list_text(safe.get("key_features")) or "舒适、好看、实用"
+    first_style = safe.get("hero_first_image_style") or "白底商品图"
+    model_req = safe.get("hero_model_requirement") or "自动"
+    text_level = safe.get("hero_text_level") or "少量短句"
+    taboo = safe.get("hero_visual_taboo") or "无"
+    platform = safe.get("platform") or "通用电商"
+    platform_rule = _PLATFORM_HERO_STYLE.get(platform, "通用电商主图,主体清晰,信息简洁,转化导向")
+    subcategory = safe.get("subcategory") or "童装"
+    color = safe.get("main_color") or ""
+    style = safe.get("style") or ""
+    age = safe.get("age_range") or ""
+    gender = safe.get("gender") or ""
+    scene = (safe.get("recommended_scenes") or ["自然生活场景"])[0]
+
+    if first_style == "强卖点海报":
+        l1 = f"{color}{subcategory}主图海报,单件商品为绝对主体,只突出卖点'{points}',一个短标题,高识别度但不堆叠"
+    elif first_style == "轻场景商品图":
+        l1 = f"{color}{subcategory}轻场景主图,{scene}氛围,商品占画面主体,背景克制留白,{style}"
+    else:
+        l1 = f"{color}{subcategory}白底首图,商品正面清晰展示,电商主图构图,{style},不加复杂背景"
+
+    if model_req == "不要模特":
+        l2 = f"{subcategory}挂拍或平铺穿着效果暗示图,不出现真人模特,通过衣服形态展示版型和长度"
+    elif model_req == "不要真人脸":
+        l2 = f"{age}{gender}儿童局部穿着效果,不露正脸,只展示上身或动作局部,衣服款式保持一致,{scene}自然光"
+    else:
+        l2 = f"{age}{gender}东亚儿童模特穿着本款,{scene}场景,自然光,展示真实上身效果"
+
+    if text_level == "无文字":
+        l3 = f"核心卖点视觉化展示:{points},不要任何文字,用单一画面表达卖点"
+    elif text_level == "强卖点文字":
+        l3 = f"核心卖点主图,只写1-2个短卖点:'{points}',大字清晰但元素少,不要多标签堆叠"
+    else:
+        l3 = f"核心卖点图:'{points}',最多一行短文案,配一个简洁信息卡,不要拼图"
+
+    l5 = f"品牌氛围/信任补充主图,{platform_rule},呼应商品颜色和参考图风格,单主体,高级留白"
+    suffix = f"主图策略:{platform_rule};首图策略:{first_style};模特策略:{model_req};文字强度:{text_level};主卖点:{points};视觉禁区:{taboo}"
+    return {
+        "hero_l1_prompt": l1,
+        "hero_l2_prompt": l2,
+        "hero_l3_prompt": l3,
+        "hero_l5_prompt": l5,
+        "hero_suffix": suffix,
+        "hero_points": points,
+    }
 
 
 def _parse_size_range(user_text: str) -> tuple[str, int]:
@@ -78,6 +144,12 @@ def _parse_size_range(user_text: str) -> tuple[str, int]:
 
 def _fmt(tpl: str, info: dict[str, Any]) -> str:
     safe = dict(info)
+    safe.setdefault("hero_l1_prompt", "")
+    safe.setdefault("hero_l2_prompt", "")
+    safe.setdefault("hero_l3_prompt", "")
+    safe.setdefault("hero_l5_prompt", "")
+    if any(k in tpl for k in ("hero_l1_prompt", "hero_l2_prompt", "hero_l3_prompt", "hero_l5_prompt")):
+        safe.update(_hero_context(safe))
     scenes = safe.get("recommended_scenes") or ["幼儿园", "户外游乐", "居家"]
     while len(scenes) < 4:
         scenes.append(scenes[-1] if scenes else "居家")
@@ -103,10 +175,23 @@ def build_floor_prompts(task_type: str, info: dict, plan: dict, floors_count: in
     style_hint = plan.get("style_desc", "")
     color_hint = plan.get("color_scheme", "")
     copy_tone = plan.get("copywriting_tone", "")
+    platform_hint = info.get("platform", "")
+    language_hint = info.get("language", "中文")
+    text_rule = "如需文字,只使用中文短句" if language_hint != "英文" else "If text is needed, use short English only"
+    ref_analysis = info.get("reference_analysis") or {}
+    hero_suffix = _hero_context(info)["hero_suffix"] if task_type == "hero" else ""
+    ref_hint = ""
+    if isinstance(ref_analysis, dict) and ref_analysis:
+        ref_bits = [
+            str(ref_analysis.get(k) or "")
+            for k in ("composition", "visual_path", "layout", "color_tone", "typography", "core_technique")
+            if ref_analysis.get(k)
+        ]
+        ref_hint = "。参考图风格:" + ";".join(ref_bits[:4])
     results = []
     for i, t in enumerate(templates):
         cn = _fmt(t["prompt_cn"], info)
-        full = f"{cn}。整体风格:{style_hint};配色:{color_hint};文案语气:{copy_tone}"
+        full = f"{cn}。适配平台:{platform_hint or '通用电商'};输出语言:{language_hint};{text_rule};整体风格:{style_hint};配色:{color_hint};文案语气:{copy_tone}{ref_hint};{hero_suffix};画面要求:高级电商极简风,大留白,单屏只表达一个重点,元素少,文字少,不要拼贴堆叠"
         results.append({
             "order": i,
             "name": t["name"],
@@ -132,6 +217,12 @@ _PRESERVE_INSTRUCTIONS = {
         "but creative freedom is allowed for composition and elements."
     ),
 }
+
+
+_CLARITY_INSTRUCTION = (
+    " VISUAL CLARITY: Keep the composition calm, premium, and uncluttered. Use generous negative space. "
+    "Show one main subject and one clear message only. Avoid collage layouts, busy backgrounds, dense badges, excessive icons, arrows, stickers, and multiple text blocks."
+)
 
 
 _INPUT_TYPE_HINTS = {
@@ -166,6 +257,17 @@ def build_image_prompt_en(
     instr = _PRESERVE_INSTRUCTIONS.get(preserve, _PRESERVE_INSTRUCTIONS["outfit"])
     type_hint = _INPUT_TYPE_HINTS.get(input_type, _INPUT_TYPE_HINTS["flat"])
     feedback = f" IMPORTANT FIX FROM PREVIOUS ATTEMPT: {retry_feedback}" if retry_feedback else ""
+    model_profile = info.get("model_profile") or {}
+    model_lock = ""
+    if preserve == "outfit" and model_profile:
+        persona = model_profile.get("persona_prompt") or ""
+        persona_hint = f" Model persona: {persona}." if persona else ""
+        model_lock = (
+            " FIXED BRAND MODEL: Use the same exact account-level brand model identity across all model shots. "
+            "Keep face shape, facial features, hairstyle, skin tone, age impression, and body proportions consistent with the model reference images. "
+            "The garment must still follow the SKU reference exactly; only pose, expression, camera angle, and background may change."
+            f"{persona_hint}"
+        )
 
     # 硬事实约束:材料 / 颜色 / 版型 / 卖点(从用户聊天 + 表单已合并到 info)
     facts: list[str] = []
@@ -185,11 +287,40 @@ def build_image_prompt_en(
     if design:
         facts.append("DESIGN DETAILS (preserve all): " + "; ".join(str(d) for d in design[:6]))
     key_feats = info.get("key_features") or []
-    if key_feats:
+    hero_points = _list_text(info.get("hero_selling_points"))
+    if hero_points:
+        facts.append(f"HERO SELLING POINTS (use only these for main-image selling text): {hero_points}")
+    elif key_feats:
         facts.append("SELLING POINTS (only use text from this list if the image shows text): " + "; ".join(str(f) for f in key_feats[:6]))
     user_extra = info.get("user_extra", "")
     if user_extra:
         facts.append(f"USER DESIGN REQUEST: {user_extra}")
+    platform_hint = info.get("platform", "")
+    if platform_hint:
+        facts.append(f"TARGET PLATFORM: {platform_hint}")
+    language_hint = info.get("language", "中文")
+    output_language = "English" if language_hint == "英文" else "Chinese"
+    facts.append(f"OUTPUT LANGUAGE: {output_language}. Any rendered text must use {output_language} only.")
+    ref_analysis = info.get("reference_analysis") or {}
+    if info.get("hero_first_image_style") or info.get("hero_selling_points") or info.get("hero_model_requirement") or info.get("hero_text_level") or info.get("hero_visual_taboo"):
+        hero_ctx = _hero_context(info)
+        facts.extend([
+            f"HERO FIRST IMAGE STYLE: {info.get('hero_first_image_style') or '白底商品图'}",
+            f"HERO MODEL REQUIREMENT: {info.get('hero_model_requirement') or '自动'}",
+            f"HERO TEXT LEVEL: {info.get('hero_text_level') or '少量短句'}",
+            f"HERO VISUAL TABOO: {info.get('hero_visual_taboo') or '无'}",
+            f"HERO STRATEGY: {hero_ctx['hero_suffix']}",
+        ])
+        if info.get("hero_text_level") == "无文字":
+            facts.append("HERO TEXT BAN: Do not render any text, captions, badges, labels, or typography in the image.")
+    if isinstance(ref_analysis, dict) and ref_analysis:
+        ref_bits = [
+            str(ref_analysis.get(k) or "")
+            for k in ("composition", "layout", "color_tone", "typography", "core_technique")
+            if ref_analysis.get(k)
+        ]
+        if ref_bits:
+            facts.append("STYLE REFERENCE (match only composition/color/layout mood, not the product): " + "; ".join(ref_bits[:5]))
     facts_block = ("\n\nFACTS (override any AI assumption with these):\n- " + "\n- ".join(facts)) if facts else ""
 
     # 尺码硬约束(规格适配层专用)
@@ -203,15 +334,16 @@ def build_image_prompt_en(
             f"{size_label} ({size_count} sizes total). DO NOT invent other numbers like 110-150 or similar."
         )
 
+    hero_text_rule = " Do not render any text in the image." if info.get("hero_text_level") == "无文字" else ""
     return (
         f"E-commerce kidswear product image based on the REFERENCE garment shown in the uploaded image(s). "
-        f"{instr} {type_hint}{feedback}{size_hint}"
+        f"{instr} {type_hint}{_CLARITY_INSTRUCTION}{model_lock}{feedback}{size_hint}{hero_text_rule}"
         f"{facts_block}\n\n"
         f"Reference summary: {base}. "
         f"Layout brief: {floor_prompt_cn}. "
         f"Target age: {age}. East-asian child features. "
         f"Studio quality, soft natural lighting, commercial e-commerce photography, clean composition. "
-        f"If any Chinese text is rendered, it MUST correspond to the listed FACTS — do NOT invent material names, colors, or specs."
+        f"Any rendered text must use {output_language} only and MUST correspond to the listed FACTS — do NOT invent material names, colors, or specs."
     )
 
 

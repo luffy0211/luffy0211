@@ -94,6 +94,7 @@ def test_build_floor_prompts_detail_default():
     res = pb.build_floor_prompts("detail", BASIC_INFO, BASIC_PLAN, floors_count=4)
     assert len(res) == 4
     assert res[0]["name"] == "首屏钩子"
+    assert res[1]["name"] == "面料卖点"
     assert res[0]["order"] == 0
     assert res[3]["order"] == 3
     # plan hints injected
@@ -101,6 +102,8 @@ def test_build_floor_prompts_detail_default():
         assert "奶油粉柔光" in f["prompt_cn"]
         assert "#FFD1DC" in f["prompt_cn"]
         assert "温柔细腻" in f["prompt_cn"]
+        assert "大留白" in f["prompt_cn"]
+        assert "不要拼贴堆叠" in f["prompt_cn"]
 
 
 def test_build_floor_prompts_hero_switches_template():
@@ -109,6 +112,41 @@ def test_build_floor_prompts_hero_switches_template():
     assert res[0]["name"].startswith("主图 1")
     # HERO first floor uses 1:1 ratio
     assert res[0]["aspect_ratio"] == "1:1"
+
+
+def test_build_floor_prompts_hero_platform_and_strategy_affect_prompt():
+    info = {
+        **BASIC_INFO,
+        "platform": "抖店",
+        "hero_selling_points": "A 类安全、不起球",
+        "hero_first_image_style": "强卖点海报",
+        "hero_model_requirement": "不要模特",
+        "hero_text_level": "强卖点文字",
+        "hero_visual_taboo": "不要贴纸",
+    }
+    res = pb.build_floor_prompts("hero", info, BASIC_PLAN, floors_count=5)
+    assert "强卖点海报" in res[0]["prompt_cn"]
+    assert "A 类安全、不起球" in res[0]["prompt_cn"]
+    assert "不出现真人模特" in res[1]["prompt_cn"]
+    assert "抖店主图" in res[4]["prompt_cn"]
+    assert "视觉禁区:不要贴纸" in res[0]["prompt_cn"]
+
+
+def test_image_prompt_en_includes_hero_requirements_and_text_ban():
+    info = {
+        **INFO_FLAT,
+        "hero_selling_points": "A 类安全、不起球",
+        "hero_first_image_style": "白底商品图",
+        "hero_model_requirement": "不要真人脸",
+        "hero_text_level": "无文字",
+        "hero_visual_taboo": "不要贴纸",
+    }
+    out = pb.build_image_prompt_en("layout brief", info, preserve="strict")
+    assert "HERO SELLING POINTS" in out
+    assert "A 类安全、不起球" in out
+    assert "HERO TEXT BAN" in out
+    assert "Do not render any text" in out
+    assert "不要贴纸" in out
 
 
 def test_build_floor_prompts_respects_floors_count():
@@ -125,6 +163,25 @@ def test_build_floor_prompts_preserves_level_flag():
     # Template order defined in prompt_builder.py:
     # strict / strict / outfit / strict / strict / outfit / loose / loose
     assert preserves == ["strict", "strict", "outfit", "strict", "strict", "outfit", "loose", "loose"]
+
+
+def test_build_floor_prompts_platform_and_reference_hints_affect_prompt():
+    info = {
+        **BASIC_INFO,
+        "platform": "小红书",
+        "language": "英文",
+        "reference_analysis": {
+            "composition": "单模特居中",
+            "color_tone": "奶油粉",
+            "typography": "圆润标题字",
+        },
+    }
+    res = pb.build_floor_prompts("detail", info, BASIC_PLAN, floors_count=1)
+    assert "适配平台:小红书" in res[0]["prompt_cn"]
+    assert "输出语言:英文" in res[0]["prompt_cn"]
+    assert "use short English only" in res[0]["prompt_cn"]
+    assert "参考图风格" in res[0]["prompt_cn"]
+    assert "单模特居中" in res[0]["prompt_cn"]
 
 
 # ---------- build_image_prompt_en ----------
@@ -198,6 +255,32 @@ def test_image_prompt_en_retry_feedback_injected():
 def test_image_prompt_en_no_retry_feedback_by_default():
     out = pb.build_image_prompt_en("x", INFO_FLAT, preserve="outfit")
     assert "IMPORTANT FIX FROM PREVIOUS ATTEMPT" not in out
+
+
+def test_image_prompt_en_includes_visual_clarity_instruction():
+    out = pb.build_image_prompt_en("layout brief", INFO_FLAT, preserve="strict")
+    assert "VISUAL CLARITY" in out
+    assert "uncluttered" in out
+    assert "Avoid collage layouts" in out
+
+
+def test_image_prompt_en_includes_platform_and_reference_facts():
+    info = {
+        **INFO_FLAT,
+        "platform": "抖店",
+        "language": "英文",
+        "reference_analysis": {
+            "layout": "上文案下产品",
+            "color_tone": "暖白柔光",
+            "core_technique": "大留白",
+        },
+    }
+    out = pb.build_image_prompt_en("layout brief", info, preserve="strict")
+    assert "TARGET PLATFORM: 抖店" in out
+    assert "OUTPUT LANGUAGE: English" in out
+    assert "English only" in out
+    assert "STYLE REFERENCE" in out
+    assert "上文案下产品" in out
 
 
 def test_image_prompt_en_uses_default_when_prompt_en_missing():

@@ -1,8 +1,12 @@
 "use client";
 
-import { Gift, HelpCircle, MessageSquare } from "lucide-react";
+import { Gift, HelpCircle, MessageSquare, UserRound } from "lucide-react";
 
-export function TopBar() {
+interface TopBarProps {
+  onOpenModelLibrary?: () => void;
+}
+
+export function TopBar({ onOpenModelLibrary }: TopBarProps) {
   return (
     <header className="h-[62px] flex items-center px-5 bg-white/85 backdrop-blur-sm border-b border-[rgba(199,210,254,0.5)]">
       {/* Logo */}
@@ -15,7 +19,14 @@ export function TopBar() {
       </div>
 
       {/* 中间 邀请有礼 */}
-      <div className="flex-1 flex items-center justify-center">
+      <div className="flex-1 flex items-center justify-center gap-3">
+        <button
+          onClick={onOpenModelLibrary}
+          className="h-10 px-5 rounded-full text-sm font-bold text-white flex items-center gap-2 bg-gradient-to-r from-[#4158d0] to-[#c850c0] shadow-[0_6px_18px_rgba(117,106,255,0.28)] hover:shadow-[0_8px_24px_rgba(117,106,255,0.36)] transition"
+        >
+          <UserRound className="w-4 h-4" />
+          我的模特库
+        </button>
         <button className="h-9 px-4 rounded-full text-sm font-semibold text-white flex items-center gap-1.5 bg-gradient-to-r from-[#fabe51] to-[#f57616] shadow-[0_4px_14px_rgba(245,118,22,0.35)]">
           <Gift className="w-4 h-4" />
           邀请有礼

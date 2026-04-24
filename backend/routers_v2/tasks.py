@@ -4,12 +4,14 @@ from __future__ import annotations
 import json
 from typing import Optional
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlmodel import select
 
 from services_v2 import qwen_vision
-from services_v2.db import Floor, Message, Task, Variant, get_session
+from services_v2.auth_service import get_current_user
+from services_v2.db import Floor, Message, ModelProfile, Task, UserAccount, Variant, get_session
+from routers_v2.model_profiles import model_profile_snapshot
 
 router = APIRouter(prefix="/api/tasks", tags=["tasks"])
 
@@ -19,6 +21,8 @@ class TaskCreateReq(BaseModel):
     title: str = "新任务"
     upload_ids: list[str] = []  # uploads/ 下相对路径
     settings: dict = {}
+    model_profile_id: Optional[int] = None
+    model_mode: str = "auto"  # auto | none
 
 
 class TaskUpdateReq(BaseModel):
@@ -31,6 +35,9 @@ class TaskUpdateReq(BaseModel):
 def _task_to_dict(t: Task, floors: list[Floor] = None, variants_map: dict = None, messages: list[Message] = None) -> dict:
     d = {
         "id": t.id,
+        "owner_user_id": t.owner_user_id,
+        "model_profile_id": t.model_profile_id,
+        "model_profile_snapshot": json.loads(t.model_profile_snapshot) if t.model_profile_snapshot else None,
         "type": t.type,
         "title": t.title,
         "status": t.status,
@@ -62,10 +69,34 @@ def _task_to_dict(t: Task, floors: list[Floor] = None, variants_map: dict = None
     return d
 
 
+def _require_owned_task(s, task_id: int, user: UserAccount) -> Task:
+    t = s.get(Task, task_id)
+    if not t or t.owner_user_id != user.id:
+        raise HTTPException(404, "任务不存在")
+    return t
+
+
+def _resolve_model_profile(s, req: TaskCreateReq, user: UserAccount) -> Optional[ModelProfile]:
+    if req.model_mode == "none":
+        return None
+    if req.model_profile_id:
+        profile = s.get(ModelProfile, req.model_profile_id)
+        if not profile or profile.owner_user_id != user.id or profile.status != "active":
+            raise HTTPException(404, "模特不存在")
+        return profile
+    return s.exec(
+        select(ModelProfile).where(
+            ModelProfile.owner_user_id == user.id,
+            ModelProfile.status == "active",
+            ModelProfile.is_default == True,
+        )
+    ).first()
+
+
 @router.get("")
-async def list_tasks(q: Optional[str] = None):
+async def list_tasks(q: Optional[str] = None, user: UserAccount = Depends(get_current_user)):
     with get_session() as s:
-        stmt = select(Task).order_by(Task.id.desc())
+        stmt = select(Task).where(Task.owner_user_id == user.id).order_by(Task.id.desc())
         tasks = s.exec(stmt).all()
     if q:
         tasks = [t for t in tasks if q.lower() in (t.title or "").lower()]
@@ -73,14 +104,26 @@ async def list_tasks(q: Optional[str] = None):
 
 
 @router.post("")
-async def create_task(req: TaskCreateReq):
+async def create_task(req: TaskCreateReq, user: UserAccount = Depends(get_current_user)):
     with get_session() as s:
+        profile = _resolve_model_profile(s, req, user)
+        settings = dict(req.settings or {})
+        if profile:
+            snapshot = model_profile_snapshot(profile)
+            settings["model_reference_ids"] = snapshot.get("reference_image_ids") or []
+            if snapshot.get("persona_prompt"):
+                settings["persona_prompt"] = snapshot["persona_prompt"]
+        else:
+            snapshot = None
         t = Task(
+            owner_user_id=user.id,
+            model_profile_id=profile.id if profile else None,
+            model_profile_snapshot=json.dumps(snapshot, ensure_ascii=False) if snapshot else None,
             type=req.type,
             title=req.title,
             status="collecting",
             upload_ids=json.dumps(req.upload_ids),
-            settings=json.dumps(req.settings),
+            settings=json.dumps(settings, ensure_ascii=False),
         )
         s.add(t); s.commit(); s.refresh(t)
 
@@ -100,7 +143,7 @@ async def create_task(req: TaskCreateReq):
                 print(f"[tasks] 反推失败: {e}")
 
     # 参考图结构拆解(hero/detail 场景,提供"高还原复刻版"依据)
-    ref_ids = (req.settings or {}).get("reference_ids") or []
+    ref_ids = (settings or {}).get("reference_ids") or []
     if ref_ids:
         from utils.path_safety import safe_upload_path
         ref_paths = [p for p in (safe_upload_path(r) for r in ref_ids) if p]
@@ -129,11 +172,9 @@ async def create_task(req: TaskCreateReq):
 
 
 @router.get("/{task_id}")
-async def get_task(task_id: int):
+async def get_task(task_id: int, user: UserAccount = Depends(get_current_user)):
     with get_session() as s:
-        t = s.get(Task, task_id)
-        if not t:
-            raise HTTPException(404, "任务不存在")
+        t = _require_owned_task(s, task_id, user)
         floors = s.exec(select(Floor).where(Floor.task_id == task_id).order_by(Floor.order)).all()
         floor_ids = [f.id for f in floors]
         variants = s.exec(select(Variant).where(Variant.floor_id.in_(floor_ids))).all() if floor_ids else []
@@ -145,11 +186,9 @@ async def get_task(task_id: int):
 
 
 @router.patch("/{task_id}")
-async def update_task(task_id: int, req: TaskUpdateReq):
+async def update_task(task_id: int, req: TaskUpdateReq, user: UserAccount = Depends(get_current_user)):
     with get_session() as s:
-        t = s.get(Task, task_id)
-        if not t:
-            raise HTTPException(404, "任务不存在")
+        t = _require_owned_task(s, task_id, user)
         if req.title is not None: t.title = req.title
         if req.status is not None: t.status = req.status
         if req.settings is not None: t.settings = json.dumps(req.settings)
@@ -159,11 +198,9 @@ async def update_task(task_id: int, req: TaskUpdateReq):
 
 
 @router.delete("/{task_id}")
-async def delete_task(task_id: int):
+async def delete_task(task_id: int, user: UserAccount = Depends(get_current_user)):
     with get_session() as s:
-        t = s.get(Task, task_id)
-        if not t:
-            raise HTTPException(404, "任务不存在")
+        t = _require_owned_task(s, task_id, user)
         # 级联
         floors = s.exec(select(Floor).where(Floor.task_id == task_id)).all()
         for f in floors:
@@ -177,12 +214,13 @@ async def delete_task(task_id: int):
 
 
 @router.post("/{task_id}/copy")
-async def copy_task(task_id: int):
+async def copy_task(task_id: int, user: UserAccount = Depends(get_current_user)):
     with get_session() as s:
-        src = s.get(Task, task_id)
-        if not src:
-            raise HTTPException(404, "任务不存在")
+        src = _require_owned_task(s, task_id, user)
         dup = Task(
+            owner_user_id=user.id,
+            model_profile_id=src.model_profile_id,
+            model_profile_snapshot=src.model_profile_snapshot,
             type=src.type,
             title=f"{src.title}(副本)",
             status="collecting",
@@ -195,12 +233,13 @@ async def copy_task(task_id: int):
 
 
 @router.patch("/{task_id}/floors/reorder")
-async def reorder_floors(task_id: int, payload: dict):
+async def reorder_floors(task_id: int, payload: dict, user: UserAccount = Depends(get_current_user)):
     """重新排序楼层。payload: {"floor_ids": [id1, id2, ...]} 按新顺序。"""
     ids = payload.get("floor_ids") or []
     if not ids:
         raise HTTPException(400, "floor_ids 为空")
     with get_session() as s:
+        _require_owned_task(s, task_id, user)
         for idx, fid in enumerate(ids):
             f = s.get(Floor, fid)
             if f and f.task_id == task_id:
@@ -211,10 +250,11 @@ async def reorder_floors(task_id: int, payload: dict):
 
 
 @router.patch("/{task_id}/variant/{variant_id}/current")
-async def set_current_variant(task_id: int, variant_id: int):
+async def set_current_variant(task_id: int, variant_id: int, user: UserAccount = Depends(get_current_user)):
     """切换楼层当前显示的变体。必须验证该 variant 确实属于 task_id 的某个 floor,
     否则任何人可以传任意 variant_id 改别人任务的状态。"""
     with get_session() as s:
+        _require_owned_task(s, task_id, user)
         v = s.get(Variant, variant_id)
         if not v:
             raise HTTPException(404, "变体不存在")
@@ -231,7 +271,7 @@ async def set_current_variant(task_id: int, variant_id: int):
 
 
 @router.get("/{task_id}/export")
-async def export_task(task_id: int):
+async def export_task(task_id: int, user: UserAccount = Depends(get_current_user)):
     """导出任务完整数据(含 QC 原文、prompt、meta 等)用于调试/复现。"""
     from datetime import datetime
     from fastapi.responses import JSONResponse
@@ -242,9 +282,7 @@ async def export_task(task_id: int):
         except Exception: return s  # 保留原文,便于排查序列化坏数据
 
     with get_session() as s:
-        t = s.get(Task, task_id)
-        if not t:
-            raise HTTPException(404, "任务不存在")
+        t = _require_owned_task(s, task_id, user)
         floors = s.exec(select(Floor).where(Floor.task_id == task_id).order_by(Floor.order)).all()
         msgs = s.exec(select(Message).where(Message.task_id == task_id).order_by(Message.id)).all()
         floor_ids = [f.id for f in floors]
@@ -258,6 +296,9 @@ async def export_task(task_id: int):
             "exported_at": datetime.utcnow().isoformat(),
             "task": {
                 "id": t.id,
+                "owner_user_id": t.owner_user_id,
+                "model_profile_id": t.model_profile_id,
+                "model_profile_snapshot": _loads(t.model_profile_snapshot),
                 "type": t.type,
                 "title": t.title,
                 "status": t.status,
@@ -314,14 +355,12 @@ async def export_task(task_id: int):
 
 
 @router.get("/{task_id}/download")
-async def download_zip(task_id: int):
+async def download_zip(task_id: int, user: UserAccount = Depends(get_current_user)):
     import io, os, zipfile
     from fastapi.responses import StreamingResponse
 
     with get_session() as s:
-        t = s.get(Task, task_id)
-        if not t:
-            raise HTTPException(404, "任务不存在")
+        t = _require_owned_task(s, task_id, user)
         floors = s.exec(select(Floor).where(Floor.task_id == task_id).order_by(Floor.order)).all()
         file_map: list = []
         from utils.path_safety import safe_output_path
@@ -350,16 +389,14 @@ async def download_zip(task_id: int):
 
 
 @router.get("/{task_id}/longimage")
-async def get_long_image(task_id: int):
+async def get_long_image(task_id: int, user: UserAccount = Depends(get_current_user)):
     """把所有当前楼层图垂直拼成一张长图返回。"""
     import os as _os
     from fastapi.responses import Response
     from services_v2.compose import compose_long_image
 
     with get_session() as s:
-        t = s.get(Task, task_id)
-        if not t:
-            raise HTTPException(404, "任务不存在")
+        t = _require_owned_task(s, task_id, user)
         floors = s.exec(select(Floor).where(Floor.task_id == task_id).order_by(Floor.order)).all()
         from utils.path_safety import safe_output_path
         paths = []

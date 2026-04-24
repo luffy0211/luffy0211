@@ -2,8 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as api from "@/lib/api";
-import type { TaskType } from "@/types";
-import { Upload, X, Loader2, Image as ImageIcon, Bot } from "lucide-react";
+import type { ModelProfile, TaskType } from "@/types";
+import { Upload, Loader2, Image as ImageIcon, Bot } from "lucide-react";
+
 import { toast } from "sonner";
 
 interface Props {
@@ -21,11 +22,19 @@ export function TaskForm({ defaultType = "detail", onCreated }: Props) {
   const [designReq, setDesignReq] = useState("");
   const [floorsCount, setFloorsCount] = useState(type === "hero" ? 5 : 6);
   const [aspect, setAspect] = useState("智能规划");
-  const [resolution, setResolution] = useState("2K");
+  const [resolution, setResolution] = useState("高清");
   const [language, setLanguage] = useState("中文");
   const [platform, setPlatform] = useState("淘宝");
+  const [heroSellingPoints, setHeroSellingPoints] = useState("");
+  const [heroFirstImageStyle, setHeroFirstImageStyle] = useState("白底商品图");
+  const [heroModelRequirement, setHeroModelRequirement] = useState("自动");
+  const [heroTextLevel, setHeroTextLevel] = useState("少量短句");
+  const [heroVisualTaboo, setHeroVisualTaboo] = useState("");
   const [files, setFiles] = useState<File[]>([]);
   const [refFiles, setRefFiles] = useState<File[]>([]);
+  const [modelProfiles, setModelProfiles] = useState<ModelProfile[]>([]);
+  const [modelMode, setModelMode] = useState("auto");
+  const selectedModel = modelProfiles.find((profile) => String(profile.id) === modelMode);
   const [loading, setLoading] = useState(false);
   const submittingRef = useRef(false);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -44,6 +53,12 @@ export function TaskForm({ defaultType = "detail", onCreated }: Props) {
       previewUrls.forEach((u) => { try { URL.revokeObjectURL(u); } catch {} });
     };
   }, [previewUrls]);
+
+  useEffect(() => {
+    api.listModelProfiles()
+      .then((r) => setModelProfiles(r.profiles))
+      .catch((e) => console.error(e));
+  }, []);
 
   // 带去重 + 上限 10 张的 setFiles
   function appendFiles(incoming: File[]) {
@@ -76,10 +91,20 @@ export function TaskForm({ defaultType = "detail", onCreated }: Props) {
         const r = await api.uploadImage(f, "backgrounds");
         refUploads.push(r.url.replace(/^\/?uploads\//, ""));
       }
+      const selectedModelId: number | null | undefined = modelMode === "none" ? null : modelMode === "auto" ? undefined : Number(modelMode);
+      const heroSettings = type === "hero" ? {
+        hero_selling_points: heroSellingPoints,
+        hero_first_image_style: heroFirstImageStyle,
+        hero_model_requirement: heroModelRequirement,
+        hero_text_level: heroTextLevel,
+        hero_visual_taboo: heroVisualTaboo,
+      } : {};
       const task = await api.createTask({
         type,
         title: productName,
         upload_ids: uploads,
+        model_profile_id: selectedModelId,
+        model_mode: selectedModelId === null ? "none" : "auto",
         settings: {
           floors_count: floorsCount,
           aspect_ratio: aspect === "智能规划" ? "" : aspect,
@@ -89,7 +114,8 @@ export function TaskForm({ defaultType = "detail", onCreated }: Props) {
           extra: designReq,
           product_info: productInfo,
           reference_ids: refUploads,
-        } as any,
+          ...heroSettings,
+        },
       });
       onCreated(task.id);
     } catch (e: any) {
@@ -201,6 +227,99 @@ export function TaskForm({ defaultType = "detail", onCreated }: Props) {
             />
           </Field>
 
+          {type === "hero" && (
+            <div className="rounded-xl border border-[rgba(65,88,208,0.22)] bg-[#f7f8ff] p-3 space-y-3">
+              <div>
+                <div className="text-sm font-semibold text-neutral-800">主图专属策略</div>
+                <div className="text-[11px] text-neutral-500 mt-0.5">这些选项会直接进入主图方案和生成 prompt</div>
+              </div>
+              <Field label="主图强卖点">
+                <input
+                  value={heroSellingPoints}
+                  onChange={(e) => setHeroSellingPoints(e.target.value)}
+                  placeholder="如:A 类安全、不起球"
+                  className="dd-input w-full"
+                />
+              </Field>
+              <div className="grid grid-cols-2 gap-3">
+                <Field label="首图策略">
+                  <Select value={heroFirstImageStyle} onChange={setHeroFirstImageStyle} options={["白底商品图","轻场景商品图","强卖点海报"]} />
+                </Field>
+                <Field label="模特策略">
+                  <Select value={heroModelRequirement} onChange={setHeroModelRequirement} options={["自动","必须有模特","不要真人脸","不要模特"]} />
+                </Field>
+                <Field label="文字强度">
+                  <Select value={heroTextLevel} onChange={setHeroTextLevel} options={["无文字","少量短句","强卖点文字"]} />
+                </Field>
+              </div>
+              <Field label="视觉禁区">
+                <input
+                  value={heroVisualTaboo}
+                  onChange={(e) => setHeroVisualTaboo(e.target.value)}
+                  placeholder="如:不要贴纸、不要竞品色、不要真人脸"
+                  className="dd-input w-full"
+                />
+              </Field>
+            </div>
+          )}
+
+          <Field label="指定固定模特(来自我的模特库)">
+            <div className="space-y-3 rounded-xl border border-[rgba(65,88,208,0.22)] bg-[#f7f8ff] p-3">
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setModelMode("auto")}
+                  className={`rounded-xl border p-3 text-left transition ${modelMode === "auto" ? "border-[#756aff] bg-white shadow-sm" : "border-[rgba(65,88,208,0.14)] bg-white/60 hover:bg-white"}`}
+                >
+                  <div className="text-sm font-semibold text-neutral-800">自动默认模特</div>
+                  <div className="mt-1 text-[11px] text-neutral-500">使用模特库里标记为默认的模特</div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setModelMode("none")}
+                  className={`rounded-xl border p-3 text-left transition ${modelMode === "none" ? "border-[#756aff] bg-white shadow-sm" : "border-[rgba(65,88,208,0.14)] bg-white/60 hover:bg-white"}`}
+                >
+                  <div className="text-sm font-semibold text-neutral-800">不使用固定模特</div>
+                  <div className="mt-1 text-[11px] text-neutral-500">保留原图人物或由 AI 自然生成</div>
+                </button>
+              </div>
+
+              {modelProfiles.length > 0 ? (
+                <div className="grid grid-cols-2 gap-2">
+                  {modelProfiles.map((profile) => {
+                    const active = modelMode === String(profile.id);
+                    return (
+                      <button
+                        key={profile.id}
+                        type="button"
+                        onClick={() => setModelMode(String(profile.id))}
+                        className={`flex items-center gap-2 rounded-xl border p-2 text-left transition ${active ? "border-[#756aff] bg-white shadow-sm" : "border-[rgba(65,88,208,0.14)] bg-white/60 hover:bg-white"}`}
+                      >
+                        <div className="flex -space-x-2">
+                          {profile.reference_image_ids.slice(0, 2).map((id) => (
+                            <img key={id} src={api.apiUrl(`/uploads/${id}`)} className="h-10 w-10 rounded-lg border border-white object-cover" alt={profile.name} />
+                          ))}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="truncate text-xs font-semibold text-neutral-800">{profile.name}</div>
+                          <div className="mt-0.5 text-[10px] text-neutral-500">{profile.is_default ? "默认模特" : `${profile.reference_image_ids.length} 张参考图`}</div>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="rounded-lg bg-white/70 px-3 py-2 text-xs text-neutral-500">
+                  还没有模特。请先到顶部「我的模特库」上传固定模特，或暂时选择不使用固定模特。
+                </div>
+              )}
+
+              <div className="text-[11px] text-neutral-500">
+                当前选择：{modelMode === "auto" ? "自动默认模特" : modelMode === "none" ? "不使用固定模特" : selectedModel?.name || "指定模特"}
+              </div>
+            </div>
+          </Field>
+
           <div className="grid grid-cols-2 gap-3">
             <Field label={type === "hero" ? "主图数量" : type === "replica" ? "复刻数量" : "楼层数量"}>
               <Select value={String(floorsCount)} onChange={(v) => setFloorsCount(Number(v))} options={["3","4","5","6","7","8","10"]} />
@@ -209,7 +328,7 @@ export function TaskForm({ defaultType = "detail", onCreated }: Props) {
               <Select value={aspect} onChange={setAspect} options={["智能规划","9:16","3:4","1:1","4:3","16:9"]} />
             </Field>
             <Field label="图片分辨率">
-              <Select value={resolution} onChange={setResolution} options={["2K","4K"]} suffix={resolution==="4K"?"(2 个额度)":"(1 个额度)"} />
+              <Select value={resolution} onChange={setResolution} options={["标准","高清"]} suffix={resolution==="高清"?"更清晰":"更快"} />
             </Field>
             <Field label="语言">
               <Select value={language} onChange={setLanguage} options={["中文","英文"]} />

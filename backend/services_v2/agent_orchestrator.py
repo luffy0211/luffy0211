@@ -177,6 +177,11 @@ async def check_readiness(task_id: int) -> dict:
         "设计要求": settings.get("extra", ""),
         "楼层数": settings.get("floors_count"),
         "平台": settings.get("platform"),
+        "主图卖点": settings.get("hero_selling_points", ""),
+        "首图策略": settings.get("hero_first_image_style", ""),
+        "模特策略": settings.get("hero_model_requirement", ""),
+        "文字强度": settings.get("hero_text_level", ""),
+        "视觉禁区": settings.get("hero_visual_taboo", ""),
     }, ensure_ascii=False, indent=2)
     history = _load_history(task_id, limit=40)
     chat_text = "\n".join(f"{m['role']}: {m['content']}" for m in history) or "(暂无对话)"
@@ -347,6 +352,7 @@ async def generate_plans(task_id: int, user_requirements: str = "") -> dict:
         f"商品反推信息(JSON):\n{info_text}",
         f"目标平台:{platform}",
         f"楼层数:{n_floors}",
+        f"主图专属配置:{json.dumps({k: settings.get(k) for k in ('hero_selling_points', 'hero_first_image_style', 'hero_model_requirement', 'hero_text_level', 'hero_visual_taboo') if settings.get(k)}, ensure_ascii=False)}",
         f"用户补充需求:{user_requirements or '无'}",
     ]
     if use_reference_mode:

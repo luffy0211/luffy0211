@@ -4,12 +4,13 @@ from __future__ import annotations
 import json
 from typing import Optional
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlmodel import select
 
 from services_v2 import generate_service
-from services_v2.db import Floor, Task, Variant, get_session
+from services_v2.auth_service import get_current_user
+from services_v2.db import Floor, Task, UserAccount, Variant, get_session
 
 router = APIRouter(prefix="/api/generate", tags=["generate"])
 
@@ -35,19 +36,71 @@ class EditReq(BaseModel):
     instruction: str
 
 
+def _require_task_owner(task: Optional[Task], user: UserAccount) -> Task:
+    if not task or task.owner_user_id != user.id:
+        raise HTTPException(404, "任务不存在")
+    return task
+
+
+def _info_with_model(task: Task) -> dict:
+    info = json.loads(task.product_info or "{}")
+    try:
+        snapshot = json.loads(task.model_profile_snapshot or "{}")
+    except Exception:
+        snapshot = {}
+    try:
+        settings = json.loads(task.settings or "{}")
+    except Exception:
+        settings = {}
+    if settings.get("platform"):
+        info["platform"] = settings.get("platform")
+    if settings.get("language"):
+        info["language"] = settings.get("language")
+    if settings.get("reference_analysis"):
+        info["reference_analysis"] = settings.get("reference_analysis")
+    for key in ("hero_selling_points", "hero_first_image_style", "hero_model_requirement", "hero_text_level", "hero_visual_taboo"):
+        if settings.get(key):
+            info[key] = settings.get(key)
+    return info
+
+
+def _reference_images(task: Task, floor: Floor) -> list[str]:
+    from utils.path_safety import safe_upload_path
+
+    upload_ids = json.loads(task.upload_ids or "[]")
+    sku_images = [p for p in (safe_upload_path(uid) for uid in upload_ids) if p]
+    try:
+        snapshot = json.loads(task.model_profile_snapshot or "{}")
+    except Exception:
+        snapshot = {}
+    model_ids = snapshot.get("reference_image_ids") or []
+    model_images = [p for p in (safe_upload_path(uid) for uid in model_ids) if p]
+    try:
+        settings = json.loads(task.settings or "{}")
+    except Exception:
+        settings = {}
+    style_ids = settings.get("reference_ids") or []
+    style_images = [p for p in (safe_upload_path(uid) for uid in style_ids) if p]
+    return generate_service._reference_images_for_floor(floor, sku_images, model_images, style_images)
+
+
 @router.post("/plan-floors")
-async def plan_floors(req: PlanFloorsReq):
+async def plan_floors(req: PlanFloorsReq, user: UserAccount = Depends(get_current_user)):
+    with get_session() as s:
+        _require_task_owner(s.get(Task, req.task_id), user)
     floors = await generate_service.plan_floors(req.task_id, floors_count=req.floors_count)
     return {"ok": True, "floors": [{"id": f.id, "order": f.order, "name": f.name, "prompt": f.prompt} for f in floors]}
 
 
 @router.post("/all")
-async def generate_all(req: GenerateAllReq):
+async def generate_all(req: GenerateAllReq, user: UserAccount = Depends(get_current_user)):
+    with get_session() as s:
+        _require_task_owner(s.get(Task, req.task_id), user)
     return await generate_service.generate_all_floors(req.task_id, model=req.model)
 
 
 @router.post("/start")
-async def start_generation(req: GenerateAllReq):
+async def start_generation(req: GenerateAllReq, user: UserAccount = Depends(get_current_user)):
     """Preflight (轻量) + 异步启动生成:
     1. 只做 /v1/models 探活(秒级),不做真实生成(生成单张要 200-250s)
     2. 通过 → 后台启动 generate_all_floors,立即返回
@@ -72,6 +125,9 @@ async def start_generation(req: GenerateAllReq):
     except Exception as e:
         raise HTTPException(502, f"图像服务连接失败: {type(e).__name__}: {str(e)[:200]}")
 
+    with get_session() as s:
+        _require_task_owner(s.get(Task, req.task_id), user)
+
     # 探活通过 → 后台启动真正的生成。加 done-callback 处理未捕获异常,
     # 确保就算 generate_all_floors 抛错,task 状态也被正确标记为 failed。
     async def _run_and_mark(task_id: int, model):
@@ -94,49 +150,49 @@ async def start_generation(req: GenerateAllReq):
 
 
 @router.post("/regenerate")
-async def regenerate(req: RegenerateReq):
+async def regenerate(req: RegenerateReq, user: UserAccount = Depends(get_current_user)):
     with get_session() as s:
         f = s.get(Floor, req.floor_id)
         if not f:
             raise HTTPException(404, "楼层不存在")
-        task = s.get(Task, f.task_id)
-        info = json.loads(task.product_info or "{}") if task else {}
-        upload_ids = json.loads(task.upload_ids or "[]") if task else []
+        task = _require_task_owner(s.get(Task, f.task_id), user)
+        info = _info_with_model(task)
         # 不把 extra_prompt 累积回 DB(否则多次重生 prompt 越滚越长)
         # 只在内存副本里拼,生成完即丢
         floor_copy = Floor(**{c.name: getattr(f, c.name) for c in Floor.__table__.columns})
         if req.extra_prompt:
             floor_copy.prompt = (floor_copy.prompt or "") + f" 追加要求:{req.extra_prompt}"
 
-    from utils.path_safety import safe_upload_path
-    ref_images = [p for p in (safe_upload_path(uid) for uid in upload_ids) if p]
+    ref_images = _reference_images(task, floor_copy)
     v = await generate_service._generate_one_floor(floor_copy, info, ref_images=ref_images, model=req.model)
     return {"ok": True, "variant": {"id": v.id, "image_url": v.image_url, "quality_score": v.quality_score}}
 
 
 @router.post("/edit")
-async def edit_variant(req: EditReq):
+async def edit_variant(req: EditReq, user: UserAccount = Depends(get_current_user)):
     with get_session() as s:
         v = s.get(Variant, req.variant_id)
         if not v:
             raise HTTPException(404, "变体不存在")
         f = s.get(Floor, v.floor_id)
-        task = s.get(Task, f.task_id)
-        info = json.loads(task.product_info or "{}") if task else {}
-        upload_ids = json.loads(task.upload_ids or "[]") if task else []
+        task = _require_task_owner(s.get(Task, f.task_id) if f else None, user)
+        info = _info_with_model(task)
         # 同上:修改要求只作用于本次,不累积到 DB
         floor_copy = Floor(**{c.name: getattr(f, c.name) for c in Floor.__table__.columns})
         floor_copy.prompt = (floor_copy.prompt or "") + f" 修改要求:{req.instruction}"
 
-    from utils.path_safety import safe_upload_path
-    ref_images = [p for p in (safe_upload_path(uid) for uid in upload_ids) if p]
+    ref_images = _reference_images(task, floor_copy)
     new_v = await generate_service._generate_one_floor(floor_copy, info, ref_images=ref_images)
     return {"ok": True, "variant": {"id": new_v.id, "image_url": new_v.image_url, "quality_score": new_v.quality_score}}
 
 
 @router.get("/floor/{floor_id}/variants")
-async def list_variants(floor_id: int):
+async def list_variants(floor_id: int, user: UserAccount = Depends(get_current_user)):
     with get_session() as s:
+        floor = s.get(Floor, floor_id)
+        if not floor:
+            raise HTTPException(404, "楼层不存在")
+        _require_task_owner(s.get(Task, floor.task_id), user)
         vs = s.exec(select(Variant).where(Variant.floor_id == floor_id).order_by(Variant.id)).all()
         return [{"id": v.id, "image_url": v.image_url, "is_current": v.is_current,
                  "quality_score": v.quality_score,

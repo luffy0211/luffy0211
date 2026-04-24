@@ -27,6 +27,8 @@ from routers_v2 import probe as probe_v2
 from routers_v2 import tasks as tasks_v2
 from routers_v2 import agent as agent_v2
 from routers_v2 import generate as generate_v2
+from routers_v2 import auth as auth_v2
+from routers_v2 import model_profiles as model_profiles_v2
 
 
 @asynccontextmanager
@@ -183,6 +185,8 @@ async def health():
 # ── Register API routers (BEFORE the catch-all frontend route) ──
 app.include_router(upload.router, prefix="/api", tags=["upload"])
 app.include_router(metrics.router, prefix="/api", tags=["metrics"])
+app.include_router(auth_v2.router, tags=["auth"])
+app.include_router(model_profiles_v2.router, tags=["model-profiles"])
 app.include_router(probe_v2.router, tags=["probe"])
 app.include_router(tasks_v2.router, tags=["tasks"])
 app.include_router(agent_v2.router, tags=["agent"])

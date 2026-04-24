@@ -4,6 +4,500 @@
 > 最新在顶部。用于下次启动时快速知道"上次做到哪"。
 
 
+## 2026-04-25 04:25
+
+**最后一条 commit**: 72708c5 fix(readiness): don't block on material with no %, don't pre-post optimistic msg (2 hours ago)
+
+**本次会话改动的文件**:
+  - backend/routers_v2/generate.py
+  - backend/services_v2/agent_orchestrator.py
+  - backend/services_v2/generate_service.py
+  - backend/services_v2/prompt_builder.py
+  - backend/tests/test_prompt_builder.py
+  - frontend/src/components/task/TaskForm.tsx
+  - frontend/src/types/index.ts
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/main.py
+   M backend/routers_v2/generate.py
+   M backend/routers_v2/tasks.py
+   M backend/services_v2/agent_orchestrator.py
+   M backend/services_v2/db.py
+   M backend/services_v2/generate_service.py
+   M backend/services_v2/prompt_builder.py
+```
+
+---
+
+## 2026-04-25 04:08
+
+**最后一条 commit**: 72708c5 fix(readiness): don't block on material with no %, don't pre-post optimistic msg (2 hours ago)
+
+**本次会话改动的文件**:
+  - backend/routers_v2/generate.py
+  - backend/services_v2/generate_service.py
+  - backend/services_v2/prompt_builder.py
+  - backend/tests/test_prompt_builder.py
+  - frontend/src/components/task/TaskForm.tsx
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/main.py
+   M backend/routers_v2/generate.py
+   M backend/routers_v2/tasks.py
+   M backend/services_v2/db.py
+   M backend/services_v2/generate_service.py
+   M backend/services_v2/prompt_builder.py
+   M backend/tests/test_prompt_builder.py
+```
+
+---
+
+## 2026-04-25 04:07
+
+**最后一条 commit**: 72708c5 fix(readiness): don't block on material with no %, don't pre-post optimistic msg (2 hours ago)
+
+**本次会话改动的文件**:
+  - backend/routers_v2/generate.py
+  - backend/services_v2/generate_service.py
+  - backend/services_v2/prompt_builder.py
+  - backend/tests/test_prompt_builder.py
+  - frontend/src/components/task/TaskForm.tsx
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/main.py
+   M backend/routers_v2/generate.py
+   M backend/routers_v2/tasks.py
+   M backend/services_v2/db.py
+   M backend/services_v2/generate_service.py
+   M backend/services_v2/prompt_builder.py
+   M backend/tests/test_prompt_builder.py
+```
+
+---
+
+## 2026-04-25 04:04
+
+**最后一条 commit**: 72708c5 fix(readiness): don't block on material with no %, don't pre-post optimistic msg (2 hours ago)
+
+**本次会话改动的文件**:
+  - backend/routers_v2/generate.py
+  - backend/services_v2/generate_service.py
+  - backend/services_v2/prompt_builder.py
+  - backend/tests/test_prompt_builder.py
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/main.py
+   M backend/routers_v2/generate.py
+   M backend/routers_v2/tasks.py
+   M backend/services_v2/db.py
+   M backend/services_v2/generate_service.py
+   M backend/services_v2/prompt_builder.py
+   M backend/tests/test_prompt_builder.py
+```
+
+---
+
+## 2026-04-25 04:01
+
+**最后一条 commit**: 72708c5 fix(readiness): don't block on material with no %, don't pre-post optimistic msg (2 hours ago)
+
+**本次会话改动的文件**:
+  - backend/routers_v2/generate.py
+  - backend/services_v2/generate_service.py
+  - backend/services_v2/prompt_builder.py
+  - backend/tests/test_prompt_builder.py
+  - frontend/src/components/task/TaskForm.tsx
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/main.py
+   M backend/routers_v2/generate.py
+   M backend/routers_v2/tasks.py
+   M backend/services_v2/db.py
+   M backend/services_v2/generate_service.py
+   M backend/services_v2/prompt_builder.py
+   M backend/tests/test_prompt_builder.py
+```
+
+---
+
+## 2026-04-25 03:53
+
+**最后一条 commit**: 72708c5 fix(readiness): don't block on material with no %, don't pre-post optimistic msg (2 hours ago)
+
+**本次会话改动的文件**:
+  - frontend/src/app/page.tsx
+  - frontend/src/components/layout/TopBar.tsx
+  - frontend/src/components/model/ModelLibrary.tsx
+  - frontend/src/components/task/TaskForm.tsx
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/main.py
+   M backend/routers_v2/generate.py
+   M backend/routers_v2/tasks.py
+   M backend/services_v2/db.py
+   M backend/services_v2/generate_service.py
+   M backend/services_v2/prompt_builder.py
+   M backend/tests/test_prompt_builder.py
+```
+
+---
+
+## 2026-04-25 03:48
+
+**最后一条 commit**: 72708c5 fix(readiness): don't block on material with no %, don't pre-post optimistic msg (2 hours ago)
+
+**本次会话改动的文件**:
+  - backend/services_v2/prompt_builder.py
+  - backend/tests/test_prompt_builder.py
+  - frontend/src/app/page.tsx
+  - frontend/src/components/layout/TopBar.tsx
+  - frontend/src/components/model/ModelLibrary.tsx
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/main.py
+   M backend/routers_v2/generate.py
+   M backend/routers_v2/tasks.py
+   M backend/services_v2/db.py
+   M backend/services_v2/generate_service.py
+   M backend/services_v2/prompt_builder.py
+   M backend/tests/test_prompt_builder.py
+```
+
+---
+
+## 2026-04-25 03:48
+
+**最后一条 commit**: 72708c5 fix(readiness): don't block on material with no %, don't pre-post optimistic msg (2 hours ago)
+
+**本次会话改动的文件**:
+  - backend/services_v2/prompt_builder.py
+  - backend/tests/test_prompt_builder.py
+  - frontend/src/app/page.tsx
+  - frontend/src/components/layout/TopBar.tsx
+  - frontend/src/components/model/ModelLibrary.tsx
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/main.py
+   M backend/routers_v2/generate.py
+   M backend/routers_v2/tasks.py
+   M backend/services_v2/db.py
+   M backend/services_v2/generate_service.py
+   M backend/services_v2/prompt_builder.py
+   M backend/tests/test_prompt_builder.py
+```
+
+---
+
+## 2026-04-25 03:44
+
+**最后一条 commit**: 72708c5 fix(readiness): don't block on material with no %, don't pre-post optimistic msg (2 hours ago)
+
+**本次会话改动的文件**:
+  - backend/services_v2/prompt_builder.py
+  - backend/tests/test_prompt_builder.py
+  - frontend/src/app/page.tsx
+  - frontend/src/components/model/ModelLibrary.tsx
+  - frontend/src/components/task/TaskForm.tsx
+  - frontend/src/lib/api.ts
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/main.py
+   M backend/routers_v2/generate.py
+   M backend/routers_v2/tasks.py
+   M backend/services_v2/db.py
+   M backend/services_v2/generate_service.py
+   M backend/services_v2/prompt_builder.py
+   M backend/tests/test_prompt_builder.py
+```
+
+---
+
+## 2026-04-25 03:43
+
+**最后一条 commit**: 72708c5 fix(readiness): don't block on material with no %, don't pre-post optimistic msg (2 hours ago)
+
+**本次会话改动的文件**:
+  - backend/services_v2/prompt_builder.py
+  - backend/tests/test_prompt_builder.py
+  - frontend/src/app/page.tsx
+  - frontend/src/components/model/ModelLibrary.tsx
+  - frontend/src/components/task/TaskForm.tsx
+  - frontend/src/lib/api.ts
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/main.py
+   M backend/routers_v2/generate.py
+   M backend/routers_v2/tasks.py
+   M backend/services_v2/db.py
+   M backend/services_v2/generate_service.py
+   M backend/services_v2/prompt_builder.py
+   M backend/tests/test_prompt_builder.py
+```
+
+---
+
+## 2026-04-25 03:42
+
+**最后一条 commit**: 72708c5 fix(readiness): don't block on material with no %, don't pre-post optimistic msg (2 hours ago)
+
+**本次会话改动的文件**:
+  - backend/services_v2/prompt_builder.py
+  - backend/tests/test_prompt_builder.py
+  - frontend/src/app/page.tsx
+  - frontend/src/components/model/ModelLibrary.tsx
+  - frontend/src/components/task/TaskForm.tsx
+  - frontend/src/lib/api.ts
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/main.py
+   M backend/routers_v2/generate.py
+   M backend/routers_v2/tasks.py
+   M backend/services_v2/db.py
+   M backend/services_v2/generate_service.py
+   M backend/services_v2/prompt_builder.py
+   M backend/tests/test_prompt_builder.py
+```
+
+---
+
+## 2026-04-25 03:42
+
+**最后一条 commit**: 72708c5 fix(readiness): don't block on material with no %, don't pre-post optimistic msg (89 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/services_v2/prompt_builder.py
+  - backend/tests/test_prompt_builder.py
+  - frontend/src/app/page.tsx
+  - frontend/src/components/model/ModelLibrary.tsx
+  - frontend/src/components/task/TaskForm.tsx
+  - frontend/src/lib/api.ts
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/main.py
+   M backend/routers_v2/generate.py
+   M backend/routers_v2/tasks.py
+   M backend/services_v2/db.py
+   M backend/services_v2/generate_service.py
+   M backend/services_v2/prompt_builder.py
+   M backend/tests/test_prompt_builder.py
+```
+
+---
+
+## 2026-04-25 03:41
+
+**最后一条 commit**: 72708c5 fix(readiness): don't block on material with no %, don't pre-post optimistic msg (89 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/services_v2/prompt_builder.py
+  - backend/tests/test_prompt_builder.py
+  - frontend/src/app/page.tsx
+  - frontend/src/components/model/ModelLibrary.tsx
+  - frontend/src/components/task/TaskForm.tsx
+  - frontend/src/lib/api.ts
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/main.py
+   M backend/routers_v2/generate.py
+   M backend/routers_v2/tasks.py
+   M backend/services_v2/db.py
+   M backend/services_v2/generate_service.py
+   M backend/services_v2/prompt_builder.py
+   M backend/tests/test_prompt_builder.py
+```
+
+---
+
+## 2026-04-25 03:41
+
+**最后一条 commit**: 72708c5 fix(readiness): don't block on material with no %, don't pre-post optimistic msg (88 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/services_v2/prompt_builder.py
+  - backend/tests/test_prompt_builder.py
+  - frontend/src/app/page.tsx
+  - frontend/src/components/model/ModelLibrary.tsx
+  - frontend/src/components/task/TaskForm.tsx
+  - frontend/src/lib/api.ts
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/main.py
+   M backend/routers_v2/generate.py
+   M backend/routers_v2/tasks.py
+   M backend/services_v2/db.py
+   M backend/services_v2/generate_service.py
+   M backend/services_v2/prompt_builder.py
+   M backend/tests/test_prompt_builder.py
+```
+
+---
+
+## 2026-04-25 03:37
+
+**最后一条 commit**: 72708c5 fix(readiness): don't block on material with no %, don't pre-post optimistic msg (85 minutes ago)
+
+**本次会话改动的文件**:
+  - frontend/src/app/page.tsx
+  - frontend/src/components/model/ModelLibrary.tsx
+  - frontend/src/components/task/TaskForm.tsx
+  - frontend/src/lib/api.ts
+  - frontend/src/__tests__/api.test.ts
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/main.py
+   M backend/routers_v2/generate.py
+   M backend/routers_v2/tasks.py
+   M backend/services_v2/db.py
+   M backend/services_v2/generate_service.py
+   M backend/services_v2/prompt_builder.py
+   M frontend/src/__tests__/api.test.ts
+```
+
+---
+
+## 2026-04-25 03:31
+
+**最后一条 commit**: 72708c5 fix(readiness): don't block on material with no %, don't pre-post optimistic msg (79 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/routers_v2/generate.py
+  - backend/routers_v2/tasks.py
+  - backend/services_v2/generate_service.py
+  - backend/services_v2/prompt_builder.py
+  - frontend/src/app/page.tsx
+  - frontend/src/components/task/TaskForm.tsx
+  - frontend/src/lib/api.ts
+  - frontend/src/types/index.ts
+  - frontend/src/__tests__/api.test.ts
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/main.py
+   M backend/routers_v2/generate.py
+   M backend/routers_v2/tasks.py
+   M backend/services_v2/db.py
+   M backend/services_v2/generate_service.py
+   M backend/services_v2/prompt_builder.py
+   M frontend/src/__tests__/api.test.ts
+```
+
+---
+
+## 2026-04-25 03:30
+
+**最后一条 commit**: 72708c5 fix(readiness): don't block on material with no %, don't pre-post optimistic msg (78 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/main.py
+  - backend/routers_v2/generate.py
+  - backend/routers_v2/model_profiles.py
+  - backend/routers_v2/tasks.py
+  - backend/services_v2/generate_service.py
+  - backend/services_v2/prompt_builder.py
+  - frontend/src/app/page.tsx
+  - frontend/src/components/task/TaskForm.tsx
+  - frontend/src/lib/api.ts
+  - frontend/src/types/index.ts
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/main.py
+   M backend/routers_v2/generate.py
+   M backend/routers_v2/tasks.py
+   M backend/services_v2/db.py
+   M backend/services_v2/generate_service.py
+   M backend/services_v2/prompt_builder.py
+   M frontend/src/__tests__/api.test.ts
+```
+
+---
+
+## 2026-04-25 02:49
+
+**最后一条 commit**: 72708c5 fix(readiness): don't block on material with no %, don't pre-post optimistic msg (37 minutes ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+```
+
+---
+
+## 2026-04-25 02:46
+
+**最后一条 commit**: 72708c5 fix(readiness): don't block on material with no %, don't pre-post optimistic msg (34 minutes ago)
+
+**未提交改动**:
+```
+   M JOURNAL.md
+```
+
+---
+
+## 2026-04-25 02:12
+
+**最后一条 commit**: 72708c5 fix(readiness): don't block on material with no %, don't pre-post optimistic msg (16 seconds ago)
+
+**本次会话改动的文件**:
+  - backend/routers_v2/agent.py
+  - backend/services_v2/agent_orchestrator.py
+  - backend/services_v2/prompt_builder.py
+  - frontend/src/components/agent/AgentChat.tsx
+  - frontend/src/lib/api.ts
+  - JOURNAL.md
+
+---
+
 ## 2026-04-25 02:06
 
 **最后一条 commit**: 022573b feat(agent): readiness gate before plan generation (20 seconds ago)

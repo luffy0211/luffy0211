@@ -109,9 +109,9 @@ describe("v2 API functions — happy path", () => {
     fetchSpy.mockResolvedValueOnce(
       mockJsonResponse({ ok: true, plans: [{ id: "A" }, { id: "B" }, { id: "C" }] }),
     );
-    const plans = await generatePlans(1, "req");
-    expect(plans).toHaveLength(3);
-    expect(plans[0].id).toBe("A");
+    const res = await generatePlans(1, "req");
+    expect(res.plans).toHaveLength(3);
+    expect(res.plans[0].id).toBe("A");
   });
 
   it("adjustPlans POSTs base_plan_id and feedback", async () => {

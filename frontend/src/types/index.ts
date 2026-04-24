@@ -57,10 +57,63 @@ export interface TaskSettings {
   language?: string;
   platform?: string;
   extra?: string;
+  product_info?: string;
+  reference_ids?: string[];
+  hero_selling_points?: string;
+  hero_first_image_style?: string;
+  hero_model_requirement?: string;
+  hero_text_level?: string;
+  hero_visual_taboo?: string;
+  model_reference_ids?: string[];
+  persona_prompt?: string;
+}
+
+export interface UserAccount {
+  id: number;
+  username: string;
+  display_name: string;
+  role: string;
+  created_at: string;
+}
+
+export interface ModelProfile {
+  id: number;
+  owner_user_id: number;
+  name: string;
+  reference_image_ids: string[];
+  persona_prompt?: string | null;
+  gender?: string | null;
+  age_group?: string | null;
+  style_tags: string[];
+  is_default: boolean;
+  status: "active" | "inactive";
+  created_at: string;
+  updated_at: string;
+}
+
+export interface LoginResponse {
+  token: string;
+  user: UserAccount;
+}
+
+export interface ModelProfileSnapshot {
+  id: number;
+  name: string;
+  reference_image_ids: string[];
+  persona_prompt?: string | null;
+  gender?: string | null;
+  age_group?: string | null;
+  style_tags: string[];
+  is_default: boolean;
+  created_at: string;
+  updated_at: string;
 }
 
 export interface Task {
   id: number;
+  owner_user_id?: number;
+  model_profile_id?: number | null;
+  model_profile_snapshot?: ModelProfileSnapshot | null;
   type: TaskType;
   title: string;
   status: TaskStatus;
