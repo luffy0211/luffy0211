@@ -4,6 +4,24 @@
 > 最新在顶部。用于下次启动时快速知道"上次做到哪"。
 
 
+## 2026-04-25 02:06
+
+**最后一条 commit**: 022573b feat(agent): readiness gate before plan generation (20 seconds ago)
+
+**本次会话改动的文件**:
+  - backend/main.py
+  - backend/routers_v2/agent.py
+  - backend/routers_v2/generate.py
+  - backend/services_v2/agent_orchestrator.py
+  - backend/services_v2/prompt_builder.py
+  - backend/services_v2/qwen_vision.py
+  - frontend/src/app/page.tsx
+  - frontend/src/components/agent/AgentChat.tsx
+  - frontend/src/components/gallery/FloorGallery.tsx
+  - frontend/src/components/task/NewTaskDialog.tsx
+
+---
+
 ## 2026-04-25 02:02
 
 **最后一条 commit**: 31c4bb4 feat(ux): replace all alert() with sonner toast + ApiError.friendly mapping (18 seconds ago)

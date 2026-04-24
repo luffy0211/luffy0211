@@ -200,6 +200,37 @@ async def check_readiness(task_id: int) -> dict:
         return {"ready": True, "completeness": 70, "confirmed": {}, "missing": [], "suggestion": "", "_fallback": str(e)[:200]}
     if not isinstance(result, dict):
         return {"ready": True, "completeness": 70, "confirmed": {}, "missing": [], "_raw": str(result)[:200]}
+
+    # === 后置守卫:防止模型在用户明确说过面料后还列 missing ===
+    # 用户说过这些关键词 → 面料一定算满足,即便模型没带百分比
+    import re as _re
+    material_patterns = _re.compile(
+        r"(纯棉|全棉|100\s*%?\s*棉|100%纯棉|聚酯纤维|涤纶|莫代尔|冰丝|棉\s*\+\s*氨纶|莱卡|亚麻|羊毛|珊瑚绒|法兰绒|羽绒|尼龙|灯芯绒)"
+    )
+    chat_has_material = bool(material_patterns.search(chat_text))
+    form_has_material = bool(material_patterns.search(form_text))
+    if chat_has_material or form_has_material:
+        # 覆盖模型误判:从 missing 里剔除 material
+        result["missing"] = [m for m in (result.get("missing") or []) if m.get("field") != "material"]
+        # confirmed 里补一条
+        conf = result.get("confirmed") or {}
+        if not conf.get("material"):
+            match = material_patterns.search(chat_text) or material_patterns.search(form_text)
+            conf["material"] = f"{match.group(1) if match else '已提供'}(来自用户{'对话' if chat_has_material else '表单'})"
+            result["confirmed"] = conf
+
+    # visual_taboo / 卖点数量不达标都不应阻塞 ready
+    result["missing"] = [
+        m for m in (result.get("missing") or [])
+        if m.get("field") not in ("visual_taboo", "selling_points", "scene", "platform_style")
+    ]
+
+    # 若 missing 已清空,强制 ready=true
+    if not result.get("missing"):
+        result["ready"] = True
+        if result.get("completeness", 0) < 80:
+            result["completeness"] = 85
+
     return result
 
 

@@ -169,12 +169,12 @@ export async function agentChat(
   }
 }
 
-export async function generatePlans(taskId: number, requirements: string = ""): Promise<Plan[]> {
-  const r = await fetchJson<{ ok: boolean; plans: Plan[] }>("/api/agent/plan", {
+export async function generatePlans(taskId: number, requirements: string = ""): Promise<{ ready: boolean; plans: Plan[]; readiness?: any }> {
+  const r = await fetchJson<{ ok: boolean; ready?: boolean; plans: Plan[]; readiness?: any }>("/api/agent/plan", {
     method: "POST",
     body: JSON.stringify({ task_id: taskId, requirements }),
   });
-  return r.plans;
+  return { ready: r.ready !== false, plans: r.plans || [], readiness: r.readiness };
 }
 
 export async function adjustPlans(taskId: number, basePlanId: string, feedback: string): Promise<Plan[]> {

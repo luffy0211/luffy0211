@@ -71,11 +71,14 @@ export function AgentChat({ task, onTaskUpdate, onStartGenerate }: Props) {
     }
 
     if (triggerPlan) {
-      setMessages((prev) => [...prev, { role: "assistant", content: "好的,我来为您生成 3 套创意方案,请稍候…" }]);
       setPlanning(true);
       try {
-        await api.generatePlans(task.id, "");
+        const res = await api.generatePlans(task.id, "");
         await onTaskUpdate();
+        if (!res.ready) {
+          // 后端已经把 readiness 表格写进 messages,onTaskUpdate 拉回来即可,不再重复弹消息
+          console.log("[AgentChat] readiness gate: not ready", res.readiness);
+        }
       } catch (e: any) {
         setMessages((prev) => [...prev, { role: "assistant", content: `❌ 方案生成失败: ${e.message}` }]);
       } finally {
@@ -105,17 +108,20 @@ export function AgentChat({ task, onTaskUpdate, onStartGenerate }: Props) {
     }
 
     // 后端 Agent 说"我这就为您生成 3 套创意方案"时,前端自动补调方案生成
-    // 避免"信息已齐但用户没输入'继续'"这类卡死场景
-    const agentTrigger = /(生成\s*3\s*套(创意)?方案|生成创意方案|进入.*方案生成|开始设计方案)/i;
-    if (
-      task.status === "collecting" &&
-      plans.length === 0 &&
-      agentTrigger.test(assistantFinal)
-    ) {
+    // 避免"信息已齐但用户没输入'继续'"这类卡死场景。用 getTask 拉最新状态判断,防止闭包
+    const agentTrigger = /(生成\s*3\s*套(创意)?方案|生成创意方案|进入.*方案生成|开始设计方案|信息已足够)/i;
+    if (agentTrigger.test(assistantFinal)) {
+      try {
+        const fresh = await api.getTask(task.id);
+        if (fresh.status !== "collecting" || (fresh.plans?.plans?.length || 0) > 0) return;
+      } catch { return; }
       setPlanning(true);
       try {
-        await api.generatePlans(task.id, "");
+        const res = await api.generatePlans(task.id, "");
         await onTaskUpdate();
+        if (!res.ready) {
+          console.log("[AgentChat] agentTrigger readiness gate: not ready", res.readiness);
+        }
       } catch (e: any) {
         setMessages((prev) => [...prev, { role: "assistant", content: `❌ 方案生成失败: ${e.message}` }]);
       } finally {
