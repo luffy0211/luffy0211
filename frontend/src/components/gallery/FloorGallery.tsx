@@ -21,6 +21,7 @@ import {
   useSortable,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
+import { toast } from "sonner";
 
 interface Props {
   task: Task;
@@ -73,7 +74,7 @@ export function FloorGallery({ task, onRefresh }: Props) {
       await api.reorderFloors(task.id, next.map((f) => f.id));
       await onRefresh();
     } catch (err: any) {
-      alert("排序失败: " + err.message);
+      toast.error("排序失败: " + (err instanceof api.ApiError ? err.friendly : err.message));
       setLocalFloors(task.floors || []);
     }
   }
@@ -352,7 +353,7 @@ function FloorCard({
   async function handleRegen() {
     setBusy(true);
     try { await api.regenerateFloor(floor.id); await onRefresh(); }
-    catch (e: any) { alert("重新生成失败: " + e.message); }
+    catch (e: any) { toast.error("重新生成失败: " + (e instanceof api.ApiError ? e.friendly : e.message)); }
     finally { setBusy(false); }
   }
 
@@ -363,7 +364,7 @@ function FloorCard({
       await api.editVariant(current.id, editText);
       setEditText(""); setShowEdit(false);
       await onRefresh();
-    } catch (e: any) { alert("修改失败: " + e.message); }
+    } catch (e: any) { toast.error("修改失败: " + (e instanceof api.ApiError ? e.friendly : e.message)); }
     finally { setBusy(false); }
   }
 

@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import * as api from "@/lib/api";
 import type { TaskType } from "@/types";
 import { Upload, X, Loader2, Image as ImageIcon } from "lucide-react";
+import { toast } from "sonner";
 
 interface Props {
   open: boolean;
@@ -36,11 +37,11 @@ export function NewTaskDialog({ open, type, onClose, onCreated }: Props) {
 
   async function handleSubmit() {
     if (!title.trim()) {
-      alert("请填写商品名称");
+      toast.warning("请填写商品名称");
       return;
     }
     if (files.length === 0) {
-      alert("至少上传 1 张商品图");
+      toast.warning("至少上传 1 张商品图");
       return;
     }
     setLoading(true);
@@ -68,7 +69,7 @@ export function NewTaskDialog({ open, type, onClose, onCreated }: Props) {
       onCreated(task.id);
       onClose();
     } catch (e: any) {
-      alert("创建失败: " + e.message);
+      toast.error("创建失败: " + (e instanceof api.ApiError ? e.friendly : e.message));
     } finally {
       setLoading(false);
     }

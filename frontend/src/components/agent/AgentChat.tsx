@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Task, Plan } from "@/types";
 import * as api from "@/lib/api";
+import { toast } from "sonner";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { Send, Sparkles, CheckCircle2, Loader2, Paperclip, Bot, Star } from "lucide-react";
@@ -130,7 +131,7 @@ export function AgentChat({ task, onTaskUpdate, onStartGenerate }: Props) {
       setInput("");
       await onTaskUpdate();
     } catch (e: any) {
-      alert("方案生成失败: " + e.message);
+      toast.error("方案生成失败: " + (e instanceof api.ApiError ? e.friendly : e.message));
     } finally {
       setPlanning(false);
     }
@@ -153,11 +154,13 @@ export function AgentChat({ task, onTaskUpdate, onStartGenerate }: Props) {
         await onTaskUpdate();
       } catch (ge: any) {
         console.error("[AgentChat.handleConfirm] start-generate failed:", ge);
-        alert(`启动生成失败: ${ge.message}\n\n任务保持在"已确认"状态,可点右侧"开始生成"重试`);
+        toast.error(`启动生成失败: ${ge instanceof api.ApiError ? ge.friendly : ge.message}`, {
+          description: '任务保持在"已确认"状态,可点右侧"开始生成"重试',
+        });
         await onTaskUpdate();
       }
     } catch (e: any) {
-      alert("确认失败: " + e.message);
+      toast.error("确认失败: " + (e instanceof api.ApiError ? e.friendly : e.message));
     } finally {
       setConfirming(null);
     }
@@ -174,7 +177,7 @@ export function AgentChat({ task, onTaskUpdate, onStartGenerate }: Props) {
       await api.adjustPlans(task.id, basePlanId, fb.trim());
       await onTaskUpdate();
     } catch (e: any) {
-      alert("方案微调失败: " + e.message);
+      toast.error("方案微调失败: " + (e instanceof api.ApiError ? e.friendly : e.message));
     } finally {
       setPlanning(false);
     }

@@ -4,6 +4,20 @@
 > 最新在顶部。用于下次启动时快速知道"上次做到哪"。
 
 
+## 2026-04-25 01:59
+
+**最后一条 commit**: 4894877 chore(p2): recursive cleanup + ApiError class with friendly upstream error mapping (15 seconds ago)
+
+**本次会话改动的文件**:
+  - backend/main.py
+  - backend/routers_v2/generate.py
+  - backend/services_v2/db.py
+  - backend/services_v2/qwen_vision.py
+  - frontend/src/lib/api.ts
+  - JOURNAL.md
+
+---
+
 ## 2026-04-25 01:57
 
 **最后一条 commit**: 8e96520 fix(backend): P1 backend batch — qwen vision perf + prompt accumulation bug (14 seconds ago)

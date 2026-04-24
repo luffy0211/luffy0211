@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import * as api from "@/lib/api";
 import type { TaskType } from "@/types";
 import { Upload, X, Loader2, Image as ImageIcon, Bot } from "lucide-react";
+import { toast } from "sonner";
 
 interface Props {
   defaultType?: TaskType;
@@ -59,9 +60,9 @@ export function TaskForm({ defaultType = "detail", onCreated }: Props) {
   async function submit() {
     // 双重防重:ref 同步锁(事件级)+ state loading(UI)
     if (submittingRef.current || loading) return;
-    if (!productName.trim()) return alert("请填写商品名称");
-    if (files.length === 0) return alert("至少上传 1 张商品图");
-    if (type === "replica" && refFiles.length === 0) return alert("复刻任务必须上传至少 1 张参考图");
+    if (!productName.trim()) return toast.warning("请填写商品名称");
+    if (files.length === 0) return toast.warning("至少上传 1 张商品图");
+    if (type === "replica" && refFiles.length === 0) return toast.warning("复刻任务必须上传至少 1 张参考图");
     submittingRef.current = true;
     setLoading(true);
     try {
@@ -92,7 +93,7 @@ export function TaskForm({ defaultType = "detail", onCreated }: Props) {
       });
       onCreated(task.id);
     } catch (e: any) {
-      alert("提交失败: " + e.message);
+      toast.error("提交失败: " + (e instanceof api.ApiError ? e.friendly : e.message));
     } finally {
       submittingRef.current = false;
       setLoading(false);

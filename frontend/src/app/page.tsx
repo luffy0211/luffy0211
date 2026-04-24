@@ -7,6 +7,7 @@ import { TaskForm } from "@/components/task/TaskForm";
 import { AgentChat } from "@/components/agent/AgentChat";
 import { FloorGallery } from "@/components/gallery/FloorGallery";
 import * as api from "@/lib/api";
+import { toast } from "sonner";
 import { useAppStore } from "@/lib/store";
 import type { Task, TaskType } from "@/types";
 
@@ -66,7 +67,8 @@ export default function Home() {
       await refreshCurrentTask();
     } catch (e: any) {
       console.error("[handleStartGenerate] failed:", e);
-      alert(`启动生成失败: ${e.message}\n\n任务保持在"已确认"状态,可再次点击"开始生成"重试`);
+      const msg = e instanceof api.ApiError ? e.friendly : (e?.message || "未知错误");
+      toast.error(`启动生成失败:${msg}`, { description: '任务保持在"已确认"状态,可再次点击"开始生成"重试' });
       await refreshCurrentTask();
     }
   }
