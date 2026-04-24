@@ -4,6 +4,24 @@
 > 最新在顶部。用于下次启动时快速知道"上次做到哪"。
 
 
+## 2026-04-25 02:02
+
+**最后一条 commit**: 31c4bb4 feat(ux): replace all alert() with sonner toast + ApiError.friendly mapping (18 seconds ago)
+
+**本次会话改动的文件**:
+  - backend/main.py
+  - backend/routers_v2/generate.py
+  - backend/services_v2/db.py
+  - backend/services_v2/qwen_vision.py
+  - frontend/src/app/page.tsx
+  - frontend/src/components/agent/AgentChat.tsx
+  - frontend/src/components/gallery/FloorGallery.tsx
+  - frontend/src/components/task/NewTaskDialog.tsx
+  - frontend/src/components/task/TaskForm.tsx
+  - frontend/src/lib/api.ts
+
+---
+
 ## 2026-04-25 01:59
 
 **最后一条 commit**: 4894877 chore(p2): recursive cleanup + ApiError class with friendly upstream error mapping (15 seconds ago)

@@ -46,7 +46,10 @@ async def chat(req: ChatReq):
 async def plan(req: PlanReq):
     try:
         result = await agent_orchestrator.generate_plans(req.task_id, req.requirements)
-        return {"ok": True, "plans": result.get("plans", [])}
+        # 信息不够,不进方案生成 — 前端根据 ready=false 给出温和提示
+        if result.get("ready") is False:
+            return {"ok": True, "ready": False, "readiness": result.get("readiness", {}), "plans": []}
+        return {"ok": True, "ready": True, "plans": result.get("plans", [])}
     except Exception as e:
         raise HTTPException(500, f"方案生成失败: {e}")
 

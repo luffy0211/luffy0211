@@ -416,3 +416,62 @@ PLAN_REFERENCE_PROMPT = """你是资深童装电商美术指导。用户上传�
 - 方案 A 的 memory_point 尽量复用 reference_analysis 的 core_technique。
 - 文案语气结合 style_keywords 前 2 个。
 """
+
+
+READINESS_CHECK_PROMPT = """你是童装电商资深运营 + 信息完整度审核员。
+
+你的任务:判断当前已知信息是否足以生成**高转化的{task_goal}**。不够就列出缺失项让用户补;够了就放行进入方案生成。
+
+# 已知信息
+
+## AI 图片反推(客观识别,但有盲区)
+{product_info}
+
+## 用户表单填写
+{form_text}
+
+## 用户与 Agent 的完整对话(用户可能已在聊天里补了)
+{chat_text}
+
+## 任务类型
+{task_type_cn}({task_goal})
+
+# 判断标准(必须同时满足才算 ready=true)
+
+1. **面料成分已明确**(如"聚酯纤维 95% + 氨纶 5%"或"纯棉");仅有 material_guess 且 material_confidence=low 时必须问用户
+2. **尺码范围已明确**(如"90-140cm 共 6 档")
+3. **核心卖点至少 2 条**(不是通用的"柔软亲肤",要具体:如"A 类安全/不起球/凉感")
+4. **目标人群有具体年龄段**(不能只有"儿童",要"3-6 岁女童")
+5. **使用场景至少 1 个**(detail/replica 必需;hero 可选)
+6. **视觉禁忌已问过**(不想出现什么元素)
+
+{extra_checks}
+
+# 严格输出 JSON(不要 markdown 包裹):
+{{
+  "ready": true | false,
+  "completeness": 0-100,    // 完整度分数
+  "confirmed": {{             // 已确认的字段及来源
+    "material": "聚酯纤维 95% + 氨纶 5%(来自用户对话)",
+    "size": "90-140 共 6 档(来自表单)",
+    "selling_points": ["A 类安全", "不起球"],
+    "target": "3-6 岁女童",
+    "scene": "居家 / 幼儿园"
+  }},
+  "missing": [
+    {{
+      "field": "material",
+      "question": "面料具体成分是?(如 纯棉 / 聚酯纤维 / 棉+氨纶 %)",
+      "why": "AI 只能看出质感不能确定成分,直接影响详情页'材质'模块和卖点文案",
+      "ai_guess": "纯棉(置信度 low)"
+    }}
+  ],
+  "suggestion": "一句给用户看的引导话,如:'还差面料成分和视觉禁忌两项,补完就可以生成方案啦'"
+}}
+
+字段规则:
+- ready=true 必须 missing=[] 且 completeness>=85
+- missing 里的 question 要**可直接 paste 给用户**,友好但明确
+- ai_guess 把 AI 的猜测和置信度标出来,让用户知道"不补会用什么默认"
+- 没有问题就返回 missing: []
+"""

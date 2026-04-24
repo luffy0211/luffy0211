@@ -14,6 +14,7 @@ from services_v2.prompt_builder import (
     PLAN_REFERENCE_PROMPT,
     FLOOR_PLAN_PROMPT,
     GENERATION_SUMMARY_PROMPT,
+    READINESS_CHECK_PROMPT,
 )
 
 
@@ -156,6 +157,85 @@ def _localize(text: str, task_type: str) -> str:
     return text
 
 
+_EXTRA_CHECKS = {
+    "hero": "# 主图额外检查:\n- 平台风格偏好已明确(淘宝/抖店/小红书/TikTok)\n- 主图数量已定",
+    "detail": "# 详情页额外检查:\n- 楼层数量已定\n- 平台已定(影响文案语气)",
+    "replica": "# 复刻额外检查:\n- 参考图已上传\n- 可变元素/不可变元素已明确",
+}
+
+
+async def check_readiness(task_id: int) -> dict:
+    """判断当前信息够不够生成方案。返回 {ready, completeness, confirmed, missing, suggestion}。"""
+    task = _get_task(task_id)
+    if not task:
+        return {"ready": False, "missing": [{"field": "task", "question": "任务不存在"}]}
+    settings = json.loads(task.settings or "{}")
+    type_map = {"detail": "详情页", "hero": "主图", "replica": "复刻"}
+    form_text = json.dumps({
+        "商品名称": task.title,
+        "商品信息": settings.get("product_info", ""),
+        "设计要求": settings.get("extra", ""),
+        "楼层数": settings.get("floors_count"),
+        "平台": settings.get("platform"),
+    }, ensure_ascii=False, indent=2)
+    history = _load_history(task_id, limit=40)
+    chat_text = "\n".join(f"{m['role']}: {m['content']}" for m in history) or "(暂无对话)"
+
+    prompt = READINESS_CHECK_PROMPT.format(
+        product_info=task.product_info or "{}",
+        form_text=form_text,
+        chat_text=chat_text,
+        task_type_cn=type_map.get(task.type, task.type),
+        task_goal=_TASK_GOAL_MAP.get(task.type, "内容"),
+        extra_checks=_EXTRA_CHECKS.get(task.type, ""),
+    )
+    try:
+        result = await qwen_chat.chat_json(
+            [{"role": "user", "content": prompt}],
+            temperature=0.2,
+            max_tokens=1500,
+        )
+    except Exception as e:
+        print(f"[check_readiness] failed, fallback to ready=true: {e}")
+        return {"ready": True, "completeness": 70, "confirmed": {}, "missing": [], "suggestion": "", "_fallback": str(e)[:200]}
+    if not isinstance(result, dict):
+        return {"ready": True, "completeness": 70, "confirmed": {}, "missing": [], "_raw": str(result)[:200]}
+    return result
+
+
+def _save_readiness_message(task_id: int, readiness: dict) -> None:
+    missing = readiness.get("missing") or []
+    confirmed = readiness.get("confirmed") or {}
+    completeness = readiness.get("completeness", 0)
+    suggestion = readiness.get("suggestion") or ""
+
+    lines = [f"在为您设计方案前,我先快速核对一下信息完整度(当前 **{completeness}/100**):", ""]
+    if confirmed:
+        lines.append("### ✅ 已确认")
+        for k, v in confirmed.items():
+            if isinstance(v, list):
+                v = "、".join(map(str, v))
+            lines.append(f"- **{k}**:{v}")
+        lines.append("")
+    if missing:
+        lines.append("### ❓ 还需要您补充(AI 识别不到)")
+        lines.append("")
+        lines.append("| 字段 | 问题 | AI 猜测 | 为什么要问 |")
+        lines.append("|------|------|---------|-----------|")
+        for m in missing:
+            field = m.get("field", "?")
+            q = m.get("question", "?")
+            guess = m.get("ai_guess", "—")
+            why = m.get("why", "")
+            lines.append(f"| {field} | {q} | {guess} | {why} |")
+        lines.append("")
+    if suggestion:
+        lines.append(f"> {suggestion}")
+    lines.append("")
+    lines.append("**补完这些信息后,回复「继续」或「生成方案」,我就进入创意方案设计。**")
+    _save_message(task_id, "assistant", "\n".join(lines), meta={"readiness": readiness})
+
+
 async def kickoff_intro(task_id: int) -> str:
     """创建任务 + 反推完成后,让 Agent 主动发第一条识别 + 清单消息。"""
     task = _get_task(task_id)
@@ -206,10 +286,18 @@ async def chat_stream(task_id: int, user_message: str) -> AsyncIterator[str]:
 
 
 async def generate_plans(task_id: int, user_requirements: str = "") -> dict:
-    """生成 3 风格方案并持久化,消息里用叮当风格 Markdown 呈现。"""
+    """生成 3 风格方案并持久化,消息里用叮当风格 Markdown 呈现。
+    前置:先走 check_readiness(),不 ready 则直接发"还差 X"的澄清消息,不进方案生成。
+    """
     task = _get_task(task_id)
     if not task:
         raise ValueError(f"任务 {task_id} 不存在")
+
+    # === 充分性 gate ===
+    readiness = await check_readiness(task_id)
+    if not readiness.get("ready"):
+        _save_readiness_message(task_id, readiness)
+        return {"ready": False, "readiness": readiness}
 
     info_text = task.product_info or "{}"
     settings = json.loads(task.settings or "{}")
