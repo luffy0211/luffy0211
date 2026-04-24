@@ -55,26 +55,55 @@ def _parse_json(text: str) -> dict:
     return json.loads(text)
 
 
-DESCRIBE_PROMPT = """你是资深童装电商运营,请根据图片分析该童装商品,严格按以下 JSON 结构输出(不要 markdown):
+DESCRIBE_PROMPT = """你是顶级童装电商产品经理 + 视觉美术指导。
+根据图片**尽可能详尽**分析该童装商品,严格按以下 JSON 结构输出(不要 markdown 包裹):
 {
   "input_type": "flat | mannequin | model",
   "category": "上衣/外套/裤装/连衣裙/套装/鞋履/配饰",
-  "subcategory": "如 T恤/卫衣/羽绒服/连体哈衣",
+  "subcategory": "如 短袖T恤 / 假两件套装 / 喇叭裤 / 连体哈衣",
   "age_range": "0-1岁/1-3岁/3-6岁/6-9岁/9-14岁",
   "gender": "男童/女童/中性",
   "season": "春/夏/秋/冬/四季",
-  "main_color": "主色调",
-  "accent_colors": ["辅色1", "辅色2"],
-  "material_guess": "棉/针织/摇粒绒/羽绒 等(推测)",
-  "style": "可爱软萌/活泼运动/学院风/潮酷/简约基础",
-  "key_features": ["卖点1", "卖点2", "卖点3"],
-  "recommended_scenes": ["幼儿园", "户外游乐", "居家", "节日"],
-  "prompt_en": "一句精炼英文 prompt,用于电商商品图生成,含年龄/风格/材质关键词"
+  "main_color": "主色调(精确到色号如 '淡紫/薰衣草紫')",
+  "accent_colors": ["辅色1", "辅色2", "辅色3"],
+  "material_guess": "主面料推测(如 纯棉/聚酯纤维/棉+氨纶/莫代尔/冰丝)",
+  "material_confidence": "high | medium | low",
+  "style": "可爱软萌/活泼运动/学院风/潮酷/简约基础/公主风/国潮",
+
+  "design_details": [
+    "观察到的所有设计细节,尽量详尽。示例:",
+    "领口双扣设计(粉色+白色)",
+    "假两件拼接:上衣内搭白色打底",
+    "袖口翻边处理",
+    "腰部两侧收褶",
+    "裤脚白色蕾丝花边装饰",
+    "喇叭裤型 / 版型宽松"
+  ],
+
+  "key_features": [
+    "从图片能推断的卖点,按重要度排序,5-8 条",
+    "示例: 假两件一衣两穿 / 柔软棉质亲肤 / 蕾丝精致甜美 / 宽松不勒身 / A 类安全标准可参考"
+  ],
+
+  "pattern_motifs": ["印花/图案/元素列表,如 '小兔子' '云朵' '格纹';无则 []"],
+  "trim_details": ["装饰细节,如 '蕾丝花边' '纽扣装饰' '刺绣';无则 []"],
+  "fit_description": "版型描述(宽松/修身/直筒/A字...)",
+
+  "recommended_scenes": ["幼儿园", "户外游乐", "居家", "节日", "日常穿搭"],
+  "target_emotions": ["甜美", "温馨", "活泼"],
+
+  "prompt_en": "一句精炼英文 prompt,用于电商商品图生成。必须包含:年龄+性别+品类+主色+风格+核心视觉关键词"
 }
+
+识别原则:
+1. **尽量详尽** —— 能看到的每个设计细节都要录,哪怕用户没提
+2. **客观优先** —— 颜色/版型/装饰看图说话,不要脑补编造
+3. **不确定的标明** —— 面料摸不准时用 material_confidence=low,等用户补充
+4. **卖点来自图本身** —— 先从观察到的细节(假两件/蕾丝/收褶...)提炼卖点,再考虑通用卖点
 
 input_type 判断规则:
 - flat: 衣服平铺 / 悬挂 / 纯白底无人
-- mannequin: 衣服穿在人台 / 塑料模特 / 无头展示架上(能看出版型和长度但没有真人面部)
+- mannequin: 衣服穿在人台 / 塑料模特 / 无头展示架(有版型无真人面部)
 - model: 衣服穿在真人/儿童模特身上(有人脸或真实肢体)"""
 
 
@@ -85,6 +114,60 @@ async def describe_product(image_paths: list[str]) -> dict:
         content.append({"type": "image_url", "image_url": {"url": _img_to_data_url(p)}})
     text = await _call([{"role": "user", "content": content}])
     return _parse_json(text)
+
+
+MERGE_TRUTH_PROMPT = """你是童装电商信息整合员。请整合以下 3 个信息源,输出**最终权威版本**的商品 JSON。
+
+# 整合优先级(高 → 低):
+1. **用户对话里直接陈述** (最高,用户说"聚酯纤维"就是聚酯纤维)
+2. **用户表单填写** (次高,如"90-140"尺码就是 6 档)
+3. **AI 图片识别** (当用户没提到时作为默认)
+
+# 输入:
+
+## 图片 AI 反推(基础版)
+{base_info_json}
+
+## 用户表单填写(商品信息/设计要求)
+{form_text}
+
+## 用户与 AI 的完整对话
+{chat_text}
+
+# 任务:
+1. 从对话中**提取用户明确提到的事实**:面料/尺码/颜色/场景/目标人群/卖点/禁忌等
+2. 用这些事实**覆盖/补充** base_info_json
+3. 用户没提的字段保持 AI 原判
+4. 用户明确纠正过的(如"不是纯棉,是聚酯纤维"),**必须采用用户说的**
+5. `key_features` 卖点,从图片观察 + 用户提到的功能 综合提炼 5-8 条
+6. 尺码范围(如 80-140)**保留用户原文**,不要缩窄
+
+# 严格返回 JSON(不要 markdown 包裹),schema 和 base_info 完全一致:
+{schema_hint}
+
+只输出 JSON,不加任何解释。"""
+
+
+async def merge_truth(base_info: dict, form_text: str = "", chat_text: str = "") -> dict:
+    """把 AI 反推 + 用户表单 + 聊天历史 合成为事实版商品信息。
+    用户说的话优先级高于 AI 识别,防止 AI 猜错被坚持。
+    """
+    import json as _j
+    schema_keys = [
+        "input_type", "category", "subcategory", "age_range", "gender", "season",
+        "main_color", "accent_colors", "material_guess", "material_confidence",
+        "style", "design_details", "key_features", "pattern_motifs", "trim_details",
+        "fit_description", "recommended_scenes", "target_emotions", "prompt_en"
+    ]
+    schema_hint = "{ " + ", ".join(f'"{k}": ...' for k in schema_keys) + " }"
+    prompt = MERGE_TRUTH_PROMPT.format(
+        base_info_json=_j.dumps(base_info, ensure_ascii=False, indent=2),
+        form_text=form_text or "(无)",
+        chat_text=chat_text or "(无)",
+        schema_hint=schema_hint,
+    )
+    text = await _call([{"role": "user", "content": prompt}], max_tokens=2000)
+    return _parse_json(text) or {}
 
 
 REFERENCE_DESCRIBE_PROMPT = """你是资深电商美术指导。用户上传了 1-5 张"希望参考"的竞品/爆款主图或详情页。

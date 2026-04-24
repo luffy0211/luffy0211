@@ -167,7 +167,32 @@ def build_image_prompt_en(
     type_hint = _INPUT_TYPE_HINTS.get(input_type, _INPUT_TYPE_HINTS["flat"])
     feedback = f" IMPORTANT FIX FROM PREVIOUS ATTEMPT: {retry_feedback}" if retry_feedback else ""
 
-    # 硬约束:如果用户给了尺码范围,英文 prompt 也要强制
+    # 硬事实约束:材料 / 颜色 / 版型 / 卖点(从用户聊天 + 表单已合并到 info)
+    facts: list[str] = []
+    material = info.get("material_guess", "")
+    if material:
+        facts.append(f"MATERIAL (must match exactly when rendering any text label): {material}")
+    main_color = info.get("main_color", "")
+    if main_color:
+        facts.append(f"MAIN COLOR: {main_color}")
+    accent = info.get("accent_colors") or []
+    if accent:
+        facts.append(f"ACCENT COLORS: {', '.join(accent)}")
+    fit = info.get("fit_description", "")
+    if fit:
+        facts.append(f"FIT: {fit}")
+    design = info.get("design_details") or []
+    if design:
+        facts.append("DESIGN DETAILS (preserve all): " + "; ".join(str(d) for d in design[:6]))
+    key_feats = info.get("key_features") or []
+    if key_feats:
+        facts.append("SELLING POINTS (only use text from this list if the image shows text): " + "; ".join(str(f) for f in key_feats[:6]))
+    user_extra = info.get("user_extra", "")
+    if user_extra:
+        facts.append(f"USER DESIGN REQUEST: {user_extra}")
+    facts_block = ("\n\nFACTS (override any AI assumption with these):\n- " + "\n- ".join(facts)) if facts else ""
+
+    # 尺码硬约束(规格适配层专用)
     size_label, size_count = _parse_size_range(
         info.get("user_product_info", "") or info.get("age_range", "")
     )
@@ -180,11 +205,13 @@ def build_image_prompt_en(
 
     return (
         f"E-commerce kidswear product image based on the REFERENCE garment shown in the uploaded image(s). "
-        f"{instr} {type_hint}{feedback}{size_hint} "
+        f"{instr} {type_hint}{feedback}{size_hint}"
+        f"{facts_block}\n\n"
         f"Reference summary: {base}. "
         f"Layout brief: {floor_prompt_cn}. "
         f"Target age: {age}. East-asian child features. "
-        f"Studio quality, soft natural lighting, commercial e-commerce photography, clean composition."
+        f"Studio quality, soft natural lighting, commercial e-commerce photography, clean composition. "
+        f"If any Chinese text is rendered, it MUST correspond to the listed FACTS — do NOT invent material names, colors, or specs."
     )
 
 

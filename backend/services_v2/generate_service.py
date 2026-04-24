@@ -7,7 +7,7 @@ import os
 from typing import Optional
 
 from services_v2 import image_service, qwen_vision
-from services_v2.db import Floor, Task, Variant, get_session
+from services_v2.db import Floor, Message, Task, Variant, get_session
 from services_v2.prompt_builder import build_floor_prompts, build_image_prompt_en
 
 UPLOAD_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "uploads")
@@ -275,6 +275,7 @@ async def generate_all_floors(task_id: int, model: Optional[str] = None) -> dict
 
 async def plan_floors(task_id: int, floors_count: int = 6) -> list[Floor]:
     """根据选定方案,生成楼层列表并入库。"""
+    # 先在锁外拿 task 基本信息 + 消息历史 (Qwen 合并 truth 需要网络调用,不能占 DB 锁)
     with get_session() as s:
         task = s.get(Task, task_id)
         if not task:
@@ -286,9 +287,35 @@ async def plan_floors(task_id: int, floors_count: int = 6) -> list[Floor]:
         settings = json.loads(task.settings or "{}")
         aspect = settings.get("aspect_ratio", "3:4")
         resolution = settings.get("resolution", "2K")
-        # 把用户表单"商品信息"原文注入 info,让 prompt_builder 能提取尺码等硬约束
+        # 注入用户表单原文供 prompt_builder 解析尺码等硬约束
         info["user_product_info"] = settings.get("product_info", "") or ""
         info["user_extra"] = settings.get("extra", "") or ""
+        # 收集对话历史(让 Qwen 合并 user chat 里透露的信息,例如"聚酯纤维")
+        msgs = s.exec(
+            __import__("sqlmodel").select(Message).where(Message.task_id == task_id).order_by(Message.id)
+        ).all()
+        chat_text = "\n".join(f"[{m.role}] {m.content}" for m in msgs if m.role in ("user", "assistant"))
+
+    # 调 Qwen 合并 truth(表单 + Qwen 反推 + 聊天原话) → 更新 info
+    try:
+        from services_v2 import qwen_vision
+        merged = await qwen_vision.merge_truth(
+            base_info=info,
+            form_text=f"{info.get('user_product_info','')}\n{info.get('user_extra','')}".strip(),
+            chat_text=chat_text,
+        )
+        if isinstance(merged, dict):
+            # 保留原 info 字段 + 合并 Qwen 修正/补充
+            info.update({k: v for k, v in merged.items() if v not in (None, "", [])})
+            print(f"[plan_floors] merged truth keys: {list(merged.keys())}")
+    except Exception as e:
+        print(f"[plan_floors] merge_truth 失败(不致命): {e}")
+
+    # 写回 task.product_info,这样前端/导出也能看到完整事实
+    with get_session() as s:
+        task = s.get(Task, task_id)
+        task.product_info = json.dumps(info, ensure_ascii=False)
+        s.add(task); s.commit()
 
         floors_list = build_floor_prompts(task.type, info, plan, floors_count=floors_count)
 
