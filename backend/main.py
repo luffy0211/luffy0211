@@ -113,12 +113,14 @@ START_TIME = time.time()
 
 app = FastAPI(title="E-Commerce Image Optimizer", lifespan=lifespan)
 
-_cors_origins = os.environ.get("CORS_ORIGINS", "*").split(",")
+_cors_origins = [o.strip() for o in os.environ.get("CORS_ORIGINS", "*").split(",") if o.strip()]
+# 带 credentials 时不能用 "*";同源部署(nginx 反代)默认不需要 CORS
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=_cors_origins,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=_cors_origins or ["*"],
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Content-Type", "Authorization"],
 )
 
 

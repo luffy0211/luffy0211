@@ -5,6 +5,7 @@ import os
 from datetime import datetime
 from typing import Optional
 
+from sqlalchemy import event
 from sqlmodel import Field, Session, SQLModel, create_engine, select
 
 DB_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "data")
@@ -12,6 +13,18 @@ os.makedirs(DB_DIR, exist_ok=True)
 DB_PATH = os.path.join(DB_DIR, "app.db")
 
 _engine = create_engine(f"sqlite:///{DB_PATH}", connect_args={"check_same_thread": False})
+
+
+@event.listens_for(_engine, "connect")
+def _sqlite_pragmas(dbapi_conn, _):
+    # WAL: 读写并发不互相阻塞;synchronous=NORMAL: 配合 WAL 足够安全且快
+    # busy_timeout: 写锁冲突时等 5s 再报 SQLITE_BUSY,避免瞬时并发直接失败
+    cur = dbapi_conn.cursor()
+    cur.execute("PRAGMA journal_mode=WAL")
+    cur.execute("PRAGMA synchronous=NORMAL")
+    cur.execute("PRAGMA busy_timeout=5000")
+    cur.execute("PRAGMA foreign_keys=ON")
+    cur.close()
 
 
 class Task(SQLModel, table=True):

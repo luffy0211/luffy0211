@@ -4,6 +4,22 @@
 > 最新在顶部。用于下次启动时快速知道"上次做到哪"。
 
 
+## 2026-04-25 01:47
+
+**最后一条 commit**: d2bcd06 fix(frontend): P0 UX fixes - stale closures, blob leaks, dup submits, kbd focus (12 seconds ago)
+
+**本次会话改动的文件**:
+  - backend/main.py
+  - backend/routers_v2/generate.py
+  - backend/routers_v2/tasks.py
+  - backend/services_v2/generate_service.py
+  - frontend/src/components/agent/AgentChat.tsx
+  - frontend/src/components/gallery/FloorGallery.tsx
+  - frontend/src/components/task/TaskForm.tsx
+  - frontend/src/lib/api.ts
+
+---
+
 ## 2026-04-25 01:25
 
 **最后一条 commit**: ef55eec fix(ui): confirm->generate flow no longer needs page reload (17 seconds ago)
