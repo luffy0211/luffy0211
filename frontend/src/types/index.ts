@@ -59,6 +59,7 @@ export interface TaskSettings {
   extra?: string;
   product_info?: string;
   reference_ids?: string[];
+  hero_mode?: "template_reference" | string;
   hero_selling_points?: string;
   hero_first_image_style?: string;
   hero_model_requirement?: string;

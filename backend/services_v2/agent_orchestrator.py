@@ -12,6 +12,7 @@ from services_v2.prompt_builder import (
     AGENT_SYSTEM_PROMPT,
     PLAN_3_STYLES_PROMPT,
     PLAN_REFERENCE_PROMPT,
+    PLAN_HERO_TEMPLATE_PROMPT,
     FLOOR_PLAN_PROMPT,
     GENERATION_SUMMARY_PROMPT,
     READINESS_CHECK_PROMPT,
@@ -170,6 +171,10 @@ async def check_readiness(task_id: int) -> dict:
     if not task:
         return {"ready": False, "missing": [{"field": "task", "question": "任务不存在"}]}
     settings = json.loads(task.settings or "{}")
+    if task.type == "hero" and settings.get("hero_mode") == "template_reference":
+        ref_analysis = settings.get("reference_analysis") or {}
+        if isinstance(ref_analysis, dict) and ref_analysis.get("hero_template"):
+            return {"ready": True, "completeness": 90, "confirmed": {"template": "参考图模板已拆解", "platform": settings.get("platform", "淘宝")}, "missing": [], "suggestion": "可直接基于模板生成主图方案"}
     type_map = {"detail": "详情页", "hero": "主图", "replica": "复刻"}
     form_text = json.dumps({
         "商品名称": task.title,
@@ -279,6 +284,31 @@ async def kickoff_intro(task_id: int) -> str:
         return ""
     info = task.product_info or "{}"
     settings = json.loads(task.settings or "{}")
+    ref_analysis = settings.get("reference_analysis") or {}
+    hero_template = ref_analysis.get("hero_template") if isinstance(ref_analysis, dict) else None
+    if task.type == "hero" and settings.get("hero_mode") == "template_reference" and hero_template:
+        info_obj = json.loads(info or "{}")
+        points = settings.get("hero_selling_points") or "、".join(map(str, (info_obj.get("key_features") or [])[:2])) or "待确认"
+        lines = [
+            "通过商品图和参考图,我已经先拆出了主图模板:",
+            "",
+            "### 商品识别",
+            f"- **品类**:{info_obj.get('subcategory') or info_obj.get('category') or '童装商品'}",
+            f"- **主色/风格**:{info_obj.get('main_color') or '待确认'} / {info_obj.get('style') or '待确认'}",
+            f"- **可用卖点**:{points}",
+            "",
+            "### 参考图模板",
+            f"- **模板类型**:{hero_template.get('template_type') or '未识别'}",
+            f"- **主体结构**:{hero_template.get('subject_arrangement') or ref_analysis.get('composition') or '未识别'}",
+            f"- **文字槽位**:{hero_template.get('text_slot_level') or '少字'} / {'、'.join(map(str, hero_template.get('text_slot_positions') or [])) or '按参考图'}",
+            f"- **背景约束**:{hero_template.get('background_constraints') or ref_analysis.get('background_type') or '按参考图'}",
+            "",
+            "我会优先按这个模板来做主图,不是按详情页逻辑发散。",
+            "如果核心卖点或禁区需要调整,请直接告诉我;否则回复「继续」,我就基于模板生成主图方案。",
+        ]
+        text = "\n".join(lines)
+        _save_message(task_id, "assistant", text)
+        return text
     type_map = {"detail": "详情页", "hero": "主图", "replica": "复刻"}
 
     prompt = KICKOFF_PROMPT.format(
@@ -343,10 +373,13 @@ async def generate_plans(task_id: int, user_requirements: str = "") -> dict:
     history = _load_history(task_id, limit=30)
     history_str = "\n".join(f"{m['role']}: {m['content']}" for m in history[-8:])
 
-    # 如果用户上传了参考图,用 2 方案(高还原复刻版 + 品质简约版)
-    # 否则沿用 3 方案(温馨 / 精致 / 科学)
+    # 如果用户上传了参考图,用参考方案;模板驱动主图使用主图专属 2 方案
     use_reference_mode = bool(ref_analysis)
-    system_prompt = _localize(PLAN_REFERENCE_PROMPT if use_reference_mode else PLAN_3_STYLES_PROMPT, task.type)
+    hero_template = ref_analysis.get("hero_template") if isinstance(ref_analysis, dict) else None
+    if task.type == "hero" and hero_template:
+        system_prompt = PLAN_HERO_TEMPLATE_PROMPT
+    else:
+        system_prompt = _localize(PLAN_REFERENCE_PROMPT if use_reference_mode else PLAN_3_STYLES_PROMPT, task.type)
 
     user_blocks = [
         f"商品反推信息(JSON):\n{info_text}",

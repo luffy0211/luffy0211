@@ -71,6 +71,40 @@ def _list_text(value: Any) -> str:
     return str(value or "").strip()
 
 
+def _hero_template_context(info: dict[str, Any]) -> dict[str, str]:
+    ref_analysis = info.get("reference_analysis") or {}
+    template = ref_analysis.get("hero_template") if isinstance(ref_analysis, dict) else None
+    if not isinstance(template, dict) or not template:
+        return {}
+    hero = _hero_context(info)
+    slots = _list_text(template.get("selling_point_slots")) or hero["hero_points"]
+    text_positions = _list_text(template.get("text_slot_positions")) or "按参考图文字位置"
+    taboo = _list_text(template.get("visual_taboo_guess")) or info.get("hero_visual_taboo") or "不要破坏参考图模板结构"
+    l1 = (
+        f"参考图模板高还原首图,模板类型:{template.get('template_type') or '主图模板'};"
+        f"主体结构:{template.get('subject_arrangement') or ref_analysis.get('composition') or '按参考图'};"
+        f"商品呈现:{template.get('product_presentation') or '替换为当前商品'};"
+        f"卖点槽位:{slots};文字密度:{template.get('text_slot_level') or '少字'};文字位置:{text_positions};"
+        f"背景约束:{template.get('background_constraints') or ref_analysis.get('background_type') or '按参考图'};"
+        f"只把参考图商品替换为当前{info.get('subcategory') or '童装商品'}"
+    )
+    l2 = f"按参考图模板的{template.get('model_requirement_guess') or '主体展示'}规则展示穿着/使用效果,主体结构延续:{template.get('subject_arrangement') or '按参考图'}"
+    l3 = f"按参考图卖点槽位制作卖点主图,只使用卖点:{hero['hero_points']};槽位:{slots};文字位置:{text_positions}"
+    l5 = f"参考图模板轻延展氛围图,色调:{ref_analysis.get('color_tone') or '按参考图'};背景:{template.get('background_constraints') or ref_analysis.get('background_type') or '按参考图'};保持同一套主图视觉"
+    suffix = (
+        f"参考图模板锁定:模板类型:{template.get('template_type') or ''};主体结构:{template.get('subject_arrangement') or ''};"
+        f"文字槽位:{text_positions};背景约束:{template.get('background_constraints') or ''};模板禁区:{taboo}"
+    )
+    return {
+        "hero_l1_prompt": l1,
+        "hero_l2_prompt": l2,
+        "hero_l3_prompt": l3,
+        "hero_l5_prompt": l5,
+        "hero_suffix": suffix,
+        "hero_points": hero["hero_points"],
+    }
+
+
 def _hero_context(info: dict[str, Any]) -> dict[str, str]:
     safe = dict(info)
     points = _list_text(safe.get("hero_selling_points")) or _list_text(safe.get("key_features")) or "舒适、好看、实用"
@@ -149,7 +183,7 @@ def _fmt(tpl: str, info: dict[str, Any]) -> str:
     safe.setdefault("hero_l3_prompt", "")
     safe.setdefault("hero_l5_prompt", "")
     if any(k in tpl for k in ("hero_l1_prompt", "hero_l2_prompt", "hero_l3_prompt", "hero_l5_prompt")):
-        safe.update(_hero_context(safe))
+        safe.update(_hero_template_context(safe) or _hero_context(safe))
     scenes = safe.get("recommended_scenes") or ["幼儿园", "户外游乐", "居家"]
     while len(scenes) < 4:
         scenes.append(scenes[-1] if scenes else "居家")
@@ -179,7 +213,8 @@ def build_floor_prompts(task_type: str, info: dict, plan: dict, floors_count: in
     language_hint = info.get("language", "中文")
     text_rule = "如需文字,只使用中文短句" if language_hint != "英文" else "If text is needed, use short English only"
     ref_analysis = info.get("reference_analysis") or {}
-    hero_suffix = _hero_context(info)["hero_suffix"] if task_type == "hero" else ""
+    hero_ctx = (_hero_template_context(info) or _hero_context(info)) if task_type == "hero" else {}
+    hero_suffix = hero_ctx.get("hero_suffix", "")
     ref_hint = ""
     if isinstance(ref_analysis, dict) and ref_analysis:
         ref_bits = [
@@ -314,6 +349,20 @@ def build_image_prompt_en(
         if info.get("hero_text_level") == "无文字":
             facts.append("HERO TEXT BAN: Do not render any text, captions, badges, labels, or typography in the image.")
     if isinstance(ref_analysis, dict) and ref_analysis:
+        hero_template = ref_analysis.get("hero_template") or {}
+        if isinstance(hero_template, dict) and hero_template:
+            facts.append(
+                "TEMPLATE LOCK (highest priority): keep the reference main-image template structure. "
+                f"Template type: {hero_template.get('template_type') or ''}; "
+                f"subject arrangement: {hero_template.get('subject_arrangement') or ref_analysis.get('composition') or ''}; "
+                f"product presentation: {hero_template.get('product_presentation') or ''}; "
+                f"selling-point slots: {_list_text(hero_template.get('selling_point_slots'))}; "
+                f"text density: {hero_template.get('text_slot_level') or ''}; "
+                f"text positions: {_list_text(hero_template.get('text_slot_positions'))}; "
+                f"background constraints: {hero_template.get('background_constraints') or ref_analysis.get('background_type') or ''}."
+            )
+            facts.append("PRODUCT LOCK: replace only the product/model content with this SKU while preserving the garment design from the SKU reference.")
+            facts.append("ALLOWED FLEX: only adjust copy wording, minor lighting, and small background details without changing the template skeleton.")
         ref_bits = [
             str(ref_analysis.get(k) or "")
             for k in ("composition", "layout", "color_tone", "typography", "core_technique")
@@ -547,6 +596,45 @@ PLAN_REFERENCE_PROMPT = """你是资深童装电商美术指导。用户上传�
 - 方案 A 的 style_desc 必须出现 composition / color_tone / typography 三者里至少 2 个原文关键词。
 - 方案 A 的 memory_point 尽量复用 reference_analysis 的 core_technique。
 - 文案语气结合 style_keywords 前 2 个。
+"""
+
+
+PLAN_HERO_TEMPLATE_PROMPT = """你是童装电商主图模板策划。用户上传了参考主图,系统已拆出 hero_template。你的任务不是发散风格,而是基于参考图模板生成 2 套主图方案:
+
+- 方案 A「模板高还原版」推荐:严格继承参考图的构图骨架、主体站位、文字槽位、背景约束和卖点露出方式,只替换成当前商品。
+- 方案 B「模板轻优化版」备选:保留模板骨架,只轻微降低文字密度、增强留白或调整卖点表达。
+
+严格返回 JSON,不要 markdown 包裹。格式:
+{
+  "plans": [
+    {
+      "id": "A",
+      "title": "模板高还原",
+      "subtitle": "按参考图骨架替换商品",
+      "style_desc": "≥30字,明确引用 hero_template 的 template_type/subject_arrangement/background_constraints",
+      "color_scheme": "继承参考图色调并适配商品主色",
+      "floor_logic": "N 张主图逻辑,第1张必须是模板首图复刻",
+      "template_usage": "继承哪些模板结构",
+      "hero_image_logic": "每张主图承担的作用",
+      "selling_points": ["只允许出现在主图文字里的卖点"],
+      "generation_constraints": "构图/文字/背景/模特硬约束",
+      "memory_point": "核心记忆点",
+      "target_audience": "目标客群",
+      "copywriting_tone": "文案语气",
+      "recommended": true
+    },
+    {"id": "B", "recommended": false, ...}
+  ],
+  "expert_suggestion": {
+    "recommended_id": "A",
+    "reasons": ["模板复用:xxx", "商品适配:xxx", "平台转化:xxx"]
+  }
+}
+
+硬性要求:
+- 方案 A 必须继承 hero_template,不能另起一套风格。
+- 不要把详情页楼层逻辑套到主图,每张都是主图/辅图。
+- 主图文字只能来自商品事实、用户补充、hero_template 的卖点槽位,不得编造认证/材质/尺码。
 """
 
 

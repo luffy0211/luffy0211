@@ -217,7 +217,18 @@ REFERENCE_DESCRIBE_PROMPT = """你是资深电商美术指导。用户上传了 
   "background_type": "背景类型(如:室内实景 沙发/墙面;纯白摄影棚;户外自然光)",
   "typography": "字体特征(如:手写体英文+圆润中文;衬线体+极简标签)",
   "core_technique": "1-2 条值得复用的设计手法(如:三模特拼图做首图;笔刷标签突出卖点)",
-  "style_keywords": ["3-5 个关键词,如:甜美少女感、暖灰粉色调、手写体、笔刷标签"]
+  "style_keywords": ["3-5 个关键词,如:甜美少女感、暖灰粉色调、手写体、笔刷标签"],
+  "hero_template": {
+    "template_type": "单品白底 / 单模特 / 双拼 / 三拼 / 场景海报 / 卖点贴片型",
+    "subject_arrangement": "主体数量、主次关系、站位,如:左侧大模特+右侧两张局部图",
+    "product_presentation": "商品呈现方式:平铺 / 上身 / 手持 / 局部特写 / 组合",
+    "selling_point_slots": ["卖点位数量、位置、表现方式,如:右上角笔刷标签写1个卖点"],
+    "text_slot_level": "无字 / 少字 / 中字 / 强文案",
+    "text_slot_positions": ["标题区", "角标", "底栏", "贴片标签"],
+    "model_requirement_guess": "无模特 / 儿童模特 / 不露脸局部 / 多模特",
+    "background_constraints": "纯底/场景/道具密度/留白规则",
+    "visual_taboo_guess": ["不要破坏的模板结构禁忌,如:不要改成复杂拼贴"]
+  }
 }
 不要评论质量,只做客观拆解。如果多张图风格差异大,以第 1 张为主、其他作为补充。"""
 

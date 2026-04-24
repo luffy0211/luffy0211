@@ -4,6 +4,63 @@
 > 最新在顶部。用于下次启动时快速知道"上次做到哪"。
 
 
+## 2026-04-25 04:50
+
+**最后一条 commit**: 4441ae0 feat(hero): add account model library and hero workflow controls (21 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/routers_v2/tasks.py
+  - backend/services_v2/agent_orchestrator.py
+  - backend/services_v2/prompt_builder.py
+  - backend/services_v2/qwen_vision.py
+  - backend/tests/test_prompt_builder.py
+  - frontend/src/components/task/TaskForm.tsx
+  - frontend/src/types/index.ts
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/routers_v2/tasks.py
+   M backend/services_v2/agent_orchestrator.py
+   M backend/services_v2/prompt_builder.py
+   M backend/services_v2/qwen_vision.py
+   M backend/tests/test_prompt_builder.py
+   M frontend/src/components/task/TaskForm.tsx
+   M frontend/src/types/index.ts
+```
+
+---
+
+## 2026-04-25 04:39
+
+**最后一条 commit**: 4441ae0 feat(hero): add account model library and hero workflow controls (10 minutes ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+```
+
+---
+
+## 2026-04-25 04:29
+
+**最后一条 commit**: 4441ae0 feat(hero): add account model library and hero workflow controls (4 seconds ago)
+
+**本次会话改动的文件**:
+  - backend/routers_v2/generate.py
+  - backend/services_v2/agent_orchestrator.py
+  - backend/services_v2/generate_service.py
+  - backend/services_v2/prompt_builder.py
+  - backend/tests/test_prompt_builder.py
+  - frontend/src/components/task/TaskForm.tsx
+  - frontend/src/types/index.ts
+  - JOURNAL.md
+
+---
+
 ## 2026-04-25 04:25
 
 **最后一条 commit**: 72708c5 fix(readiness): don't block on material with no %, don't pre-post optimistic msg (2 hours ago)

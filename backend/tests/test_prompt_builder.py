@@ -184,6 +184,57 @@ def test_build_floor_prompts_platform_and_reference_hints_affect_prompt():
     assert "单模特居中" in res[0]["prompt_cn"]
 
 
+def test_build_floor_prompts_hero_template_drives_first_prompt():
+    info = {
+        **BASIC_INFO,
+        "reference_analysis": {
+            "composition": "左大右小三分屏",
+            "background_type": "暖白棚拍背景",
+            "color_tone": "奶油粉",
+            "hero_template": {
+                "template_type": "三拼卖点贴片型",
+                "subject_arrangement": "左侧大主体,右侧两个细节小窗",
+                "product_presentation": "平铺+细节组合",
+                "selling_point_slots": ["右上角圆角标签", "底部短标题"],
+                "text_slot_level": "少字",
+                "text_slot_positions": ["右上角", "底部"],
+                "background_constraints": "暖白背景,少道具",
+                "visual_taboo_guess": ["不要改成满屏拼贴"],
+            },
+        },
+    }
+    res = pb.build_floor_prompts("hero", info, BASIC_PLAN, floors_count=1)
+    assert "参考图模板高还原首图" in res[0]["prompt_cn"]
+    assert "三拼卖点贴片型" in res[0]["prompt_cn"]
+    assert "左侧大主体" in res[0]["prompt_cn"]
+    assert "右上角圆角标签" in res[0]["prompt_cn"]
+
+
+def test_image_prompt_en_includes_template_lock():
+    info = {
+        **INFO_FLAT,
+        "reference_analysis": {
+            "composition": "单模特居中留白",
+            "background_type": "纯白棚拍",
+            "hero_template": {
+                "template_type": "单模特白底",
+                "subject_arrangement": "模特居中,顶部留白",
+                "product_presentation": "上身展示",
+                "selling_point_slots": ["左上角短标签"],
+                "text_slot_level": "少字",
+                "text_slot_positions": ["左上角"],
+                "background_constraints": "纯白背景",
+            },
+        },
+    }
+    out = pb.build_image_prompt_en("layout brief", info, preserve="strict")
+    assert "TEMPLATE LOCK" in out
+    assert "单模特白底" in out
+    assert "模特居中" in out
+    assert "PRODUCT LOCK" in out
+    assert "ALLOWED FLEX" in out
+
+
 # ---------- build_image_prompt_en ----------
 
 INFO_FLAT = {"prompt_en": "pink cotton outfit", "age_range": "3-6", "input_type": "flat"}

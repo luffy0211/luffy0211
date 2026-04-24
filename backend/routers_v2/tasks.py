@@ -154,6 +154,16 @@ async def create_task(req: TaskCreateReq, user: UserAccount = Depends(get_curren
                     tt = s.get(Task, t.id)
                     settings = json.loads(tt.settings or "{}")
                     settings["reference_analysis"] = analysis
+                    if req.type == "hero" and isinstance(analysis, dict):
+                        hero_template = analysis.get("hero_template") or {}
+                        settings["hero_mode"] = "template_reference"
+                        if hero_template:
+                            text_level = hero_template.get("text_slot_level") or "少字"
+                            model_guess = hero_template.get("model_requirement_guess") or "自动"
+                            settings["hero_text_level"] = "无文字" if text_level == "无字" else "强卖点文字" if text_level == "强文案" else "少量短句"
+                            settings["hero_model_requirement"] = "不要模特" if model_guess == "无模特" else "不要真人脸" if "不露脸" in model_guess else "必须有模特" if "模特" in model_guess else "自动"
+                            settings["hero_visual_taboo"] = "、".join(map(str, hero_template.get("visual_taboo_guess") or []))
+                            settings["hero_template_summary"] = ";".join(str(hero_template.get(k) or "") for k in ("template_type", "subject_arrangement", "background_constraints") if hero_template.get(k))
                     tt.settings = json.dumps(settings, ensure_ascii=False)
                     s.add(tt); s.commit(); s.refresh(tt)
                     t = tt

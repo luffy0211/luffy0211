@@ -78,6 +78,7 @@ export function TaskForm({ defaultType = "detail", onCreated }: Props) {
     if (!productName.trim()) return toast.warning("请填写商品名称");
     if (files.length === 0) return toast.warning("至少上传 1 张商品图");
     if (type === "replica" && refFiles.length === 0) return toast.warning("复刻任务必须上传至少 1 张参考图");
+    if (type === "hero" && refFiles.length === 0) return toast.warning("主图任务请上传 1 张参考模板图");
     submittingRef.current = true;
     setLoading(true);
     try {
@@ -93,11 +94,7 @@ export function TaskForm({ defaultType = "detail", onCreated }: Props) {
       }
       const selectedModelId: number | null | undefined = modelMode === "none" ? null : modelMode === "auto" ? undefined : Number(modelMode);
       const heroSettings = type === "hero" ? {
-        hero_selling_points: heroSellingPoints,
-        hero_first_image_style: heroFirstImageStyle,
-        hero_model_requirement: heroModelRequirement,
-        hero_text_level: heroTextLevel,
-        hero_visual_taboo: heroVisualTaboo,
+        hero_mode: "template_reference",
       } : {};
       const task = await api.createTask({
         type,
@@ -207,27 +204,29 @@ export function TaskForm({ defaultType = "detail", onCreated }: Props) {
                    onChange={(e) => appendFiles(Array.from(e.target.files || []))} />
           </Field>
 
-          <Field label="商品信息">
-            <textarea
-              value={productInfo}
-              onChange={(e) => setProductInfo(e.target.value)}
-              rows={2}
-              placeholder="如:女童装家居服,纯棉,90-140 码"
-              className="w-full rounded-lg border border-[rgba(65,88,208,0.3)] bg-[#f0f2ff] p-2.5 text-sm focus:outline-none focus:border-[#756aff] focus:bg-white"
-            />
-          </Field>
+          {type !== "hero" && (
+            <Field label="商品信息">
+              <textarea
+                value={productInfo}
+                onChange={(e) => setProductInfo(e.target.value)}
+                rows={2}
+                placeholder="如:女童装家居服,纯棉,90-140 码"
+                className="w-full rounded-lg border border-[rgba(65,88,208,0.3)] bg-[#f0f2ff] p-2.5 text-sm focus:outline-none focus:border-[#756aff] focus:bg-white"
+              />
+            </Field>
+          )}
 
-          <Field label="设计要求">
+          <Field label={type === "hero" ? "补充要求(选填)" : "设计要求"}>
             <textarea
               value={designReq}
               onChange={(e) => setDesignReq(e.target.value)}
               rows={2}
-              placeholder="如:使用原图模特,突出柔软质感"
+              placeholder={type === "hero" ? "可不填,AI 会根据参考图模板和商品图先推断" : "如:使用原图模特,突出柔软质感"}
               className="w-full rounded-lg border border-[rgba(65,88,208,0.3)] bg-[#f0f2ff] p-2.5 text-sm focus:outline-none focus:border-[#756aff] focus:bg-white"
             />
           </Field>
 
-          {type === "hero" && (
+          {false && type === "hero" && (
             <div className="rounded-xl border border-[rgba(65,88,208,0.22)] bg-[#f7f8ff] p-3 space-y-3">
               <div>
                 <div className="text-sm font-semibold text-neutral-800">主图专属策略</div>
@@ -338,7 +337,7 @@ export function TaskForm({ defaultType = "detail", onCreated }: Props) {
             </Field>
           </div>
 
-          <Field label={type === "replica" ? "参考图(复刻必填)" : "参考图(选填)"}>
+          <Field label={type === "replica" ? "参考图(复刻必填)" : type === "hero" ? "参考模板图(主图必填)" : "参考图(选填)"}>
             <div
               onClick={() => refRef.current?.click()}
               onDragOver={(e) => e.preventDefault()}
@@ -355,7 +354,7 @@ export function TaskForm({ defaultType = "detail", onCreated }: Props) {
             </div>
             <div className="flex items-center justify-between mt-2">
               <div className="text-[11px] text-neutral-500">已上传 {refFiles.length} / 5 张</div>
-              <div className="text-[10px] text-neutral-400">≤20MB,建议上传历史转化效果好的详情页</div>
+              <div className="text-[10px] text-neutral-400">{type === "hero" ? "上传想参考的爆款主图,AI 会先拆模板" : "≤20MB,建议上传历史转化效果好的详情页"}</div>
             </div>
             {refFiles.length > 0 && (
               <div className="mt-2 flex flex-wrap gap-2">
