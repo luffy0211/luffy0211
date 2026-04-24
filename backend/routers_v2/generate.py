@@ -72,8 +72,24 @@ async def start_generation(req: GenerateAllReq):
     except Exception as e:
         raise HTTPException(502, f"图像服务连接失败: {type(e).__name__}: {str(e)[:200]}")
 
-    # 探活通过 → 后台启动真正的生成
-    asyncio.create_task(generate_service.generate_all_floors(req.task_id, model=req.model))
+    # 探活通过 → 后台启动真正的生成。加 done-callback 处理未捕获异常,
+    # 确保就算 generate_all_floors 抛错,task 状态也被正确标记为 failed。
+    async def _run_and_mark(task_id: int, model):
+        try:
+            await generate_service.generate_all_floors(task_id, model=model)
+        except Exception as ex:
+            print(f"[generate.start] task {task_id} 后台生成异常: {type(ex).__name__}: {ex}")
+            try:
+                from services_v2.db import Task, get_session
+                with get_session() as s:
+                    t = s.get(Task, task_id)
+                    if t and t.status == "generating":
+                        t.status = "failed"
+                        s.add(t); s.commit()
+            except Exception:
+                pass
+
+    asyncio.create_task(_run_and_mark(req.task_id, req.model))
     return {"ok": True, "started": True, "message": "图像服务就绪,已开始生成(预计 4-10 分钟)"}
 
 
@@ -91,13 +107,8 @@ async def regenerate(req: RegenerateReq):
             s.add(f); s.commit(); s.refresh(f)
         floor_copy = Floor(**{c.name: getattr(f, c.name) for c in Floor.__table__.columns})
 
-    import os as _os
-    UPLOAD_DIR = _os.path.join(_os.path.dirname(_os.path.dirname(__file__)), "uploads")
-    ref_images = [
-        _os.path.join(UPLOAD_DIR, uid)
-        for uid in upload_ids
-        if _os.path.isfile(_os.path.join(UPLOAD_DIR, uid))
-    ]
+    from utils.path_safety import safe_upload_path
+    ref_images = [p for p in (safe_upload_path(uid) for uid in upload_ids) if p]
     v = await generate_service._generate_one_floor(floor_copy, info, ref_images=ref_images, model=req.model)
     return {"ok": True, "variant": {"id": v.id, "image_url": v.image_url, "quality_score": v.quality_score}}
 
@@ -116,13 +127,8 @@ async def edit_variant(req: EditReq):
         s.add(f); s.commit(); s.refresh(f)
         floor_copy = Floor(**{c.name: getattr(f, c.name) for c in Floor.__table__.columns})
 
-    import os as _os
-    UPLOAD_DIR = _os.path.join(_os.path.dirname(_os.path.dirname(__file__)), "uploads")
-    ref_images = [
-        _os.path.join(UPLOAD_DIR, uid)
-        for uid in upload_ids
-        if _os.path.isfile(_os.path.join(UPLOAD_DIR, uid))
-    ]
+    from utils.path_safety import safe_upload_path
+    ref_images = [p for p in (safe_upload_path(uid) for uid in upload_ids) if p]
     new_v = await generate_service._generate_one_floor(floor_copy, info, ref_images=ref_images)
     return {"ok": True, "variant": {"id": new_v.id, "image_url": new_v.image_url, "quality_score": new_v.quality_score}}
 

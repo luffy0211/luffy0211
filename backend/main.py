@@ -40,19 +40,30 @@ async def lifespan(app: FastAPI):
     # 它们的后台协程已随进程死去,不会再推进。把它们回滚到 confirmed,
     # 用户可以重新点"开始生成"而不会永远卡住。
     try:
-        from services_v2.db import Task, Variant, get_session
+        from services_v2.db import Floor, Task, Variant, get_session
         from sqlmodel import select
         with get_session() as s:
             stuck = s.exec(select(Task).where(Task.status == "generating")).all()
+            stuck_ids = [t.id for t in stuck]
             for t in stuck:
                 t.status = "confirmed"
                 s.add(t)
                 print(f"[startup] 回滚僵尸任务 #{t.id} ({t.title}): generating -> confirmed")
-            # 顺带清理这些任务上没写完的 preview variants
-            for t in stuck:
-                prevs = s.exec(select(Variant).where(Variant.image_url == "")).all()
-                for v in prevs:
-                    s.delete(v)
+            # 只清理这些 stuck task 的楼层上的空 variants(fatal error 标记 + preview 临时图)
+            # 绝不动别的任务的 fatal variants,那是用户可见的失败记录
+            if stuck_ids:
+                floor_ids = [f.id for f in s.exec(
+                    select(Floor).where(Floor.task_id.in_(stuck_ids))
+                ).all()]
+                if floor_ids:
+                    empties = s.exec(
+                        select(Variant).where(
+                            Variant.floor_id.in_(floor_ids),
+                            Variant.image_url == ""
+                        )
+                    ).all()
+                    for v in empties:
+                        s.delete(v)
             if stuck:
                 s.commit()
                 print(f"[startup] 已回滚 {len(stuck)} 个僵尸任务")
@@ -111,23 +122,35 @@ app.add_middleware(
 )
 
 
+def _scrub_secrets(s: str) -> str:
+    """从异常消息里剥离 API key / bearer token / 长密钥,防止 500 response 回传到前端时泄漏。"""
+    import re
+    if not s:
+        return s
+    # Bearer / Authorization tokens
+    s = re.sub(r"(?i)(authorization:\s*bearer\s+)\S+", r"\1***REDACTED***", s)
+    s = re.sub(r"(?i)(bearer\s+)[A-Za-z0-9\-_\.]{8,}", r"\1***", s)
+    # sk-xxxx 样式密钥
+    s = re.sub(r"sk-[A-Za-z0-9]{16,}", "sk-***REDACTED***", s)
+    # Authorization 头原文 (curl_cffi/httpx 某些异常会带)
+    s = re.sub(r"(?i)'authorization':\s*'[^']+'", "'authorization': '***'", s)
+    return s
+
+
 @app.exception_handler(Exception)
 async def global_exception_handler(request: Request, exc: Exception):
     traceback.print_exc()
+    exc_type = type(exc).__name__
+    msg = _scrub_secrets(str(exc))[:500]
     # 飞书通知未捕获异常
     from services.notification_service import notify_task_failed
     try:
-        await notify_task_failed(
-            "后端异常",
-            f"{type(exc).__name__}: {str(exc)[:200]}",
-            f"路径: {request.url.path}",
-        )
+        await notify_task_failed("后端异常", f"{exc_type}: {msg[:200]}", f"路径: {request.url.path}")
     except Exception:
         pass
-    # Always expose error details (tool is internal, not public-facing)
     return JSONResponse(
         status_code=500,
-        content={"detail": str(exc), "type": type(exc).__name__},
+        content={"detail": msg, "type": exc_type},
     )
 
 

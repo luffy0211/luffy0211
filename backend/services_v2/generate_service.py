@@ -230,11 +230,8 @@ async def generate_all_floors(task_id: int, model: Optional[str] = None) -> dict
         info = json.loads(task.product_info or "{}")
         # 载入原商品 SKU 图作为参考,强约束保留原衣服样式
         upload_ids = json.loads(task.upload_ids or "[]")
-        ref_images = [
-            os.path.join(UPLOAD_DIR, uid)
-            for uid in upload_ids
-            if os.path.isfile(os.path.join(UPLOAD_DIR, uid))
-        ]
+        from utils.path_safety import safe_upload_path
+        ref_images = [p for p in (safe_upload_path(uid) for uid in upload_ids) if p]
 
     results = await asyncio.gather(
         *[_generate_one_floor_safe(f, info, ref_images=ref_images, model=model) for f in floors],

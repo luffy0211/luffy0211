@@ -86,9 +86,8 @@ async def create_task(req: TaskCreateReq):
 
     # 异步反推(阻塞等待,让前端拿到 product_info)
     if req.upload_ids:
-        import os
-        UPLOAD_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "uploads")
-        paths = [os.path.join(UPLOAD_DIR, uid) for uid in req.upload_ids if os.path.isfile(os.path.join(UPLOAD_DIR, uid))]
+        from utils.path_safety import safe_upload_path
+        paths = [p for p in (safe_upload_path(uid) for uid in req.upload_ids) if p]
         if paths:
             try:
                 info = await qwen_vision.describe_product(paths)
@@ -103,9 +102,8 @@ async def create_task(req: TaskCreateReq):
     # 参考图结构拆解(hero/detail 场景,提供"高还原复刻版"依据)
     ref_ids = (req.settings or {}).get("reference_ids") or []
     if ref_ids:
-        import os
-        UPLOAD_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "uploads")
-        ref_paths = [os.path.join(UPLOAD_DIR, r) for r in ref_ids if os.path.isfile(os.path.join(UPLOAD_DIR, r))]
+        from utils.path_safety import safe_upload_path
+        ref_paths = [p for p in (safe_upload_path(r) for r in ref_ids) if p]
         if ref_paths:
             try:
                 analysis = await qwen_vision.describe_reference(ref_paths)
@@ -137,7 +135,8 @@ async def get_task(task_id: int):
         if not t:
             raise HTTPException(404, "任务不存在")
         floors = s.exec(select(Floor).where(Floor.task_id == task_id).order_by(Floor.order)).all()
-        variants = s.exec(select(Variant)).all()
+        floor_ids = [f.id for f in floors]
+        variants = s.exec(select(Variant).where(Variant.floor_id.in_(floor_ids))).all() if floor_ids else []
         vmap: dict = {}
         for v in variants:
             vmap.setdefault(v.floor_id, []).append(v)
@@ -213,11 +212,16 @@ async def reorder_floors(task_id: int, payload: dict):
 
 @router.patch("/{task_id}/variant/{variant_id}/current")
 async def set_current_variant(task_id: int, variant_id: int):
-    """切换楼层当前显示的变体。"""
+    """切换楼层当前显示的变体。必须验证该 variant 确实属于 task_id 的某个 floor,
+    否则任何人可以传任意 variant_id 改别人任务的状态。"""
     with get_session() as s:
         v = s.get(Variant, variant_id)
         if not v:
             raise HTTPException(404, "变体不存在")
+        # 验证 variant → floor → task 归属链
+        floor = s.get(Floor, v.floor_id)
+        if not floor or floor.task_id != task_id:
+            raise HTTPException(403, "变体不属于该任务")
         siblings = s.exec(select(Variant).where(Variant.floor_id == v.floor_id)).all()
         for sv in siblings:
             sv.is_current = (sv.id == variant_id)
@@ -243,9 +247,11 @@ async def export_task(task_id: int):
             raise HTTPException(404, "任务不存在")
         floors = s.exec(select(Floor).where(Floor.task_id == task_id).order_by(Floor.order)).all()
         msgs = s.exec(select(Message).where(Message.task_id == task_id).order_by(Message.id)).all()
+        floor_ids = [f.id for f in floors]
         vmap: dict = {}
-        for v in s.exec(select(Variant)).all():
-            vmap.setdefault(v.floor_id, []).append(v)
+        if floor_ids:
+            for v in s.exec(select(Variant).where(Variant.floor_id.in_(floor_ids))).all():
+                vmap.setdefault(v.floor_id, []).append(v)
 
         payload = {
             "export_version": 1,
@@ -318,12 +324,12 @@ async def download_zip(task_id: int):
             raise HTTPException(404, "任务不存在")
         floors = s.exec(select(Floor).where(Floor.task_id == task_id).order_by(Floor.order)).all()
         file_map: list = []
-        root = os.path.dirname(os.path.dirname(__file__))
+        from utils.path_safety import safe_output_path
         for f in floors:
             vs = s.exec(select(Variant).where(Variant.floor_id == f.id, Variant.is_current == True)).all()
             for v in vs:
-                p = os.path.join(root, v.image_url.lstrip("/"))
-                if os.path.isfile(p):
+                p = safe_output_path(v.image_url)
+                if p:
                     arc = f"{f.order:02d}_{f.name}{os.path.splitext(p)[1]}"
                     file_map.append((p, arc))
 
@@ -355,13 +361,13 @@ async def get_long_image(task_id: int):
         if not t:
             raise HTTPException(404, "任务不存在")
         floors = s.exec(select(Floor).where(Floor.task_id == task_id).order_by(Floor.order)).all()
-        root = _os.path.dirname(_os.path.dirname(__file__))
+        from utils.path_safety import safe_output_path
         paths = []
         for f in floors:
             vs = s.exec(select(Variant).where(Variant.floor_id == f.id, Variant.is_current == True)).all()
             for v in vs:
-                p = _os.path.join(root, v.image_url.lstrip("/"))
-                if _os.path.isfile(p):
+                p = safe_output_path(v.image_url)
+                if p:
                     paths.append(p)
 
     if not paths:
