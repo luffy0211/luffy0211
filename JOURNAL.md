@@ -4,6 +4,19 @@
 > 最新在顶部。用于下次启动时快速知道"上次做到哪"。
 
 
+## 2026-04-25 01:57
+
+**最后一条 commit**: 8e96520 fix(backend): P1 backend batch — qwen vision perf + prompt accumulation bug (14 seconds ago)
+
+**本次会话改动的文件**:
+  - backend/main.py
+  - backend/routers_v2/generate.py
+  - backend/services_v2/db.py
+  - backend/services_v2/qwen_vision.py
+  - JOURNAL.md
+
+---
+
 ## 2026-04-25 01:54
 
 **最后一条 commit**: 6c3169e fix(backend): P1 ops batch — WAL mode + CORS hardening + journald/default nginx (43 seconds ago)

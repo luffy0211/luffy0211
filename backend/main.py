@@ -91,14 +91,18 @@ async def lifespan(app: FastAPI):
 
 
 def _cleanup_old_files(directory: str, max_age_days: int = 7):
-    """Delete files older than max_age_days from a directory."""
+    """Recursively delete files older than max_age_days from a directory.
+    os.walk 遍历所有子目录(skus/ models/ backgrounds/ outputs/task_xxx/ 等)。
+    """
     if not os.path.isdir(directory):
         return
     cutoff = time.time() - max_age_days * 86400
     count = 0
-    for filename in os.listdir(directory):
-        filepath = os.path.join(directory, filename)
-        if os.path.isfile(filepath) and filename != ".gitkeep":
+    for root, _dirs, files in os.walk(directory):
+        for filename in files:
+            if filename == ".gitkeep":
+                continue
+            filepath = os.path.join(root, filename)
             try:
                 if os.path.getmtime(filepath) < cutoff:
                     os.remove(filepath)

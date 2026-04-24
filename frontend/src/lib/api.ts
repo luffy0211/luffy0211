@@ -11,13 +11,44 @@ export function apiUrl(path: string): string {
   return `${API_BASE}${path.startsWith("/") ? path : `/${path}`}`;
 }
 
-async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const r = await fetch(apiUrl(url), {
-    ...init,
-    headers: { "Content-Type": "application/json", ...(init?.headers || {}) },
-  });
-  if (!r.ok) throw new Error((await r.text()) || `HTTP ${r.status}`);
-  return r.json();
+export class ApiError extends Error {
+  status: number;
+  body: string;
+  constructor(status: number, body: string, message?: string) {
+    super(message || body || `HTTP ${status}`);
+    this.name = "ApiError";
+    this.status = status;
+    this.body = body;
+  }
+  /** 友好展示:DMX/Qwen 上游错误时抽出中文提示,避免把整串 JSON 糊到 alert 里 */
+  get friendly(): string {
+    const b = this.body || "";
+    if (/insufficient_user_quota|余额不足|配额/.test(b)) return "上游 API 额度不足,请联系管理员充值";
+    if (/rate.?limit|429/.test(b)) return "调用过于频繁,请稍候再试";
+    if (this.status === 504) return "上游服务响应超时,请重试";
+    if (this.status >= 500) return `服务异常 (${this.status}),请稍后重试`;
+    // 截断 200 字符,避免把 html/stack 全糊出来
+    return b.slice(0, 200) || `HTTP ${this.status}`;
+  }
+}
+
+async function fetchJson<T>(url: string, init?: RequestInit, timeoutMs = 60000): Promise<T> {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    const r = await fetch(apiUrl(url), {
+      ...init,
+      signal: init?.signal ?? ctrl.signal,
+      headers: { "Content-Type": "application/json", ...(init?.headers || {}) },
+    });
+    if (!r.ok) {
+      const text = await r.text();
+      throw new ApiError(r.status, text);
+    }
+    return r.json();
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export async function uploadImage(file: File, category: string = "skus"): Promise<{ id: string; url: string }> {
