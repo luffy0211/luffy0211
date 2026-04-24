@@ -4,6 +4,390 @@
 > 最新在顶部。用于下次启动时快速知道"上次做到哪"。
 
 
+## 2026-04-24 08:05
+
+**最后一条 commit**: 1fb941b fix(image): disable stream+refs combo, retry edits, lower concurrency (26 seconds ago)
+
+**本次会话改动的文件**:
+  - backend/services_v2/generate_service.py
+  - backend/services_v2/image_service.py
+
+**未提交改动**:
+```
+   M JOURNAL.md
+```
+
+---
+
+## 2026-04-24 07:46
+
+**最后一条 commit**: ec998d5 fix(plan_floors): cascade-delete Variants when rebuilding floors (27 seconds ago)
+
+**本次会话改动的文件**:
+  - .pytest_cache/README.md
+  - backend/routers_v2/tasks.py
+  - backend/services_v2/agent_orchestrator.py
+  - backend/services_v2/generate_service.py
+  - backend/services_v2/prompt_builder.py
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+```
+
+---
+
+## 2026-04-24 07:39
+
+**最后一条 commit**: d3a7ff3 feat(agent): reference-aware planning — 2 plans (A 复刻 / B 简约) when refs uploaded (2 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/routers_v2/tasks.py
+  - backend/services_v2/agent_orchestrator.py
+  - backend/services_v2/prompt_builder.py
+  - backend/services_v2/qwen_vision.py
+  - frontend/src/components/task/TaskForm.tsx
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+```
+
+---
+
+## 2026-04-24 07:38
+
+**最后一条 commit**: d3a7ff3 feat(agent): reference-aware planning — 2 plans (A 复刻 / B 简约) when refs uploaded (39 seconds ago)
+
+**本次会话改动的文件**:
+  - backend/routers_v2/tasks.py
+  - backend/services_v2/agent_orchestrator.py
+  - backend/services_v2/prompt_builder.py
+  - backend/services_v2/qwen_vision.py
+  - frontend/src/components/task/TaskForm.tsx
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+```
+
+---
+
+## 2026-04-24 07:34
+
+**最后一条 commit**: df0e7d3 feat(form): hero/replica UX — multi ref-image, type-aware labels, replica required ref (30 seconds ago)
+
+**本次会话改动的文件**:
+  - backend/services_v2/agent_orchestrator.py
+  - backend/tests/test_agent_localize.py
+  - frontend/src/components/task/TaskForm.tsx
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+```
+
+---
+
+## 2026-04-24 07:29
+
+**最后一条 commit**: bee3656 feat(agent): task-type-aware prompts — hero/replica no longer ask detail-page questions (12 seconds ago)
+
+**本次会话改动的文件**:
+  - backend/services_v2/agent_orchestrator.py
+  - backend/services_v2/generate_service.py
+  - backend/tests/test_agent_localize.py
+  - frontend/src/components/gallery/FloorGallery.tsx
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+```
+
+---
+
+## 2026-04-24 07:22
+
+**最后一条 commit**: ba93872 feat: per-floor 5min timeout + error-variant + UI fail state (22 seconds ago)
+
+**本次会话改动的文件**:
+  - backend/services_v2/generate_service.py
+  - frontend/src/components/gallery/FloorGallery.tsx
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+```
+
+---
+
+## 2026-04-24 07:19
+
+**最后一条 commit**: fcc1531 fix(agent): auto-trigger generatePlans when assistant announces it (8 minutes ago)
+
+**本次会话改动的文件**:
+  - frontend/src/components/agent/AgentChat.tsx
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+```
+
+---
+
+## 2026-04-24 07:11
+
+**最后一条 commit**: fcc1531 fix(agent): auto-trigger generatePlans when assistant announces it (19 seconds ago)
+
+**本次会话改动的文件**:
+  - frontend/src/components/agent/AgentChat.tsx
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+```
+
+---
+
+## 2026-04-24 07:02
+
+**最后一条 commit**: 3608d28 fix(image_service): migrate from files= to CurlMime — unblocks all edits (31 seconds ago)
+
+**本次会话改动的文件**:
+  - backend/services_v2/image_service.py
+
+**未提交改动**:
+```
+   M JOURNAL.md
+```
+
+---
+
+## 2026-04-24 06:47
+
+**最后一条 commit**: ae49239 test(backend): 23 unit tests for services_v2/prompt_builder (2 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/main.py
+  - backend/tests/test_prompt_builder.py
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+```
+
+---
+
+## 2026-04-24 06:46
+
+**最后一条 commit**: ae49239 test(backend): 23 unit tests for services_v2/prompt_builder (64 seconds ago)
+
+**本次会话改动的文件**:
+  - backend/main.py
+  - backend/tests/test_prompt_builder.py
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+```
+
+---
+
+## 2026-04-24 06:46
+
+**最后一条 commit**: ae49239 test(backend): 23 unit tests for services_v2/prompt_builder (10 seconds ago)
+
+**本次会话改动的文件**:
+  - backend/main.py
+  - backend/tests/test_prompt_builder.py
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+```
+
+---
+
+## 2026-04-24 06:43
+
+**最后一条 commit**: 2dbcf07 fix(main): correct Qwen startup log — 百炼 DashScope, not 硅基流动 (5 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/main.py
+  - frontend/src/components/gallery/FloorGallery.tsx
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+```
+
+---
+
+## 2026-04-24 06:42
+
+**最后一条 commit**: 2dbcf07 fix(main): correct Qwen startup log — 百炼 DashScope, not 硅基流动 (4 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/main.py
+  - backend/routers_v2/tasks.py
+  - frontend/src/components/gallery/FloorGallery.tsx
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+```
+
+---
+
+## 2026-04-24 06:38
+
+**最后一条 commit**: 2dbcf07 fix(main): correct Qwen startup log — 百炼 DashScope, not 硅基流动 (10 seconds ago)
+
+**本次会话改动的文件**:
+  - backend/main.py
+  - backend/routers_v2/tasks.py
+  - frontend/src/components/gallery/FloorGallery.tsx
+  - frontend/src/lib/api.ts
+  - frontend/src/__tests__/api.test.ts
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+```
+
+---
+
+## 2026-04-24 06:37
+
+**最后一条 commit**: 18b030b feat(tasks): GET /api/tasks/{id}/export + UI button (2 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/routers_v2/tasks.py
+  - frontend/src/components/gallery/FloorGallery.tsx
+  - frontend/src/lib/api.ts
+  - frontend/src/__tests__/api.test.ts
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+```
+
+---
+
+## 2026-04-24 06:35
+
+**最后一条 commit**: 18b030b feat(tasks): GET /api/tasks/{id}/export + UI button (10 seconds ago)
+
+**本次会话改动的文件**:
+  - backend/routers_v2/tasks.py
+  - frontend/src/components/gallery/FloorGallery.tsx
+  - frontend/src/lib/api.ts
+  - frontend/src/__tests__/api.test.ts
+  - frontend/src/__tests__/store.test.ts
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+```
+
+---
+
+## 2026-04-24 06:32
+
+**最后一条 commit**: a5e1c24 test(frontend): rewrite store + api tests for v2; fix agentChat 4xx retry bug (2 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/routers_v2/agent.py
+  - frontend/src/lib/api.ts
+  - frontend/src/__tests__/api.test.ts
+  - frontend/src/__tests__/store.test.ts
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+```
+
+---
+
+## 2026-04-24 06:31
+
+**最后一条 commit**: a5e1c24 test(frontend): rewrite store + api tests for v2; fix agentChat 4xx retry bug (66 seconds ago)
+
+**本次会话改动的文件**:
+  - backend/routers_v2/agent.py
+  - frontend/src/lib/api.ts
+  - frontend/src/__tests__/api.test.ts
+  - frontend/src/__tests__/store.test.ts
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+```
+
+---
+
+## 2026-04-24 06:31
+
+**最后一条 commit**: a5e1c24 test(frontend): rewrite store + api tests for v2; fix agentChat 4xx retry bug (12 seconds ago)
+
+**本次会话改动的文件**:
+  - backend/routers_v2/agent.py
+  - frontend/src/lib/api.ts
+  - frontend/src/__tests__/api.test.ts
+  - frontend/src/__tests__/store.test.ts
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+```
+
+---
+
+## 2026-04-24 06:26
+
+**最后一条 commit**: d949da3 fix+feat: status.js v2 keys + agentChat exponential-backoff retry (19 seconds ago)
+
+**本次会话改动的文件**:
+  - backend/routers_v2/agent.py
+  - frontend/src/lib/api.ts
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+```
+
+---
+
+## 2026-04-24 06:21
+
+**最后一条 commit**: 051216f docs+tools: CLAUDE.md auto-invocation matrix, STATUS/JOURNAL, project skills (8 seconds ago)
+
+**本次会话改动的文件**:
+  - .claude/settings.local.json
+  - JOURNAL.md
+
+---
+
 ## 2026-04-24 06:17
 
 **最后一条 commit**: 075878d P2-#12: fetchWithRetry — timeout + exponential backoff for AI endpoints (2 days ago)
