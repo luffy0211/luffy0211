@@ -339,12 +339,15 @@ function FloorCard({
   useEffect(() => {
     if (!hover || floor.variants.length < 2) return;
     const onKey = (e: KeyboardEvent) => {
+      // 焦点在 input/textarea/contenteditable 时不抢方向键
+      const ae = document.activeElement as HTMLElement | null;
+      if (ae && (ae.tagName === "INPUT" || ae.tagName === "TEXTAREA" || ae.isContentEditable)) return;
       if (e.key === "ArrowLeft") { e.preventDefault(); handleSwitchByOffset(-1); }
       else if (e.key === "ArrowRight") { e.preventDefault(); handleSwitchByOffset(1); }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [hover, floor.variants, current?.id]);
+  }, [hover, floor.variants, current?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function handleRegen() {
     setBusy(true);

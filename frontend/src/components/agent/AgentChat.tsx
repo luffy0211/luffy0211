@@ -21,9 +21,23 @@ export function AgentChat({ task, onTaskUpdate, onStartGenerate }: Props) {
   const [confirming, setConfirming] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
 
+  // 只在切换任务时全量重置,避免流式过程中父组件刷新 task.messages 冲掉正在流的气泡
   useEffect(() => {
     setMessages((task.messages || []).map((m) => ({ role: m.role, content: m.content })));
-  }, [task.id, task.messages?.length]);
+  }, [task.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // 任务切回来时也刷一次(处理任务后台完成时的最终消息)—— 仅在不在流式时
+  useEffect(() => {
+    if (streaming) return;
+    const server = task.messages || [];
+    setMessages((prev) => {
+      // 若本地气泡数小于服务端,取服务端(覆盖);否则保留本地(流式中)
+      if (server.length >= prev.length) {
+        return server.map((m) => ({ role: m.role, content: m.content }));
+      }
+      return prev;
+    });
+  }, [task.messages?.length, streaming]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
@@ -38,12 +52,22 @@ export function AgentChat({ task, onTaskUpdate, onStartGenerate }: Props) {
     setInput("");
 
     // 智能触发:用户在 collecting 阶段说"继续"/"生成方案",自动生成 3 方案
-    const triggerPlan =
-      task.status === "collecting" &&
-      plans.length === 0 &&
-      /^(继续|go|生成方案|ok|好|是的|可以|没问题)[\s,。!]*$/i.test(userMsg);
+    // 用正则先筛,命中后再用 getTask() 拉最新状态判断(避免闭包里的 task.status/plans 过期)
+    const maybeTrigger = /^(继续|go|生成方案|ok|好|是的|可以|没问题)[\s,。!]*$/i.test(userMsg);
 
     setMessages((prev) => [...prev, { role: "user", content: userMsg }]);
+
+    let triggerPlan = false;
+    if (maybeTrigger) {
+      try {
+        const fresh = await api.getTask(task.id);
+        triggerPlan =
+          fresh.status === "collecting" &&
+          (fresh.plans?.plans?.length || 0) === 0;
+      } catch {
+        triggerPlan = task.status === "collecting" && plans.length === 0;
+      }
+    }
 
     if (triggerPlan) {
       setMessages((prev) => [...prev, { role: "assistant", content: "好的,我来为您生成 3 套创意方案,请稍候…" }]);

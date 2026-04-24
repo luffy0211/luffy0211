@@ -127,6 +127,8 @@ export async function agentChat(
       // Client error (4xx): no retry
       const status = (err as { status?: number })?.status;
       if (typeof status === "number" && status >= 400 && status < 500) throw err;
+      // 已经收到过内容的话,重试会导致重复文本 → 直接抛错让用户看到部分结果
+      if (receivedAny) throw err;
       attempt += 1;
       if (attempt > MAX_RETRIES) throw err;
       const backoff = Math.min(8000, 500 * 2 ** (attempt - 1));

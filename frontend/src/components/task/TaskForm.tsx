@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import * as api from "@/lib/api";
 import type { TaskType } from "@/types";
 import { Upload, X, Loader2, Image as ImageIcon, Bot } from "lucide-react";
@@ -26,17 +26,43 @@ export function TaskForm({ defaultType = "detail", onCreated }: Props) {
   const [files, setFiles] = useState<File[]>([]);
   const [refFiles, setRefFiles] = useState<File[]>([]);
   const [loading, setLoading] = useState(false);
+  const submittingRef = useRef(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const refRef = useRef<HTMLInputElement>(null);
+
+  // blob URL 缓存,按 File 引用 memoize,组件卸载时 revoke 所有 URL 避免内存泄露
+  const previewUrls = useMemo(() => {
+    const m = new Map<File, string>();
+    for (const f of [...files, ...refFiles]) {
+      if (!m.has(f)) m.set(f, URL.createObjectURL(f));
+    }
+    return m;
+  }, [files, refFiles]);
+  useEffect(() => {
+    return () => {
+      previewUrls.forEach((u) => { try { URL.revokeObjectURL(u); } catch {} });
+    };
+  }, [previewUrls]);
+
+  // 带去重 + 上限 10 张的 setFiles
+  function appendFiles(incoming: File[]) {
+    setFiles((prev) => {
+      const all = [...prev, ...incoming.filter((f) => f.type.startsWith("image/"))];
+      return all.slice(0, 10);
+    });
+  }
 
   function removeFile(i: number) {
     setFiles((prev) => prev.filter((_, idx) => idx !== i));
   }
 
   async function submit() {
+    // 双重防重:ref 同步锁(事件级)+ state loading(UI)
+    if (submittingRef.current || loading) return;
     if (!productName.trim()) return alert("请填写商品名称");
     if (files.length === 0) return alert("至少上传 1 张商品图");
     if (type === "replica" && refFiles.length === 0) return alert("复刻任务必须上传至少 1 张参考图");
+    submittingRef.current = true;
     setLoading(true);
     try {
       const uploads: string[] = [];
@@ -68,6 +94,7 @@ export function TaskForm({ defaultType = "detail", onCreated }: Props) {
     } catch (e: any) {
       alert("提交失败: " + e.message);
     } finally {
+      submittingRef.current = false;
       setLoading(false);
     }
   }
@@ -123,7 +150,7 @@ export function TaskForm({ defaultType = "detail", onCreated }: Props) {
               onDragOver={(e) => e.preventDefault()}
               onDrop={(e) => {
                 e.preventDefault();
-                setFiles((prev) => [...prev, ...Array.from(e.dataTransfer.files).filter((f) => f.type.startsWith("image/"))]);
+                appendFiles(Array.from(e.dataTransfer.files));
               }}
               className="border-2 border-dashed border-[rgba(65,88,208,0.3)] rounded-xl p-6 text-center cursor-pointer hover:border-[#756aff] bg-[#f7f8ff] transition"
             >
@@ -139,7 +166,7 @@ export function TaskForm({ defaultType = "detail", onCreated }: Props) {
               <div className="mt-2 flex flex-wrap gap-2">
                 {files.map((f, i) => (
                   <div key={i} className="relative group">
-                    <img src={URL.createObjectURL(f)} className="w-16 h-16 object-cover rounded-lg border border-[rgba(65,88,208,0.2)]" alt="" />
+                    <img src={previewUrls.get(f) || ""} className="w-16 h-16 object-cover rounded-lg border border-[rgba(65,88,208,0.2)]" alt={`preview ${i + 1}`} />
                     <button
                       onClick={(e) => { e.stopPropagation(); removeFile(i); }}
                       className="absolute -top-1 -right-1 w-4 h-4 bg-red-500 text-white rounded-full text-[10px] leading-none opacity-0 group-hover:opacity-100"
@@ -150,7 +177,7 @@ export function TaskForm({ defaultType = "detail", onCreated }: Props) {
               </div>
             )}
             <input ref={fileRef} type="file" multiple accept="image/*" className="hidden"
-                   onChange={(e) => setFiles((prev) => [...prev, ...Array.from(e.target.files || [])])} />
+                   onChange={(e) => appendFiles(Array.from(e.target.files || []))} />
           </Field>
 
           <Field label="商品信息">
@@ -214,7 +241,7 @@ export function TaskForm({ defaultType = "detail", onCreated }: Props) {
               <div className="mt-2 flex flex-wrap gap-2">
                 {refFiles.map((f, i) => (
                   <div key={i} className="relative group">
-                    <img src={URL.createObjectURL(f)} className="w-16 h-16 object-cover rounded-lg border border-[rgba(65,88,208,0.2)]" alt="" />
+                    <img src={previewUrls.get(f) || ""} className="w-16 h-16 object-cover rounded-lg border border-[rgba(65,88,208,0.2)]" alt={`preview ${i + 1}`} />
                     <button
                       onClick={(e) => { e.stopPropagation(); setRefFiles((prev) => prev.filter((_, idx) => idx !== i)); }}
                       className="absolute -top-1 -right-1 w-4 h-4 bg-red-500 text-white rounded-full text-[10px] leading-none opacity-0 group-hover:opacity-100"

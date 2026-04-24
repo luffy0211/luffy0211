@@ -4,6 +4,79 @@
 > 最新在顶部。用于下次启动时快速知道"上次做到哪"。
 
 
+## 2026-04-25 01:25
+
+**最后一条 commit**: ef55eec fix(ui): confirm->generate flow no longer needs page reload (17 seconds ago)
+
+**本次会话改动的文件**:
+  - backend/services_v2/generate_service.py
+  - backend/services_v2/prompt_builder.py
+  - backend/services_v2/qwen_vision.py
+  - frontend/src/app/page.tsx
+  - frontend/src/components/agent/AgentChat.tsx
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+```
+
+---
+
+## 2026-04-25 01:23
+
+**最后一条 commit**: 35cef4a feat(prompt): merge truth from Qwen-VL + user form + chat; hard-lock facts into image prompt (25 seconds ago)
+
+**本次会话改动的文件**:
+  - backend/services_v2/generate_service.py
+  - backend/services_v2/prompt_builder.py
+  - backend/services_v2/qwen_vision.py
+  - frontend/src/app/page.tsx
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+```
+
+---
+
+## 2026-04-25 01:15
+
+**最后一条 commit**: ed700cd feat(ui): decouple new-task form from currentTask so existing tasks keep running (16 seconds ago)
+
+**本次会话改动的文件**:
+  - frontend/src/app/page.tsx
+
+**未提交改动**:
+```
+   M JOURNAL.md
+```
+
+---
+
+## 2026-04-25 00:52
+
+**最后一条 commit**: 02c2ab2 fix(prompt): enforce user-specified size range on spec chart layer (30 seconds ago)
+
+**本次会话改动的文件**:
+  - backend/services_v2/generate_service.py
+  - backend/services_v2/prompt_builder.py
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+```
+
+---
+
+## 2026-04-25 00:49
+
+**最后一条 commit**: de4fdab chore: wire deploy-to-server.sh with real server (23 seconds ago)
+
+---
+
 ## 2026-04-24 23:39
 
 **最后一条 commit**: e7ba207 feat(deploy): production deployment config for 2C2G cloud server (2 hours ago)
