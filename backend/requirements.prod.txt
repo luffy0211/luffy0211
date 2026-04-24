@@ -1,0 +1,24 @@
+# Production slim deps (no GPU / no rembg / no torch).
+# See deploy/DEPLOY.md for the rationale.
+# For local dev with GPU experiments, use requirements.txt instead.
+
+# Web
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+python-multipart==0.0.20
+
+# DB
+sqlmodel==0.0.22
+pydantic==2.10.4
+
+# HTTP / DMX TLS impersonation
+httpx==0.28.1
+curl_cffi==0.7.4
+aiodns==3.2.0
+aiofiles==24.1.0
+
+# Image (lightweight only, no GPU)
+Pillow==11.1.0
+
+# Config
+python-dotenv==1.1.0

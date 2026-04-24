@@ -1,0 +1,23 @@
+[Unit]
+Description=Ecom Image Optimizer Backend (FastAPI)
+After=network.target
+
+[Service]
+Type=simple
+User=ecom
+Group=ecom
+WorkingDirectory=/opt/ecom-image-optimizer/backend
+EnvironmentFile=/etc/ecom-image-optimizer/.env
+ExecStart=/opt/ecom-image-optimizer/backend/.venv/bin/uvicorn main:app \
+          --host 127.0.0.1 --port 8001 --workers 1 --proxy-headers \
+          --forwarded-allow-ips=127.0.0.1
+Restart=on-failure
+RestartSec=3
+StandardOutput=journal
+StandardError=journal
+# 资源护栏 — 2GB 机器防 OOM
+MemoryMax=1200M
+TasksMax=256
+
+[Install]
+WantedBy=multi-user.target
