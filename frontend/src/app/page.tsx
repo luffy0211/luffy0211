@@ -14,6 +14,9 @@ export default function Home() {
   const { tasks, setTasks, currentTaskId, setCurrentTaskId } = useAppStore();
   const [currentTask, setCurrentTask] = useState<Task | null>(null);
   const [pendingType, setPendingType] = useState<TaskType>("detail");
+  // 独立状态:是否显示新建表单。与 currentTaskId 解耦,
+  // 这样用户在任务生成中也能点"新建",不会干扰后台正在跑的任务
+  const [showNewForm, setShowNewForm] = useState(false);
 
   const refreshTasks = useCallback(async () => {
     try {
@@ -53,18 +56,17 @@ export default function Home() {
       const count = currentTask.settings?.floors_count || (currentTask.type === "hero" ? 5 : 6);
       await api.planFloors(currentTaskId, count);
       await refreshCurrentTask();
-
-      // 用 /start 做 preflight:只有 DMX 真正可用才会进入 generating
-      // preflight 失败会直接抛错,前端弹错误消息,任务留在 confirmed 状态
       const r = await api.startGeneration(currentTaskId);
       console.log("[handleStartGenerate] started:", r);
       await refreshCurrentTask();
     } catch (e: any) {
-      // preflight 失败或其他错误 — 明确告诉用户,不进入虚假 generating
       alert(`启动生成失败: ${e.message}\n\n任务保持在"已确认"状态,可再次点击"开始生成"重试`);
       await refreshCurrentTask();
     }
   }
+
+  // 中间栏显示什么:新建表单优先,其次当前任务对话,否则空态表单(首次进入)
+  const showForm = showNewForm || !currentTask;
 
   return (
     <div className="h-screen flex flex-col bg-gradient-to-br from-[#f0f2ff] via-[#eef3ff] to-[#f6f4ff]">
@@ -72,31 +74,39 @@ export default function Home() {
       <div className="flex-1 flex overflow-hidden">
         <Sidebar
           tasks={tasks}
-          currentId={currentTaskId}
-          onSelect={(id) => setCurrentTaskId(id)}
+          currentId={showForm ? null : currentTaskId}
+          onSelect={(id) => { setShowNewForm(false); setCurrentTaskId(id); }}
           onRefresh={refreshTasks}
-          onNewTask={(t) => { setPendingType(t); setCurrentTaskId(null); }}
+          onNewTask={(t) => { setPendingType(t); setShowNewForm(true); }}
         />
 
         <main className="flex-1 flex overflow-hidden">
-          {/* 中间栏:有当前任务显示对话,没有就显示表单 */}
+          {/* 中间栏 */}
           <div className="w-[440px] min-w-[440px] border-r border-[rgba(199,210,254,0.5)] bg-white/40">
-            {currentTask ? (
-              <AgentChat task={currentTask} onTaskUpdate={refreshCurrentTask} onStartGenerate={handleStartGenerate} />
-            ) : (
+            {showForm ? (
               <TaskForm
                 defaultType={pendingType}
-                onCreated={(id) => { setCurrentTaskId(id); refreshTasks(); }}
+                onCreated={(id) => {
+                  setShowNewForm(false);
+                  setCurrentTaskId(id);
+                  refreshTasks();
+                }}
+              />
+            ) : (
+              <AgentChat
+                task={currentTask!}
+                onTaskUpdate={refreshCurrentTask}
+                onStartGenerate={handleStartGenerate}
               />
             )}
           </div>
 
-          {/* 右侧:始终显示(有任务显示画廊,没任务显示空态) */}
+          {/* 右侧 */}
           <div className="flex-1 overflow-hidden">
-            {currentTask ? (
-              <FloorGallery task={currentTask} onRefresh={refreshCurrentTask} />
-            ) : (
+            {showForm ? (
               <FloorGalleryEmpty />
+            ) : (
+              <FloorGallery task={currentTask!} onRefresh={refreshCurrentTask} />
             )}
           </div>
         </main>
