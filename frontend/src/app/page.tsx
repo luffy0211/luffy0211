@@ -6,6 +6,7 @@ import { TopBar } from "@/components/layout/TopBar";
 import { TaskForm } from "@/components/task/TaskForm";
 import { AgentChat } from "@/components/agent/AgentChat";
 import { FloorGallery } from "@/components/gallery/FloorGallery";
+import { VideoPanel } from "@/components/gallery/VideoPanel";
 import { ModelLibrary } from "@/components/model/ModelLibrary";
 import * as api from "@/lib/api";
 import { toast } from "sonner";
@@ -38,8 +39,16 @@ export default function Home() {
     try {
       const t = await api.getTask(currentTaskId);
       setCurrentTask(t);
-    } catch (e) { console.error(e); }
-  }, [currentTaskId]);
+    } catch (e) {
+      if (e instanceof api.ApiError && e.status === 404) {
+        setCurrentTaskId(null);
+        setCurrentTask(null);
+        await refreshTasks();
+        return;
+      }
+      console.error(e);
+    }
+  }, [currentTaskId, refreshTasks, setCurrentTaskId]);
 
   useEffect(() => {
     api.me()
@@ -155,6 +164,8 @@ export default function Home() {
         <main className="flex-1 flex overflow-hidden">
           {showModelLibrary ? (
             <ModelLibrary onBack={() => setShowModelLibrary(false)} />
+          ) : showForm && pendingType === "video" ? (
+            <VideoPanel onBack={() => setShowNewForm(false)} />
           ) : (
             <>
               {/* 中间栏 */}
@@ -162,10 +173,16 @@ export default function Home() {
                 {showForm ? (
                   <TaskForm
                     defaultType={pendingType}
-                    onCreated={(id) => {
+                    onCreated={async (id) => {
                       setShowNewForm(false);
                       setCurrentTaskId(id);
-                      refreshTasks();
+                      await refreshTasks();
+                      try {
+                        const t = await api.getTask(id);
+                        setCurrentTask(t);
+                      } catch (e) {
+                        console.error(e);
+                      }
                     }}
                   />
                 ) : (

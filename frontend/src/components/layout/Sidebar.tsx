@@ -26,17 +26,17 @@ export function Sidebar({ tasks, currentId, onSelect, onRefresh, onNewTask }: Pr
   });
 
   return (
-    <aside className="w-[300px] bg-white/70 backdrop-blur-sm border-r border-[rgba(199,210,254,0.5)] flex flex-col h-full">
+    <aside className="flex h-full w-[300px] flex-col border-r border-[rgba(199,210,254,0.58)] bg-white/70 backdrop-blur-xl">
       {/* 新增任务按钮 */}
       <div className="p-3 flex gap-2 relative">
         <button
           onClick={() => setMenuOpen((v) => !v)}
-          className="dd-btn-primary flex-1 h-10 rounded-xl flex items-center justify-center gap-1 font-semibold text-white"
+          className="dd-button flex-1 gap-2"
         >
           <Plus className="w-4 h-4" />
           新增任务
         </button>
-        <button className="w-10 h-10 rounded-xl border border-[rgba(199,210,254,0.6)] bg-white flex items-center justify-center hover:bg-neutral-50">
+        <button className="dd-button-soft !h-10 !min-w-10 !px-0">
           <List className="w-4 h-4 text-neutral-500" />
         </button>
 
@@ -46,6 +46,7 @@ export function Sidebar({ tasks, currentId, onSelect, onRefresh, onNewTask }: Pr
               { t: "hero" as const, label: "新增主图任务" },
               { t: "detail" as const, label: "新增详情任务" },
               { t: "replica" as const, label: "新增复刻任务" },
+              { t: "video" as const, label: "新增视频任务" },
             ].map((x) => (
               <button
                 key={x.t}
@@ -97,19 +98,20 @@ export function Sidebar({ tasks, currentId, onSelect, onRefresh, onNewTask }: Pr
             placeholder="搜索任务..."
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            className="w-full pl-8 pr-2 h-9 rounded-lg bg-[#f0f2ff] border border-[rgba(65,88,208,0.2)] text-xs focus:outline-none focus:border-[rgba(65,88,208,0.5)]"
+            className="dd-input w-full pl-8 pr-3 text-xs"
           />
         </div>
         <div className="flex items-center gap-2">
           <select
             value={filterType}
             onChange={(e) => setFilterType(e.target.value as any)}
-            className="flex-1 h-8 rounded-md border border-[rgba(65,88,208,0.2)] bg-white text-xs px-2"
+            className="dd-input flex-1 !h-9 px-3 text-xs"
           >
             <option value="all">全部</option>
             <option value="detail">详情页</option>
             <option value="hero">主图</option>
             <option value="replica">复刻</option>
+            <option value="video">视频</option>
           </select>
           <label className="flex items-center gap-1 text-xs text-neutral-600 cursor-pointer">
             <input type="checkbox" checked={favOnly} onChange={(e) => setFavOnly(e.target.checked)} className="accent-[#4158d0]" />
@@ -138,6 +140,7 @@ function TaskCard({
     hero: { text: "主", bg: "#fabe51" },
     detail: { text: "详", bg: "#f57616" },
     replica: { text: "刻", bg: "#c850c0" },
+    video: { text: "频", bg: "#4158d0" },
   };
   const b = typeBadge[task.type] || typeBadge.detail;
   const statusLabel = labelOfStatus(task.status);
@@ -146,10 +149,10 @@ function TaskCard({
   return (
     <div
       onClick={onSelect}
-      className={`group relative bg-white rounded-2xl p-3 cursor-pointer transition border ${
+      className={`group relative cursor-pointer rounded-2xl border p-3 transition ${
         active
-          ? "border-[#756aff] shadow-[0_4px_20px_rgba(117,106,255,0.2)] bg-gradient-to-br from-[#edeefe] to-[#f6f4ff]"
-          : "border-[rgba(199,210,254,0.4)] hover:border-[rgba(117,106,255,0.4)] hover:shadow-md"
+          ? "border-[#756aff] bg-gradient-to-br from-[#edeefe] to-[#f6f4ff] shadow-[0_8px_24px_rgba(117,106,255,0.2)]"
+          : "border-[rgba(199,210,254,0.5)] bg-white/78 hover:border-[rgba(117,106,255,0.45)] hover:shadow-[0_8px_24px_rgba(65,88,208,0.08)]"
       }`}
     >
       <div className="flex items-start gap-2">

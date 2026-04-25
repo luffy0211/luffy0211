@@ -12,6 +12,35 @@ from services_v2 import generate_service
 from services_v2.auth_service import get_current_user
 from services_v2.db import Floor, Task, UserAccount, Variant, get_session
 
+
+def _preflight_summary(task: Task, floors: list[Floor], info: dict) -> dict:
+    high_risk = []
+    safe_mode = False
+    max_risk = 0
+    adjustments = []
+    for floor in floors:
+        risk = generate_service._risk_profile_for_floor(task, floor, info)
+        prompt_mode = str(risk.get("prompt_mode") or "normal")
+        risk_score = int(risk.get("risk_score") or 0)
+        max_risk = max(max_risk, risk_score)
+        if prompt_mode != "normal":
+            safe_mode = True
+            adjustments.append(f"{floor.name}:{prompt_mode}")
+        if risk_score >= 60:
+            high_risk.append({
+                "floor_id": floor.id,
+                "name": floor.name,
+                "risk_score": risk_score,
+                "prompt_mode": prompt_mode,
+                "risk_reasons": risk.get("risk_reasons") or [],
+            })
+    return {
+        "task_risk_score": max_risk,
+        "high_risk_floors": high_risk,
+        "adjustments_applied": adjustments,
+        "safe_mode_enabled": safe_mode,
+    }
+
 router = APIRouter(prefix="/api/generate", tags=["generate"])
 
 
@@ -112,7 +141,6 @@ async def start_generation(req: GenerateAllReq, user: UserAccount = Depends(get_
     if not image_service.is_configured():
         raise HTTPException(503, "图像 API 未配置,请检查 OPENAI_API_KEY")
 
-    # 轻量 preflight:只验证网络+密钥,不做真实生成(真实生成单张 200-250s,preflight 等不起)
     try:
         await asyncio.wait_for(
             asyncio.to_thread(image_service.probe_models),
@@ -126,10 +154,13 @@ async def start_generation(req: GenerateAllReq, user: UserAccount = Depends(get_
         raise HTTPException(502, f"图像服务连接失败: {type(e).__name__}: {str(e)[:200]}")
 
     with get_session() as s:
-        _require_task_owner(s.get(Task, req.task_id), user)
+        task = _require_task_owner(s.get(Task, req.task_id), user)
+        floors = s.exec(select(Floor).where(Floor.task_id == req.task_id).order_by(Floor.order)).all()
+        if not floors:
+            raise HTTPException(400, "请先生成楼层")
+        info = _info_with_model(task)
+        preflight = _preflight_summary(task, floors, info)
 
-    # 探活通过 → 后台启动真正的生成。加 done-callback 处理未捕获异常,
-    # 确保就算 generate_all_floors 抛错,task 状态也被正确标记为 failed。
     async def _run_and_mark(task_id: int, model):
         try:
             await generate_service.generate_all_floors(task_id, model=model)
@@ -146,7 +177,12 @@ async def start_generation(req: GenerateAllReq, user: UserAccount = Depends(get_
                 pass
 
     asyncio.create_task(_run_and_mark(req.task_id, req.model))
-    return {"ok": True, "started": True, "message": "图像服务就绪,已开始生成(预计 4-10 分钟)"}
+    return {
+        "ok": True,
+        "started": True,
+        "message": "图像服务就绪,已开始生成(预计 4-10 分钟)",
+        "preflight": preflight,
+    }
 
 
 @router.post("/regenerate")
@@ -165,7 +201,7 @@ async def regenerate(req: RegenerateReq, user: UserAccount = Depends(get_current
 
     ref_images = _reference_images(task, floor_copy)
     v = await generate_service._generate_one_floor(floor_copy, info, ref_images=ref_images, model=req.model)
-    return {"ok": True, "variant": {"id": v.id, "image_url": v.image_url, "quality_score": v.quality_score}}
+    return {"ok": True, "variant": {"id": v.id, "image_url": v.image_url, "quality_score": v.quality_score, "quality": json.loads(v.quality_json) if v.quality_json else None}}
 
 
 @router.post("/edit")

@@ -8,10 +8,10 @@ AI 驱动的电商服装内容生产平台。上传服装 SKU 图，自动生成
 
 | 功能 | 说明 | AI 引擎 |
 |------|------|---------|
-| 虚拟试穿 | 上传服装图 + 选择模特 → 生成模特上身图 | Gemini (Nano Banana Pro) |
-| 场景合成 | 试穿图 + 背景 → 自然场景主图 | Gemini |
+| 虚拟试穿 | 上传服装图 + 选择模特 → 生成模特上身图 | gpt-image-2 |
+| 场景合成 | 试穿图 + 背景 → 自然场景主图 | gpt-image-2 |
 | 白底图生成 | 高精度去背景 → 纯白底商品图 | BiRefNet (GPU 加速) |
-| AI 文字模板 | 52 种预设风格，AI 生成透明文字图层 | Gemini |
+| AI 文字模板 | 52 种预设风格，AI 生成透明文字图层 | gpt-image-2 |
 | **跳舞视频** | 换装图 + 舞蹈模板 + 配乐 → AI 跳舞视频 | **Seedance 2.0** |
 | 批量处理 | 多 SKU 并发处理，一键 ZIP 下载 | - |
 
@@ -61,14 +61,15 @@ AI 驱动的电商服装内容生产平台。上传服装 SKU 图，自动生成
                                │
               ┌────────────────┼────────────────┐
               ▼                ▼                ▼
-     ┌─────────────┐  ┌──────────────┐  ┌──────────────┐
-     │ Gemini API   │  │ BiRefNet     │  │ Seedance 2.0 │
-     │ (图片生成)    │  │ (本地 GPU)   │  │ (MuAPI)      │
-     │ - 虚拟试穿   │  │ - 去背景     │  │ - 跳舞视频    │
-     │ - 场景合成   │  │              │  │ - Omni-Ref   │
-     │ - 文字模板   │  │              │  │              │
-     └─────────────┘  └──────────────┘  └──────────────┘
+     ┌──────────────┐ ┌──────────────┐  ┌──────────────┐
+     │ gpt-image-2  │ │ BiRefNet     │  │ Seedance 2.0 │
+     │ (图片生成)     │ │ (本地 GPU)   │  │ (MuAPI)      │
+     │ - 虚拟试穿    │ │ - 去背景     │  │ - 跳舞视频    │
+     │ - 场景合成    │ │              │  │ - Omni-Ref   │
+     │ - 文字模板    │ │              │  │              │
+     └──────────────┘ └──────────────┘  └──────────────┘
 ```
+
 
 ### 后端
 
@@ -77,9 +78,9 @@ AI 驱动的电商服装内容生产平台。上传服装 SKU 图，自动生成
 | Web 框架 | FastAPI 0.115 | 异步 API + 静态文件服务 |
 | 图片处理 | Pillow 11 | 裁剪、合成、格式转换 |
 | 去背景 | BiRefNet + PyTorch | 94% 边缘准确度，GPU 加速 5 秒 |
-| 图片生成 | Gemini API (Nano Banana Pro) | 虚拟试穿 + 场景合成 + 文字模板 |
+| 图片生成 | gpt-image-2 (OpenAI-compatible image API) | 虚拟试穿 + 场景合成 + 文字模板 |
 | 视频生成 | seedance-2-api (MuAPI) | Seedance 2.0 Omni-Reference |
-| 部署 | uvicorn + cpolar | 本地运行 + 公网隧道 |
+| 部署 | uvicorn + ECS + Nginx | 本地运行 + 正式公网域名 |
 
 ### 前端
 
@@ -101,22 +102,19 @@ ecom-image-optimizer/
 │   ├── main.py                        # FastAPI 入口，路由注册，静态文件服务
 │   ├── requirements.txt               # Python 依赖
 │   ├── .env                           # 环境变量 (不入库)
-│   ├── routers/
-│   │   ├── upload.py                  # 文件上传
-│   │   ├── remove_bg.py              # BiRefNet 去背景
-│   │   ├── try_on.py                 # Gemini 虚拟试穿
-│   │   ├── jimeng.py                 # Gemini 场景合成 + 白底图 + 主图
-│   │   ├── compose.py                # 图片合成 (传统方式)
-│   │   ├── text_template.py          # AI 文字模板生成 + 应用
-│   │   ├── metrics.py                # 性能监控指标
-│   │   └── dance_video.py            # 跳舞视频生成 API
-│   ├── services/
-│   │   ├── gemini_service.py         # Gemini API 封装
-│   │   ├── jimeng_service.py         # 场景合成逻辑
-│   │   ├── rembg_service.py          # BiRefNet 去背景服务
-│   │   ├── image_compose.py          # 图片合成逻辑
-│   │   ├── seedance_service.py       # Seedance 2.0 视频生成服务
-│   │   └── scene_splitter.py         # 场景图自动裁切
+│   ├── routers_v2/                   # 当前主业务路由
+│   │   ├── tasks.py                  # 任务创建 / 复制 / 导出 / 切换变体
+│   │   ├── agent.py                  # Agent 对话 / 方案生成 / 确认
+│   │   ├── generate.py               # 楼层规划 / 异步生成 / 重生 / 精修
+│   │   ├── auth.py                   # 登录注册 / 鉴权
+│   │   └── model_profiles.py         # 模特档案管理
+│   ├── services_v2/                  # 当前主业务实现
+│   │   ├── image_service.py          # gpt-image-2 图像生成封装
+│   │   ├── qwen_vision.py            # 商品图 / 参考图理解
+│   │   ├── agent_orchestrator.py     # Agent 编排与方案生成
+│   │   ├── generate_service.py       # Prompt 构建 / 生成 / QC
+│   │   ├── auth_service.py           # 用户认证
+│   │   └── db.py                     # SQLModel 数据模型与会话
 │   ├── models/
 │   │   └── dance_schemas.py          # 跳舞视频 Pydantic 模型
 │   ├── utils/
@@ -190,10 +188,10 @@ cp .env.example .env
 编辑 `backend/.env`：
 
 ```bash
-# Gemini API (虚拟试穿 + 场景合成 + 文字模板)
-GEMINI_API_KEY=your_gemini_api_key
-GEMINI_BASE_URL=https://your-api-endpoint.com
-GEMINI_MODEL=your_model_name
+# 图像生成 (gpt-image-2 / OpenAI-compatible image API)
+OPENAI_API_KEY=your_openai_api_key
+OPENAI_BASE_URL=https://your-api-endpoint.com/v1
+OPENAI_IMAGE_MODEL=gpt-image-2
 
 # Seedance 2.0 (跳舞视频生成)
 # 注册 https://muapi.ai/ 获取 API Key
@@ -229,10 +227,16 @@ uvicorn main:app --host 0.0.0.0 --port 8000
 
 ### 6. 公网部署 (可选)
 
-使用 cpolar 隧道映射到公网：
+生产环境使用 ECS + Nginx 暴露正式域名，例如：
 
-```bash
-cpolar http 8000
+```text
+https://jvlangai.com
+```
+
+本项目当前正式公网地址：
+
+```text
+https://jvlangai.com
 ```
 
 ---
@@ -246,7 +250,7 @@ cpolar http 8000
 | POST | `/api/upload` | 上传图片 |
 | POST | `/api/remove-bg` | BiRefNet 去背景 |
 
-### AI 图片生成 (Gemini)
+### AI 图片生成 (gpt-image-2)
 
 | 方法 | 路径 | 说明 |
 |------|------|------|
@@ -327,9 +331,9 @@ AI 跳舞视频 (4-15秒, 720p/2K)
 | 操作 | GPU (RTX 5090D) | CPU |
 |------|-----------------|-----|
 | BiRefNet 去背景 | 5 秒 | 15-30 秒 |
-| Gemini 虚拟试穿 | 30-60 秒 | - |
-| Gemini 场景合成 | 30-60 秒 | - |
-| Gemini 文字模板 | 60-90 秒 | - |
+| gpt-image-2 虚拟试穿 | 30-60 秒 | - |
+| gpt-image-2 场景合成 | 30-60 秒 | - |
+| gpt-image-2 文字模板 | 60-90 秒 | - |
 | Seedance 跳舞视频 | 30-90 秒 | - |
 | 单 SKU 完整流程 | 2-3 分钟 | - |
 
@@ -339,9 +343,9 @@ AI 跳舞视频 (4-15秒, 720p/2K)
 
 | 变量 | 必需 | 说明 |
 |------|------|------|
-| `GEMINI_API_KEY` | 是 | Gemini API 密钥 (图片生成) |
-| `GEMINI_BASE_URL` | 是 | Gemini API 端点 |
-| `GEMINI_MODEL` | 是 | Gemini 模型名称 |
+| `OPENAI_API_KEY` | 是 | 图像生成 API 密钥 |
+| `OPENAI_BASE_URL` | 是 | OpenAI-compatible 图像 API 端点 |
+| `OPENAI_IMAGE_MODEL` | 是 | 图像模型名称，默认 `gpt-image-2` |
 | `MUAPI_API_KEY` | 跳舞视频需要 | MuAPI 密钥 ([muapi.ai](https://muapi.ai/)) |
 | `CORS_ORIGINS` | 否 | CORS 允许的源 (默认 `*`) |
 | `DEBUG` | 否 | 调试模式 (显示详细错误) |
@@ -368,7 +372,7 @@ MIT License
 ## 致谢
 
 - [BiRefNet](https://github.com/ZhengPeng7/BiRefNet) - 高精度背景去除
-- [Gemini API](https://ai.google.dev) - 多模态 AI 图片生成
+- OpenAI-compatible 图像 API (`gpt-image-2`) - 多模态电商图片生成
 - [seedance-2-api](https://github.com/Anil-matcha/Seedance-2.0-API) - Seedance 2.0 Python SDK
 - [shadcn/ui](https://ui.shadcn.com) - UI 组件库
 - [Next.js](https://nextjs.org) - React 框架

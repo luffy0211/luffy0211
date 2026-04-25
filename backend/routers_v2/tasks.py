@@ -32,20 +32,29 @@ class TaskUpdateReq(BaseModel):
     upload_ids: Optional[list[str]] = None
 
 
+def _loads_json(value):
+    if not value:
+        return None
+    try:
+        return json.loads(value)
+    except Exception:
+        return value
+
+
 def _task_to_dict(t: Task, floors: list[Floor] = None, variants_map: dict = None, messages: list[Message] = None) -> dict:
     d = {
         "id": t.id,
         "owner_user_id": t.owner_user_id,
         "model_profile_id": t.model_profile_id,
-        "model_profile_snapshot": json.loads(t.model_profile_snapshot) if t.model_profile_snapshot else None,
+        "model_profile_snapshot": _loads_json(t.model_profile_snapshot),
         "type": t.type,
         "title": t.title,
         "status": t.status,
         "plan_selected": t.plan_selected,
-        "upload_ids": json.loads(t.upload_ids) if t.upload_ids else [],
-        "settings": json.loads(t.settings) if t.settings else {},
-        "product_info": json.loads(t.product_info) if t.product_info else None,
-        "plans": json.loads(t.plans_json) if t.plans_json else None,
+        "upload_ids": _loads_json(t.upload_ids) or [],
+        "settings": _loads_json(t.settings) or {},
+        "product_info": _loads_json(t.product_info),
+        "plans": _loads_json(t.plans_json),
         "created_at": t.created_at.isoformat(),
         "updated_at": t.updated_at.isoformat(),
     }
@@ -55,7 +64,13 @@ def _task_to_dict(t: Task, floors: list[Floor] = None, variants_map: dict = None
                 "id": f.id, "order": f.order, "name": f.name, "prompt": f.prompt,
                 "aspect_ratio": f.aspect_ratio, "resolution": f.resolution,
                 "variants": [
-                    {"id": v.id, "image_url": v.image_url, "is_current": v.is_current, "quality_score": v.quality_score}
+                    {
+                        "id": v.id,
+                        "image_url": v.image_url,
+                        "is_current": v.is_current,
+                        "quality_score": v.quality_score,
+                        "quality": _loads_json(v.quality_json),
+                    }
                     for v in (variants_map or {}).get(f.id, [])
                 ],
             }
@@ -63,7 +78,7 @@ def _task_to_dict(t: Task, floors: list[Floor] = None, variants_map: dict = None
         ]
     if messages is not None:
         d["messages"] = [
-            {"id": m.id, "role": m.role, "content": m.content, "created_at": m.created_at.isoformat()}
+            {"id": m.id, "role": m.role, "content": m.content, "meta": _loads_json(m.meta), "created_at": m.created_at.isoformat()}
             for m in messages
         ]
     return d

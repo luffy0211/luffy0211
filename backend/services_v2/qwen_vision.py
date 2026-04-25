@@ -227,7 +227,16 @@ REFERENCE_DESCRIBE_PROMPT = """你是资深电商美术指导。用户上传了 
     "text_slot_positions": ["标题区", "角标", "底栏", "贴片标签"],
     "model_requirement_guess": "无模特 / 儿童模特 / 不露脸局部 / 多模特",
     "background_constraints": "纯底/场景/道具密度/留白规则",
-    "visual_taboo_guess": ["不要破坏的模板结构禁忌,如:不要改成复杂拼贴"]
+    "text_slots": [
+      {
+        "position": "文字位置,如:右上角标题区第一行 / 右上角标题区第二行 / 笔刷标签下方英文小字",
+        "current_text": "参考图里能读到的原文字,尽量逐字抄出;无法确认则写空字符串",
+        "role": "主标题 / 副标题 / 卖点标签 / 英文装饰字 / 角标",
+        "style": "字体样式、颜色、描边、阴影、笔刷底等,如:白字粉色描边+粉色笔刷底",
+        "editable": true
+      }
+    ],
+    "primary_edit_slots": ["优先引导用户修改的 1-3 个中文文字槽位,如:右上角标题区第一行", "右上角标题区第二行"]
   }
 }
 不要评论质量,只做客观拆解。如果多张图风格差异大,以第 1 张为主、其他作为补充。"""
@@ -295,3 +304,98 @@ async def check_text_errors(image_path: str) -> dict:
         return _parse_json(text)
     except Exception as e:
         return {"ok": True, "texts": [], "errors": [], "_err": str(e)[:200]}
+
+
+GENERATION_REVIEW_PROMPT = """你是童装电商图片复盘顾问。请结合生成图、原商品参考、楼层目标和质检结果,输出可执行的生成后点评 JSON。
+
+严格返回 JSON,不要 markdown:
+{
+  "version": 1,
+  "task_type": "hero | detail | replica",
+  "scope": "variant",
+  "overall": {
+    "score": 0-10,
+    "label": "建议保留 | 建议微调 | 建议重生 | 仅供参考",
+    "summary": "一句话点评"
+  },
+  "dimensions": [
+    {"key": "readability", "label": "信息可读性", "score": 0-10, "comment": "简短评价"}
+  ],
+  "strengths": ["最多 3 条亮点"],
+  "issues": ["最多 3 条问题"],
+  "suggestions": [
+    {
+      "id": "rv_1",
+      "scope": "variant",
+      "category": "optimization | risk | action",
+      "priority": "high | medium | low",
+      "title": "短标题",
+      "reason": "为什么要改",
+      "advice": "具体建议",
+      "action": {
+        "type": "regenerate | edit | manual_only",
+        "target_type": "variant",
+        "prompt_patch": "可直接作为重生/修改要求的中文短句,不超过 60 字",
+        "confidence": 0.8
+      }
+    }
+  ]
+}
+
+主图(hero)重点:首图抓眼、卖点聚焦、主体突出、平台适配、图上文字可读、参考模板是否被破坏。
+详情图(detail)重点:信息结构、面料证据、尺码可读、场景说服、工艺信任、转化承接。
+不要编造商品事实、认证、材质、价格、促销。建议必须能帮助下一次 regenerate/edit。"""
+
+
+async def review_generation(
+    image_path: str,
+    task_type: str,
+    floor_name: str,
+    floor_prompt: str,
+    product_info: dict,
+    qc: dict,
+    reference_paths: Optional[list[str]] = None,
+) -> dict:
+    main_url = await _img_to_data_url(image_path)
+    context = {
+        "task_type": task_type,
+        "floor_name": floor_name,
+        "floor_prompt": floor_prompt[:800],
+        "product_info": product_info,
+        "quality_check": qc,
+    }
+    content: list[dict] = [
+        {"type": "text", "text": GENERATION_REVIEW_PROMPT + "\n\n上下文 JSON:\n" + json.dumps(context, ensure_ascii=False, indent=2)},
+        {"type": "image_url", "image_url": {"url": main_url}},
+    ]
+    if reference_paths:
+        ref_urls = await _encode_many(reference_paths[:2])
+        content.append({"type": "text", "text": "以下是原始商品/参考图,用于判断商品一致性和参考图跟随程度:"})
+        for u in ref_urls:
+            content.append({"type": "image_url", "image_url": {"url": u}})
+    try:
+        text = await _call([{"role": "user", "content": content}], temperature=0.25, max_tokens=1400)
+        review = _parse_json(text)
+    except Exception as e:
+        review = {
+            "version": 1,
+            "task_type": task_type,
+            "scope": "variant",
+            "overall": {"score": qc.get("overall_score"), "label": "仅供参考", "summary": "点评解析失败,仅保留基础质检结果"},
+            "dimensions": [],
+            "strengths": [],
+            "issues": list(qc.get("issues") or []),
+            "suggestions": [],
+            "_err": str(e)[:200],
+        }
+    if not isinstance(review, dict):
+        review = {}
+    review.setdefault("version", 1)
+    review.setdefault("task_type", task_type)
+    review.setdefault("scope", "variant")
+    review.setdefault("overall", {"score": qc.get("overall_score"), "label": "仅供参考", "summary": "已完成基础质检"})
+    review.setdefault("dimensions", [])
+    review.setdefault("strengths", [])
+    review.setdefault("issues", list(qc.get("issues") or []))
+    review.setdefault("suggestions", [])
+    return review

@@ -66,7 +66,7 @@ async function main() {
       console.log(`系统状态: ${r.status}`);
       console.log(`运行时间: ${Math.round((r.uptime_seconds || 0) / 60)} 分钟`);
       console.log(`GPU: ${r.gpu_available ? `${r.gpu_name} (${r.gpu_memory_used_gb}/${r.gpu_memory_total_gb} GB)` : '不可用'}`);
-      console.log(`Gemini API: ${r.gemini_configured ? '已配置' : '未配置'}`);
+      console.log(`图像生成: ${(r.image_configured ?? r.gemini_configured) ? `${r.image_model || 'gpt-image-2'} 已配置` : '未配置'}`);
       console.log(`Seedance API: ${r.seedance_configured ? '已配置' : '未配置'}`);
       console.log(`飞书通知: ${r.feishu_configured ? '已配置' : '未配置'}`);
       if (r.metrics_summary) console.log('\n' + formatMetrics(r.metrics_summary));

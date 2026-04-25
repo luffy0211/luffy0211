@@ -1,4 +1,4 @@
-export type TaskType = "hero" | "detail" | "replica";
+export type TaskType = "hero" | "detail" | "replica" | "video";
 export type TaskStatus = "collecting" | "planning" | "confirmed" | "generating" | "done" | "failed";
 
 export interface ProductInfo {
@@ -16,6 +16,68 @@ export interface ProductInfo {
   prompt_en?: string;
 }
 
+export interface SuggestionAction {
+  type: "plan_adjust" | "regenerate" | "edit" | "manual_only";
+  target_type?: "task" | "plan" | "floor" | "variant";
+  target_id?: string | number;
+  prompt_patch?: string;
+  confidence?: number;
+}
+
+export interface SuggestionItem {
+  id: string;
+  scope: "task" | "plan" | "floor" | "variant";
+  category: "strategy" | "optimization" | "risk" | "action";
+  priority: "high" | "medium" | "low";
+  title: string;
+  reason: string;
+  advice: string;
+  applies_to?: {
+    plan_ids?: string[];
+    floor_ids?: number[];
+    variant_ids?: number[];
+    task_type?: string;
+  };
+  action?: SuggestionAction;
+}
+
+export interface SuggestionBundle {
+  version: 1;
+  task_type: "hero" | "detail" | "replica";
+  stage: "kickoff" | "readiness" | "planning" | "plan_adjust" | "post_generation_summary";
+  summary: string;
+  focus: string[];
+  suggestions: SuggestionItem[];
+}
+
+export interface DynamicReview {
+  version: 1;
+  task_type: "hero" | "detail" | "replica";
+  scope: "variant";
+  target?: { floor_id?: number; variant_id?: number };
+  overall: {
+    score?: number;
+    label?: "建议保留" | "建议微调" | "建议重生" | "仅供参考";
+    summary: string;
+  };
+  dimensions: Array<{
+    key: string;
+    label: string;
+    score?: number;
+    comment: string;
+  }>;
+  strengths: string[];
+  issues: string[];
+  suggestions: SuggestionItem[];
+}
+
+export interface MessageMeta {
+  readiness?: Record<string, any>;
+  plans?: PlansPayload;
+  dynamic_suggestions?: SuggestionBundle;
+  [key: string]: any;
+}
+
 export interface Plan {
   id: string;
   title: string;
@@ -24,6 +86,20 @@ export interface Plan {
   target_audience?: string;
   copywriting_tone?: string;
   floor_hints?: string[];
+  subtitle?: string;
+  floor_logic?: string;
+  memory_point?: string;
+  recommended?: boolean;
+  template_usage?: string;
+  hero_image_logic?: string;
+  selling_points?: string[];
+  generation_constraints?: string;
+}
+
+export interface PlansPayload {
+  plans: Plan[];
+  expert_suggestion?: { recommended_id?: string; reasons?: string[] };
+  dynamic_suggestions?: SuggestionBundle;
 }
 
 export interface Variant {
@@ -31,6 +107,7 @@ export interface Variant {
   image_url: string;
   is_current: boolean;
   quality_score: number | null;
+  quality?: (Record<string, any> & { review?: DynamicReview }) | null;
 }
 
 export interface Floor {
@@ -44,10 +121,11 @@ export interface Floor {
 }
 
 export interface Message {
-  id: number;
+  id?: number;
   role: "user" | "assistant" | "system" | "tool";
   content: string;
-  created_at: string;
+  meta?: MessageMeta | null;
+  created_at?: string;
 }
 
 export interface TaskSettings {
@@ -110,6 +188,18 @@ export interface ModelProfileSnapshot {
   updated_at: string;
 }
 
+export interface DanceTemplate {
+  id: string;
+  name: string;
+  preview_url: string;
+}
+
+export interface VideoTask {
+  status: string;
+  video_url?: string | null;
+  error?: string | null;
+}
+
 export interface Task {
   id: number;
   owner_user_id?: number;
@@ -122,7 +212,7 @@ export interface Task {
   upload_ids: string[];
   settings: TaskSettings;
   product_info: ProductInfo | null;
-  plans: { plans: Plan[] } | null;
+  plans: PlansPayload | null;
   floors?: Floor[];
   messages?: Message[];
   created_at: string;

@@ -1,341 +1,359 @@
-# CLAUDE.md — 电商 SKU 图片 & 视频 AI 工具
+# CLAUDE.md — ecom-image-optimizer
 
-## 项目概述
+## 项目定位
 
-AI 驱动的电商服装内容生产平台。上传服装 SKU 图，自动生成模特上身图、场景主图、白底图、文字模板，并支持 AI 跳舞视频生成。
+这是一个面向电商图片生产的 AI 工作台，当前主线不是旧版“上传后直接点几个传统接口”，而是：
 
-- **仓库**: `2EU55/ecom-image-optimizer`
-- **运行环境**: Windows + NVIDIA RTX 5090D GPU
-- **部署方式**: 本地运行 + cpolar 公网隧道
+1. 创建任务
+2. 自动反推商品信息 / 参考图结构
+3. Agent 对话补齐需求
+4. 生成 3 套方案
+5. 用户确认方案
+6. 规划楼层 prompts
+7. 异步批量生成
+8. 对单楼层做重生 / 精修 / 选当前版本
 
-## 技术栈
+支持的任务类型：
+- `hero`：主图
+- `detail`：详情页
+- `replica`：高还原复刻
 
-| 层 | 技术 | 版本 |
-|---|------|------|
-| 后端框架 | FastAPI + uvicorn | 0.115 |
-| 图片处理 | Pillow + BiRefNet (PyTorch) | Pillow 11, PyTorch 2.11+cu130 |
-| AI 图片生成 | Gemini API (Nano Banana Pro) | — |
-| AI 视频生成 | Seedance 2.0 (MuAPI) | — |
-| 前端框架 | Next.js (静态导出) + React | Next.js 16.2, React 19 |
-| UI 组件 | shadcn/ui + Tailwind CSS | shadcn 4, Tailwind 4 |
-| 状态管理 | Zustand (persist) | 5.x |
-| 通知 | 飞书 Webhook | — |
+图像生成当前统一走 **OpenAI-compatible image API / `gpt-image-2`**，不再把 Gemini 当作主路径。
 
-## 架构
+## 当前真实架构
 
-```
-用户浏览器 (Next.js 静态导出 → frontend/out/)
-    │
-    ├─ 本地: FastAPI :8000 直接服务前端 + API
-    │
-    └─ 公网: cpolar 隧道 → proxy_server.py :8000 → FastAPI :8001
-                           (前端静态文件)       (后端 API)
+### 前端
+- Next.js 16 + React 19 + TypeScript
+- 静态导出，构建产物在 `frontend/out/`
+- Zustand 管理任务、对话、生成状态
+- 与后端通过 `/api/*` 通信
 
-FastAPI 后端
-    ├── routers/           # 路由层 (upload, remove_bg, try_on, jimeng, compose, text_template, dance_video, metrics)
-    ├── services/          # 业务层 (gemini, rembg, jimeng, seedance, image_compose, scene_splitter, notification)
-    ├── models/            # Pydantic schema (dance_schemas)
-    ├── utils/             # 工具 (logging_utils, image_utils)
-    ├── uploads/           # 用户上传文件 (运行时, 7天自动清理)
-    ├── outputs/           # 生成结果文件 (运行时, 7天自动清理)
-    └── assets/            # 舞蹈模板 (dances/) + 配乐 (music/)
-```
+### 后端
+- FastAPI 作为统一 API 层
+- `backend/routers_v2/` 是当前主业务路由
+- `backend/services_v2/` 是当前主业务实现
+- SQLModel 持久化任务、楼层、变体、消息、模特档案
+
+### 运行时主链路
+- `routers_v2/tasks.py`：任务创建、复制、导出、切换变体、楼层排序
+- `routers_v2/agent.py`：Agent 对话、方案生成、方案微调、方案确认
+- `routers_v2/generate.py`：楼层规划、异步启动生成、重生、精修、查看变体
+- `services_v2/image_service.py`：图像生成能力，模型默认 `gpt-image-2`
+- `services_v2/qwen_vision.py`：商品图/参考图理解
+- `services_v2/agent_orchestrator.py`：对话和方案编排
+- `services_v2/generate_service.py`：楼层 prompt 构建、生成、QC/重试
+
+## 当前任务流
+
+### 1. 创建任务
+入口：`POST /api/tasks`
+
+创建任务时会：
+- 记录任务类型、标题、上传图、设置项
+- 自动挂载默认模特档案（如果有）
+- 状态初始化为 `collecting`
+- 如果上传了 SKU 图，会调用视觉模型反推 `product_info`
+- 如果上传了参考图，会调用参考图拆解，把结果写入 `settings.reference_analysis`
+
+对 `hero` 任务，如果参考图分析成功，会自动推断：
+- `hero_mode=template_reference`
+- `hero_text_level`
+- `hero_model_requirement`
+- `hero_visual_taboo`
+- `hero_template_summary`
+
+### 2. Agent 开场与补信息
+任务创建后会主动触发 kickoff，对用户发第一条引导消息。
+
+入口：`POST /api/agent/chat`
+
+作用：
+- 围绕当前任务持续对话
+- 收集缺失约束
+- 帮用户整理主图/详情页需求
+- 为方案生成准备结构化输入
+
+### 3. 方案生成 / 微调 / 确认
+相关接口：
+- `POST /api/agent/plan`
+- `POST /api/agent/plan/adjust`
+- `POST /api/agent/confirm`
+
+真实行为：
+- `plan` 会返回 3 套方案；如果信息不足，则返回 `ready=false`
+- `plan/adjust` 基于某个候选方案做定向微调
+- `confirm` 选定最终方案，并推动后续楼层生成流程
+
+### 4. 楼层规划
+入口：`POST /api/generate/plan-floors`
+
+作用：
+- 根据任务类型、商品信息、方案、模特信息、参考图分析结果，生成每一层的中文 prompt
+- `hero` / `detail` / `replica` 的楼层结构不同
+- 结果写入 `Floor` 表，后续生成和重生都基于这些楼层 prompt
+
+### 5. 异步启动生成
+入口：`POST /api/generate/start`
+
+真实行为：
+- 先做图像服务 preflight，只探活 `/v1/models`
+- 通过后立即返回，不阻塞前端
+- 后台异步执行 `generate_all_floors`
+- 如果 preflight 失败，前端应停在错误态，不进入 generating
+
+返回中会带：
+- `started`
+- `message`
+- `preflight.task_risk_score`
+- `preflight.high_risk_floors`
+- `preflight.adjustments_applied`
+- `preflight.safe_mode_enabled`
+
+### 6. 生成后操作
+相关接口：
+- `POST /api/generate/regenerate`
+- `POST /api/generate/edit`
+- `GET /api/generate/floor/{floor_id}/variants`
+- `PATCH /api/tasks/{task_id}/variant/{variant_id}/current`
+
+语义区别：
+- `regenerate`：基于某楼层当前 prompt 再生一版，可临时附加 `extra_prompt`
+- `edit`：对某个现有变体发“修改要求”，生成新变体
+- `variants`：查看某楼层历史版本
+- `current`：把某个变体切成当前展示版本
+
+注意：
+- `extra_prompt` 和 `instruction` 只作用于本次生成，不会永久滚进数据库，避免 prompt 越改越脏
+
+## 当前核心数据对象
+
+### Task
+关键信息：
+- `type`
+- `status`
+- `upload_ids`
+- `settings`
+- `product_info`
+- `plans_json`
+- `plan_selected`
+- `model_profile_snapshot`
+
+### Floor
+关键信息：
+- `order`
+- `name`
+- `prompt`
+- `aspect_ratio`
+- `resolution`
+
+### Variant
+关键信息：
+- `image_url`
+- `quality_score`
+- `quality_json`
+- `is_current`
+
+### Message
+作用：
+- 存储 Agent 对话历史
+- 为任务上下文和方案生成提供连续性
+
+## 当前 API 速查
+
+### 任务
+- `GET /api/tasks`
+- `POST /api/tasks`
+- `GET /api/tasks/{task_id}`
+- `PATCH /api/tasks/{task_id}`
+- `DELETE /api/tasks/{task_id}`
+- `POST /api/tasks/{task_id}/copy`
+- `PATCH /api/tasks/{task_id}/floors/reorder`
+- `PATCH /api/tasks/{task_id}/variant/{variant_id}/current`
+- `GET /api/tasks/{task_id}/export`
+
+### Agent
+- `POST /api/agent/chat`
+- `POST /api/agent/plan`
+- `POST /api/agent/plan/adjust`
+- `POST /api/agent/confirm`
+
+### 生成
+- `POST /api/generate/plan-floors`
+- `POST /api/generate/all`
+- `POST /api/generate/start`
+- `POST /api/generate/regenerate`
+- `POST /api/generate/edit`
+- `GET /api/generate/floor/{floor_id}/variants`
+
+### 资源与系统
+- `POST /api/upload`
+- `GET /api/health`
+- `GET /api/metrics`
+- Seedance 与资产相关接口仍保留在其他路由中
+
+## 图像生成现状
+
+### 当前事实
+- 主图、详情页、复刻图的生成主路径是 `gpt-image-2`
+- 配置项是：
+  - `OPENAI_API_KEY`
+  - `OPENAI_BASE_URL`
+  - `OPENAI_IMAGE_MODEL`
+- `/api/health` 已返回：
+  - `image_configured`
+  - `image_model`
+
+### 不要再按旧认知做的事
+- 不要把图片主链路写成 Gemini
+- 不要再引导用户检查 `GEMINI_API_KEY`
+- 不要把旧版 `routers/` / `services/` 当成唯一真相，优先看 `routers_v2/` / `services_v2/`
+
+## hero 主图当前约定
+
+`hero` 任务当前是强依赖参考图结构的。
+
+如果用户上传参考图，系统会：
+- 拆解参考图结构
+- 自动进入 `template_reference` 思路
+- 把文字强度、模特要求、视觉禁忌写进 settings
+
+当前主图优化重点在：
+- 主图一：首图完整展示 + 短卖点 + 背景不要空
+- 主图二：更强的模板布局跟随 + 动作变化 + 可读标签
+- 主图三：保持自然摄影感卖点图，不轻易破坏成功路径
+
+涉及 hero 质量时，优先看：
+- `backend/services_v2/prompt_builder.py`
+- `backend/tests/test_prompt_builder.py`
 
 ## 开发命令
 
+### 后端本地开发
 ```bash
-# 后端启动 (本地开发, 单服务)
 cd backend
 uvicorn main:app --reload --host 0.0.0.0 --port 8000
-
-# 后端启动 (cpolar 公网模式, 走 proxy)
-cd backend
-uvicorn main:app --host 0.0.0.0 --port 8001 --reload
-# 另一个终端:
-python proxy_server.py   # :8000 前端静态 + API 反代到 :8001
-
-# 前端开发
-cd frontend
-npm run dev              # :3000 开发热更新
-
-# 前端构建 (生产)
-cd frontend
-npm run build            # 输出到 frontend/out/, 由后端静态服务
-
-# 一键启动 (PowerShell)
-.\start_all.ps1          # 启动后端 :8001 + proxy :8000
-
-# cpolar 公网隧道
-cpolar http 8000
-python get_tunnel.py     # 获取 cpolar 公网 URL
 ```
 
-## 环境变量
-
-`.env` 放在项目根目录，`backend/.env` 也会被加载（优先）。
-
+### 前端开发
 ```bash
-# 必需 - Gemini API (图片生成: 虚拟试穿/场景合成/白底图/文字模板)
-GEMINI_API_KEY=xxx
-GEMINI_BASE_URL=https://your-api-endpoint.com
-GEMINI_MODEL=your_model_name
-
-# 可选 - Seedance 2.0 (跳舞视频)
-MUAPI_API_KEY=xxx
-
-# 可选 - 飞书机器人 (异常告警)
-FEISHU_WEBHOOK_URL=xxx
-
-# 可选 - CORS
-CORS_ORIGINS=*            # 多个用逗号分隔
-
-# 可选 - 公网地址 (cpolar)
-PUBLIC_BASE_URL=https://xxx.cpolar.top
+cd frontend
+npm run dev
 ```
 
-前端环境: `frontend/.env.local` 中设置 `NEXT_PUBLIC_API_URL` (开发时指向后端, 生产时不设即用 `window.location.origin`)。
-
-## API 端点速查
-
-| 路由 | 方法 | 用途 |
-|------|------|------|
-| `/api/upload` | POST | 上传图片 (query: category=skus/models/backgrounds) |
-| `/api/remove-bg` | POST | BiRefNet 去背景 |
-| `/api/try-on` | POST | Gemini 虚拟试穿 |
-| `/api/jimeng/compose` | POST | Gemini 场景合成 |
-| `/api/jimeng/white` | POST | Gemini 白底图 |
-| `/api/jimeng/sku-white` | POST | SKU 白底图 |
-| `/api/jimeng/hero-main` | POST | 主图生成 |
-| `/api/text-template/generate` | POST | AI 文字模板生成 |
-| `/api/text-template/list` | GET | 52 种预设模板列表 |
-| `/api/text-template/apply` | POST | 应用模板到主图 |
-| `/api/dance/generate` | POST | 提交跳舞视频任务 |
-| `/api/dance/status/{task_id}` | GET | 查询视频任务状态 |
-| `/api/dance/templates` | GET | 舞蹈模板列表 |
-| `/api/dance/music` | GET | 配乐列表 |
-| `/api/health` | GET | 健康检查 + GPU/API 状态 |
-| `/api/metrics` | GET | 性能指标 |
-
-## 编码规范
-
-### Python 后端
-- **异步**: I/O 操作全部用 `async/await`
-- **路由模式**: `routers/xxx.py` 定义路由 → `services/xxx_service.py` 实现逻辑
-- **注册路由**: 在 `main.py` 的 `app.include_router()` 区域添加, **必须在 catch-all 前端路由之前**
-- **文件路径**: 用 `os.path.join()`, 安全校验用 `_resolve_path()`
-- **API 响应**: 单文件返回 `{"id": str, "url": str}`, 批量操作含 `batch_id`
-- **日志**: 启动阶段用 `print("[startup] ...")`, 运行时用 `logger.info/warning/error`
-- **错误处理**: 全局异常处理器自动捕获 + 飞书通知
-- **导入顺序**: stdlib → third-party → local, 之间空行分隔
-
-### TypeScript 前端
-- **⚠️ Next.js 16 有破坏性变更**: 修改前务必查阅 `node_modules/next/dist/docs/`
-- **静态导出**: `next.config.ts` 设置 `output: "export"`, 不支持 SSR/API Routes
-- **组件**: 函数式组件 + TypeScript, 无 class 组件
-- **状态管理**: 图片优化用 `lib/store.ts`, 跳舞视频用 `lib/dance-store.ts` (均 Zustand + persist)
-- **API 调用**: 统一在 `lib/api.ts`, 自动用 `window.location.origin` 作为 base URL
-- **图片压缩**: `api.ts` 内置 `compressImage()`, 上传前自动压缩到 2MB 以内
-- **类型**: 核心类型在 `types/index.ts`, API 响应类型在 `types/api.ts`
-- **样式**: Tailwind CSS 4 utility classes, UI 组件用 shadcn/ui
-
-### 通用
-- 不加多余注释, 只在复杂逻辑处注释
-- API Key 绝不硬编码, 从 `.env` 加载
-- 不修改 `frontend/src/components/ui/` 下的 shadcn 组件 (除非必要)
-
-## 核心业务流程
-
-### 图片处理流水线
-```
-SKU 上传 → 虚拟试穿 (Gemini) → 场景合成 (Gemini) → 白底图 (BiRefNet/Gemini)
-                                                   → 文字模板 (Gemini, 可选)
-                                                   → ZIP 打包下载
+### 前端生产构建
+```bash
+cd frontend
+npm run build
 ```
 
-### 跳舞视频流程
-```
-换装图 + 舞蹈模板 + 配乐 → Seedance 2.0 API → 异步轮询 (每5秒) → 视频下载
-```
-
-## 部署注意事项
-
-### 本地单服务模式
-- 后端 `:8000` 同时服务 API + 前端静态文件 (`frontend/out/`)
-- 前端需先 `npm run build`
-
-### cpolar 公网模式
-- `proxy_server.py` `:8000` 做前端静态 + API 反代到 `:8001`
-- cpolar 映射 `:8000` 到公网
-- CORS 需配置 cpolar 域名 (或设为 `*`)
-- cpolar 对**上传文件大小有限制** (免费版 ~1MB), 前端已做图片压缩
-- 大文件上传 (如场景图) 可能失败, 需注意 cpolar 限制
-
-### 前端构建后路径
-- `/_next/*` → 静态资源
-- `/uploads/*` → 用户上传文件
-- `/outputs/*` → 生成结果
-- `/assets/dances/*` → 舞蹈模板
-- `/assets/music/*` → 配乐
-
-## 已知问题
-
-- cpolar 免费版有上传大小限制, 场景图上传可能失败
-- Gemini API 有频率限制和费用
-- 大批量处理可能超时 (单 SKU 完整流程 2-3 分钟)
-- 无用户认证 (单用户工具)
-- GPU (CUDA) 是 BiRefNet 高效运行的前提, CPU 模式慢 3-6 倍
-- `docker-compose.yml` 中 Kling 相关变量已弃用
-
-## 性能参考 (RTX 5090D)
-
-| 操作 | GPU | CPU |
-|------|-----|-----|
-| BiRefNet 去背景 | 5s | 15-30s |
-| Gemini 虚拟试穿 | 30-60s | — |
-| Gemini 场景合成 | 30-60s | — |
-| Gemini 文字模板 | 60-90s | — |
-| Seedance 跳舞视频 | 30-90s | — |
-
-## 🤖 自动调用矩阵(强制规则)
-
-> 下表是本项目的**强触发规则**,看到左列的场景/关键词,**必须先调右列的工具**,再动手改代码。这是保证质量和避免重复劳动的硬性约定,不是建议。
-
-| 触发场景 | 必须先调用 | 原因 |
-|---|---|---|
-| 改前端涉及 Next.js 16 / React 19 / Tailwind 4 / shadcn / Zustand 任何 API | `context7.resolve-library-id` → `query-docs` | Next.js 16 破坏性变更多,训练数据过时 |
-| 改后端涉及 FastAPI / SQLModel / openai-python 新特性 | `context7` 查文档 | 避免错用签名 |
-| 用户说"前端 UI 有问题 / 按钮不响应 / 样式错位 / 跳转异常" | `playwright`: `browser_navigate` + `browser_snapshot` 先复现 | **不截图不许 fix** |
-| "后端是否正常 / GPU 状态 / API 配置" | `node skills/ecom-status/scripts/status.js` | 已封装,别手写 curl |
-| "部署 / 重启 / 上线 / 发版" | `bash skills/ecom-deploy/scripts/deploy.sh` | 标准流程 |
-| "隧道 / cpolar / 公网地址" | `node skills/ecom-tunnel/scripts/tunnel.js` | |
-| "上传失败 / CORS / GPU 报错 / API 打不通" | `node skills/ecom-debug/scripts/debug.js all` | 自动收集证据 |
-| 多服务联调 / 架构变更 / 复杂 bug 根因分析(≥3 步推理) | `sequential-thinking.sequentialthinking` | 结构化推理 |
-| "提 PR / 建 issue / 看仓库状态 / 搜代码" | `github` MCP 工具 | |
-| 用户给 URL 查文档 / 看页面 | 库文档 `context7`;任意网页 `playwright` | |
-
-**硬规则**:
-- 修改 Next.js / React 前 **先 context7**,并在回复中给出 libraryId
-- 前端 UI bug **先 playwright 截图**,再分析再改
-- 部署 / 隧道 / 状态查询 **直接用 skill CLI**,不许手写 uvicorn + curl 组合拳
-- skill CLI 不适用时才回退到手写命令
-
-项目内已配置的自动提示 hooks(`.claude/settings.local.json`):
-- **UserPromptSubmit**:用户输入匹配关键词(部署/隧道/CORS/Next.js/UI bug)时自动提示对应工具
-- **PreToolUse Write/Edit**:改 `frontend/src/**.tsx` 前提示先查 context7
-- **PostToolUse Bash**:检测到手写 `uvicorn / npm run build / cpolar` 时提示改用 skill
-- **PostToolUse Write/Edit**:改前端核心文件后提示跑构建
-- **SessionStart**:列出可用 skills / MCP 清单
-
----
-
-## MCP 服务使用指南
-
-本项目可利用以下 MCP 服务提升开发效率：
-
-### Context7 (文档查询)
-查询 FastAPI / Next.js 16 / Zustand / Tailwind CSS 4 等库的最新文档：
-```
-resolve-library-id → query-docs
-```
-**⚠️ 强烈建议**: 修改前端代码前，用 Context7 查询 Next.js 16 最新用法，避免使用已废弃 API。
-
-### Playwright (浏览器自动化)
-- 测试前端页面: `browser_navigate → browser_snapshot → browser_click`
-- 验证上传功能、CORS 问题
-- 截图对比 UI 变更
-
-### GitHub MCP
-- 提交代码: `push_files` / `create_pull_request`
-- 搜索代码: `search_code`
-- 仓库: `2EU55/ecom-image-optimizer`
-
-### Sequential Thinking (结构化推理)
-复杂问题诊断时使用，如：
-- 多服务联调问题 (前端 → proxy → 后端 → AI API)
-- 图片处理流水线异常排查
-- 架构变更决策
-
-## 项目 Skills
-
-### ecom-status (📊 系统状态)
+### 状态检查
 ```bash
 node skills/ecom-status/scripts/status.js
 ```
-一键查看后端状态、GPU、API 配置、性能指标、磁盘使用。
 
-### ecom-deploy (🚀 一键部署)
+### 常见问题诊断
 ```bash
-bash skills/ecom-deploy/scripts/deploy.sh [--skip-frontend] [--proxy] [--port=8000]
+node skills/ecom-debug/scripts/debug.js all
 ```
-构建前端 + 重启后端 + 验证服务。`--proxy` 启用 proxy 模式。
 
-### ecom-tunnel (🌐 隧道管理)
+### 通过 skill 控制 API
 ```bash
-node skills/ecom-tunnel/scripts/tunnel.js [start|status|url]
+node skills/ecom-image/scripts/run-ecom-image.js "图片状态"
 ```
-启动 cpolar 隧道、获取公网 URL、自动更新 `.env`。
 
-### ecom-debug (🔍 问题诊断)
+## 部署与联调约定
+
+### 本地模式
+- 常见入口是 `:8000`
+- 后端可直接服务 `frontend/out`
+- 如果改了运行中的功能或 UI，默认要重启/部署并验证
+
+### 公网模式
+- 正式域名由 ECS + Nginx 提供
+- 常见形态：Nginx 对外，FastAPI 在 `127.0.0.1:8001`
+- `/api`、`/uploads`、`/outputs` 由 Nginx 反代
+
+### 当前协作偏好
+- 改完运行链路后，主动构建并重启/部署验证
+- 发布公网前端时，先同步完整 `frontend`，再远端重建
+
+## 环境变量
+
+项目实际关注这些：
+
 ```bash
-node skills/ecom-debug/scripts/debug.js [all|upload|cors|gpu|api]
-```
-自动检测上传失败、CORS 错误、GPU 异常、API 连通性等常见问题。
-
-### ecom-image (🎨 API 控制)
-```bash
-node skills/ecom-image/scripts/run-ecom-image.js <指令>
-```
-命令行控制后端 API: `图片状态` / `试穿 <url1> <url2>` / `跳舞 <url> <模板>` 等。
-
-## 项目 Hooks
-
-### SessionStart
-- 检测 `frontend/out/` 是否存在（前端是否已构建）
-- 检测后端 `:8000` 是否运行，显示 GPU/API 状态
-- 显示当前活跃端口
-
-### PostToolUse (Write/Edit)
-- Python 文件保存后自动 `py_compile` 语法检查
-
-### PostToolUse (Bash git commit/push)
-- 自动扫描暂存区是否有 API Key 泄露
-
----
-
-## 🧠 编码行为准则(Karpathy 精简版)
-
-> 源自 [forrestchang/andrej-karpathy-skills](https://github.com/forrestchang/andrej-karpathy-skills),只保留本项目最需要的两条。
-
-### Surgical Changes — 手术刀式改动
-
-**只改必须改的,别顺手重构。**
-
-- 不"顺便优化"相邻代码、注释、格式
-- 不重构没坏的东西
-- 沿用已有风格,即使你更喜欢另一种写法
-- 发现无关的死代码,提一下,**不要直接删**
-- 你的改动造成的 orphan import/变量/函数,由你清理;预先就存在的死代码留着
-
-**硬检查**:每一行 diff 都能追溯到用户的明确请求。否则回滚那一行。
-
-### Goal-Driven Execution — 目标驱动
-
-**给出可验证的成功判据,然后自循环直到通过。**
-
-把祈使句转成可验证目标:
-- "加校验" → "先写一组非法输入的测试,再让它们通过"
-- "修 bug" → "先写能复现 bug 的测试,再让它通过"
-- "重构 X" → "重构前后测试集都通过"
-
-多步任务先列计划:
-```
-1. [步骤] → verify: [检查点]
-2. [步骤] → verify: [检查点]
+OPENAI_API_KEY=xxx
+OPENAI_BASE_URL=https://your-api-endpoint.com/v1
+OPENAI_IMAGE_MODEL=gpt-image-2
+MUAPI_API_KEY=xxx
+FEISHU_WEBHOOK_URL=xxx
+CORS_ORIGINS=*
+PUBLIC_BASE_URL=https://jvlangai.com
 ```
 
-本项目典型应用:
-- QC 回流:判据 `qc.pass == true && overall_score ≥ 7`,不满足自动下一轮
-- 方案生成:判据 `len(plans) == 3 && 每个 plan 有 title/style_desc/floor_logic`
-- 前端 UI 修复:判据 `playwright.browser_snapshot` 里目标元素存在且可点
+补充：
+- 根目录 `.env` 会加载
+- `backend/.env` 也会加载，且优先
+- 前端开发时可在 `frontend/.env.local` 设置 `NEXT_PUBLIC_API_URL`
 
-**弱判据("能跑就行")必然导致来回返工,强判据才能放手让模型循环。**
+## 代码修改规则
+
+### 通用
+- 只做和当前任务直接相关的改动
+- 不顺手大重构
+- 不凭旧文档猜流程，先读当前代码
+- 不硬编码 API Key
+- 不在日志里泄露密钥、token、上传私图地址
+
+### Python
+- 沿用现有风格，不强行 PEP8 洁癖式改写
+- I/O 用 async/await
+- 启动期日志可 `print`，运行期尽量 `logger`
+- 新逻辑优先放到 `services_v2/`
+- 新 API 优先挂到 `routers_v2/`
+
+### TypeScript / 前端
+- 改 Next.js 16 / React 19 / Zustand / Tailwind 4 前先查文档
+- API 调用优先集中在 `frontend/src/lib/`
+- 不随意改 `frontend/src/components/ui/` 里的 shadcn 基础组件
+
+## 工具强约束
+
+### 必须优先使用的工具
+- 查状态：`node skills/ecom-status/scripts/status.js`
+- 查上传/CORS/GPU/API 问题：`node skills/ecom-debug/scripts/debug.js all`
+- 控制图片/视频接口：`node skills/ecom-image/scripts/run-ecom-image.js`
+- 部署：`bash skills/ecom-deploy/scripts/deploy.sh`
+
+### 前端问题
+如果用户说：
+- UI 错位
+- 按钮没反应
+- 页面行为异常
+
+先用 Playwright 复现，再改代码。不要只靠猜。
+
+### 文档/API 变更
+如果改的是：
+- Next.js 16
+- React 19
+- Tailwind 4
+- Zustand
+- FastAPI 新特性
+- openai-python 新能力
+
+先查 Context7，再动手。
+
+### 复杂问题
+满足以下任一情况时，优先做结构化分析：
+- 多服务联调
+- 生成链路超过 3 步
+- 线上/公网与本地行为不一致
+- 需要在架构方案里做取舍
+
+## 重要提醒
+
+- `JOURNAL.md` 常有最近一次会话摘要，接手时值得先看
+- 当前仓库里部分历史文档仍可能残留旧流程描述；以代码为准
+- 当文档与代码冲突时，永远先信当前代码，再顺手修正文档
+- 若改动影响真实生成效果，除了测试，还应尽量做一次实际生成验证

@@ -93,12 +93,6 @@ async function checkUpload() {
   else if (uploadResult.status < 300) { ok('上传测试通过'); }
   else { warn(`上传返回 ${uploadResult.status}: ${uploadResult.body.substring(0, 100)}`); }
 
-  // cpolar size limit warning
-  const env = loadEnv();
-  if (env.PUBLIC_BASE_URL && env.PUBLIC_BASE_URL.includes('cpolar')) {
-    warn('使用 cpolar 隧道，免费版上传限制约 1MB，大图可能失败');
-    console.log('     → 前端已内置图片压缩 (2MB 以内)，但场景图等大文件仍可能受限');
-  }
 }
 
 async function checkCors() {
@@ -159,8 +153,8 @@ async function checkApi() {
   if (r.error) { fail(`后端不可达: ${r.error}`); return; }
 
   const h = r.body;
-  if (h.gemini_configured) { ok('Gemini API 已配置'); }
-  else { fail('Gemini API 未配置 → .env 中设置 GEMINI_API_KEY'); }
+  if (h.image_configured ?? h.gemini_configured) { ok(`图像生成已配置 (${h.image_model || 'gpt-image-2'})`); }
+  else { fail('图像生成未配置 → .env 中设置 OPENAI_API_KEY'); }
 
   if (h.seedance_configured) { ok('Seedance API 已配置'); }
   else { warn('Seedance API 未配置 (跳舞视频不可用) → .env 中设置 MUAPI_API_KEY'); }
@@ -170,8 +164,8 @@ async function checkApi() {
 
   // Check env file for common issues
   const env = loadEnv();
-  if (env.GEMINI_API_KEY === 'your_gemini_api_key') {
-    fail('GEMINI_API_KEY 是默认占位值，请替换为真实 key');
+  if (env.OPENAI_API_KEY === 'your_openai_api_key') {
+    fail('OPENAI_API_KEY 是默认占位值，请替换为真实 key');
   }
   if (env.MUAPI_API_KEY === 'your_muapi_key_here') {
     warn('MUAPI_API_KEY 是默认占位值');

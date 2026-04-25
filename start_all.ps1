@@ -27,6 +27,6 @@ Start-Sleep -Seconds 3
 Write-Host "`n=== All services started ==="
 Write-Host "Backend API: http://localhost:8001"
 Write-Host "Proxy Server: http://localhost:8000"
-Write-Host "Public URL: https://4ebc0109.r12.cpolar.top"
+Write-Host "Public URL: https://jvlangai.com"
 Write-Host "`nPress any key to exit..."
 $null = $Host.UI.RawUI.ReadKey("NoEcho,IncludeKeyDown")

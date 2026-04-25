@@ -94,7 +94,7 @@ def test_build_floor_prompts_detail_default():
     res = pb.build_floor_prompts("detail", BASIC_INFO, BASIC_PLAN, floors_count=4)
     assert len(res) == 4
     assert res[0]["name"] == "首屏钩子"
-    assert res[1]["name"] == "面料卖点"
+    assert res[1]["name"] == "面料证据"
     assert res[0]["order"] == 0
     assert res[3]["order"] == 3
     # plan hints injected
@@ -110,6 +110,14 @@ def test_build_floor_prompts_hero_switches_template():
     res = pb.build_floor_prompts("hero", BASIC_INFO, BASIC_PLAN, floors_count=3)
     assert len(res) == 3
     assert res[0]["name"].startswith("主图 1")
+    assert res[0]["preserve"] == "outfit"
+    assert res[2]["preserve"] == "outfit"
+    assert "东亚儿童模特" in res[0]["prompt_cn"]
+    assert "不要拼图" in res[2]["prompt_cn"]
+    assert "不要纯空白" in res[0]["prompt_cn"]
+    assert "手机端可读" in res[0]["prompt_cn"] or "手机缩略图可读" in res[0]["prompt_cn"]
+    assert "动作与主图一不同" in res[1]["prompt_cn"]
+    assert "不要普通模特照" in res[1]["prompt_cn"]
     # HERO first floor uses 1:1 ratio
     assert res[0]["aspect_ratio"] == "1:1"
 
@@ -125,11 +133,17 @@ def test_build_floor_prompts_hero_platform_and_strategy_affect_prompt():
         "hero_visual_taboo": "不要贴纸",
     }
     res = pb.build_floor_prompts("hero", info, BASIC_PLAN, floors_count=5)
-    assert "强卖点海报" in res[0]["prompt_cn"]
+    assert "东亚儿童模特穿着本款" in res[0]["prompt_cn"]
     assert "A 类安全、不起球" in res[0]["prompt_cn"]
     assert "不出现真人模特" in res[1]["prompt_cn"]
+    assert "不要海报风" in res[2]["prompt_cn"]
     assert "抖店主图" in res[4]["prompt_cn"]
     assert "视觉禁区:不要贴纸" in res[0]["prompt_cn"]
+
+
+INFO_FLAT = {"prompt_en": "pink cotton outfit", "age_range": "3-6", "input_type": "flat"}
+INFO_MANNEQUIN = {"prompt_en": "x", "age_range": "3-6", "input_type": "mannequin"}
+INFO_MODEL = {"prompt_en": "x", "age_range": "3-6", "input_type": "model"}
 
 
 def test_image_prompt_en_includes_hero_requirements_and_text_ban():
@@ -141,7 +155,7 @@ def test_image_prompt_en_includes_hero_requirements_and_text_ban():
         "hero_text_level": "无文字",
         "hero_visual_taboo": "不要贴纸",
     }
-    out = pb.build_image_prompt_en("layout brief", info, preserve="strict")
+    out = pb.build_image_prompt_en("主图 1 · 首图 layout brief", info, preserve="outfit")
     assert "HERO SELLING POINTS" in out
     assert "A 类安全、不起球" in out
     assert "HERO TEXT BAN" in out
@@ -184,6 +198,47 @@ def test_build_floor_prompts_platform_and_reference_hints_affect_prompt():
     assert "单模特居中" in res[0]["prompt_cn"]
 
 
+def test_build_floor_prompts_detail_uses_conversion_and_plan_logic():
+    info = {
+        **BASIC_INFO,
+        "material_guess": "棉氨混纺",
+        "user_product_info": "尺码90-140,夏季出门游玩",
+        "recommended_scenes": ["出门游玩", "游乐场", "日常通勤"],
+    }
+    plan = {
+        **BASIC_PLAN,
+        "floor_logic": "1.首屏-夏季清爽利益点 → 2.面料-棉氨混纺弹力证据 → 3.尺码-90-140购买决策",
+    }
+    res = pb.build_floor_prompts("detail", info, plan, floors_count=4)
+    joined = "\n".join(f["prompt_cn"] for f in res)
+    assert "详情页成交结构优先" in joined
+    assert "材质/尺码/场景/工艺/保障各司其职" in joined
+    assert "所选方案楼层逻辑" in joined
+    assert "棉氨混纺" in joined
+    assert "90/100/110/120/130/140" in joined
+    assert "出门游玩" in joined
+
+
+def test_detail_plan_prompts_require_conversion_material_size_scene_rules():
+    for prompt in (pb.PLAN_3_STYLES_PROMPT, pb.FLOOR_PLAN_PROMPT, pb.PLAN_REFERENCE_PROMPT):
+        assert "成交链路" in prompt or "购买决策链" in prompt
+        assert "材质" in prompt
+        assert "尺码" in prompt
+        assert "使用场景" in prompt
+        assert "不得编造" in prompt or "不要编造" in prompt
+        assert "检测数据" in prompt
+        assert "销量" in prompt
+        assert "晒单" in prompt
+        assert "售后权益" in prompt
+
+
+def test_detail_floor_templates_do_not_invent_trust_claims():
+    joined = "\n".join(f["prompt_cn"] for f in pb.DETAIL_FLOORS)
+    assert "不得编造认证/检测/销量/晒单/材质" in joined
+    assert "不得编造七天无理由/包邮/品质承诺/官方认证" in joined
+    assert "七天无理由/包邮/品质承诺" not in pb.DETAIL_FLOORS[-1]["prompt_cn"].split("不得编造", 1)[0]
+
+
 def test_build_floor_prompts_hero_template_drives_first_prompt():
     info = {
         **BASIC_INFO,
@@ -203,41 +258,84 @@ def test_build_floor_prompts_hero_template_drives_first_prompt():
             },
         },
     }
-    res = pb.build_floor_prompts("hero", info, BASIC_PLAN, floors_count=1)
-    assert "参考图模板高还原首图" in res[0]["prompt_cn"]
+    res = pb.build_floor_prompts("hero", info, BASIC_PLAN, floors_count=3)
+    assert "参考图结构延续首图" in res[0]["prompt_cn"]
     assert "三拼卖点贴片型" in res[0]["prompt_cn"]
     assert "左侧大主体" in res[0]["prompt_cn"]
-    assert "右上角圆角标签" in res[0]["prompt_cn"]
+    assert "柔和层次" in res[0]["prompt_cn"]
+    assert "手机缩略图可读" in res[0]["prompt_cn"] or "手机端可读" in res[0]["prompt_cn"]
+    assert "参考模板布局骨架" in res[1]["prompt_cn"]
+    assert "卖点槽位" in res[1]["prompt_cn"]
+    assert "不要普通模特照" in res[1]["prompt_cn"]
+    assert "参考图卖点槽位" in res[2]["prompt_cn"]
+    assert "不要普通模特照" not in res[2]["prompt_cn"]
+    assert res[0]["risk_score"] >= 35
+    assert res[0]["prompt_mode"] in {"compressed", "textless_safe", "ultra_safe"}
 
 
-def test_image_prompt_en_includes_template_lock():
+def test_score_floor_generation_risk_marks_marketing_hero_as_high():
+    info = {
+        **BASIC_INFO,
+        "reference_analysis": {"hero_template": {"template_type": "三拼"}},
+        "age_range": "3-6岁",
+        "hero_selling_points": "A类品质 母婴材质 上新热推",
+        "user_extra": "需要海报感和中文卖点标签",
+    }
+    risk = pb.score_floor_generation_risk("hero", "主图 3 · 核心卖点", "海报卖点 文案 标签", info, preserve="strict")
+    assert risk["risk_score"] >= 60
+    assert risk["prompt_mode"] in {"textless_safe", "ultra_safe"}
+    assert risk["risk_reasons"]
+
+
+
+
+
+def test_image_prompt_en_hero_layout_softens_text_rules():
     info = {
         **INFO_FLAT,
+        "hero_selling_points": "舒适亲肤、柔软透气",
+        "hero_first_image_style": "强卖点海报",
+        "hero_text_level": "强卖点文字",
+    }
+    out = pb.build_image_prompt_en("主图 3 · 核心卖点 layout brief", info, preserve="outfit")
+    assert "HERO TEXT GUARD" in out
+    assert "secondary to the child model" in out
+    assert "Any on-image text must stay minimal" in out
+    assert "MUST correspond to the listed FACTS" not in out
+
+
+def test_image_prompt_en_hero_one_two_allow_readable_labels():
+    info = {
+        **INFO_FLAT,
+        "hero_selling_points": "舒适亲肤、柔软透气",
+        "hero_text_level": "强卖点文字",
         "reference_analysis": {
-            "composition": "单模特居中留白",
-            "background_type": "纯白棚拍",
             "hero_template": {
-                "template_type": "单模特白底",
-                "subject_arrangement": "模特居中,顶部留白",
-                "product_presentation": "上身展示",
-                "selling_point_slots": ["左上角短标签"],
-                "text_slot_level": "少字",
-                "text_slot_positions": ["左上角"],
-                "background_constraints": "纯白背景",
+                "template_type": "卖点卡片型",
+                "text_slot_positions": ["右上角"],
             },
         },
     }
-    out = pb.build_image_prompt_en("layout brief", info, preserve="strict")
-    assert "TEMPLATE LOCK" in out
-    assert "单模特白底" in out
-    assert "模特居中" in out
-    assert "PRODUCT LOCK" in out
-    assert "ALLOWED FLEX" in out
+    out1 = pb.build_image_prompt_en("主图 1 · 首图 layout brief", info, preserve="outfit")
+    out2 = pb.build_image_prompt_en("主图 2 · 穿着效果 layout brief", info, preserve="outfit")
+    assert "medium-sized" in out1
+    assert "readable on mobile" in out1
+    assert "medium-sized" in out2
+    assert "readable on mobile" in out2
+    assert "tiny Chinese selling-point line" not in out1
+    assert "tiny Chinese selling-point line" not in out2
 
 
-# ---------- build_image_prompt_en ----------
+def test_image_prompt_en_safety_softened_mode_adds_minimal_text_rule():
+    info = {
+        **INFO_FLAT,
+        "hero_selling_points": "舒适亲肤、柔软透气",
+    }
+    out = pb.build_image_prompt_en("主图 1 · 首图 layout brief", info, preserve="outfit", risk_mode="safety_softened")
+    assert "Any on-image text must stay minimal" in out
+    assert "MUST correspond to the listed FACTS" not in out
 
-INFO_FLAT = {"prompt_en": "pink cotton outfit", "age_range": "3-6", "input_type": "flat"}
+
 INFO_MANNEQUIN = {"prompt_en": "x", "age_range": "3-6", "input_type": "mannequin"}
 INFO_MODEL = {"prompt_en": "x", "age_range": "3-6", "input_type": "model"}
 
@@ -286,6 +384,8 @@ def test_image_prompt_en_input_type_model_preserves_garment_100pct():
     # The point of "model" hint: swap face/body/pose, keep clothes exactly
     assert "preserve the garment 100%" in out
     assert "Replace ONLY the model" in out
+    assert "child-safe" in out
+    assert "non-sexualized" in out
 
 
 def test_image_prompt_en_input_type_unknown_falls_back_to_flat():
@@ -332,6 +432,46 @@ def test_image_prompt_en_includes_platform_and_reference_facts():
     assert "English only" in out
     assert "STYLE REFERENCE" in out
     assert "上文案下产品" in out
+
+
+def test_image_prompt_en_material_size_and_scene_are_hard_constraints():
+    info = {
+        **INFO_FLAT,
+        "material_guess": "棉氨混纺",
+        "key_features": ["弹力舒适", "亲肤透气"],
+        "user_product_info": "尺码90-140",
+        "recommended_scenes": ["出门游玩", "游乐场"],
+    }
+    out = pb.build_image_prompt_en("尺码决策 layout brief", info, preserve="strict")
+    assert "MATERIAL" in out
+    assert "棉氨混纺" in out
+    assert "based only on this exact material" in out
+    assert "do not imply any other fiber" in out
+    assert "90/100/110/120/130/140" in out
+    assert "USER SCENES" in out
+    assert "出门游玩" in out
+
+
+def test_image_prompt_en_includes_child_safety_style_for_template_lock():
+    info = {
+        **INFO_FLAT,
+        "reference_analysis": {
+            "composition": "单模特居中留白",
+            "background_type": "纯白棚拍",
+            "hero_template": {
+                "template_type": "单模特白底",
+                "subject_arrangement": "模特居中,顶部留白",
+                "product_presentation": "上身展示",
+                "selling_point_slots": ["左上角短标签"],
+                "text_slot_level": "少字",
+                "text_slot_positions": ["左上角"],
+                "background_constraints": "纯白背景",
+            },
+        },
+    }
+    out = pb.build_image_prompt_en("主图 1 · 首图 layout brief", info, preserve="outfit")
+    assert "CHILD SAFETY STYLE" in out
+    assert "non-adultized" in out
 
 
 def test_image_prompt_en_uses_default_when_prompt_en_missing():

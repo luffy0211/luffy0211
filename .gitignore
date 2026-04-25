@@ -30,6 +30,11 @@ backend/models/
 # Logs
 *.log
 
+# Local debug artifacts
+*.tgz
+*.html
+*.db
+
 # Test files (keep test_dance_api.py as example)
 backend/test_*.py
 !backend/test_dance_api.py

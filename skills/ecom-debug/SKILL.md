@@ -24,11 +24,10 @@ node scripts/debug.js [all|upload|cors|gpu|api]
 - 后端 `/api/upload` 是否可达
 - uploads 目录权限
 - 文件大小限制检测
-- cpolar 上传限制 (~1MB)
 
 ### cors (CORS 问题)
 - CORS_ORIGINS 环境变量配置
-- cpolar 域名是否在允许列表中
+- 正式域名是否在允许列表中
 - 请求头检测
 
 ### gpu (GPU 问题)
@@ -37,6 +36,6 @@ node scripts/debug.js [all|upload|cors|gpu|api]
 - PyTorch 版本匹配
 
 ### api (API 连通性)
-- Gemini API 连通性测试
+- 图像生成 API 连通性测试
 - Seedance API 连通性测试
 - 飞书 Webhook 测试

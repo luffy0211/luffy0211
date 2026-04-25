@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { Task, Plan } from "@/types";
+import type { Task, Plan, Message, SuggestionBundle } from "@/types";
 import * as api from "@/lib/api";
 import { toast } from "sonner";
 import ReactMarkdown from "react-markdown";
@@ -15,16 +15,17 @@ interface Props {
 }
 
 export function AgentChat({ task, onTaskUpdate, onStartGenerate }: Props) {
-  const [messages, setMessages] = useState<{ role: string; content: string }[]>([]);
+  const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [streaming, setStreaming] = useState(false);
   const [planning, setPlanning] = useState(false);
+  const [planningStage, setPlanningStage] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
 
   // 只在切换任务时全量重置,避免流式过程中父组件刷新 task.messages 冲掉正在流的气泡
   useEffect(() => {
-    setMessages((task.messages || []).map((m) => ({ role: m.role, content: m.content })));
+    setMessages(task.messages || []);
   }, [task.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // 任务切回来时也刷一次(处理任务后台完成时的最终消息)—— 仅在不在流式时
@@ -34,7 +35,7 @@ export function AgentChat({ task, onTaskUpdate, onStartGenerate }: Props) {
     setMessages((prev) => {
       // 若本地气泡数小于服务端,取服务端(覆盖);否则保留本地(流式中)
       if (server.length >= prev.length) {
-        return server.map((m) => ({ role: m.role, content: m.content }));
+        return server;
       }
       return prev;
     });
@@ -46,54 +47,35 @@ export function AgentChat({ task, onTaskUpdate, onStartGenerate }: Props) {
 
   const plans: Plan[] = task.plans?.plans || [];
   const locked = task.status === "confirmed" || task.status === "generating" || task.status === "done";
+  const isTemplateHero = task.type === "hero" && task.settings?.hero_mode === "template_reference";
+
+  async function runGeneratePlans(requirements: string) {
+    setPlanning(true);
+    setPlanningStage(isTemplateHero ? "正在读取参考图文字槽位…" : "正在整理商品信息…");
+    try {
+      setTimeout(() => {
+        setPlanningStage(isTemplateHero ? "正在生成 A / B 两套主图文字方案…" : "正在生成方案对比…");
+      }, 400);
+      const res = await api.generatePlans(task.id, requirements);
+      await onTaskUpdate();
+      return res;
+    } finally {
+      setPlanning(false);
+      setPlanningStage(null);
+    }
+  }
 
   async function handleSend() {
     if (!input.trim() || streaming) return;
     const userMsg = input.trim();
     setInput("");
 
-    // 智能触发:用户在 collecting 阶段说"继续"/"生成方案",自动生成 3 方案
-    // 用正则先筛,命中后再用 getTask() 拉最新状态判断(避免闭包里的 task.status/plans 过期)
-    const maybeTrigger = /^(继续|go|生成方案|ok|好|是的|可以|没问题)[\s,。!]*$/i.test(userMsg);
-
     setMessages((prev) => [...prev, { role: "user", content: userMsg }]);
 
-    let triggerPlan = false;
-    if (maybeTrigger) {
-      try {
-        const fresh = await api.getTask(task.id);
-        triggerPlan =
-          fresh.status === "collecting" &&
-          (fresh.plans?.plans?.length || 0) === 0;
-      } catch {
-        triggerPlan = task.status === "collecting" && plans.length === 0;
-      }
-    }
-
-    if (triggerPlan) {
-      setPlanning(true);
-      try {
-        const res = await api.generatePlans(task.id, "");
-        await onTaskUpdate();
-        if (!res.ready) {
-          // 后端已经把 readiness 表格写进 messages,onTaskUpdate 拉回来即可,不再重复弹消息
-          console.log("[AgentChat] readiness gate: not ready", res.readiness);
-        }
-      } catch (e: any) {
-        setMessages((prev) => [...prev, { role: "assistant", content: `❌ 方案生成失败: ${e.message}` }]);
-      } finally {
-        setPlanning(false);
-      }
-      return;
-    }
-
-    // 正常流式对话
     setMessages((prev) => [...prev, { role: "assistant", content: "" }]);
     setStreaming(true);
-    let assistantFinal = "";
     try {
       await api.agentChat(task.id, userMsg, (delta) => {
-        assistantFinal += delta;
         setMessages((prev) => {
           const copy = [...prev];
           copy[copy.length - 1] = { role: "assistant", content: copy[copy.length - 1].content + delta };
@@ -106,40 +88,14 @@ export function AgentChat({ task, onTaskUpdate, onStartGenerate }: Props) {
       setStreaming(false);
       onTaskUpdate();
     }
-
-    // 后端 Agent 说"我这就为您生成 3 套创意方案"时,前端自动补调方案生成
-    // 避免"信息已齐但用户没输入'继续'"这类卡死场景。用 getTask 拉最新状态判断,防止闭包
-    const agentTrigger = /(生成\s*3\s*套(创意)?方案|生成创意方案|进入.*方案生成|开始设计方案|信息已足够)/i;
-    if (agentTrigger.test(assistantFinal)) {
-      try {
-        const fresh = await api.getTask(task.id);
-        if (fresh.status !== "collecting" || (fresh.plans?.plans?.length || 0) > 0) return;
-      } catch { return; }
-      setPlanning(true);
-      try {
-        const res = await api.generatePlans(task.id, "");
-        await onTaskUpdate();
-        if (!res.ready) {
-          console.log("[AgentChat] agentTrigger readiness gate: not ready", res.readiness);
-        }
-      } catch (e: any) {
-        setMessages((prev) => [...prev, { role: "assistant", content: `❌ 方案生成失败: ${e.message}` }]);
-      } finally {
-        setPlanning(false);
-      }
-    }
   }
 
   async function handleGeneratePlans() {
-    setPlanning(true);
     try {
-      await api.generatePlans(task.id, input.trim());
+      await runGeneratePlans(input.trim());
       setInput("");
-      await onTaskUpdate();
     } catch (e: any) {
       toast.error("方案生成失败: " + (e instanceof api.ApiError ? e.friendly : e.message));
-    } finally {
-      setPlanning(false);
     }
   }
 
@@ -228,9 +184,12 @@ export function AgentChat({ task, onTaskUpdate, onStartGenerate }: Props) {
                 isStreamingThis ? (
                   <div className="md-body whitespace-pre-wrap">{cleanStream(m.content)}</div>
                 ) : (
-                  <div className="md-body">
-                    <ReactMarkdown remarkPlugins={[remarkGfm]}>{cleanStream(m.content)}</ReactMarkdown>
-                  </div>
+                  <>
+                    <div className="md-body">
+                      <ReactMarkdown remarkPlugins={[remarkGfm]}>{cleanStream(m.content)}</ReactMarkdown>
+                    </div>
+                    <SuggestionCards bundle={m.meta?.dynamic_suggestions || m.meta?.plans?.dynamic_suggestions} />
+                  </>
                 )
               ) : (
                 <div className="text-neutral-400 text-xs flex items-center gap-2">
@@ -241,13 +200,22 @@ export function AgentChat({ task, onTaskUpdate, onStartGenerate }: Props) {
           );
         })}
 
-        {/* 3 方案卡片 */}
+        {planning && planningStage && (
+          <AiBubble>
+            <div className="text-xs text-neutral-500 flex items-center gap-2">
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-[#756aff]" />
+              <span>{planningStage}</span>
+            </div>
+          </AiBubble>
+        )}
+
         {plans.length > 0 && (
           <div className="space-y-2 pt-2">
-            <div className="text-xs font-semibold text-neutral-600">🎨 选择方案:</div>
+            <SuggestionCards bundle={task.plans?.dynamic_suggestions} />
+            <div className="text-xs font-semibold text-neutral-600">{isTemplateHero ? "选择主图文字方案:" : "🎨 选择方案:"}</div>
             {plans.map((p, idx) => {
               const selected = task.plan_selected === p.id;
-              const isBest = idx === 2; // C 方案标记推荐
+              const isBest = Boolean(p.recommended) || (!plans.some((plan) => plan.recommended) && idx === (isTemplateHero ? 0 : 2));
               return (
                 <div
                   key={p.id}
@@ -266,9 +234,12 @@ export function AgentChat({ task, onTaskUpdate, onStartGenerate }: Props) {
                         </span>
                         <span className="font-semibold text-sm">{p.title}</span>
                       </div>
-                      <div className="text-xs text-neutral-600 mt-1.5">{p.style_desc}</div>
-                      <div className="text-[11px] text-neutral-500 mt-0.5">配色:{p.color_scheme}</div>
-                      {p.floor_hints && (
+                      <div className="text-xs text-neutral-600 mt-1.5">{isTemplateHero ? (p.template_usage || p.style_desc) : p.style_desc}</div>
+                      <div className="text-[11px] text-neutral-500 mt-0.5">{isTemplateHero ? `文字方案:${p.hero_image_logic || p.floor_logic || "按参考图文字槽位替换"}` : `配色:${p.color_scheme}`}</div>
+                      {isTemplateHero && p.generation_constraints && (
+                        <div className="text-[11px] text-neutral-500 mt-0.5">约束:{p.generation_constraints}</div>
+                      )}
+                      {!isTemplateHero && p.floor_hints && (
                         <ul className="mt-1.5 text-[11px] text-neutral-500 list-disc pl-4 space-y-0.5">
                           {p.floor_hints.slice(0, 3).map((h, i) => <li key={i}>{h}</li>)}
                         </ul>
@@ -341,6 +312,54 @@ export function AgentChat({ task, onTaskUpdate, onStartGenerate }: Props) {
       </div>
     </div>
   );
+}
+
+function SuggestionCards({ bundle }: { bundle?: SuggestionBundle | null }) {
+  if (!bundle || !bundle.suggestions?.length) return null;
+  const label = bundle.task_type === "hero" ? "主图智能建议" : bundle.task_type === "detail" ? "详情页智能建议" : "AI 智能建议";
+  return (
+    <div className="mt-2 rounded-xl border border-[#c7d2fe] bg-[#f8f7ff] p-3 text-xs space-y-2">
+      <div className="flex items-center justify-between gap-2">
+        <div className="font-semibold text-[#4158d0] flex items-center gap-1">
+          <Sparkles className="w-3.5 h-3.5" />{label}
+        </div>
+        <span className="text-[10px] text-neutral-400">{stageLabel(bundle.stage)}</span>
+      </div>
+      {bundle.summary && <div className="text-neutral-700 leading-relaxed">{bundle.summary}</div>}
+      {bundle.focus?.length > 0 && (
+        <div className="flex flex-wrap gap-1">
+          {bundle.focus.slice(0, 4).map((f, i) => (
+            <span key={i} className="px-2 py-0.5 rounded-full bg-white text-[#756aff] border border-[#e0e7ff]">{f}</span>
+          ))}
+        </div>
+      )}
+      <div className="space-y-1.5">
+        {bundle.suggestions.slice(0, 3).map((s, i) => (
+          <div key={s.id || i} className="rounded-lg bg-white/80 border border-white p-2">
+            <div className="flex items-center gap-1.5 font-semibold text-neutral-700">
+              <span className={`w-1.5 h-1.5 rounded-full ${priorityDot(s.priority)}`} />
+              {s.title || "优化建议"}
+            </div>
+            {s.advice && <div className="mt-1 text-neutral-600 leading-relaxed">{s.advice}</div>}
+            {s.reason && <div className="mt-1 text-[11px] text-neutral-400">原因:{s.reason}</div>}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function priorityDot(priority?: string) {
+  if (priority === "high") return "bg-[#ef4444]";
+  if (priority === "medium") return "bg-[#f59e0b]";
+  return "bg-[#10b981]";
+}
+
+function stageLabel(stage?: string) {
+  if (stage === "planning") return "方案阶段";
+  if (stage === "plan_adjust") return "微调阶段";
+  if (stage === "post_generation_summary") return "生成复盘";
+  return "动态建议";
 }
 
 function AiBubble({ children }: { children: React.ReactNode }) {

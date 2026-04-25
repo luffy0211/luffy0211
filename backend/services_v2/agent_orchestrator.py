@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 from typing import AsyncIterator, Optional
 
 from sqlmodel import select
@@ -16,7 +17,195 @@ from services_v2.prompt_builder import (
     FLOOR_PLAN_PROMPT,
     GENERATION_SUMMARY_PROMPT,
     READINESS_CHECK_PROMPT,
+    build_dynamic_suggestion_prompt,
 )
+
+
+_TEXT_LINE_PATTERNS = [
+    re.compile(r"第\s*[一二两123１２３]\s*行\s*[:：]\s*(.+)"),
+    re.compile(r"^[1１]\s*[.、:：]\s*(.+)"),
+    re.compile(r"第\s*[二两2２]\s*行\s*[:：]\s*(.+)"),
+    re.compile(r"^[2２]\s*[.、:：]\s*(.+)"),
+]
+
+
+def _extract_template_copy(user_text: str) -> list[str]:
+    lines: list[str] = []
+    if not user_text:
+        return lines
+    for raw in user_text.splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+        for idx, pattern in enumerate(_TEXT_LINE_PATTERNS):
+            m = pattern.search(line)
+            if not m:
+                continue
+            text = m.group(1).strip().strip("，,。；; ")
+            if text:
+                slot_index = 0 if idx < 2 else 1
+                while len(lines) <= slot_index:
+                    lines.append("")
+                lines[slot_index] = text
+            break
+    return [line for line in lines if line]
+
+
+def _persist_template_copy(task_id: int, user_text: str) -> bool:
+    copy_lines = _extract_template_copy(user_text)
+    if not copy_lines:
+        return False
+    with get_session() as s:
+        task = s.get(Task, task_id)
+        if not task:
+            return False
+        settings = json.loads(task.settings or "{}")
+        settings["hero_selling_points"] = copy_lines
+        settings.setdefault("hero_text_level", "少量短句")
+        task.settings = json.dumps(settings, ensure_ascii=False)
+        s.add(task)
+        s.commit()
+    return True
+
+
+def _is_direct_copy_update(task: Task, user_message: str) -> bool:
+    if not task:
+        return False
+    try:
+        settings = json.loads(task.settings or "{}")
+    except Exception:
+        settings = {}
+    if task.type != "hero" or settings.get("hero_mode") != "template_reference":
+        return False
+    return bool(_extract_template_copy(user_message))
+
+
+def _template_copy_ack(task_id: int, user_message: str) -> str:
+    copy_lines = _extract_template_copy(user_message)
+    preview = " / ".join(copy_lines[:2]) if copy_lines else "已记录图上文案"
+    return f"已收到图上文案，我会直接按参考图排版出图：{preview}。接下来请选择 A / B 方案，或直接回复「生成」开始主图生成。"
+
+
+def _is_template_generate_intent(task: Task, user_message: str) -> bool:
+    if not task:
+        return False
+    try:
+        settings = json.loads(task.settings or "{}")
+    except Exception:
+        settings = {}
+    if task.type != "hero" or settings.get("hero_mode") != "template_reference":
+        return False
+    normalized = (user_message or "").strip()
+    return normalized in {"继续", "生成", "开始生成", "直接生成", "出图", "生成图片", "生成主图", "ok", "OK", "好", "可以", "没问题"}
+
+
+def _template_plan_ack() -> str:
+    return "好的，我来按参考图继续处理，请稍候…"
+
+
+def _is_template_copy_suggestion_intent(task: Task, user_message: str) -> bool:
+    if not task:
+        return False
+    try:
+        settings = json.loads(task.settings or "{}")
+    except Exception:
+        settings = {}
+    if task.type != "hero" or settings.get("hero_mode") != "template_reference":
+        return False
+    normalized = (user_message or "").strip()
+    triggers = {
+        "先给我推荐文案",
+        "推荐文案",
+        "给我推荐文案",
+        "帮我想文案",
+        "你先帮我出文案",
+        "先出文案建议",
+        "先给建议",
+        "文案建议",
+    }
+    return normalized in triggers
+
+
+async def _generate_template_copy_suggestions(task_id: int) -> str:
+    task = _get_task(task_id)
+    if not task:
+        return "任务不存在。"
+    settings = json.loads(task.settings or "{}")
+    ref_analysis = settings.get("reference_analysis") or {}
+    hero_template = ref_analysis.get("hero_template") if isinstance(ref_analysis, dict) else {}
+    info = json.loads(task.product_info or "{}")
+    current_points = settings.get("hero_selling_points") or info.get("key_features") or []
+    current_points_text = "、".join(map(str, current_points)) if isinstance(current_points, list) else str(current_points or "")
+    slot_positions = "、".join(map(str, hero_template.get("text_slot_positions") or [])) or "按参考图文字位置"
+    text_level = hero_template.get("text_slot_level") or settings.get("hero_text_level") or "少量短句"
+    prompt = f"""你是童装电商主图文案策划。请基于当前商品信息和参考图文字结构，输出 3 组适合直接放到图片上的中文短文案建议。
+
+要求：
+- 只输出给用户看的简洁 Markdown，不要 JSON
+- 每组最多两行，对应图片里的两处主文字
+- 文案必须短，可直接上图，不能像详情页长句
+- 不编造成分、认证、价格、功能承诺
+- 要贴合商品事实、参考图文字密度和童装电商语气
+- 如果参考图适合弱文字，就保持克制
+
+商品信息：{json.dumps(info, ensure_ascii=False)}
+当前可用卖点：{current_points_text or '待AI提炼'}
+参考图文字位置：{slot_positions}
+参考图文字密度：{text_level}
+用户任务：主图模板参考，版式锁定，只需要给图上文字建议
+
+输出格式示例：
+## 可直接上图的文案建议
+- 方案 1：第一行：xxx / 第二行：xxx
+- 方案 2：第一行：xxx / 第二行：xxx
+- 方案 3：第一行：xxx / 第二行：xxx
+
+最后再补一句：可以直接选一组，也可以让我继续改短一点/更像参考图一点。"""
+    text = await qwen_chat.chat([
+        {"role": "user", "content": prompt}
+    ], temperature=0.6, max_tokens=600)
+    return _clean_markdown(text)
+
+
+def _template_generation_ready(task_id: int) -> bool:
+    task = _get_task(task_id)
+    if not task:
+        return False
+    try:
+        settings = json.loads(task.settings or "{}")
+    except Exception:
+        return False
+    points = settings.get("hero_selling_points")
+    if isinstance(points, list):
+        return bool([p for p in points if str(p).strip()])
+    return bool(str(points or "").strip())
+
+
+def _auto_confirm_template_plan(task_id: int) -> bool:
+    task = _get_task(task_id)
+    if not task:
+        return False
+    try:
+        settings = json.loads(task.settings or "{}")
+    except Exception:
+        settings = {}
+    ref_analysis = settings.get("reference_analysis") or {}
+    hero_template = ref_analysis.get("hero_template") if isinstance(ref_analysis, dict) else None
+    if task.type != "hero" or settings.get("hero_mode") != "template_reference" or not hero_template:
+        return False
+    with get_session() as s:
+        t = s.get(Task, task_id)
+        if not t:
+            return False
+        t.plan_selected = "A"
+        t.status = "confirmed"
+        s.add(t)
+        s.commit()
+    return True
+
+
+def _save_template_generation_message(task_id: int) -> None:
+    _save_message(task_id, "assistant", "已确认按当前图上文案直接生成，布局继续严格按参考图执行，正在开始主图生成…")
 
 
 def _load_history(task_id: int, limit: int = 20) -> list[dict]:
@@ -57,9 +246,95 @@ def _get_task(task_id: int) -> Optional[Task]:
         return s.get(Task, task_id)
 
 
+def _safe_load_json(value: str | None, default=None):
+    if not value:
+        return default
+    try:
+        return json.loads(value)
+    except Exception:
+        return default
+
+
+def _suggestion_context(task: Task, settings: dict, history: list[dict], plans_obj: Optional[dict] = None, floors: Optional[list[Floor]] = None, variants: Optional[list[Variant]] = None, extra: Optional[dict] = None) -> dict:
+    context = {
+        "task": {
+            "id": task.id,
+            "type": task.type,
+            "title": task.title,
+            "status": task.status,
+            "platform": settings.get("platform", "淘宝"),
+            "selected_plan": task.plan_selected,
+        },
+        "product_info": _safe_load_json(task.product_info, {}) or {},
+        "settings": {
+            k: v for k, v in settings.items()
+            if k in (
+                "platform", "floors_count", "language", "extra", "product_info", "reference_analysis",
+                "hero_mode", "hero_selling_points", "hero_first_image_style", "hero_model_requirement",
+                "hero_text_level", "hero_visual_taboo", "hero_template_summary",
+            )
+        },
+        "recent_history": history[-8:],
+    }
+    if plans_obj:
+        context["plans"] = plans_obj
+    if floors is not None:
+        context["floors"] = [
+            {"id": f.id, "order": f.order, "name": f.name, "prompt": (f.prompt or "")[:300], "aspect_ratio": f.aspect_ratio, "preserve": getattr(f, "preserve", None)}
+            for f in floors
+        ]
+    if variants is not None:
+        context["variants"] = [
+            {"id": v.id, "floor_id": v.floor_id, "is_current": v.is_current, "quality_score": v.quality_score, "quality": _safe_load_json(v.quality_json, {}) or {}}
+            for v in variants
+        ]
+    if extra:
+        context.update(extra)
+    return context
+
+
+async def _generate_dynamic_suggestions(task: Task, stage: str, context: dict) -> Optional[dict]:
+    prompt = build_dynamic_suggestion_prompt(task.type, stage, context)
+    try:
+        result = await qwen_chat.chat_json(
+            [{"role": "user", "content": prompt}],
+            temperature=0.35,
+            max_tokens=1600,
+        )
+    except Exception as e:
+        print(f"[dynamic_suggestions] {stage} failed: {e}")
+        return None
+    if not isinstance(result, dict) or not isinstance(result.get("suggestions"), list):
+        return None
+    result["version"] = 1
+    result["task_type"] = result.get("task_type") or task.type
+    result["stage"] = result.get("stage") or stage
+    result["suggestions"] = result.get("suggestions", [])[:4]
+    return result
+
+
+def _attach_suggestions(plans_obj: dict, suggestions: Optional[dict]) -> dict:
+    if suggestions:
+        plans_obj["dynamic_suggestions"] = suggestions
+    return plans_obj
+
+
 def _build_system_prompt(task: Task) -> str:
     info = task.product_info or "{}"
-    return _localize(AGENT_SYSTEM_PROMPT.format(product_info=info, status=task.status), task.type)
+    prompt = _localize(AGENT_SYSTEM_PROMPT.format(product_info=info, status=task.status), task.type)
+    settings = json.loads(task.settings or "{}")
+    ref_analysis = settings.get("reference_analysis") or {}
+    if task.type == "hero" and settings.get("hero_mode") == "template_reference" and isinstance(ref_analysis, dict) and ref_analysis.get("hero_template"):
+        prompt += """
+
+# 当前任务是「参考模板驱动主图」
+- 参考图模板是主控信息,不要引导用户修改版式、布局、主体摆放、背景结构。
+- 布局默认完全依赖参考图,用户只需要确认/修改图片上的文字内容和文字样式。
+- 当用户已经给出要替换的图片文字时,直接继续正常对话,不要只回复"请稍候"。
+- 只有当用户明确只说"继续"/"可以"/"ok"/"好"时,才回复一句:"好的,我来按参考模板生成 2 套文字方案,请稍候…"
+- 不要说"3 套创意方案",不要说"楼层",统一说"主图文字方案"和"按参考图生成"。
+"""
+    return prompt
 
 
 KICKOFF_PROMPT = """基于以下商品反推信息,请按你的回复模板格式,输出**第一条对话**:
@@ -171,10 +446,58 @@ async def check_readiness(task_id: int) -> dict:
     if not task:
         return {"ready": False, "missing": [{"field": "task", "question": "任务不存在"}]}
     settings = json.loads(task.settings or "{}")
+    history = _load_history(task_id, limit=40)
+    user_text = "\n".join(m["content"] for m in history if m["role"] == "user")
     if task.type == "hero" and settings.get("hero_mode") == "template_reference":
         ref_analysis = settings.get("reference_analysis") or {}
-        if isinstance(ref_analysis, dict) and ref_analysis.get("hero_template"):
-            return {"ready": True, "completeness": 90, "confirmed": {"template": "参考图模板已拆解", "platform": settings.get("platform", "淘宝")}, "missing": [], "suggestion": "可直接基于模板生成主图方案"}
+        hero_template = ref_analysis.get("hero_template") if isinstance(ref_analysis, dict) else None
+        if isinstance(hero_template, dict) and hero_template:
+            text_slots = hero_template.get("text_slots") or []
+            primary_slots = hero_template.get("primary_edit_slots") or []
+            has_user_copy = False
+            normalized_user_text = user_text.strip()
+            if len(normalized_user_text) >= 4:
+                copy_tokens = ("第一行", "第二行", "标题", "文案", "改成", "换成", "文字")
+                line_patterns = [r"第[一二两123１２３]\s*行\s*[:：]", r"[1１2２]\s*[.、:：]"]
+                has_user_copy = any(token in normalized_user_text for token in copy_tokens) or any(re.search(pattern, normalized_user_text, re.I) for pattern in line_patterns)
+                if not has_user_copy:
+                    quoted_cn = re.findall(r"[『「“\"]([^『」”\"]{2,24})[』」”\"]", normalized_user_text)
+                    if len(quoted_cn) >= 2:
+                        has_user_copy = True
+                if not has_user_copy:
+                    cn_lines = [line.strip() for line in normalized_user_text.splitlines() if line.strip() and any("一" <= ch <= "鿿" for ch in line)]
+                    short_cn_lines = [line for line in cn_lines if len(line) <= 24]
+                    if len(short_cn_lines) >= 2:
+                        has_user_copy = True
+            user_wants_auto = normalized_user_text in {"继续", "生成方案", "ok", "OK", "好", "可以", "没问题"}
+            if not has_user_copy and not user_wants_auto:
+                return {
+                    "ready": False,
+                    "completeness": 75,
+                    "confirmed": {
+                        "参考模板": "已锁定,布局按参考图",
+                        "需修改文字": "、".join(map(str, primary_slots or [s.get("position") for s in text_slots[:2] if isinstance(s, dict)])) or "右上角两行中文",
+                    },
+                    "missing": [{
+                        "field": "image_copy",
+                        "question": "请确认图片右上角两行中文要改成什么?例如:第一行:清凉一夏 第二行:舒适出街百搭",
+                        "why": "主图布局会按参考图生成,真正需要用户决策的是图上中文文案",
+                        "ai_guess": "可用商品卖点自动生成,但建议用户确认",
+                    }],
+                    "suggestion": "只需要回复图片上的中文文案,不用改排版布局",
+                }
+            return {
+                "ready": True,
+                "completeness": 95,
+                "confirmed": {
+                    "参考模板": "已锁定,布局按参考图",
+                    "文字位置": "、".join(map(str, hero_template.get("text_slot_positions") or [])) or "按参考图",
+                    "文字密度": hero_template.get("text_slot_level") or "按参考图",
+                    "平台": settings.get("platform", "淘宝"),
+                },
+                "missing": [],
+                "suggestion": "布局会按参考图执行,如需调整只改图片文字和文字样式即可",
+            }
     type_map = {"detail": "详情页", "hero": "主图", "replica": "复刻"}
     form_text = json.dumps({
         "商品名称": task.title,
@@ -249,6 +572,40 @@ def _save_readiness_message(task_id: int, readiness: dict) -> None:
     confirmed = readiness.get("confirmed") or {}
     completeness = readiness.get("completeness", 0)
     suggestion = readiness.get("suggestion") or ""
+    task = _get_task(task_id)
+    settings = json.loads(task.settings or "{}") if task else {}
+    ref_analysis = settings.get("reference_analysis") or {}
+    is_template_hero = bool(task and task.type == "hero" and settings.get("hero_mode") == "template_reference" and isinstance(ref_analysis, dict) and ref_analysis.get("hero_template"))
+
+    if is_template_hero:
+        lines = [f"主图文字信息完整度 **{completeness}/100**:", ""]
+        if confirmed:
+            lines.append("### 已确认")
+            for k, v in confirmed.items():
+                if isinstance(v, list):
+                    v = "、".join(map(str, v))
+                lines.append(f"- **{k}**:{v}")
+            lines.append("")
+        if missing:
+            lines.append("### 还需要确认")
+            for m in missing:
+                lines.append(f"- **{m.get('field', '?')}**:{m.get('question', '?')}")
+            lines.append("")
+            lines.append("### AI 可先帮您出图上文案建议")
+            lines.append("- 如果您不想自己想字，可以直接回复:「先给我推荐文案」")
+            lines.append("- 系统会基于商品图、参考图文字槽位和当前卖点，自动给您 3 组可直接上图的短文案")
+            lines.append("")
+        if suggestion:
+            lines.append(f"> {suggestion}")
+        lines.append("")
+        lines.append("**布局会按参考图执行。确认图片文字和文字样式后，您可以直接回复文案，也可以先让我给您几组推荐文案。**")
+        message = "\n".join(lines)
+        history = _load_history(task_id, limit=6)
+        last_assistant = next((m for m in reversed(history) if m.get("role") == "assistant"), None)
+        if last_assistant and (last_assistant.get("content") or "").strip() == message.strip():
+            return
+        _save_message(task_id, "assistant", message, meta={"readiness": readiness})
+        return
 
     lines = [f"在为您设计方案前,我先快速核对一下信息完整度(当前 **{completeness}/100**):", ""]
     if confirmed:
@@ -289,22 +646,42 @@ async def kickoff_intro(task_id: int) -> str:
     if task.type == "hero" and settings.get("hero_mode") == "template_reference" and hero_template:
         info_obj = json.loads(info or "{}")
         points = settings.get("hero_selling_points") or "、".join(map(str, (info_obj.get("key_features") or [])[:2])) or "待确认"
+        text_slots = hero_template.get("text_slots") or []
+        primary_slots = hero_template.get("primary_edit_slots") or []
+        editable_slots = [s for s in text_slots if isinstance(s, dict) and s.get("editable", True)]
+        cn_slots = [s for s in editable_slots if any("一" <= ch <= "鿿" for ch in str(s.get("current_text") or ""))]
+        guide_slots = cn_slots[:2] or editable_slots[:2]
+        slot_lines = []
+        for idx, slot in enumerate(guide_slots, 1):
+            current = slot.get("current_text") or "待替换文字"
+            position = slot.get("position") or (primary_slots[idx - 1] if idx - 1 < len(primary_slots) else f"文字槽位 {idx}")
+            style = slot.get("style") or "按参考图文字样式"
+            slot_lines.append(f"- **{position}**:当前是「{current}」,样式:{style}")
+        if not slot_lines:
+            positions = primary_slots or hero_template.get("text_slot_positions") or ["右上角标题区第一行", "右上角标题区第二行"]
+            slot_lines = [f"- **{p}**:请告诉我这里要替换成什么中文文案" for p in positions[:2]]
         lines = [
-            "通过商品图和参考图,我已经先拆出了主图模板:",
+            "我看完商品图和参考模板图了,这次主图会直接套用参考图的排版和构图。",
             "",
             "### 商品识别",
-            f"- **品类**:{info_obj.get('subcategory') or info_obj.get('category') or '童装商品'}",
-            f"- **主色/风格**:{info_obj.get('main_color') or '待确认'} / {info_obj.get('style') or '待确认'}",
-            f"- **可用卖点**:{points}",
+            f"- **商品**:{info_obj.get('subcategory') or info_obj.get('category') or '童装商品'}",
+            f"- **视觉感觉**:{info_obj.get('main_color') or '待确认'} / {info_obj.get('style') or '待确认'}",
+            f"- **可用卖点文字**:{points}",
             "",
-            "### 参考图模板",
-            f"- **模板类型**:{hero_template.get('template_type') or '未识别'}",
-            f"- **主体结构**:{hero_template.get('subject_arrangement') or ref_analysis.get('composition') or '未识别'}",
-            f"- **文字槽位**:{hero_template.get('text_slot_level') or '少字'} / {'、'.join(map(str, hero_template.get('text_slot_positions') or [])) or '按参考图'}",
-            f"- **背景约束**:{hero_template.get('background_constraints') or ref_analysis.get('background_type') or '按参考图'}",
+            "### 参考图会固定复用",
+            f"- **版式/构图**:{hero_template.get('template_type') or '按参考图'};{hero_template.get('subject_arrangement') or ref_analysis.get('composition') or '主体关系按参考图'}",
+            f"- **文字位置**:{'、'.join(map(str, hero_template.get('text_slot_positions') or [])) or '按参考图'}",
+            f"- **文字密度**:{hero_template.get('text_slot_level') or '按参考图'}",
+            f"- **背景规则**:{hero_template.get('background_constraints') or ref_analysis.get('background_type') or '按参考图'}",
             "",
-            "我会优先按这个模板来做主图,不是按详情页逻辑发散。",
-            "如果核心卖点或禁区需要调整,请直接告诉我;否则回复「继续」,我就基于模板生成主图方案。",
+            "### 请优先确认这几处图上中文",
+            *slot_lines,
+            "",
+            "排版、布局、主体位置这些不需要你再确认,我会按参考图来。",
+            "你可以直接回复要替换成的中文文案,例如:第一行:清凉一夏 第二行:舒适出街百搭。",
+            "如果你暂时不想自己写,也可以直接回复「先给我推荐文案」。",
+            "我会基于商品图、参考图的文字位置和当前卖点,用 AI 给你 3 组可直接上图的短文案建议。",
+            "你可以直接指定文案,也可以先让我出建议后再选。",
         ]
         text = "\n".join(lines)
         _save_message(task_id, "assistant", text)
@@ -332,6 +709,10 @@ async def kickoff_intro(task_id: int) -> str:
     return text
 
 
+def _should_generate_plans(task: Task) -> bool:
+    return bool(task and task.status == "collecting" and not (task.plans_json or "").strip())
+
+
 async def chat_stream(task_id: int, user_message: str) -> AsyncIterator[str]:
     task = _get_task(task_id)
     if not task:
@@ -339,6 +720,33 @@ async def chat_stream(task_id: int, user_message: str) -> AsyncIterator[str]:
         return
 
     _save_message(task_id, "user", user_message)
+
+    if _is_direct_copy_update(task, user_message):
+        _persist_template_copy(task_id, user_message)
+        ack = _template_copy_ack(task_id, user_message)
+        _save_message(task_id, "assistant", ack)
+        yield ack
+        return
+
+    if _is_template_copy_suggestion_intent(task, user_message):
+        text = await _generate_template_copy_suggestions(task_id)
+        _save_message(task_id, "assistant", text)
+        yield text
+        return
+
+    if _is_template_generate_intent(task, user_message) and _template_generation_ready(task_id):
+        ack = _template_plan_ack()
+        _save_message(task_id, "assistant", ack)
+        yield ack
+        latest_task = _get_task(task_id)
+        if latest_task and _should_generate_plans(latest_task):
+            await generate_plans(task_id)
+            latest_task = _get_task(task_id)
+        if latest_task and latest_task.status == "planning":
+            _auto_confirm_template_plan(task_id)
+            _save_template_generation_message(task_id)
+        return
+
     history = _load_history(task_id, limit=20)
     messages = [{"role": "system", "content": _build_system_prompt(task)}, *history]
 
@@ -350,6 +758,13 @@ async def chat_stream(task_id: int, user_message: str) -> AsyncIterator[str]:
     full = "".join(buf)
     _save_message(task_id, "assistant", full)
 
+    latest_task = _get_task(task_id)
+    if not _should_generate_plans(latest_task):
+        return
+    readiness = await check_readiness(task_id)
+    if readiness.get("ready") and _should_generate_plans(_get_task(task_id)):
+        await generate_plans(task_id)
+
 
 async def generate_plans(task_id: int, user_requirements: str = "") -> dict:
     """生成 3 风格方案并持久化,消息里用叮当风格 Markdown 呈现。
@@ -358,6 +773,12 @@ async def generate_plans(task_id: int, user_requirements: str = "") -> dict:
     task = _get_task(task_id)
     if not task:
         raise ValueError(f"任务 {task_id} 不存在")
+    if task.status != "collecting":
+        plans_obj = json.loads(task.plans_json or "{}") if (task.plans_json or "").strip() else {}
+        return {"ready": bool(plans_obj.get("plans")), "plans": plans_obj.get("plans", [])}
+    if (task.plans_json or "").strip():
+        plans_obj = json.loads(task.plans_json or "{}")
+        return {"ready": True, "plans": plans_obj.get("plans", [])}
 
     # === 充分性 gate ===
     readiness = await check_readiness(task_id)
@@ -401,6 +822,13 @@ async def generate_plans(task_id: int, user_requirements: str = "") -> dict:
     if not plans or len(plans) < 2:
         raise RuntimeError(f"方案生成失败: {result}")
 
+    suggestions = await _generate_dynamic_suggestions(
+        task,
+        "planning",
+        _suggestion_context(task, settings, history, plans_obj=result, extra={"user_requirements": user_requirements}),
+    )
+    _attach_suggestions(result, suggestions)
+
     with get_session() as s:
         t = s.get(Task, task_id)
         t.plans_json = json.dumps(result, ensure_ascii=False)
@@ -410,7 +838,10 @@ async def generate_plans(task_id: int, user_requirements: str = "") -> dict:
     # 生成叮当风格的方案呈现消息
     expert = result.get("expert_suggestion") or {}
     rec_id = expert.get("recommended_id", "")
-    lines = ["收到!基于产品信息,我来为您设计三套差异化的创意方案:", "", "## 🎨 创意方案对比", ""]
+    if task.type == "hero" and hero_template:
+        lines = ["收到!布局我会按参考图锁定,这里给您两套主图文字方案:", "", "## 主图文字方案对比", ""]
+    else:
+        lines = ["收到!基于产品信息,我来为您设计三套差异化的创意方案:", "", "## 🎨 创意方案对比", ""]
 
     for p in plans:
         pid = p.get("id")
@@ -421,10 +852,19 @@ async def generate_plans(task_id: int, user_requirements: str = "") -> dict:
         lines.append("")
         lines.append("| 维度 | 内容 |")
         lines.append("|------|------|")
-        lines.append(f"| **视觉风格** | {p.get('style_desc','')} |")
-        lines.append(f"| **楼层逻辑** | {p.get('floor_logic','')} |")
-        lines.append(f"| **核心记忆点** | {p.get('memory_point','')} |")
-        lines.append(f"| **适合场景** | {p.get('target_audience','')} |")
+        if task.type == "hero" and hero_template:
+            lines.append(f"| **布局处理** | 按参考图锁定,不改版式和主体位置 |")
+            lines.append(f"| **文字方案** | {p.get('hero_image_logic') or p.get('floor_logic') or p.get('template_usage') or p.get('style_desc','')} |")
+            selling_points = p.get('selling_points') or []
+            if isinstance(selling_points, list):
+                selling_points = "、".join(map(str, selling_points))
+            lines.append(f"| **图片文字** | {selling_points or p.get('memory_point','')} |")
+            lines.append(f"| **文字样式** | {p.get('generation_constraints') or '文字位置和字重参考原图,只替换内容'} |")
+        else:
+            lines.append(f"| **视觉风格** | {p.get('style_desc','')} |")
+            lines.append(f"| **楼层逻辑** | {p.get('floor_logic','')} |")
+            lines.append(f"| **核心记忆点** | {p.get('memory_point','')} |")
+            lines.append(f"| **适合场景** | {p.get('target_audience','')} |")
         lines.append("")
 
     if expert:
@@ -437,7 +877,10 @@ async def generate_plans(task_id: int, user_requirements: str = "") -> dict:
             lines.append(f"- {r}")
         lines.append("")
 
-    lines.append('请选择您倾向的方案(回复 **A / B / C**,或点击卡片"选它"按钮),或提出修改意见。')
+    if task.type == "hero" and hero_template:
+        lines.append('请选择您倾向的文字方案(回复 **A / B**,或点击卡片"选它"按钮),也可以直接告诉我要改成哪句图上文字。')
+    else:
+        lines.append('请选择您倾向的方案(回复 **A / B / C**,或点击卡片"选它"按钮),或提出修改意见。')
     _save_message(task_id, "assistant", "\n".join(lines), meta={"plans": result})
     return result
 
@@ -473,6 +916,14 @@ async def adjust_plans(task_id: int, base_plan_id: str, feedback: str) -> dict:
     plans = result.get("plans") if isinstance(result, dict) else None
     if not plans or len(plans) < 2:
         raise RuntimeError(f"方案微调失败: {result}")
+
+    history = _load_history(task_id, limit=30)
+    suggestions = await _generate_dynamic_suggestions(
+        task,
+        "plan_adjust",
+        _suggestion_context(task, settings, history, plans_obj=result, extra={"base_plan": base, "feedback": feedback}),
+    )
+    _attach_suggestions(result, suggestions)
 
     with get_session() as s:
         t = s.get(Task, task_id)
@@ -514,7 +965,13 @@ def confirm_plan(task_id: int, plan_id: str) -> Task:
         s.add(t); s.commit(); s.refresh(t)
 
     _save_message(task_id, "user", f"{plan_id.lower()}")
-    _save_message(task_id, "assistant", f"已确认方案{plan_id.upper()},正在为您规划楼层细节…")
+    settings = json.loads(t.settings or "{}")
+    ref_analysis = settings.get("reference_analysis") or {}
+    is_template_hero = t.type == "hero" and settings.get("hero_mode") == "template_reference" and isinstance(ref_analysis, dict) and ref_analysis.get("hero_template")
+    if is_template_hero:
+        _save_message(task_id, "assistant", f"已确认方案{plan_id.upper()},正在按参考图布局规划主图文字…")
+    else:
+        _save_message(task_id, "assistant", f"已确认方案{plan_id.upper()},正在为您规划楼层细节…")
     return t
 
 
@@ -528,8 +985,26 @@ async def narrate_floor_plan(task_id: int) -> str:
     selected = task.plan_selected or "A"
     plan = next((p for p in plans_obj.get("plans", []) if p.get("id") == selected), {})
     settings = json.loads(task.settings or "{}")
-    n_floors = settings.get("floors_count", 4)
 
+    with get_session() as s:
+        floors = s.exec(select(Floor).where(Floor.task_id == task_id).order_by(Floor.order)).all()
+
+    if task.type == "hero" and settings.get("hero_mode") == "template_reference":
+        platform = settings.get("platform", "淘宝")
+        count = len(floors) or int(settings.get("floors_count", 3) or 3)
+        intro = f"基于「方案{selected}·{plan.get('title','')}」,为{platform}平台规划的 {count} 张主图:\n\n"
+        lines = []
+        for f in floors:
+            prompt = (f.prompt or "").split("\n[META]", 1)[0].strip()
+            brief = prompt[:120] + ("…" if len(prompt) > 120 else "")
+            lines.append(f"{f.name}: {f.aspect_ratio}, {brief}")
+        if not lines:
+            lines.append("主图将按参考图布局生成,比例以任务设置为准。")
+        full = intro + "\n".join(lines) + "\n\n你已确认该方案,系统正在按参考图布局生成主图,只替换商品和图片文字…"
+        _save_message(task_id, "assistant", full)
+        return full
+
+    n_floors = len(floors) or settings.get("floors_count", 4)
     prompt = _localize(FLOOR_PLAN_PROMPT, task.type).format(
         plan_title=plan.get("title", ""),
         plan_style=plan.get("style_desc", ""),
@@ -559,10 +1034,15 @@ async def narrate_generation_summary(task_id: int) -> str:
 
     with get_session() as s:
         floors = s.exec(select(Floor).where(Floor.task_id == task_id).order_by(Floor.order)).all()
+        floor_ids = [f.id for f in floors]
+        variants = s.exec(select(Variant).where(Variant.floor_id.in_(floor_ids))).all() if floor_ids else []
 
     floors_info_lines = []
     for f in floors:
-        floors_info_lines.append(f"- L{f.order + 1}({f.name}):比例 {f.aspect_ratio},prompt: {(f.prompt or '')[:120]}")
+        current = next((v for v in variants if v.floor_id == f.id and v.is_current), None)
+        review = (_safe_load_json(current.quality_json, {}) or {}).get("review") if current else None
+        review_text = f",点评:{review.get('overall', {}).get('summary', '')[:80]}" if isinstance(review, dict) else ""
+        floors_info_lines.append(f"- L{f.order + 1}({f.name}):比例 {f.aspect_ratio},prompt: {(f.prompt or '')[:120]}{review_text}")
     floors_info = "\n".join(floors_info_lines)
 
     prompt = _localize(GENERATION_SUMMARY_PROMPT, task.type).format(
@@ -576,5 +1056,10 @@ async def narrate_generation_summary(task_id: int) -> str:
         temperature=0.5,
         max_tokens=1500,
     )
-    _save_message(task_id, "assistant", text)
+    suggestions = await _generate_dynamic_suggestions(
+        task,
+        "post_generation_summary",
+        _suggestion_context(task, settings, _load_history(task_id, limit=20), floors=floors, variants=variants),
+    )
+    _save_message(task_id, "assistant", text, meta={"dynamic_suggestions": suggestions} if suggestions else None)
     return text

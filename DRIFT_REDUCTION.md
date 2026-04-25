@@ -1,8 +1,8 @@
-# Gemini 图像生成漂移优化方案
+# 图像生成漂移优化方案
 
 ## 问题背景
 
-Gemini 图像生成本质上是非确定性的（Google 官方确认没有 seed 参数），即使完全相同的 prompt + 参考图，每次输出都有随机性。这导致批量生成时（特别是第4张主图）容易出现漂移问题。
+图像生成本质上仍然是非确定性的，即使完全相同的 prompt + 参考图，每次输出也会有随机性。这类漂移在旧版主图批量生成链路里尤其明显，特别是多张主图连续生成时更容易出现人物、构图或卖点表达不稳定的问题。
 
 ## 实施的优化方案
 
@@ -11,7 +11,7 @@ Gemini 图像生成本质上是非确定性的（Google 官方确认没有 seed 
 **原理**: temperature 控制模型输出的随机性，降低该值可显著减少输出变化。
 
 **实施**:
-- 所有 Gemini API 调用统一设置 `temperature=0.3`（默认 1.0）
+- 当时的旧版图像生成调用统一设置 `temperature=0.3`（默认 1.0）
 - 涉及接口:
   - `/api/try-on` - 虚拟试穿
   - `/api/jimeng/compose` - SKU 场景合成
@@ -23,10 +23,10 @@ Gemini 图像生成本质上是非确定性的（Google 官方确认没有 seed 
   - `/api/text-template/generate` - 文字模板生成
 
 **代码位置**:
-- `backend/services/gemini_service.py` - 默认参数设置
-- `backend/routers/jimeng.py` - 所有场景合成接口
-- `backend/routers/try_on.py` - 虚拟试穿接口
-- `backend/routers/text_template.py` - 文字模板接口
+- `backend/services/gemini_service.py` - 旧版默认参数设置
+- `backend/routers/jimeng.py` - 旧版场景合成接口
+- `backend/routers/try_on.py` - 旧版虚拟试穿接口
+- `backend/routers/text_template.py` - 旧版文字模板接口
 
 ### 2. 图像验证 + 自动重试 ✅
 
@@ -134,4 +134,4 @@ Gemini 图像生成本质上是非确定性的（Google 官方确认没有 seed 
 
 **实施日期**: 2026-04-15  
 **实施人**: Claude (Droid)  
-**影响范围**: 所有 Gemini API 图像生成接口
+**影响范围**: 旧版图像生成接口与当时的主图批量生成链路

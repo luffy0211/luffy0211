@@ -8,7 +8,7 @@
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --font-sans: var(--font-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --font-heading: var(--font-sans);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
@@ -157,13 +157,19 @@
   --dd-bg: #f6f4ff;
   --dd-card-border: rgba(199,210,254,.78);
   --dd-card-bg: linear-gradient(180deg,#edeefe,#f6f4ff);
-  --dd-gradient: linear-gradient(135deg,#4158d0,#c850c0);
-  --dd-gradient-soft: linear-gradient(135deg,rgba(65,88,208,.08),rgba(200,80,192,.08));
+  --dd-gradient: linear-gradient(135deg,#4158d0,#756aff 48%,#c850c0);
+  --dd-gradient-soft: linear-gradient(135deg,rgba(65,88,208,.10),rgba(200,80,192,.10));
+  --dd-surface: linear-gradient(135deg,rgba(255,255,255,.92),rgba(250,248,255,.82));
+  --dd-border: rgba(199,210,254,.68);
+  --dd-shadow: 0 18px 44px rgba(65,88,208,.10);
 }
 
 body {
   font-family: PingFangSC, "PingFang SC", "Microsoft YaHei", sans-serif;
-  background: #f5f6fb;
+  background:
+    radial-gradient(circle at 12% 8%, rgba(65,88,208,.16), transparent 26%),
+    radial-gradient(circle at 88% 4%, rgba(200,80,192,.14), transparent 28%),
+    linear-gradient(135deg,#f0f2ff,#eef3ff 42%,#f6f4ff);
 }
 
 .dd-gradient-text {
@@ -173,33 +179,66 @@ body {
   color: transparent;
 }
 
-.dd-btn-primary {
-  background: var(--dd-gradient);
-  color: #fff;
-  border-radius: 8px;
-  font-weight: 600;
-  box-shadow: 0 8px 18px rgba(79, 70, 229, 0.24);
-  transition: filter 0.2s, transform 0.2s;
-}
-.dd-btn-primary:hover { filter: brightness(1.08); }
-.dd-btn-primary:disabled { opacity: 0.5; cursor: not-allowed; }
-
-.dd-btn-pill {
+.dd-btn-primary,
+.dd-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 40px;
+  min-height: 40px;
+  min-width: 112px;
+  padding: 0 20px;
   background: var(--dd-gradient);
   color: #fff;
   border-radius: 999px;
-  padding: 0 14px;
-  height: 30px;
-  font-size: 13px;
-  font-weight: 600;
-  box-shadow: 0 8px 18px rgba(79, 70, 229, 0.24);
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1;
+  white-space: nowrap;
+  box-shadow: 0 6px 18px rgba(117,106,255,.28);
+  transition: filter 0.2s, transform 0.2s;
+}
+.dd-btn-primary:hover,
+.dd-button:hover { filter: brightness(1.08); transform: translateY(-1px); }
+.dd-btn-primary:disabled,
+.dd-button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.dd-btn-pill,
+.dd-nav-button,
+.dd-button-soft {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 40px;
+  min-height: 40px;
+  border-radius: 999px;
+  padding: 0 20px;
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.dd-btn-pill,
+.dd-nav-button-active {
+  background: var(--dd-gradient);
+  color: #fff;
+  box-shadow: 0 6px 18px rgba(117,106,255,.28);
+}
+
+.dd-button-soft {
+  background: rgba(255,255,255,.86);
+  border: 1px solid var(--dd-border);
+  color: #475569;
+  box-shadow: 0 4px 14px rgba(65,88,208,.05);
 }
 
 .dd-card {
-  background: #fff;
-  border: 1px solid rgba(199,210,254,.6);
-  border-radius: 16px;
-  box-shadow: 0 4px 18px rgba(65, 88, 208, 0.06);
+  background: var(--dd-surface);
+  border: 1px solid var(--dd-border);
+  border-radius: 22px;
+  box-shadow: 0 12px 30px rgba(65,88,208,.08);
+  backdrop-filter: blur(12px);
 }
 
 .dd-plan-card {
@@ -219,12 +258,13 @@ body {
 }
 
 .dd-input {
-  height: 42px;
-  border-radius: 8px;
-  border: 1px solid rgba(65,88,208,.3);
-  background: #f0f2ff;
-  padding: 0 14px;
+  height: 40px;
+  border-radius: 999px;
+  border: 1px solid rgba(199,210,254,.72);
+  background: rgba(255,255,255,.9);
+  padding: 0 16px;
   font-size: 14px;
+  box-shadow: 0 4px 14px rgba(65,88,208,.04);
 }
 .dd-input:focus {
   outline: none;
@@ -233,10 +273,11 @@ body {
 }
 
 .dd-sidebar-item {
-  border-radius: 10px;
-  padding: 10px 12px;
+  min-height: 40px;
+  border-radius: 999px;
+  padding: 10px 14px;
   cursor: pointer;
-  transition: background .2s;
+  transition: background .2s, transform .2s;
 }
 .dd-sidebar-item:hover { background: rgba(65,88,208,.06); }
 .dd-sidebar-item.active {

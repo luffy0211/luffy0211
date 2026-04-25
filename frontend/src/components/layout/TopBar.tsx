@@ -1,6 +1,12 @@
 "use client";
 
-import { Gift, HelpCircle, MessageSquare, UserRound } from "lucide-react";
+import { Blocks, HelpCircle, Image as ImageIcon, LayoutGrid, MessageSquare, UserRound } from "lucide-react";
+
+const appNavs = [
+  { href: "http://127.0.0.1:3100", label: "工作台", icon: LayoutGrid, active: false },
+  { href: "http://127.0.0.1:3200", label: "图片优化", icon: ImageIcon, active: true },
+  { href: "http://127.0.0.1:5173", label: "商品分发", icon: Blocks, active: false },
+];
 
 interface TopBarProps {
   onOpenModelLibrary?: () => void;
@@ -18,18 +24,32 @@ export function TopBar({ onOpenModelLibrary }: TopBarProps) {
         <span className="text-[11px] px-1.5 py-0.5 rounded bg-[rgba(200,80,192,0.1)] text-[#c850c0] font-semibold ml-1">BETA</span>
       </div>
 
-      {/* 中间 邀请有礼 */}
       <div className="flex-1 flex items-center justify-center gap-3">
+        <nav className="flex items-center gap-2 rounded-full border border-[rgba(199,210,254,0.72)] bg-white/80 px-2 py-2 shadow-[0_8px_22px_rgba(65,88,208,0.08)] backdrop-blur">
+          {appNavs.map((item) => {
+            const Icon = item.icon;
+            return (
+              <a
+                key={item.label}
+                href={item.href}
+                className={`dd-nav-button gap-2 transition ${
+                  item.active
+                    ? "dd-nav-button-active"
+                    : "text-neutral-600 hover:bg-[rgba(65,88,208,0.06)]"
+                }`}
+              >
+                <Icon className="h-4 w-4" />
+                {item.label}
+              </a>
+            );
+          })}
+        </nav>
         <button
           onClick={onOpenModelLibrary}
-          className="h-10 px-5 rounded-full text-sm font-bold text-white flex items-center gap-2 bg-gradient-to-r from-[#4158d0] to-[#c850c0] shadow-[0_6px_18px_rgba(117,106,255,0.28)] hover:shadow-[0_8px_24px_rgba(117,106,255,0.36)] transition"
+          className="dd-button gap-2 transition"
         >
           <UserRound className="w-4 h-4" />
           我的模特库
-        </button>
-        <button className="h-9 px-4 rounded-full text-sm font-semibold text-white flex items-center gap-1.5 bg-gradient-to-r from-[#fabe51] to-[#f57616] shadow-[0_4px_14px_rgba(245,118,22,0.35)]">
-          <Gift className="w-4 h-4" />
-          邀请有礼
         </button>
       </div>
 
@@ -39,11 +59,11 @@ export function TopBar({ onOpenModelLibrary }: TopBarProps) {
           <Metric label="图像模型" value="gpt-image-2" />
           <Metric label="对话模型" value="Qwen3" />
         </div>
-        <button className="h-8 px-3 rounded-lg border border-[rgba(199,210,254,0.6)] bg-white text-xs text-neutral-600 hover:bg-neutral-50 flex items-center gap-1">
+        <button className="dd-button-soft !h-9 !min-h-9 !min-w-[84px] !px-3 gap-1 !text-xs">
           <HelpCircle className="w-3.5 h-3.5" />
           用户手册
         </button>
-        <button className="h-8 px-3 rounded-lg border border-[rgba(199,210,254,0.6)] bg-white text-xs text-neutral-600 hover:bg-neutral-50 flex items-center gap-1">
+        <button className="dd-button-soft !h-9 !min-h-9 !min-w-[84px] !px-3 gap-1 !text-xs">
           <MessageSquare className="w-3.5 h-3.5" />
           咨询
         </button>

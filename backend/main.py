@@ -29,6 +29,7 @@ from routers_v2 import agent as agent_v2
 from routers_v2 import generate as generate_v2
 from routers_v2 import auth as auth_v2
 from routers_v2 import model_profiles as model_profiles_v2
+from routers_v2 import video as video_v2
 
 
 @asynccontextmanager
@@ -80,12 +81,12 @@ async def lifespan(app: FastAPI):
     if not os.environ.get("OPENAI_API_KEY"):
         print("[warning] OPENAI_API_KEY 未配置,图像生成不可用")
     else:
-        print("[startup] DMX 图像密钥已加载")
+        print("[startup] 图像生成密钥已加载 (gpt-image-2)")
 
-    if not os.environ.get("DASHSCOPE_API_KEY"):
-        print("[warning] DASHSCOPE_API_KEY 未配置,Qwen 对话不可用")
+    if not (os.environ.get("QWEN_API_KEY") or os.environ.get("DASHSCOPE_API_KEY")):
+        print("[warning] QWEN_API_KEY/DASHSCOPE_API_KEY 未配置,Qwen 对话不可用")
     else:
-        print("[startup] 百炼 DashScope Qwen 密钥已加载")
+        print("[startup] Qwen 密钥已加载")
 
     yield
 
@@ -171,14 +172,21 @@ os.makedirs(OUTPUT_DIR, exist_ok=True)
 app.mount("/uploads", StaticFiles(directory=UPLOAD_DIR), name="uploads")
 app.mount("/outputs", StaticFiles(directory=OUTPUT_DIR), name="outputs")
 
+ASSETS_DIR = os.path.join(os.path.dirname(__file__), "assets")
+if os.path.isdir(ASSETS_DIR):
+    app.mount("/assets", StaticFiles(directory=ASSETS_DIR), name="assets")
+
 @app.get("/api/health")
 async def health():
+    from services_v2 import seedance_service
     return {
         "status": "ok",
         "uptime_seconds": round(time.time() - START_TIME),
         "image_configured": bool(os.environ.get("OPENAI_API_KEY")),
+        "image_model": os.environ.get("OPENAI_IMAGE_MODEL", "gpt-image-2"),
         "qwen_configured": bool(os.environ.get("DASHSCOPE_API_KEY")),
         "feishu_configured": bool(os.environ.get("FEISHU_WEBHOOK_URL")),
+        "seedance_configured": seedance_service.is_configured(),
     }
 
 
@@ -191,6 +199,7 @@ app.include_router(probe_v2.router, tags=["probe"])
 app.include_router(tasks_v2.router, tags=["tasks"])
 app.include_router(agent_v2.router, tags=["agent"])
 app.include_router(generate_v2.router, tags=["generate"])
+app.include_router(video_v2.router, tags=["video"])
 
 
 # ── Serve Next.js static export (frontend/out) ──

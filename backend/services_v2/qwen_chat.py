@@ -7,8 +7,12 @@ from typing import AsyncIterator, Optional
 
 import httpx
 
-_BASE_URL = os.environ.get("DASHSCOPE_BASE_URL", "https://api.siliconflow.cn/v1").rstrip("/")
-_API_KEY = os.environ.get("DASHSCOPE_API_KEY", "")
+_BASE_URL = (
+    os.environ.get("QWEN_BASE_URL")
+    or os.environ.get("DASHSCOPE_BASE_URL")
+    or "https://api.siliconflow.cn/v1"
+).rstrip("/")
+_API_KEY = os.environ.get("QWEN_API_KEY") or os.environ.get("DASHSCOPE_API_KEY", "")
 _MODEL = os.environ.get("QWEN_CHAT_MODEL", "Qwen/Qwen3-30B-A3B-Instruct-2507")
 
 

@@ -1,4 +1,4 @@
-import type { Task, TaskSettings, TaskType, Plan, UserAccount, LoginResponse, ModelProfile } from "@/types";
+import type { Task, TaskSettings, TaskType, Plan, UserAccount, LoginResponse, ModelProfile, DanceTemplate, VideoTask } from "@/types";
 
 const API_BASE_RAW =
   process.env.NEXT_PUBLIC_API_URL ||
@@ -291,4 +291,29 @@ export async function editVariant(variantId: number, instruction: string) {
     method: "POST",
     body: JSON.stringify({ variant_id: variantId, instruction }),
   });
+}
+
+// ── Video (Seedance 2.0) ─────────────────────────────────────────
+
+export async function submitVideo(payload: {
+  image_url: string;
+  prompt?: string;
+  ratio?: string;
+  aspect_ratio?: string;
+  duration?: number;
+  quality?: string;
+  resolution?: string;
+}): Promise<{ task_id?: string; request_id?: string; status: string }> {
+  return fetchJson("/api/video/generate", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function getVideoStatus(taskId: string): Promise<VideoTask> {
+  return fetchJson(`/api/video/status/${taskId}`);
+}
+
+export async function listDanceTemplates(): Promise<DanceTemplate[]> {
+  return fetchJson("/api/video/templates");
 }

@@ -28,7 +28,7 @@ node scripts/status.js
 ═══ ecom-image-optimizer 状态 ═══
 🖥️  后端: ✅ 运行中 (uptime: 120min)
 🎮 GPU: NVIDIA RTX 5090D (2.1/32.0 GB)
-🔑 API: Gemini ✅ | Seedance ✅ | 飞书 ✅
+🔑 API: 图像(gpt-image-2) ✅ | Seedance ✅ | 飞书 ✅
 📊 指标:
    try-on: 15次, 成功率93%, 平均45s
    compose: 12次, 成功率100%, 平均38s

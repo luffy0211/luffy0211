@@ -16,14 +16,9 @@ const nextConfig: NextConfig = {
         port: "8000",
       },
       {
-        // cpolar tunnel (HTTP)
-        protocol: "http",
-        hostname: "**.cpolar.io",
-      },
-      {
-        // cpolar tunnel (HTTPS)
+        // Production domain
         protocol: "https",
-        hostname: "**.cpolar.io",
+        hostname: "jvlangai.com",
       },
       {
         // Any external domain

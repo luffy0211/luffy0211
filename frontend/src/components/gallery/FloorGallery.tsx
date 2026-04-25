@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import type { Task, Floor } from "@/types";
+import type { Task, Floor, DynamicReview, SuggestionItem } from "@/types";
 import * as api from "@/lib/api";
 import { RefreshCw, Edit3, Download, Loader2, Image as ImageIcon, Inbox, X, Star, Check, FileImage, FileJson, GripVertical } from "lucide-react";
 import {
@@ -36,6 +36,31 @@ const STEPS = [
   { id: "download", label: "打包下载" },
 ];
 
+function isDeliverableVariant(v: Floor["variants"][number]) {
+  return Boolean(v.image_url) && !v.quality?.preview && !v.quality?.fatal;
+}
+
+function visibleVariants(floor: Floor) {
+  return floor.variants.filter(isDeliverableVariant);
+}
+
+function currentVisibleVariant(floor: Floor) {
+  const visible = visibleVariants(floor);
+  return visible.find((v) => v.is_current) || visible[visible.length - 1] || null;
+}
+
+function finalFailedVariant(floor: Floor) {
+  return floor.variants.find((v) => !v.image_url && v.quality?.fatal);
+}
+
+function isFloorGenerating(floor: Floor, taskStatus?: string) {
+  return taskStatus === "generating" && visibleVariants(floor).length === 0 && !finalFailedVariant(floor);
+}
+
+function doneFloorCount(floors: Floor[]) {
+  return floors.filter((f) => visibleVariants(f).length > 0 || Boolean(finalFailedVariant(f))).length;
+}
+
 function activeStep(task: Task): number {
   if (task.status === "collecting") return task.product_info ? 1 : 0;
   if (task.status === "planning") return 1;
@@ -51,7 +76,7 @@ export function FloorGallery({ task, onRefresh }: Props) {
   const [showLong, setShowLong] = useState(false);
   const apiBase = "";
   const step = activeStep(task);
-  const hasImages = localFloors.some((f) => f.variants.length > 0);
+  const isHero = task.type === "hero";
 
   useEffect(() => {
     setLocalFloors(task.floors || []);
@@ -80,6 +105,7 @@ export function FloorGallery({ task, onRefresh }: Props) {
   }
 
   const floors = localFloors;
+  const hasImages = floors.some((f) => visibleVariants(f).length > 0);
 
   return (
     <div className="h-full flex flex-col">
@@ -114,7 +140,7 @@ export function FloorGallery({ task, onRefresh }: Props) {
 
       {/* 任务元信息 */}
       <div className="px-5 py-2 border-b border-[rgba(199,210,254,0.3)] flex items-center gap-3 bg-white/40 text-xs">
-        <div className="text-neutral-500">详情任务ID:</div>
+        <div className="text-neutral-500">{isHero ? "主图任务ID:" : "详情任务ID:"}</div>
         <div className="font-mono text-neutral-700">{task.id}</div>
         <div className="flex-1" />
         <button className="flex items-center gap-1 text-neutral-400 hover:text-[#fabe51]">
@@ -133,7 +159,7 @@ export function FloorGallery({ task, onRefresh }: Props) {
           <>
             <div className="flex items-center justify-between mb-4">
               <div className="flex items-center gap-2">
-                <div className="text-sm font-semibold">楼层画廊 · 共 {floors.length} 层</div>
+                <div className="text-sm font-semibold">{isHero ? `主图画廊 · 共 ${floors.length} 张` : `楼层画廊 · 共 ${floors.length} 层`}</div>
                 {task.status === "generating" && (
                   <GeneratingBadge floors={floors} />
                 )}
@@ -180,7 +206,7 @@ export function FloorGallery({ task, onRefresh }: Props) {
               <SortableContext items={floors.map((f) => f.id)} strategy={rectSortingStrategy}>
                 <div className="grid grid-cols-2 gap-4">
                   {floors.map((f) => (
-                    <SortableFloorCard key={f.id} floor={f} taskId={task.id} apiBase={apiBase} onRefresh={onRefresh} taskStatus={task.status} />
+                    <SortableFloorCard key={f.id} floor={f} taskId={task.id} apiBase={apiBase} onRefresh={onRefresh} taskStatus={task.status} taskType={task.type} />
                   ))}
                 </div>
               </SortableContext>
@@ -221,7 +247,7 @@ function LongImageModal({ taskId, onClose }: { taskId: number; onClose: () => vo
 }
 
 function GeneratingBadge({ floors }: { floors: Floor[] }) {
-  const done = floors.filter((f) => f.variants.length > 0).length;
+  const done = doneFloorCount(floors);
   const total = floors.length;
   return (
     <span className="dd-badge warning flex items-center gap-1">
@@ -232,7 +258,7 @@ function GeneratingBadge({ floors }: { floors: Floor[] }) {
 }
 
 function GeneratingProgress({ floors }: { floors: Floor[] }) {
-  const done = floors.filter((f) => f.variants.length > 0).length;
+  const done = doneFloorCount(floors);
   const total = floors.length;
   const pct = total > 0 ? Math.round((done / total) * 100) : 0;
   return (
@@ -279,6 +305,7 @@ function SortableFloorCard(props: {
   apiBase: string;
   onRefresh: () => Promise<void>;
   taskStatus?: string;
+  taskType?: string;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: props.floor.id });
   const style = {
@@ -309,28 +336,32 @@ function FloorCard({
   apiBase,
   onRefresh,
   taskStatus,
+  taskType,
 }: {
   floor: Floor;
   taskId: number;
   apiBase: string;
   onRefresh: () => Promise<void>;
   taskStatus?: string;
+  taskType?: string;
 }) {
   const [busy, setBusy] = useState(false);
   const [showEdit, setShowEdit] = useState(false);
   const [editText, setEditText] = useState("");
   const [hover, setHover] = useState(false);
 
-  const current = floor.variants.find((v) => v.is_current) || floor.variants[floor.variants.length - 1];
-  const failedVariant = floor.variants.find((v) => !v.image_url);
+  const variants = visibleVariants(floor);
+  const current = currentVisibleVariant(floor);
+  const isHero = taskType === "hero";
+  const failedVariant = finalFailedVariant(floor);
   const imgUrl = current && current.image_url ? apiBase + current.image_url : null;
-  const isGenerating = !imgUrl && taskStatus === "generating";
+  const isGenerating = isFloorGenerating(floor, taskStatus);
 
   async function handleSwitchByOffset(delta: number) {
-    if (floor.variants.length < 2 || !current) return;
-    const idx = floor.variants.findIndex((v) => v.id === current.id);
-    const nextIdx = (idx + delta + floor.variants.length) % floor.variants.length;
-    const nv = floor.variants[nextIdx];
+    if (variants.length < 2 || !current) return;
+    const idx = variants.findIndex((v) => v.id === current.id);
+    const nextIdx = (idx + delta + variants.length) % variants.length;
+    const nv = variants[nextIdx];
     if (nv && nv.id !== current.id) {
       await api.setCurrentVariant(taskId, nv.id);
       await onRefresh();
@@ -338,9 +369,8 @@ function FloorCard({
   }
 
   useEffect(() => {
-    if (!hover || floor.variants.length < 2) return;
+    if (!hover || variants.length < 2) return;
     const onKey = (e: KeyboardEvent) => {
-      // 焦点在 input/textarea/contenteditable 时不抢方向键
       const ae = document.activeElement as HTMLElement | null;
       if (ae && (ae.tagName === "INPUT" || ae.tagName === "TEXTAREA" || ae.isContentEditable)) return;
       if (e.key === "ArrowLeft") { e.preventDefault(); handleSwitchByOffset(-1); }
@@ -348,20 +378,21 @@ function FloorCard({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [hover, floor.variants, current?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [hover, variants, current?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  async function handleRegen() {
+  async function handleRegen(extraPrompt?: string) {
     setBusy(true);
-    try { await api.regenerateFloor(floor.id); await onRefresh(); }
+    try { await api.regenerateFloor(floor.id, extraPrompt); await onRefresh(); }
     catch (e: any) { toast.error("重新生成失败: " + (e instanceof api.ApiError ? e.friendly : e.message)); }
     finally { setBusy(false); }
   }
 
-  async function handleEdit() {
-    if (!editText.trim() || !current) return;
+  async function handleEdit(instruction?: string) {
+    const text = instruction || editText.trim();
+    if (!text || !current) return;
     setBusy(true);
     try {
-      await api.editVariant(current.id, editText);
+      await api.editVariant(current.id, text);
       setEditText(""); setShowEdit(false);
       await onRefresh();
     } catch (e: any) { toast.error("修改失败: " + (e instanceof api.ApiError ? e.friendly : e.message)); }
@@ -376,8 +407,8 @@ function FloorCard({
   return (
     <div className="dd-floor-card" onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)}>
       <div className="px-3 py-2 border-b border-[rgba(199,210,254,0.4)] bg-white/60 flex items-center justify-between text-xs">
-        <div className="font-semibold">楼层 {floor.order + 1}:{floor.name}</div>
-        <div className="text-neutral-400">{floor.aspect_ratio} · {floor.variants.length} 版</div>
+        <div className="font-semibold">{isHero ? "主图" : "楼层"} {floor.order + 1}:{floor.name}</div>
+        <div className="text-neutral-400">{floor.aspect_ratio} · {variants.length} 版</div>
       </div>
 
       <div className="relative bg-neutral-50">
@@ -392,7 +423,7 @@ function FloorCard({
                 可能是 AI 超时或文字排版难度过高,点下方重新生成
               </div>
               <button
-                onClick={handleRegen}
+                onClick={() => handleRegen()}
                 disabled={busy}
                 className="dd-btn-primary h-7 px-3 rounded text-[11px] font-semibold text-white inline-flex items-center gap-1 disabled:opacity-50"
               >
@@ -419,7 +450,7 @@ function FloorCard({
         {/* Hover 操作条 */}
         {imgUrl && hover && (
           <div className="absolute bottom-0 left-0 right-0 p-2 bg-gradient-to-t from-black/70 to-transparent flex gap-1 justify-center">
-            <ActionBtn onClick={handleRegen} disabled={busy} icon={<RefreshCw className="w-3.5 h-3.5" />}>重生</ActionBtn>
+            <ActionBtn onClick={() => handleRegen()} disabled={busy} icon={<RefreshCw className="w-3.5 h-3.5" />}>重生</ActionBtn>
             <ActionBtn onClick={() => setShowEdit((s) => !s)} disabled={busy} icon={<Edit3 className="w-3.5 h-3.5" />}>修改</ActionBtn>
             <a href={imgUrl} download className="dd-btn-primary h-7 px-2.5 rounded text-[11px] font-semibold text-white flex items-center gap-1">
               <Download className="w-3.5 h-3.5" />
@@ -429,9 +460,9 @@ function FloorCard({
       </div>
 
       {/* 历史缩略 */}
-      {floor.variants.length > 1 && (
+      {variants.length > 1 && (
         <div className="px-2 py-2 flex gap-1 overflow-x-auto bg-white">
-          {floor.variants.map((v) => (
+          {variants.map((v) => (
             <img
               key={v.id}
               src={apiBase + v.image_url}
@@ -452,7 +483,7 @@ function FloorCard({
             className="w-full text-xs border border-yellow-400 rounded p-2 bg-white"
           />
           <button
-            onClick={handleEdit}
+            onClick={() => handleEdit()}
             disabled={busy || !editText.trim()}
             className="dd-btn-primary w-full h-7 rounded text-xs font-semibold text-white flex items-center justify-center gap-1"
           >
@@ -466,6 +497,52 @@ function FloorCard({
         <div className="px-3 py-1 text-[11px] text-neutral-500 border-t bg-white flex items-center justify-between">
           <span>AI 质检</span>
           <span className="font-semibold text-[#756aff]">{current.quality_score}/10</span>
+        </div>
+      )}
+
+      {current?.quality?.review && (
+        <ReviewPanel
+          review={current.quality.review}
+          busy={busy}
+          onApply={(suggestion) => {
+            const patch = suggestion.action?.prompt_patch || suggestion.advice;
+            if (!patch) return;
+            if (suggestion.action?.type === "edit") handleEdit(patch);
+            else if (suggestion.action?.type === "regenerate") handleRegen(patch);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function ReviewPanel({ review, busy, onApply }: { review: DynamicReview; busy: boolean; onApply: (suggestion: SuggestionItem) => void }) {
+  const actionable = (review.suggestions || []).filter((s) => s.action?.type === "regenerate" || s.action?.type === "edit").slice(0, 2);
+  return (
+    <div className="px-3 py-2 border-t bg-[#f8f7ff] text-[11px] space-y-2">
+      <div className="flex items-start justify-between gap-2">
+        <div className="font-semibold text-[#4158d0]">Qwen 点评</div>
+        {review.overall?.label && <div className="px-1.5 py-0.5 rounded bg-white text-[#756aff]">{review.overall.label}</div>}
+      </div>
+      {review.overall?.summary && <div className="text-neutral-600 leading-relaxed">{review.overall.summary}</div>}
+      {review.issues?.length > 0 && (
+        <ul className="list-disc pl-4 text-neutral-500 space-y-0.5">
+          {review.issues.slice(0, 2).map((issue, i) => <li key={i}>{issue}</li>)}
+        </ul>
+      )}
+      {actionable.length > 0 && (
+        <div className="flex flex-wrap gap-1">
+          {actionable.map((s, i) => (
+            <button
+              key={s.id || i}
+              onClick={() => onApply(s)}
+              disabled={busy}
+              className="h-6 px-2 rounded bg-white border border-[#c7d2fe] text-[#4158d0] font-semibold hover:bg-[#eef0ff] disabled:opacity-50"
+              title={s.action?.prompt_patch || s.advice}
+            >
+              {s.action?.type === "edit" ? "按建议修改" : "按建议重生"}
+            </button>
+          ))}
         </div>
       )}
     </div>

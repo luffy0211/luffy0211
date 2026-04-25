@@ -131,7 +131,9 @@ export function TaskForm({ defaultType = "detail", onCreated }: Props) {
           <Bot className="w-4 h-4" />
         </div>
         <div className="text-sm text-neutral-700">
-          请先填写下面的<b className="dd-gradient-text">商品信息表单</b>,提交后再继续生成
+          {type === "hero" ? "上传商品图和参考模板图,AI 会锁定模板布局并引导你修改图上文字" : "请先填写下面的"}
+          {type !== "hero" && <b className="dd-gradient-text">商品信息表单</b>}
+          {type !== "hero" && "提交后再继续生成"}
         </div>
       </div>
 
@@ -387,7 +389,7 @@ export function TaskForm({ defaultType = "detail", onCreated }: Props) {
           制作{typeLabel}方案
         </button>
         <div className="text-center text-[11px] text-neutral-400 mt-1.5">
-          提交后 AI 会反推商品信息,并引导你完善 → 输出 3 套方案供选择
+          {type === "hero" ? "提交后 AI 会按参考图布局生成,只引导你确认图上文字和文字样式" : "提交后 AI 会反推商品信息,并引导你完善 → 输出 3 套方案供选择"}
         </div>
       </div>
     </div>
