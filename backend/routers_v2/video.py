@@ -1,8 +1,8 @@
 """Video generation routes — Seedance 2.0 via Volcengine Ark.
 
-Phase 1 重构后:
-- POST /generate: 创建项目 Task(type='video') + 后台跑 Seedance,返回项目 task_id(int)
-- GET /status/{task_id}: 查项目 Task(不再直查 Seedance)
+- POST /generate: 单片段视频 (video_mode='simple')
+- POST /storyboard: 分镜脚本视频 (video_mode='storyboard')，含 LLM+TTS+FFmpeg 合成
+- GET /status/{task_id}: 查项目 Task 状态
 - /templates: 保留(Phase 3 的多模态参考视频用)
 """
 
@@ -52,6 +52,15 @@ class VideoStatusResponse(BaseModel):
     video_url: Optional[str] = None
     duration_sec: Optional[float] = None
     error: Optional[str] = None
+
+
+class StoryboardRequest(BaseModel):
+    image_url: str
+    product_info: str
+    selling_points: str
+    n_scenes: int = 3
+    total_duration: int = 15
+    title: Optional[str] = None
 
 
 class DanceTemplate(BaseModel):
@@ -105,29 +114,41 @@ async def video_status(task_id: int, user: UserAccount = Depends(get_current_use
             select(Floor).where(Floor.task_id == task_id).order_by(Floor.order)
         ).first()
 
+        settings = {}
+        try:
+            settings = json.loads(task.settings or "{}")
+        except Exception:
+            pass
+
         video_url: Optional[str] = None
         duration_sec: Optional[float] = None
         error: Optional[str] = None
 
-        if floor:
-            variants = s.exec(
-                select(Variant).where(Variant.floor_id == floor.id).order_by(Variant.id.desc())
-            ).all()
-            current = next((v for v in variants if v.is_current), None)
-            if current and current.video_url:
-                video_url = current.video_url
-                duration_sec = current.duration_sec
-            else:
-                # 找最新的失败 marker
-                for v in variants:
-                    if v.quality_json:
-                        try:
-                            qj = json.loads(v.quality_json)
-                            if qj.get("error"):
-                                error = qj.get("error")
-                                break
-                        except Exception:
-                            pass
+        # 分镜模式：最终合成视频在 settings.final_video_url
+        if settings.get("video_mode") == "storyboard":
+            video_url = settings.get("final_video_url")
+            if task.status == "failed":
+                error = settings.get("error")
+        else:
+            # 单片段模式：从 Floor[0] 的 Variant 读
+            if floor:
+                variants = s.exec(
+                    select(Variant).where(Variant.floor_id == floor.id).order_by(Variant.id.desc())
+                ).all()
+                current = next((v for v in variants if v.is_current), None)
+                if current and current.video_url:
+                    video_url = current.video_url
+                    duration_sec = current.duration_sec
+                else:
+                    for v in variants:
+                        if v.quality_json:
+                            try:
+                                qj = json.loads(v.quality_json)
+                                if qj.get("error"):
+                                    error = qj.get("error")
+                                    break
+                            except Exception:
+                                pass
 
     return VideoStatusResponse(
         status=task.status,
@@ -135,6 +156,27 @@ async def video_status(task_id: int, user: UserAccount = Depends(get_current_use
         duration_sec=duration_sec,
         error=error,
     )
+
+
+@router.post("/storyboard", response_model=VideoGenerateResponse)
+async def create_storyboard(req: StoryboardRequest, user: UserAccount = Depends(get_current_user)):
+    """分镜脚本视频：LLM 生成脚本 → TTS 配音 → Seedance 视频 → FFmpeg 合成。"""
+    if not seedance_service.is_configured():
+        raise HTTPException(status_code=503, detail="视频生成服务未配置 (VOLC_API_KEY)")
+    try:
+        task = await video_service.create_storyboard_task(
+            owner_user_id=user.id,
+            image_url=req.image_url,
+            product_info=req.product_info,
+            selling_points=req.selling_points,
+            n_scenes=req.n_scenes,
+            total_duration=req.total_duration,
+            title=req.title,
+        )
+        return VideoGenerateResponse(task_id=task.id, status=task.status)
+    except Exception as e:
+        logger.exception("[video] create_storyboard failed: %s", e)
+        raise HTTPException(status_code=502, detail=f"分镜任务创建失败: {e}")
 
 
 @router.get("/templates", response_model=list[DanceTemplate])

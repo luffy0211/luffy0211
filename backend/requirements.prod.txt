@@ -33,3 +33,6 @@ python-dotenv>=1.0.0
 # Admin panel
 starlette-admin>=0.13.0
 itsdangerous>=2.1.0
+
+# TTS (CosyVoice v2)
+dashscope>=1.20.0

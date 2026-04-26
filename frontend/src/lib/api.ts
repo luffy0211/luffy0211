@@ -338,3 +338,18 @@ export async function getVideoStatus(taskId: number | string): Promise<VideoTask
 export async function listDanceTemplates(): Promise<DanceTemplate[]> {
   return fetchJson("/api/video/templates");
 }
+
+/** 提交分镜脚本视频任务 → LLM+TTS+Seedance+FFmpeg 完整 pipeline */
+export async function submitStoryboard(payload: {
+  image_url: string;
+  product_info: string;
+  selling_points: string;
+  n_scenes?: number;
+  total_duration?: number;
+  title?: string;
+}): Promise<{ task_id: number; status: string }> {
+  return fetchJson("/api/video/storyboard", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
