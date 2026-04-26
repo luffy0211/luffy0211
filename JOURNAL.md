@@ -4,6 +4,1028 @@
 > 最新在顶部。用于下次启动时快速知道"上次做到哪"。
 
 
+## 2026-04-27 05:52
+
+**最后一条 commit**: 704e88f feat: 更新图片优化工作流和前端体验 (32 hours ago)
+
+**未提交改动**:
+```
+   M CLAUDE.md
+   M JOURNAL.md
+   M README.md
+   M backend/main.py
+   M backend/requirements.prod.txt
+   M backend/routers_v2/auth.py
+   M backend/routers_v2/generate.py
+   M backend/routers_v2/tasks.py
+```
+
+---
+
+## 2026-04-27 03:00
+
+**最后一条 commit**: 704e88f feat: 更新图片优化工作流和前端体验 (29 hours ago)
+
+**本次会话改动的文件**:
+  - frontend/src/app/ecom/page.tsx
+  - frontend/src/app/video/page.tsx
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M CLAUDE.md
+   M JOURNAL.md
+   M README.md
+   M backend/main.py
+   M backend/requirements.prod.txt
+   M backend/routers_v2/auth.py
+   M backend/routers_v2/generate.py
+   M backend/routers_v2/tasks.py
+```
+
+---
+
+## 2026-04-27 02:57
+
+**最后一条 commit**: 704e88f feat: 更新图片优化工作流和前端体验 (29 hours ago)
+
+**本次会话改动的文件**:
+  - frontend/src/app/ecom/page.tsx
+  - frontend/src/app/video/page.tsx
+
+**未提交改动**:
+```
+   M CLAUDE.md
+   M JOURNAL.md
+   M README.md
+   M backend/main.py
+   M backend/requirements.prod.txt
+   M backend/routers_v2/auth.py
+   M backend/routers_v2/generate.py
+   M backend/routers_v2/tasks.py
+```
+
+---
+
+## 2026-04-27 02:47
+
+**最后一条 commit**: 704e88f feat: 更新图片优化工作流和前端体验 (29 hours ago)
+
+**本次会话改动的文件**:
+  - backend/main.py
+  - frontend/src/app/ecom/page.tsx
+  - frontend/src/app/video/page.tsx
+  - frontend/src/components/layout/GlobalSidebar.tsx
+  - frontend/src/components/layout/Sidebar.tsx
+  - frontend/src/components/task/TaskForm.tsx
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M CLAUDE.md
+   M JOURNAL.md
+   M README.md
+   M backend/main.py
+   M backend/requirements.prod.txt
+   M backend/routers_v2/auth.py
+   M backend/routers_v2/generate.py
+   M backend/routers_v2/tasks.py
+```
+
+---
+
+## 2026-04-27 02:44
+
+**最后一条 commit**: 704e88f feat: 更新图片优化工作流和前端体验 (29 hours ago)
+
+**本次会话改动的文件**:
+  - backend/main.py
+  - frontend/src/app/ecom/page.tsx
+  - frontend/src/app/video/page.tsx
+  - frontend/src/components/layout/GlobalSidebar.tsx
+  - frontend/src/components/layout/Sidebar.tsx
+  - frontend/src/components/task/TaskForm.tsx
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M CLAUDE.md
+   M JOURNAL.md
+   M README.md
+   M backend/main.py
+   M backend/requirements.prod.txt
+   M backend/routers_v2/auth.py
+   M backend/routers_v2/generate.py
+   M backend/routers_v2/tasks.py
+```
+
+---
+
+## 2026-04-27 02:42
+
+**最后一条 commit**: 704e88f feat: 更新图片优化工作流和前端体验 (29 hours ago)
+
+**本次会话改动的文件**:
+  - frontend/src/app/ecom/page.tsx
+  - frontend/src/app/video/page.tsx
+  - frontend/src/components/layout/GlobalSidebar.tsx
+  - frontend/src/components/layout/Sidebar.tsx
+  - frontend/src/components/task/TaskForm.tsx
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M CLAUDE.md
+   M JOURNAL.md
+   M README.md
+   M backend/main.py
+   M backend/requirements.prod.txt
+   M backend/routers_v2/auth.py
+   M backend/routers_v2/generate.py
+   M backend/routers_v2/tasks.py
+```
+
+---
+
+## 2026-04-27 02:36
+
+**最后一条 commit**: 704e88f feat: 更新图片优化工作流和前端体验 (29 hours ago)
+
+**本次会话改动的文件**:
+  - frontend/src/app/ecom/page.tsx
+  - frontend/src/components/layout/Sidebar.tsx
+
+**未提交改动**:
+```
+   M CLAUDE.md
+   M JOURNAL.md
+   M README.md
+   M backend/main.py
+   M backend/requirements.prod.txt
+   M backend/routers_v2/auth.py
+   M backend/routers_v2/generate.py
+   M backend/routers_v2/tasks.py
+```
+
+---
+
+## 2026-04-27 02:06
+
+**最后一条 commit**: 704e88f feat: 更新图片优化工作流和前端体验 (28 hours ago)
+
+**本次会话改动的文件**:
+  - CLAUDE.md
+  - JOURNAL.md
+  - PROJECT_OVERVIEW.md
+  - README.md
+
+**未提交改动**:
+```
+   M CLAUDE.md
+   M JOURNAL.md
+   M README.md
+   M backend/main.py
+   M backend/requirements.prod.txt
+   M backend/routers_v2/auth.py
+   M backend/routers_v2/generate.py
+   M backend/routers_v2/tasks.py
+```
+
+---
+
+## 2026-04-27 02:05
+
+**最后一条 commit**: 704e88f feat: 更新图片优化工作流和前端体验 (28 hours ago)
+
+**本次会话改动的文件**:
+  - PROJECT_OVERVIEW.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/main.py
+   M backend/requirements.prod.txt
+   M backend/routers_v2/auth.py
+   M backend/routers_v2/generate.py
+   M backend/routers_v2/tasks.py
+   M backend/routers_v2/video.py
+   M backend/services_v2/agent_orchestrator.py
+```
+
+---
+
+## 2026-04-27 01:50
+
+**最后一条 commit**: 704e88f feat: 更新图片优化工作流和前端体验 (28 hours ago)
+
+**本次会话改动的文件**:
+  - backend/main.py
+  - backend/routers_v2/tasks.py
+  - backend/routers_v2/video.py
+  - backend/services_v2/video_service.py
+  - frontend/src/app/ecom/page.tsx
+  - frontend/src/components/gallery/VideoPanel.tsx
+  - frontend/src/lib/api.ts
+  - frontend/src/types/index.ts
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/main.py
+   M backend/requirements.prod.txt
+   M backend/routers_v2/auth.py
+   M backend/routers_v2/generate.py
+   M backend/routers_v2/tasks.py
+   M backend/routers_v2/video.py
+   M backend/services_v2/agent_orchestrator.py
+```
+
+---
+
+## 2026-04-27 01:29
+
+**最后一条 commit**: 704e88f feat: 更新图片优化工作流和前端体验 (28 hours ago)
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/main.py
+   M backend/requirements.prod.txt
+   M backend/routers_v2/auth.py
+   M backend/routers_v2/generate.py
+   M backend/routers_v2/tasks.py
+   M backend/services_v2/agent_orchestrator.py
+   M backend/services_v2/auth_service.py
+```
+
+---
+
+## 2026-04-27 01:09
+
+**最后一条 commit**: 704e88f feat: 更新图片优化工作流和前端体验 (27 hours ago)
+
+**本次会话改动的文件**:
+  - frontend/src/app/ecom/page.tsx
+  - frontend/src/components/gallery/FloorGallery.tsx
+  - frontend/src/components/layout/GlobalSidebar.tsx
+  - frontend/src/components/layout/TopBar.tsx
+  - frontend/src/lib/store.ts
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/main.py
+   M backend/requirements.prod.txt
+   M backend/routers_v2/auth.py
+   M backend/routers_v2/generate.py
+   M backend/routers_v2/tasks.py
+   M backend/services_v2/agent_orchestrator.py
+   M backend/services_v2/auth_service.py
+```
+
+---
+
+## 2026-04-27 01:06
+
+**最后一条 commit**: 704e88f feat: 更新图片优化工作流和前端体验 (27 hours ago)
+
+**本次会话改动的文件**:
+  - frontend/src/app/ecom/page.tsx
+  - frontend/src/components/gallery/FloorGallery.tsx
+  - frontend/src/components/layout/GlobalSidebar.tsx
+  - frontend/src/components/layout/TopBar.tsx
+  - frontend/src/lib/store.ts
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/main.py
+   M backend/requirements.prod.txt
+   M backend/routers_v2/auth.py
+   M backend/routers_v2/generate.py
+   M backend/routers_v2/tasks.py
+   M backend/services_v2/agent_orchestrator.py
+   M backend/services_v2/auth_service.py
+```
+
+---
+
+## 2026-04-27 01:04
+
+**最后一条 commit**: 704e88f feat: 更新图片优化工作流和前端体验 (27 hours ago)
+
+**本次会话改动的文件**:
+  - frontend/src/app/ecom/page.tsx
+  - frontend/src/components/gallery/FloorGallery.tsx
+  - frontend/src/components/layout/GlobalSidebar.tsx
+  - frontend/src/components/layout/TopBar.tsx
+  - frontend/src/lib/store.ts
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/main.py
+   M backend/requirements.prod.txt
+   M backend/routers_v2/auth.py
+   M backend/routers_v2/generate.py
+   M backend/routers_v2/tasks.py
+   M backend/services_v2/agent_orchestrator.py
+   M backend/services_v2/auth_service.py
+```
+
+---
+
+## 2026-04-27 00:53
+
+**最后一条 commit**: 704e88f feat: 更新图片优化工作流和前端体验 (27 hours ago)
+
+**本次会话改动的文件**:
+  - backend/admin_panel.py
+  - backend/main.py
+  - backend/routers_v2/admin_users.py
+  - backend/routers_v2/auth.py
+  - backend/services_v2/auth_service.py
+  - backend/services_v2/db.py
+  - frontend/src/app/ecom/page.tsx
+  - frontend/src/lib/api.ts
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/main.py
+   M backend/requirements.prod.txt
+   M backend/routers_v2/auth.py
+   M backend/routers_v2/generate.py
+   M backend/routers_v2/tasks.py
+   M backend/services_v2/agent_orchestrator.py
+   M backend/services_v2/auth_service.py
+```
+
+---
+
+## 2026-04-27 (账号系统)
+
+**功能**: 邀请码注册 + /admin 后台
+
+**新增文件**:
+- `backend/admin_panel.py` — starlette-admin 后台（挂载在 /admin，只有 owner 可登录）
+- `backend/routers_v2/admin_users.py` — owner-only REST API（邀请码管理、用户管理）
+
+**修改文件**:
+- `backend/services_v2/db.py` — 新增 `InviteCode` 表
+- `backend/services_v2/auth_service.py` — 新增 `register_with_invite()`
+- `backend/routers_v2/auth.py` — 新增 `POST /api/auth/register`（注册直接返回 token）
+- `backend/main.py` — 挂载 admin panel + admin_users router
+- `backend/requirements.prod.txt` — 加 starlette-admin、itsdangerous
+- `frontend/src/app/ecom/page.tsx` — 登录页加邀请码注册表单（state 切换）
+- `frontend/src/lib/api.ts` — 新增 `register()` 函数
+
+**使用流程**:
+1. admin 访问 `https://jvlangai.com/admin` 用 owner 账号登录
+2. 在"邀请码管理"里点 Create，生成邀请码，复制给同事
+3. 同事在登录页点"用邀请码注册"，填写信息完成注册并自动登录
+4. admin 可在用户管理里 toggle is_active 禁用账号
+
+**REST API（owner 鉴权）**:
+- `POST /api/admin/invite-codes` — 生成邀请码
+- `GET /api/admin/invite-codes` — 列出所有邀请码及使用状态
+- `GET /api/admin/users` — 列出所有用户
+- `PATCH /api/admin/users/{id}` — 修改用户（is_active/role/display_name/password）
+
+---
+
+## 2026-04-27 00:20
+
+**最后一条 commit**: 704e88f feat: 更新图片优化工作流和前端体验 (27 hours ago)
+
+**本次会话改动的文件**:
+  - frontend/src/components/task/TaskForm.tsx
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/main.py
+   M backend/requirements.prod.txt
+   M backend/routers_v2/generate.py
+   M backend/routers_v2/tasks.py
+   M backend/services_v2/agent_orchestrator.py
+   M backend/services_v2/generate_service.py
+   M backend/services_v2/image_service.py
+```
+
+---
+
+## 2026-04-27 00:17
+
+**最后一条 commit**: 704e88f feat: 更新图片优化工作流和前端体验 (27 hours ago)
+
+**本次会话改动的文件**:
+  - backend/tests/test_prompt_builder.py
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/main.py
+   M backend/requirements.prod.txt
+   M backend/routers_v2/generate.py
+   M backend/routers_v2/tasks.py
+   M backend/services_v2/agent_orchestrator.py
+   M backend/services_v2/generate_service.py
+   M backend/services_v2/image_service.py
+```
+
+---
+
+## 2026-04-27 00:16
+
+**最后一条 commit**: 704e88f feat: 更新图片优化工作流和前端体验 (27 hours ago)
+
+**本次会话改动的文件**:
+  - backend/routers_v2/generate.py
+  - backend/tests/test_prompt_builder.py
+  - frontend/src/components/task/TaskForm.tsx
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/main.py
+   M backend/requirements.prod.txt
+   M backend/routers_v2/generate.py
+   M backend/routers_v2/tasks.py
+   M backend/services_v2/agent_orchestrator.py
+   M backend/services_v2/generate_service.py
+   M backend/services_v2/image_service.py
+```
+
+---
+
+## 2026-04-26 23:15
+
+**最后一条 commit**: 704e88f feat: 更新图片优化工作流和前端体验 (26 hours ago)
+
+**本次会话改动的文件**:
+  - backend/routers_v2/tasks.py
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/main.py
+   M backend/requirements.prod.txt
+   M backend/routers_v2/generate.py
+   M backend/routers_v2/tasks.py
+   M backend/services_v2/agent_orchestrator.py
+   M backend/services_v2/generate_service.py
+   M backend/services_v2/image_service.py
+```
+
+---
+
+## 2026-04-26 23:13
+
+**最后一条 commit**: 704e88f feat: 更新图片优化工作流和前端体验 (26 hours ago)
+
+**本次会话改动的文件**:
+  - backend/routers_v2/tasks.py
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/main.py
+   M backend/requirements.prod.txt
+   M backend/routers_v2/generate.py
+   M backend/routers_v2/tasks.py
+   M backend/services_v2/agent_orchestrator.py
+   M backend/services_v2/generate_service.py
+   M backend/services_v2/image_service.py
+```
+
+---
+
+## 2026-04-26 23:11
+
+**最后一条 commit**: 704e88f feat: 更新图片优化工作流和前端体验 (26 hours ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/main.py
+   M backend/requirements.prod.txt
+   M backend/routers_v2/generate.py
+   M backend/services_v2/agent_orchestrator.py
+   M backend/services_v2/generate_service.py
+   M backend/services_v2/image_service.py
+   M backend/services_v2/prompt_builder.py
+```
+
+---
+
+## 2026-04-26 23:07
+
+**最后一条 commit**: 704e88f feat: 更新图片优化工作流和前端体验 (25 hours ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/main.py
+   M backend/requirements.prod.txt
+   M backend/routers_v2/generate.py
+   M backend/services_v2/agent_orchestrator.py
+   M backend/services_v2/generate_service.py
+   M backend/services_v2/image_service.py
+   M backend/services_v2/prompt_builder.py
+```
+
+---
+
+## 2026-04-26 23:07
+
+**最后一条 commit**: 704e88f feat: 更新图片优化工作流和前端体验 (25 hours ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/main.py
+   M backend/requirements.prod.txt
+   M backend/routers_v2/generate.py
+   M backend/services_v2/agent_orchestrator.py
+   M backend/services_v2/generate_service.py
+   M backend/services_v2/image_service.py
+   M backend/services_v2/prompt_builder.py
+```
+
+---
+
+## 2026-04-26 23:06
+
+**最后一条 commit**: 704e88f feat: 更新图片优化工作流和前端体验 (25 hours ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/main.py
+   M backend/requirements.prod.txt
+   M backend/routers_v2/generate.py
+   M backend/services_v2/agent_orchestrator.py
+   M backend/services_v2/generate_service.py
+   M backend/services_v2/image_service.py
+   M backend/services_v2/prompt_builder.py
+```
+
+---
+
+## 2026-04-26 23:04
+
+**最后一条 commit**: 704e88f feat: 更新图片优化工作流和前端体验 (25 hours ago)
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/main.py
+   M backend/requirements.prod.txt
+   M backend/routers_v2/generate.py
+   M backend/services_v2/agent_orchestrator.py
+   M backend/services_v2/generate_service.py
+   M backend/services_v2/image_service.py
+   M backend/services_v2/prompt_builder.py
+```
+
+---
+
+## 2026-04-26 15:16
+
+**最后一条 commit**: 704e88f feat: 更新图片优化工作流和前端体验 (18 hours ago)
+
+**本次会话改动的文件**:
+  - frontend/src/app/ecom/page.tsx
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/main.py
+   M backend/requirements.prod.txt
+   M backend/services_v2/agent_orchestrator.py
+   M backend/services_v2/prompt_builder.py
+   M backend/tests/test_prompt_builder.py
+   M deploy/nginx.conf
+   M frontend/src/app/globals.css
+```
+
+---
+
+## 2026-04-26 15:13
+
+**最后一条 commit**: 704e88f feat: 更新图片优化工作流和前端体验 (18 hours ago)
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/main.py
+   M backend/requirements.prod.txt
+   M backend/services_v2/agent_orchestrator.py
+   M backend/services_v2/prompt_builder.py
+   M backend/tests/test_prompt_builder.py
+   M deploy/nginx.conf
+   M frontend/src/app/globals.css
+```
+
+---
+
+## 2026-04-26 15:02
+
+**最后一条 commit**: 704e88f feat: 更新图片优化工作流和前端体验 (17 hours ago)
+
+**本次会话改动的文件**:
+  - frontend/src/components/gallery/FloorGallery.tsx
+  - frontend/src/lib/api.ts
+  - frontend/src/lib/luffy-api.ts
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/main.py
+   M backend/requirements.prod.txt
+   M backend/services_v2/agent_orchestrator.py
+   M backend/services_v2/prompt_builder.py
+   M backend/tests/test_prompt_builder.py
+   M deploy/nginx.conf
+   M frontend/src/app/globals.css
+```
+
+---
+
+## 2026-04-26 14:57
+
+**最后一条 commit**: 704e88f feat: 更新图片优化工作流和前端体验 (17 hours ago)
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/main.py
+   M backend/requirements.prod.txt
+   M backend/services_v2/agent_orchestrator.py
+   M backend/services_v2/prompt_builder.py
+   M backend/tests/test_prompt_builder.py
+   M deploy/nginx.conf
+   M frontend/src/app/globals.css
+```
+
+---
+
+## 2026-04-26 13:01
+
+**最后一条 commit**: 704e88f feat: 更新图片优化工作流和前端体验 (15 hours ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/main.py
+   M backend/requirements.prod.txt
+   M backend/services_v2/agent_orchestrator.py
+   M backend/services_v2/prompt_builder.py
+   M backend/tests/test_prompt_builder.py
+   M deploy/nginx.conf
+   M frontend/src/app/globals.css
+```
+
+---
+
+## 2026-04-26 12:53
+
+**最后一条 commit**: 704e88f feat: 更新图片优化工作流和前端体验 (15 hours ago)
+
+**本次会话改动的文件**:
+  - backend/luffy/app.py
+  - backend/luffy/config.py
+  - backend/luffy/crawler/3e3e.py
+  - backend/luffy/crawler/taobaoasyncio.py
+  - backend/luffy/crawler/tmall_crawler.py
+  - backend/luffy/crawler/__init__.py
+  - backend/luffy/database.py
+  - backend/luffy/login/doudian_login.py
+  - backend/luffy/login/e3e3_login.py
+  - backend/luffy/login/qianniu_login.py
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/main.py
+   M backend/requirements.prod.txt
+   M backend/services_v2/agent_orchestrator.py
+   M backend/services_v2/prompt_builder.py
+   M backend/tests/test_prompt_builder.py
+   M deploy/nginx.conf
+   M frontend/src/app/globals.css
+```
+
+---
+
+## 2026-04-26 03:54
+
+**最后一条 commit**: 704e88f feat: 更新图片优化工作流和前端体验 (6 hours ago)
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/services_v2/agent_orchestrator.py
+   M backend/services_v2/prompt_builder.py
+   M backend/tests/test_prompt_builder.py
+   M deploy/nginx.conf
+   M frontend/src/app/globals.css
+   M frontend/src/app/layout.tsx
+   M frontend/src/app/page.tsx
+```
+
+---
+
+## 2026-04-26 03:39
+
+**最后一条 commit**: 704e88f feat: 更新图片优化工作流和前端体验 (6 hours ago)
+
+**本次会话改动的文件**:
+  - frontend/next-env.d.ts
+  - frontend/next.config.ts
+  - frontend/src/app/ecom/page.tsx
+  - frontend/src/app/layout.tsx
+  - frontend/src/app/luffy/dashboard/page.tsx
+  - frontend/src/app/luffy/layout.tsx
+  - frontend/src/app/luffy/page.tsx
+  - frontend/src/app/luffy/platforms/page.tsx
+  - frontend/src/app/luffy/products/page.tsx
+  - frontend/src/app/page.tsx
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/services_v2/agent_orchestrator.py
+   M backend/services_v2/prompt_builder.py
+   M backend/tests/test_prompt_builder.py
+   M deploy/nginx.conf
+   M frontend/src/app/globals.css
+   M frontend/src/app/layout.tsx
+   M frontend/src/app/page.tsx
+```
+
+---
+
+## 2026-04-26 03:35
+
+**最后一条 commit**: 704e88f feat: 更新图片优化工作流和前端体验 (6 hours ago)
+
+**本次会话改动的文件**:
+  - frontend/next-env.d.ts
+  - frontend/next.config.ts
+  - frontend/src/app/ecom/page.tsx
+  - frontend/src/app/layout.tsx
+  - frontend/src/app/luffy/dashboard/page.tsx
+  - frontend/src/app/luffy/page.tsx
+  - frontend/src/app/luffy/platforms/page.tsx
+  - frontend/src/app/luffy/products/page.tsx
+  - frontend/src/app/page.tsx
+  - frontend/src/components/layout/GlobalSidebar.tsx
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/services_v2/agent_orchestrator.py
+   M backend/services_v2/prompt_builder.py
+   M backend/tests/test_prompt_builder.py
+   M deploy/nginx.conf
+   M frontend/src/app/globals.css
+   M frontend/src/app/layout.tsx
+   M frontend/src/app/page.tsx
+```
+
+---
+
+## 2026-04-26 03:25
+
+**最后一条 commit**: 704e88f feat: 更新图片优化工作流和前端体验 (6 hours ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/services_v2/agent_orchestrator.py
+   M backend/services_v2/prompt_builder.py
+   M backend/tests/test_prompt_builder.py
+   M deploy/nginx.conf
+   M frontend/next.config.ts
+   M frontend/src/components/layout/TopBar.tsx
+  ?? deploy-unified.sh
+```
+
+---
+
+## 2026-04-26 03:23
+
+**最后一条 commit**: 704e88f feat: 更新图片优化工作流和前端体验 (6 hours ago)
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/services_v2/agent_orchestrator.py
+   M backend/services_v2/prompt_builder.py
+   M backend/tests/test_prompt_builder.py
+   M deploy/nginx.conf
+   M frontend/next.config.ts
+   M frontend/src/components/layout/TopBar.tsx
+  ?? deploy-unified.sh
+```
+
+---
+
+## 2026-04-26 03:05
+
+**最后一条 commit**: 704e88f feat: 更新图片优化工作流和前端体验 (5 hours ago)
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/services_v2/agent_orchestrator.py
+   M backend/services_v2/prompt_builder.py
+   M backend/tests/test_prompt_builder.py
+   M deploy/nginx.conf
+   M frontend/next.config.ts
+   M frontend/src/components/layout/TopBar.tsx
+  ?? deploy-unified.sh
+```
+
+---
+
+## 2026-04-26 02:51
+
+**最后一条 commit**: 704e88f feat: 更新图片优化工作流和前端体验 (5 hours ago)
+
+**本次会话改动的文件**:
+  - frontend/src/components/layout/TopBar.tsx
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/services_v2/agent_orchestrator.py
+   M backend/services_v2/prompt_builder.py
+   M backend/tests/test_prompt_builder.py
+   M deploy/nginx.conf
+   M frontend/next.config.ts
+   M frontend/src/components/layout/TopBar.tsx
+  ?? deploy-unified.sh
+```
+
+---
+
+## 2026-04-26 02:47
+
+**最后一条 commit**: 704e88f feat: 更新图片优化工作流和前端体验 (5 hours ago)
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/services_v2/agent_orchestrator.py
+   M backend/services_v2/prompt_builder.py
+   M backend/tests/test_prompt_builder.py
+   M deploy/nginx.conf
+   M frontend/next.config.ts
+  ?? deploy-unified.sh
+```
+
+---
+
+## 2026-04-26 02:25
+
+**最后一条 commit**: 704e88f feat: 更新图片优化工作流和前端体验 (5 hours ago)
+
+**本次会话改动的文件**:
+  - frontend/next-env.d.ts
+  - frontend/next.config.ts
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/services_v2/agent_orchestrator.py
+   M backend/services_v2/prompt_builder.py
+   M backend/tests/test_prompt_builder.py
+   M deploy/nginx.conf
+   M frontend/next.config.ts
+  ?? deploy-unified.sh
+```
+
+---
+
+## 2026-04-26 02:24
+
+**最后一条 commit**: 704e88f feat: 更新图片优化工作流和前端体验 (5 hours ago)
+
+**本次会话改动的文件**:
+  - frontend/next-env.d.ts
+  - frontend/next.config.ts
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/services_v2/agent_orchestrator.py
+   M backend/services_v2/prompt_builder.py
+   M backend/tests/test_prompt_builder.py
+   M deploy/nginx.conf
+   M frontend/next.config.ts
+  ?? deploy-unified.sh
+```
+
+---
+
+## 2026-04-25 23:35
+
+**最后一条 commit**: 704e88f feat: 更新图片优化工作流和前端体验 (2 hours ago)
+
+**本次会话改动的文件**:
+  - backend/services_v2/agent_orchestrator.py
+  - backend/services_v2/prompt_builder.py
+  - backend/tests/test_prompt_builder.py
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/services_v2/agent_orchestrator.py
+   M backend/services_v2/prompt_builder.py
+   M backend/tests/test_prompt_builder.py
+```
+
+---
+
+## 2026-04-25 23:32
+
+**最后一条 commit**: 704e88f feat: 更新图片优化工作流和前端体验 (2 hours ago)
+
+**本次会话改动的文件**:
+  - backend/services_v2/agent_orchestrator.py
+  - backend/services_v2/prompt_builder.py
+  - backend/tests/test_prompt_builder.py
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/services_v2/agent_orchestrator.py
+   M backend/services_v2/prompt_builder.py
+   M backend/tests/test_prompt_builder.py
+```
+
+---
+
+## 2026-04-25 23:32
+
+**最后一条 commit**: 704e88f feat: 更新图片优化工作流和前端体验 (2 hours ago)
+
+**本次会话改动的文件**:
+  - backend/services_v2/agent_orchestrator.py
+  - backend/services_v2/prompt_builder.py
+  - backend/tests/test_prompt_builder.py
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/services_v2/agent_orchestrator.py
+   M backend/services_v2/prompt_builder.py
+   M backend/tests/test_prompt_builder.py
+```
+
+---
+
+## 2026-04-25 23:27
+
+**最后一条 commit**: 704e88f feat: 更新图片优化工作流和前端体验 (2 hours ago)
+
+---
+
 ## 2026-04-25 20:31
 
 **最后一条 commit**: 74cf423 feat(hero): drive main images from reference templates (16 hours ago)
@@ -1976,977 +2998,3 @@
   - frontend/src/lib/api.ts
   - frontend/src/__tests__/api.test.ts
   - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M backend/main.py
-   M backend/routers_v2/generate.py
-   M backend/routers_v2/tasks.py
-   M backend/services_v2/db.py
-   M backend/services_v2/generate_service.py
-   M backend/services_v2/prompt_builder.py
-   M frontend/src/__tests__/api.test.ts
-```
-
----
-
-## 2026-04-25 03:31
-
-**最后一条 commit**: 72708c5 fix(readiness): don't block on material with no %, don't pre-post optimistic msg (79 minutes ago)
-
-**本次会话改动的文件**:
-  - backend/routers_v2/generate.py
-  - backend/routers_v2/tasks.py
-  - backend/services_v2/generate_service.py
-  - backend/services_v2/prompt_builder.py
-  - frontend/src/app/page.tsx
-  - frontend/src/components/task/TaskForm.tsx
-  - frontend/src/lib/api.ts
-  - frontend/src/types/index.ts
-  - frontend/src/__tests__/api.test.ts
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M backend/main.py
-   M backend/routers_v2/generate.py
-   M backend/routers_v2/tasks.py
-   M backend/services_v2/db.py
-   M backend/services_v2/generate_service.py
-   M backend/services_v2/prompt_builder.py
-   M frontend/src/__tests__/api.test.ts
-```
-
----
-
-## 2026-04-25 03:30
-
-**最后一条 commit**: 72708c5 fix(readiness): don't block on material with no %, don't pre-post optimistic msg (78 minutes ago)
-
-**本次会话改动的文件**:
-  - backend/main.py
-  - backend/routers_v2/generate.py
-  - backend/routers_v2/model_profiles.py
-  - backend/routers_v2/tasks.py
-  - backend/services_v2/generate_service.py
-  - backend/services_v2/prompt_builder.py
-  - frontend/src/app/page.tsx
-  - frontend/src/components/task/TaskForm.tsx
-  - frontend/src/lib/api.ts
-  - frontend/src/types/index.ts
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M backend/main.py
-   M backend/routers_v2/generate.py
-   M backend/routers_v2/tasks.py
-   M backend/services_v2/db.py
-   M backend/services_v2/generate_service.py
-   M backend/services_v2/prompt_builder.py
-   M frontend/src/__tests__/api.test.ts
-```
-
----
-
-## 2026-04-25 02:49
-
-**最后一条 commit**: 72708c5 fix(readiness): don't block on material with no %, don't pre-post optimistic msg (37 minutes ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-```
-
----
-
-## 2026-04-25 02:46
-
-**最后一条 commit**: 72708c5 fix(readiness): don't block on material with no %, don't pre-post optimistic msg (34 minutes ago)
-
-**未提交改动**:
-```
-   M JOURNAL.md
-```
-
----
-
-## 2026-04-25 02:12
-
-**最后一条 commit**: 72708c5 fix(readiness): don't block on material with no %, don't pre-post optimistic msg (16 seconds ago)
-
-**本次会话改动的文件**:
-  - backend/routers_v2/agent.py
-  - backend/services_v2/agent_orchestrator.py
-  - backend/services_v2/prompt_builder.py
-  - frontend/src/components/agent/AgentChat.tsx
-  - frontend/src/lib/api.ts
-  - JOURNAL.md
-
----
-
-## 2026-04-25 02:06
-
-**最后一条 commit**: 022573b feat(agent): readiness gate before plan generation (20 seconds ago)
-
-**本次会话改动的文件**:
-  - backend/main.py
-  - backend/routers_v2/agent.py
-  - backend/routers_v2/generate.py
-  - backend/services_v2/agent_orchestrator.py
-  - backend/services_v2/prompt_builder.py
-  - backend/services_v2/qwen_vision.py
-  - frontend/src/app/page.tsx
-  - frontend/src/components/agent/AgentChat.tsx
-  - frontend/src/components/gallery/FloorGallery.tsx
-  - frontend/src/components/task/NewTaskDialog.tsx
-
----
-
-## 2026-04-25 02:02
-
-**最后一条 commit**: 31c4bb4 feat(ux): replace all alert() with sonner toast + ApiError.friendly mapping (18 seconds ago)
-
-**本次会话改动的文件**:
-  - backend/main.py
-  - backend/routers_v2/generate.py
-  - backend/services_v2/db.py
-  - backend/services_v2/qwen_vision.py
-  - frontend/src/app/page.tsx
-  - frontend/src/components/agent/AgentChat.tsx
-  - frontend/src/components/gallery/FloorGallery.tsx
-  - frontend/src/components/task/NewTaskDialog.tsx
-  - frontend/src/components/task/TaskForm.tsx
-  - frontend/src/lib/api.ts
-
----
-
-## 2026-04-25 01:59
-
-**最后一条 commit**: 4894877 chore(p2): recursive cleanup + ApiError class with friendly upstream error mapping (15 seconds ago)
-
-**本次会话改动的文件**:
-  - backend/main.py
-  - backend/routers_v2/generate.py
-  - backend/services_v2/db.py
-  - backend/services_v2/qwen_vision.py
-  - frontend/src/lib/api.ts
-  - JOURNAL.md
-
----
-
-## 2026-04-25 01:57
-
-**最后一条 commit**: 8e96520 fix(backend): P1 backend batch — qwen vision perf + prompt accumulation bug (14 seconds ago)
-
-**本次会话改动的文件**:
-  - backend/main.py
-  - backend/routers_v2/generate.py
-  - backend/services_v2/db.py
-  - backend/services_v2/qwen_vision.py
-  - JOURNAL.md
-
----
-
-## 2026-04-25 01:54
-
-**最后一条 commit**: 6c3169e fix(backend): P1 ops batch — WAL mode + CORS hardening + journald/default nginx (43 seconds ago)
-
-**本次会话改动的文件**:
-  - backend/main.py
-  - backend/services_v2/db.py
-  - frontend/src/components/agent/AgentChat.tsx
-  - frontend/src/lib/api.ts
-  - JOURNAL.md
-
----
-
-## 2026-04-25 01:47
-
-**最后一条 commit**: d2bcd06 fix(frontend): P0 UX fixes - stale closures, blob leaks, dup submits, kbd focus (12 seconds ago)
-
-**本次会话改动的文件**:
-  - backend/main.py
-  - backend/routers_v2/generate.py
-  - backend/routers_v2/tasks.py
-  - backend/services_v2/generate_service.py
-  - frontend/src/components/agent/AgentChat.tsx
-  - frontend/src/components/gallery/FloorGallery.tsx
-  - frontend/src/components/task/TaskForm.tsx
-  - frontend/src/lib/api.ts
-
----
-
-## 2026-04-25 01:25
-
-**最后一条 commit**: ef55eec fix(ui): confirm->generate flow no longer needs page reload (17 seconds ago)
-
-**本次会话改动的文件**:
-  - backend/services_v2/generate_service.py
-  - backend/services_v2/prompt_builder.py
-  - backend/services_v2/qwen_vision.py
-  - frontend/src/app/page.tsx
-  - frontend/src/components/agent/AgentChat.tsx
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-```
-
----
-
-## 2026-04-25 01:23
-
-**最后一条 commit**: 35cef4a feat(prompt): merge truth from Qwen-VL + user form + chat; hard-lock facts into image prompt (25 seconds ago)
-
-**本次会话改动的文件**:
-  - backend/services_v2/generate_service.py
-  - backend/services_v2/prompt_builder.py
-  - backend/services_v2/qwen_vision.py
-  - frontend/src/app/page.tsx
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-```
-
----
-
-## 2026-04-25 01:15
-
-**最后一条 commit**: ed700cd feat(ui): decouple new-task form from currentTask so existing tasks keep running (16 seconds ago)
-
-**本次会话改动的文件**:
-  - frontend/src/app/page.tsx
-
-**未提交改动**:
-```
-   M JOURNAL.md
-```
-
----
-
-## 2026-04-25 00:52
-
-**最后一条 commit**: 02c2ab2 fix(prompt): enforce user-specified size range on spec chart layer (30 seconds ago)
-
-**本次会话改动的文件**:
-  - backend/services_v2/generate_service.py
-  - backend/services_v2/prompt_builder.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-```
-
----
-
-## 2026-04-25 00:49
-
-**最后一条 commit**: de4fdab chore: wire deploy-to-server.sh with real server (23 seconds ago)
-
----
-
-## 2026-04-24 23:39
-
-**最后一条 commit**: e7ba207 feat(deploy): production deployment config for 2C2G cloud server (2 hours ago)
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M backend/main.py
-   M backend/requirements.prod.txt
-   M backend/routers_v2/generate.py
-   M backend/services_v2/generate_service.py
-   M backend/services_v2/prompt_builder.py
-   M frontend/src/app/layout.tsx
-   M frontend/src/app/page.tsx
-```
-
----
-
-## 2026-04-24 23:05
-
-**最后一条 commit**: e7ba207 feat(deploy): production deployment config for 2C2G cloud server (85 minutes ago)
-
-**本次会话改动的文件**:
-  - backend/main.py
-  - backend/routers_v2/generate.py
-  - backend/services_v2/prompt_builder.py
-  - frontend/src/app/page.tsx
-  - frontend/src/lib/api.ts
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M backend/main.py
-   M backend/requirements.prod.txt
-   M backend/routers_v2/generate.py
-   M backend/services_v2/generate_service.py
-   M backend/services_v2/prompt_builder.py
-   M frontend/src/app/layout.tsx
-   M frontend/src/app/page.tsx
-```
-
----
-
-## 2026-04-24 22:52
-
-**最后一条 commit**: e7ba207 feat(deploy): production deployment config for 2C2G cloud server (72 minutes ago)
-
-**本次会话改动的文件**:
-  - backend/services_v2/generate_service.py
-  - frontend/src/app/layout.tsx
-  - frontend/src/app/page.tsx
-  - frontend/src/components/layout/TopBar.tsx
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M backend/requirements.prod.txt
-   M backend/services_v2/generate_service.py
-   M frontend/src/app/layout.tsx
-   M frontend/src/app/page.tsx
-   M frontend/src/components/layout/TopBar.tsx
-```
-
----
-
-## 2026-04-24 22:51
-
-**最后一条 commit**: e7ba207 feat(deploy): production deployment config for 2C2G cloud server (71 minutes ago)
-
-**本次会话改动的文件**:
-  - frontend/src/app/layout.tsx
-  - frontend/src/app/page.tsx
-  - frontend/src/components/layout/TopBar.tsx
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M backend/requirements.prod.txt
-   M frontend/src/app/layout.tsx
-   M frontend/src/app/page.tsx
-   M frontend/src/components/layout/TopBar.tsx
-```
-
----
-
-## 2026-04-24 22:34
-
-**最后一条 commit**: e7ba207 feat(deploy): production deployment config for 2C2G cloud server (54 minutes ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M backend/requirements.prod.txt
-```
-
----
-
-## 2026-04-24 22:32
-
-**最后一条 commit**: e7ba207 feat(deploy): production deployment config for 2C2G cloud server (53 minutes ago)
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M backend/requirements.prod.txt
-```
-
----
-
-## 2026-04-24 22:18
-
-**最后一条 commit**: e7ba207 feat(deploy): production deployment config for 2C2G cloud server (38 minutes ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M backend/requirements.prod.txt
-```
-
----
-
-## 2026-04-24 22:16
-
-**最后一条 commit**: e7ba207 feat(deploy): production deployment config for 2C2G cloud server (37 minutes ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M backend/requirements.prod.txt
-```
-
----
-
-## 2026-04-24 22:12
-
-**最后一条 commit**: e7ba207 feat(deploy): production deployment config for 2C2G cloud server (33 minutes ago)
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M backend/requirements.prod.txt
-```
-
----
-
-## 2026-04-24 21:54
-
-**最后一条 commit**: e7ba207 feat(deploy): production deployment config for 2C2G cloud server (15 minutes ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-```
-
----
-
-## 2026-04-24 21:46
-
-**最后一条 commit**: e7ba207 feat(deploy): production deployment config for 2C2G cloud server (7 minutes ago)
-
-**本次会话改动的文件**:
-  - deploy/DEPLOY.md
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-```
-
----
-
-## 2026-04-24 21:42
-
-**最后一条 commit**: e7ba207 feat(deploy): production deployment config for 2C2G cloud server (3 minutes ago)
-
-**本次会话改动的文件**:
-  - deploy/DEPLOY.md
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-```
-
----
-
-## 2026-04-24 21:40
-
-**最后一条 commit**: e7ba207 feat(deploy): production deployment config for 2C2G cloud server (20 seconds ago)
-
-**本次会话改动的文件**:
-  - deploy/DEPLOY.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-```
-
----
-
-## 2026-04-24 08:11
-
-**最后一条 commit**: 456d177 chore: cleanup — remove v1 test files and dead service (29 seconds ago)
-
-**本次会话改动的文件**:
-  - backend/services_v2/generate_service.py
-  - backend/services_v2/image_service.py
-  - JOURNAL.md
-
----
-
-## 2026-04-24 08:05
-
-**最后一条 commit**: 1fb941b fix(image): disable stream+refs combo, retry edits, lower concurrency (26 seconds ago)
-
-**本次会话改动的文件**:
-  - backend/services_v2/generate_service.py
-  - backend/services_v2/image_service.py
-
-**未提交改动**:
-```
-   M JOURNAL.md
-```
-
----
-
-## 2026-04-24 07:46
-
-**最后一条 commit**: ec998d5 fix(plan_floors): cascade-delete Variants when rebuilding floors (27 seconds ago)
-
-**本次会话改动的文件**:
-  - .pytest_cache/README.md
-  - backend/routers_v2/tasks.py
-  - backend/services_v2/agent_orchestrator.py
-  - backend/services_v2/generate_service.py
-  - backend/services_v2/prompt_builder.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-```
-
----
-
-## 2026-04-24 07:39
-
-**最后一条 commit**: d3a7ff3 feat(agent): reference-aware planning — 2 plans (A 复刻 / B 简约) when refs uploaded (2 minutes ago)
-
-**本次会话改动的文件**:
-  - backend/routers_v2/tasks.py
-  - backend/services_v2/agent_orchestrator.py
-  - backend/services_v2/prompt_builder.py
-  - backend/services_v2/qwen_vision.py
-  - frontend/src/components/task/TaskForm.tsx
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-```
-
----
-
-## 2026-04-24 07:38
-
-**最后一条 commit**: d3a7ff3 feat(agent): reference-aware planning — 2 plans (A 复刻 / B 简约) when refs uploaded (39 seconds ago)
-
-**本次会话改动的文件**:
-  - backend/routers_v2/tasks.py
-  - backend/services_v2/agent_orchestrator.py
-  - backend/services_v2/prompt_builder.py
-  - backend/services_v2/qwen_vision.py
-  - frontend/src/components/task/TaskForm.tsx
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-```
-
----
-
-## 2026-04-24 07:34
-
-**最后一条 commit**: df0e7d3 feat(form): hero/replica UX — multi ref-image, type-aware labels, replica required ref (30 seconds ago)
-
-**本次会话改动的文件**:
-  - backend/services_v2/agent_orchestrator.py
-  - backend/tests/test_agent_localize.py
-  - frontend/src/components/task/TaskForm.tsx
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-```
-
----
-
-## 2026-04-24 07:29
-
-**最后一条 commit**: bee3656 feat(agent): task-type-aware prompts — hero/replica no longer ask detail-page questions (12 seconds ago)
-
-**本次会话改动的文件**:
-  - backend/services_v2/agent_orchestrator.py
-  - backend/services_v2/generate_service.py
-  - backend/tests/test_agent_localize.py
-  - frontend/src/components/gallery/FloorGallery.tsx
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-```
-
----
-
-## 2026-04-24 07:22
-
-**最后一条 commit**: ba93872 feat: per-floor 5min timeout + error-variant + UI fail state (22 seconds ago)
-
-**本次会话改动的文件**:
-  - backend/services_v2/generate_service.py
-  - frontend/src/components/gallery/FloorGallery.tsx
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-```
-
----
-
-## 2026-04-24 07:19
-
-**最后一条 commit**: fcc1531 fix(agent): auto-trigger generatePlans when assistant announces it (8 minutes ago)
-
-**本次会话改动的文件**:
-  - frontend/src/components/agent/AgentChat.tsx
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-```
-
----
-
-## 2026-04-24 07:11
-
-**最后一条 commit**: fcc1531 fix(agent): auto-trigger generatePlans when assistant announces it (19 seconds ago)
-
-**本次会话改动的文件**:
-  - frontend/src/components/agent/AgentChat.tsx
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-```
-
----
-
-## 2026-04-24 07:02
-
-**最后一条 commit**: 3608d28 fix(image_service): migrate from files= to CurlMime — unblocks all edits (31 seconds ago)
-
-**本次会话改动的文件**:
-  - backend/services_v2/image_service.py
-
-**未提交改动**:
-```
-   M JOURNAL.md
-```
-
----
-
-## 2026-04-24 06:47
-
-**最后一条 commit**: ae49239 test(backend): 23 unit tests for services_v2/prompt_builder (2 minutes ago)
-
-**本次会话改动的文件**:
-  - backend/main.py
-  - backend/tests/test_prompt_builder.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-```
-
----
-
-## 2026-04-24 06:46
-
-**最后一条 commit**: ae49239 test(backend): 23 unit tests for services_v2/prompt_builder (64 seconds ago)
-
-**本次会话改动的文件**:
-  - backend/main.py
-  - backend/tests/test_prompt_builder.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-```
-
----
-
-## 2026-04-24 06:46
-
-**最后一条 commit**: ae49239 test(backend): 23 unit tests for services_v2/prompt_builder (10 seconds ago)
-
-**本次会话改动的文件**:
-  - backend/main.py
-  - backend/tests/test_prompt_builder.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-```
-
----
-
-## 2026-04-24 06:43
-
-**最后一条 commit**: 2dbcf07 fix(main): correct Qwen startup log — 百炼 DashScope, not 硅基流动 (5 minutes ago)
-
-**本次会话改动的文件**:
-  - backend/main.py
-  - frontend/src/components/gallery/FloorGallery.tsx
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-```
-
----
-
-## 2026-04-24 06:42
-
-**最后一条 commit**: 2dbcf07 fix(main): correct Qwen startup log — 百炼 DashScope, not 硅基流动 (4 minutes ago)
-
-**本次会话改动的文件**:
-  - backend/main.py
-  - backend/routers_v2/tasks.py
-  - frontend/src/components/gallery/FloorGallery.tsx
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-```
-
----
-
-## 2026-04-24 06:38
-
-**最后一条 commit**: 2dbcf07 fix(main): correct Qwen startup log — 百炼 DashScope, not 硅基流动 (10 seconds ago)
-
-**本次会话改动的文件**:
-  - backend/main.py
-  - backend/routers_v2/tasks.py
-  - frontend/src/components/gallery/FloorGallery.tsx
-  - frontend/src/lib/api.ts
-  - frontend/src/__tests__/api.test.ts
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-```
-
----
-
-## 2026-04-24 06:37
-
-**最后一条 commit**: 18b030b feat(tasks): GET /api/tasks/{id}/export + UI button (2 minutes ago)
-
-**本次会话改动的文件**:
-  - backend/routers_v2/tasks.py
-  - frontend/src/components/gallery/FloorGallery.tsx
-  - frontend/src/lib/api.ts
-  - frontend/src/__tests__/api.test.ts
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-```
-
----
-
-## 2026-04-24 06:35
-
-**最后一条 commit**: 18b030b feat(tasks): GET /api/tasks/{id}/export + UI button (10 seconds ago)
-
-**本次会话改动的文件**:
-  - backend/routers_v2/tasks.py
-  - frontend/src/components/gallery/FloorGallery.tsx
-  - frontend/src/lib/api.ts
-  - frontend/src/__tests__/api.test.ts
-  - frontend/src/__tests__/store.test.ts
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-```
-
----
-
-## 2026-04-24 06:32
-
-**最后一条 commit**: a5e1c24 test(frontend): rewrite store + api tests for v2; fix agentChat 4xx retry bug (2 minutes ago)
-
-**本次会话改动的文件**:
-  - backend/routers_v2/agent.py
-  - frontend/src/lib/api.ts
-  - frontend/src/__tests__/api.test.ts
-  - frontend/src/__tests__/store.test.ts
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-```
-
----
-
-## 2026-04-24 06:31
-
-**最后一条 commit**: a5e1c24 test(frontend): rewrite store + api tests for v2; fix agentChat 4xx retry bug (66 seconds ago)
-
-**本次会话改动的文件**:
-  - backend/routers_v2/agent.py
-  - frontend/src/lib/api.ts
-  - frontend/src/__tests__/api.test.ts
-  - frontend/src/__tests__/store.test.ts
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-```
-
----
-
-## 2026-04-24 06:31
-
-**最后一条 commit**: a5e1c24 test(frontend): rewrite store + api tests for v2; fix agentChat 4xx retry bug (12 seconds ago)
-
-**本次会话改动的文件**:
-  - backend/routers_v2/agent.py
-  - frontend/src/lib/api.ts
-  - frontend/src/__tests__/api.test.ts
-  - frontend/src/__tests__/store.test.ts
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-```
-
----
-
-## 2026-04-24 06:26
-
-**最后一条 commit**: d949da3 fix+feat: status.js v2 keys + agentChat exponential-backoff retry (19 seconds ago)
-
-**本次会话改动的文件**:
-  - backend/routers_v2/agent.py
-  - frontend/src/lib/api.ts
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-```
-
----
-
-## 2026-04-24 06:21
-
-**最后一条 commit**: 051216f docs+tools: CLAUDE.md auto-invocation matrix, STATUS/JOURNAL, project skills (8 seconds ago)
-
-**本次会话改动的文件**:
-  - .claude/settings.local.json
-  - JOURNAL.md
-
----
-
-## 2026-04-24 06:17
-
-**最后一条 commit**: 075878d P2-#12: fetchWithRetry — timeout + exponential backoff for AI endpoints (2 days ago)
-
-**本次会话改动的文件**:
-  - .claude/settings.local.json
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M .env.example
-   D backend/generate_ai_variants.py
-   D backend/generate_simple_variants.py
-   D backend/generate_template_library.py
-   M backend/main.py
-   D backend/remove_template_backgrounds.py
-   M backend/requirements.txt
-   D backend/routers/compose.py
-```
-
----
-
-## 2026-04-24 06:16
-
-**最后一条 commit**: 075878d P2-#12: fetchWithRetry — timeout + exponential backoff for AI endpoints (2 days ago)
-
-**本次会话改动的文件**:
-  - .claude/settings.local.json
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M .env.example
-   D backend/generate_ai_variants.py
-   D backend/generate_simple_variants.py
-   D backend/generate_template_library.py
-   M backend/main.py
-   D backend/remove_template_backgrounds.py
-   M backend/requirements.txt
-   D backend/routers/compose.py
-```
-
----
-
-## 2026-04-24 06:12
-
-**最后一条 commit**: 075878d P2-#12: fetchWithRetry — timeout + exponential backoff for AI endpoints (2 days ago)
-
-**本次会话改动的文件**:
-  - .claude/settings.local.json
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M .env.example
-   D backend/generate_ai_variants.py
-   D backend/generate_simple_variants.py
-   D backend/generate_template_library.py
-   M backend/main.py
-   D backend/remove_template_backgrounds.py
-   M backend/requirements.txt
-   D backend/routers/compose.py
-```
-
----
-
-## 2026-04-24 06:12
-
-**最后一条 commit**: 075878d P2-#12: fetchWithRetry — timeout + exponential backoff for AI endpoints (2 days ago)
-
-**本次会话改动的文件**:
-  - .claude/settings.local.json
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M .env.example
-   D backend/generate_ai_variants.py
-   D backend/generate_simple_variants.py
-   D backend/generate_template_library.py
-   M backend/main.py
-   D backend/remove_template_backgrounds.py
-   M backend/requirements.txt
-   D backend/routers/compose.py
-```
-
----

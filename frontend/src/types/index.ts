@@ -107,7 +107,10 @@ export interface Variant {
   image_url: string;
   is_current: boolean;
   quality_score: number | null;
-  quality?: (Record<string, any> & { review?: DynamicReview }) | null;
+  quality?: (Record<string, any> & { review?: DynamicReview; error?: string; fatal?: boolean }) | null;
+  video_url?: string | null;
+  duration_sec?: number | null;
+  audio_url?: string | null;
 }
 
 export interface Floor {
@@ -117,6 +120,9 @@ export interface Floor {
   prompt: string;
   aspect_ratio: string;
   resolution: string;
+  media_type?: "image" | "video";
+  duration_sec?: number | null;
+  scene_brief?: string | null;
   variants: Variant[];
 }
 
@@ -194,9 +200,12 @@ export interface DanceTemplate {
   preview_url: string;
 }
 
+/** /api/video/status/{task_id} 返回的视频任务状态。
+ *  status 与 Task.status 对齐:generating / done / failed。 */
 export interface VideoTask {
-  status: string;
+  status: "generating" | "done" | "failed" | string;
   video_url?: string | null;
+  duration_sec?: number | null;
   error?: string | null;
 }
 

@@ -54,6 +54,59 @@ HERO_FLOORS = [
 ]
 
 
+# 平铺/挂拍楼层模板（仅 hero_flatlay_mode="only" 时使用，全部无人物）
+FLATLAY_ONLY_FLOORS = [
+    {"name": "平铺主图", "preserve": "strict", "aspect_ratio": "1:1",
+     "prompt_cn_tpl": "{subcategory}整件正面平铺展示，铺在干净浅色大理石或木质桌面，俯视或低角度构图，完整居中，不出现任何人体手部或衣架，展示完整廓形版型花型面料纹理，轻柔自然光，极简大留白背景"},
+    {"name": "挂拍正面", "preserve": "strict", "aspect_ratio": "1:1",
+     "prompt_cn_tpl": "{subcategory}挂拍正面展示，悬挂在简洁木质或白色金属衣架上，纯白或极浅灰背景，不出现任何人体或手部，正面完整展示廓形和下摆长度，自然悬垂"},
+    {"name": "平铺细节", "preserve": "strict", "aspect_ratio": "1:1",
+     "prompt_cn_tpl": "{subcategory}局部细节平铺特写，聚焦领口袖口下摆或面料纹理中最有辨识度的一处工艺细节，干净浅色背景，大留白，无人体无衣架"},
+    {"name": "挂拍侧面", "preserve": "strict", "aspect_ratio": "1:1",
+     "prompt_cn_tpl": "{subcategory}挂拍侧45度展示，悬挂在衣架上，浅灰背景，不出现任何人体或手部，展示侧面廓形下摆弧度和衣身厚度"},
+    {"name": "平铺场景", "preserve": "strict", "aspect_ratio": "1:1",
+     "prompt_cn_tpl": "{subcategory}平铺氛围展示，铺在干净自然木质桌面或浅色织物上，旁边搭配少量小道具（干花绿植或轻薄绳织品），俯视角构图，无人体无衣架，营造自然清新生活感"},
+]
+
+
+def _build_flatlay_prompt_en_section(floor_name: str) -> str:
+    """为平铺/挂拍楼层生成英文 shot-type 指令（完全无人物）。"""
+    no_human = "NO HUMAN FIGURES — no person, no model, no body parts, no hands anywhere in the frame."
+    if "挂拍" in floor_name:
+        shot = (
+            "SHOT TYPE: Hanger shot. Garment hung on a simple wooden or white metal hanger. "
+            "Pure white or very light gray background. Front-facing or slight angle, natural drape. "
+            "Full silhouette and hem length visible. Clean, minimal, premium product photography."
+        )
+    else:
+        shot = (
+            "SHOT TYPE: Flat-lay product photography. Garment laid completely flat face-up on a "
+            "clean light-colored marble or natural wood surface. Top-down or slightly angled camera. "
+            "Natural soft light. Full garment visible, neat layout showing silhouette and fabric texture."
+        )
+    return f"{no_human} {shot}"
+
+
+def _build_flatlay_only_floors(info: dict, floors_count: int) -> list[dict]:
+    """仅平铺模式：生成 N 张平铺/挂拍楼层 dict（供 plan_floors 入库用）。"""
+    subcategory = info.get("subcategory") or info.get("name") or "商品"
+    templates = FLATLAY_ONLY_FLOORS[:floors_count]
+    results = []
+    for i, t in enumerate(templates):
+        prompt_cn = t["prompt_cn_tpl"].format(subcategory=subcategory)
+        results.append({
+            "order": i,
+            "name": t["name"],
+            "prompt_cn": prompt_cn,
+            "aspect_ratio": t["aspect_ratio"],
+            "preserve": t["preserve"],
+            "risk_score": 0,
+            "risk_reasons": [],
+            "prompt_mode": "normal",
+        })
+    return results
+
+
 _PLATFORM_HERO_STYLE = {
     "淘宝": "淘宝主图偏纯净白底和可信商品展示,主体清晰,避免夸张贴纸",
     "天猫": "天猫主图偏品牌质感和高级留白,强调品质与信任感",
@@ -198,6 +251,51 @@ def _hero_template_context(info: dict[str, Any]) -> dict[str, str]:
     }
 
 
+def _hero_text_slots_block(info: dict[str, Any]) -> str:
+    """把 reference_analysis.hero_template.text_slots 完整翻译成给 gpt-image-2 的文字渲染指令。
+    每个 slot 包含 position / role / text(content) / style，让模型知道要渲染什么字、用什么字体、什么底色。
+    editable 的主/副标题用我们的卖点替换原文；装饰英文/英文小字保持原 current_text。
+    """
+    ra = info.get("reference_analysis") or {}
+    template = ra.get("hero_template") if isinstance(ra, dict) else None
+    if not isinstance(template, dict):
+        return ""
+    slots = template.get("text_slots") or []
+    if not slots:
+        return ""
+    points_raw = info.get("hero_selling_points") or info.get("key_features") or []
+    if isinstance(points_raw, str):
+        points = [p.strip() for p in points_raw.replace("，", "、").replace(",", "、").split("、") if p.strip()]
+    else:
+        points = [str(p).strip() for p in points_raw if str(p).strip()]
+    point_iter = iter(points)
+    lines = []
+    for s in slots[:6]:
+        pos = (s.get("position") or "").strip()
+        role = (s.get("role") or "").strip()
+        style = (s.get("style") or "").strip()
+        old = (s.get("current_text") or "").strip()
+        editable = bool(s.get("editable", True))
+        if editable and role in ("主标题", "副标题"):
+            new_text = next(point_iter, old) or old
+        elif role == "英文装饰字" and len(old) >= 15:
+            # 长英文装饰语通常描述参考图商品（如"WEAR CUT UP JEANS"），
+            # 套用到不同商品会语义错误 → 用通用短语替换
+            new_text = "fashion new style"
+        else:
+            new_text = old
+        if not new_text:
+            continue
+        lines.append(f'  - {pos} | role={role} | text="{new_text}" | style={style}')
+    if not lines:
+        return ""
+    return (
+        "TEXT SLOTS (render each text element EXACTLY as specified — preserve content, font style, color, outline, brush base):\n"
+        + "\n".join(lines)
+        + "\n  All text must be crisp, mobile-readable, visually consistent with the reference template's typography hierarchy. "
+        "Do NOT skip any slot, do NOT change font style. "
+        "Maintain clear line spacing between each slot — NO overlapping text, no text crowding. Each line should be distinct and separately readable."
+    )
 
 
 def _hero_context(info: dict[str, Any]) -> dict[str, str]:
@@ -299,6 +397,8 @@ def _fmt(tpl: str, info: dict[str, Any]) -> str:
 
 
 def build_floor_prompts(task_type: str, info: dict, plan: dict, floors_count: int = 6) -> list[dict]:
+    if task_type == "hero" and (info.get("hero_flatlay_mode") or "none") == "only":
+        return _build_flatlay_only_floors(info, floors_count)
     templates = HERO_FLOORS if task_type == "hero" else DETAIL_FLOORS
     templates = templates[:floors_count]
     style_hint = plan.get("style_desc", "")
@@ -410,13 +510,53 @@ def _hero_prompt_slot(floor_prompt_cn: str) -> str:
     return ""
 
 
+def _build_flatlay_image_prompt_en(floor_name: str, info: dict, preserve: str, retry_feedback: str) -> str:
+    """平铺/挂拍楼层专用 English prompt — 完全无人物，纯商品展示。"""
+    instr = _PRESERVE_INSTRUCTIONS.get(preserve, _PRESERVE_INSTRUCTIONS["strict"])
+    feedback = f" IMPORTANT FIX FROM PREVIOUS ATTEMPT: {retry_feedback}" if retry_feedback else ""
+    subcategory = info.get("subcategory") or info.get("name") or "garment"
+    facts: list[str] = []
+    material = info.get("material_guess", "")
+    if material:
+        facts.append(f"MATERIAL: {material}")
+    main_color = info.get("main_color", "")
+    if main_color:
+        facts.append(f"MAIN COLOR: {main_color}")
+    accent = info.get("accent_colors") or []
+    if accent:
+        facts.append(f"ACCENT COLORS: {', '.join(accent)}")
+    design = info.get("design_details") or []
+    if design:
+        facts.append("DESIGN DETAILS (preserve all): " + "; ".join(str(d) for d in design[:4]))
+    language_hint = info.get("language", "中文")
+    output_language = "English" if language_hint == "英文" else "Chinese"
+    facts.append(f"OUTPUT LANGUAGE: {output_language}. Do not render any text in the image.")
+    facts_block = ("\n\nFACTS:\n- " + "\n- ".join(facts)) if facts else ""
+    shot_instr = _build_flatlay_prompt_en_section(floor_name)
+    return (
+        f"E-commerce product image for a {subcategory} garment, based on the REFERENCE garment shown in the uploaded image(s). "
+        f"{instr}{_CLARITY_INSTRUCTION}{feedback} "
+        f"{shot_instr}"
+        f"{facts_block}\n\n"
+        f"Layout brief: {floor_name} — clean product photography of the {subcategory}. "
+        f"Studio quality, soft natural lighting, commercial product photography, premium clean presentation. "
+        f"Do NOT render any readable text, labels, badges, or typography in the image."
+    )
+
+
 def build_image_prompt_en(
     floor_prompt_cn: str,
     info: dict,
     preserve: str = "outfit",
     retry_feedback: str = "",
     risk_mode: str = "normal",
+    prompt_mode: str = "normal",
+    floor_name: str = "",
 ) -> str:
+    # 平铺/挂拍楼层：完全无人物，走专用 prompt 路径
+    if "平铺" in floor_name or "挂拍" in floor_name:
+        return _build_flatlay_image_prompt_en(floor_name, info, preserve, retry_feedback)
+
     base = info.get("prompt_en") or "cute east-asian child kidswear product photo"
     age = info.get("age_range", "")
     input_type = info.get("input_type", "flat")
@@ -506,11 +646,52 @@ def build_image_prompt_en(
             )
             facts.append("PRODUCT LOCK: replace the reference product with this SKU while preserving the SKU garment color, silhouette, fabric texture, and design details.")
             if hero_readable_text:
-                facts.append("TEXT EDIT ONLY: keep the reference text placement and visual style. For hero image 1/2, a short Chinese selling-point label or card may be medium-sized and readable on mobile, while staying secondary to the garment. Avoid huge poster headlines, aggressive marketing slogans, repeated badges, ad-style stickers, dense copy overlays, and invented claims, certifications, materials, sizes, prices, discounts, or brand names.")
+                facts.append("TEXT EDIT ONLY: keep the reference text placement and visual style. For hero image 1/2, a short Chinese selling-point label or card may be medium-sized and readable on mobile, while staying secondary to the garment. Avoid huge poster headlines, aggressive marketing slogans, repeated badges, ad-style stickers, dense copy overlays, and invented claims, certifications, materials, sizes, prices, discounts, or brand names. CRITICAL: do NOT render material composition labels (e.g., '棉', 'polyester%', 'spandex', fabric content tags) unless that exact text is present in the reference template or in the TEXT SLOTS above — these are hallucinations that break template fidelity.")
             else:
-                facts.append("TEXT EDIT ONLY: keep the reference text placement and visual style, but limit each image to at most one tiny Chinese selling-point line. Avoid aggressive marketing slogans, repeated badges, ad-style stickers, poster layouts, collage structures, and dense copy overlays. Do not invent claims, certifications, materials, sizes, prices, discounts, or brand names.")
+                facts.append("TEXT EDIT ONLY: keep the reference text placement and visual style, but limit each image to at most one tiny Chinese selling-point line. Avoid aggressive marketing slogans, repeated badges, ad-style stickers, poster layouts, collage structures, and dense copy overlays. Do not invent claims, certifications, materials, sizes, prices, discounts, or brand names. CRITICAL: do NOT render material composition labels (fabric content percentages or fiber names) unless they appear in the reference template — these hallucinations break template fidelity.")
             facts.append("CHILD SAFETY STYLE: for kidswear hero images, keep the child presentation fully clothed, natural, neutral, child-safe, and non-adultized. Avoid provocative, sensational, suggestive, or highly promotional wording and avoid excessive ad-poster feeling.")
             facts.append("ALLOWED FLEX: short wording swap, lighter typography, and tiny lighting adaptation only; the template skeleton must stay stable.")
+            # 背景升级：清洁化但严格匹配参考图明暗/色调
+            color_tone = ref_analysis.get("color_tone") or ""
+            bg_type = hero_template.get("background_constraints") or ref_analysis.get("background_type") or ""
+            facts.append(
+                "BACKGROUND QUALITY: clean up the background from reference imperfections (no wall cracks, stains, or dingy surfaces), "
+                f"but STRICTLY preserve the reference's overall luminosity and color tone ({color_tone}). "
+                "If the reference background is dark or moody, keep it dark and moody — do NOT brighten to plain white. "
+                "Keep warm indoor atmosphere with subtle soft props (light textures, gentle shadows) for depth. "
+                f"Background type: {bg_type}. Match the ambient lighting direction and intensity from the reference."
+            )
+            # 右侧剪影技法：参考图右侧小图通常是抠图/剪影风，需明确告知模型
+            subject_arr = hero_template.get("subject_arrangement") or ""
+            if "右侧" in subject_arr or "right" in subject_arr.lower():
+                subcategory = info.get("subcategory") or info.get("category") or ""
+                is_set = any(k in subcategory for k in ("套装", "套", "set", "两件"))
+                set_hint = (
+                    "For a matching set (套装/two-piece), the right panel MUST include BOTH the top-garment detail AND the bottom-garment detail as separate panels — "
+                    "one panel showing upper body/top item, one panel showing lower body/bottom item. "
+                ) if is_set else ""
+                facts.append(
+                    "RIGHT PANEL TECHNIQUE: the secondary (smaller) figures in the right panel should follow the reference's composite style — "
+                    "if the reference shows figures without a background scene behind them (cutout/silhouette composite), replicate this: "
+                    "render those right-panel figures against a clean neutral or very light ground, without placing them in a full environment. "
+                    "IMPORTANT: the cutout edge must be smooth and natural — NO harsh white borders, NO visible selection outlines, NO glow artifacts around figures. "
+                    "The left main figure keeps the full background scene. "
+                    + set_hint
+                )
+            # SKU 细节保留（仅 normal 模式启用，避免叠加 compressed 后过审失败）
+            design_list = info.get("design_details") or []
+            if design_list and prompt_mode == "normal":
+                detail_str = "; ".join(str(d) for d in design_list[:6])
+                facts.append(
+                    "GARMENT DETAILS (visible in the SKU reference, preserve when rendering): "
+                    f"{detail_str}. "
+                    "Match the fabric pattern density, sleeve cuff shape, hemline, and any visible construction seams to the SKU reference image."
+                )
+            # 文字渲染：把 text_slots 完整翻译成 gpt-image-2 可执行的文字渲染指令（仅 normal/compressed 启用）
+            if prompt_mode in ("normal", "compressed"):
+                ts_block = _hero_text_slots_block(info)
+                if ts_block:
+                    facts.append(ts_block)
         ref_bits = [
             str(ref_analysis.get(k) or "")
             for k in ("composition", "layout", "color_tone", "typography", "core_technique")
@@ -538,13 +719,23 @@ def build_image_prompt_en(
         final_text_rule = " Any on-image text must stay minimal, secondary, and non-poster-like."
     else:
         final_text_rule = f" Any rendered text must use {output_language} only and MUST correspond to the listed FACTS — do NOT invent material names, colors, or specs."
+    # textless_safe / ultra_safe：去掉年龄指定 + 简化 layout，降低 edit 接口被拒概率
+    safe_escalated = prompt_mode in ("textless_safe", "ultra_safe")
+    if safe_escalated:
+        # 不指定年龄，用通用措辞；layout brief 只保留"服装+商品展示"核心意图
+        age_line = "Kidswear child model, natural catalog style."
+        layout_line = "Kidswear product catalog image. Show the garment clearly on the model, keep composition clean and commercial."
+    else:
+        age_line = f"Target age: {age}. East-asian child features."
+        layout_line = f"Layout brief: {floor_prompt_cn}."
+
     return (
         f"E-commerce kidswear product image based on the REFERENCE garment shown in the uploaded image(s). "
         f"{instr} {type_hint}{_CLARITY_INSTRUCTION}{model_lock}{feedback}{size_hint}{hero_text_rule}"
         f"{facts_block}\n\n"
         f"Reference summary: {base}. "
-        f"Layout brief: {floor_prompt_cn}. "
-        f"Target age: {age}. East-asian child features. "
+        f"{layout_line} "
+        f"{age_line} "
         f"Studio quality, soft natural lighting, commercial e-commerce photography, clean composition.{final_text_rule}"
     )
 
@@ -613,6 +804,51 @@ AGENT_SYSTEM_PROMPT = """你是"叮叮童装 Agent",资深童装电商运营 + �
 (插入信息清单表格)
 
 请回复"继续"或提供上述参数,我将进入下一阶段为您生成创意方案。
+"""
+
+
+PLAN_HERO_STYLES_PROMPT = """你是资深童装电商主图美术指导。基于以下童装商品信息,输出 3 套差异化的主图/辅图视觉方案,并在最合适的方案上加"recommended": true(推荐 ⭐)。
+
+严格返回 JSON,不要 markdown 包裹。格式:
+{
+  "plans": [
+    {
+      "id": "A",
+      "title": "方案名(7字内,如:夏日小精灵)",
+      "subtitle": "一句副标题(如:真实轻场景首图)",
+      "style_desc": "主图视觉风格一句话描述,≥30字,包含主体、背景、光影、商品展示方式",
+      "color_scheme": "主辅配色描述",
+      "floor_logic": "5张主图分工,如'1.首图-完整展示+短卖点 → 2.穿着效果-xxx → 3.核心卖点-xxx → 4.细节质感-xxx → 5.氛围信任-xxx'",
+      "memory_point": "核心记忆点,10-20字",
+      "target_audience": "目标客群一句话",
+      "copywriting_tone": "图上短文案语气",
+      "recommended": false
+    },
+    { "id": "B", ...},
+    { "id": "C", ..., "recommended": true}
+  ],
+  "expert_suggestion": {
+    "recommended_id": "C",
+    "reasons": [
+      "平台适配:xxx",
+      "首图抓眼:xxx",
+      "卖点聚焦:xxx",
+      "设计可行性:xxx"
+    ]
+  }
+}
+
+要求:
+- 3 套方案必须是主图策略,不是详情页楼层策略;不要输出材质证据层、尺码决策层、购买保障层这类详情页结构
+- floor_logic 必须按 5 张主图/辅图分工组织:首图完整展示 → 穿着效果 → 核心卖点 → 细节质感 → 氛围信任
+- 首图必须 1 秒内看懂商品品类、套装结构、目标人群和 1 个最强短卖点;主体要大,背景有层次但不抢商品
+- 图上文字最多 1-2 个短卖点,不得长文案、多标签、海报式大标题、密集贴纸
+- 必须吃透商品事实:商品品类、颜色/图案、版型结构、目标年龄、核心卖点、使用场景和平台;floor_logic 至少写入一个用户提供的使用场景原文
+- 材质只在细节/质感图或很短事实标签里出现;如果商品信息提供了材质原文,floor_logic 的第4张细节质感必须写入该材质原文
+- 结构细节必须来自商品信息原文,如领口/袖口/纽扣/腰头/裤型/花型等,不要泛泛写“细节特写”
+- 严禁编造检测数据、实验百分比、检测报告、官方认证、销量、买家晒单、售后权益、价格促销和品牌背书;除非商品信息或用户补充里明确提供
+- 材质表达必须谨慎:只能基于用户提供的材质原文和已确认卖点组织表达,不得把一种材质写成另一种材质,不得编造认证、功能或未提供的成分属性
+- 推荐方案要结合平台特性说明为什么首图更容易获得点击和停留
 """
 
 

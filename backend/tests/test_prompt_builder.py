@@ -232,6 +232,19 @@ def test_detail_plan_prompts_require_conversion_material_size_scene_rules():
         assert "售后权益" in prompt
 
 
+def test_hero_plan_prompt_requires_main_image_strategy_not_detail_floors():
+    prompt = pb.PLAN_HERO_STYLES_PROMPT
+    assert "主图/辅图视觉方案" in prompt
+    assert "首图完整展示 → 穿着效果 → 核心卖点 → 细节质感 → 氛围信任" in prompt
+    assert "不是详情页楼层策略" in prompt
+    assert "图上文字最多 1-2 个短卖点" in prompt
+    assert "第4张细节质感必须写入该材质原文" in prompt
+    assert "使用场景原文" in prompt
+    assert "检测数据" in prompt
+    assert "销量" in prompt
+    assert "售后权益" in prompt
+
+
 def test_detail_floor_templates_do_not_invent_trust_claims():
     joined = "\n".join(f["prompt_cn"] for f in pb.DETAIL_FLOORS)
     assert "不得编造认证/检测/销量/晒单/材质" in joined
@@ -484,3 +497,64 @@ def test_image_prompt_en_includes_floor_brief_and_age():
     out = pb.build_image_prompt_en("FLOOR_BRIEF_XYZ", INFO_FLAT, preserve="outfit")
     assert "FLOOR_BRIEF_XYZ" in out
     assert "3-6" in out
+
+
+# ---------- 平铺/挂拍 flatlay mode ----------
+
+FLATLAY_INFO = {"subcategory": "连衣裙", "main_color": "粉色", "material_guess": "纯棉", "prompt_en": "x", "age_range": "3-6", "input_type": "flat"}
+
+
+def test_build_floor_prompts_flatlay_only_returns_no_model_floors():
+    floors = pb.build_floor_prompts("hero", {**FLATLAY_INFO, "hero_flatlay_mode": "only"}, {}, floors_count=5)
+    assert len(floors) == 5
+    for f in floors:
+        assert f["preserve"] == "strict"
+        assert "平铺" in f["name"] or "挂拍" in f["name"]
+        assert f["prompt_mode"] == "normal"
+        assert f["risk_score"] == 0
+
+
+def test_build_floor_prompts_flatlay_only_subcategory_in_prompt():
+    floors = pb.build_floor_prompts("hero", {**FLATLAY_INFO, "hero_flatlay_mode": "only", "subcategory": "短袖T恤"}, {}, floors_count=3)
+    for f in floors:
+        assert "短袖T恤" in f["prompt_cn"]
+
+
+def test_build_floor_prompts_flatlay_only_floors_count_respected():
+    floors3 = pb.build_floor_prompts("hero", {**FLATLAY_INFO, "hero_flatlay_mode": "only"}, {}, floors_count=3)
+    assert len(floors3) == 3
+
+
+def test_build_floor_prompts_no_flatlay_mode_unchanged():
+    floors = pb.build_floor_prompts("hero", {**FLATLAY_INFO}, {}, floors_count=5)
+    names = [f["name"] for f in floors]
+    assert any("主图" in n for n in names)
+
+
+def test_image_prompt_en_flatlay_floor_no_human():
+    info = {**FLATLAY_INFO}
+    out = pb.build_image_prompt_en("layout brief", info, preserve="strict", floor_name="平铺主图")
+    assert "NO HUMAN FIGURES" in out
+    assert "Flat-lay" in out
+    assert "no person" in out
+
+
+def test_image_prompt_en_hanger_floor_no_human():
+    info = {**FLATLAY_INFO}
+    out = pb.build_image_prompt_en("layout brief", info, preserve="strict", floor_name="挂拍正面")
+    assert "NO HUMAN FIGURES" in out
+    assert "Hanger shot" in out
+    assert "no person" in out
+
+
+def test_image_prompt_en_flatlay_no_text_rendered():
+    info = {**FLATLAY_INFO}
+    out = pb.build_image_prompt_en("layout brief", info, preserve="strict", floor_name="平铺细节")
+    assert "Do NOT render any readable text" in out
+
+
+def test_image_prompt_en_normal_floor_not_affected_by_floor_name_param():
+    info = {**INFO_FLAT}
+    out = pb.build_image_prompt_en("FLOOR_BRIEF_XYZ", info, preserve="outfit", floor_name="主图 1 · 首图")
+    assert "NO HUMAN FIGURES" not in out
+    assert "FLOOR_BRIEF_XYZ" in out

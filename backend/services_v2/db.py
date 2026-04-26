@@ -14,6 +14,7 @@ os.makedirs(DB_DIR, exist_ok=True)
 DB_PATH = os.path.join(DB_DIR, "app.db")
 
 _engine = create_engine(f"sqlite:///{DB_PATH}", connect_args={"check_same_thread": False})
+engine = _engine  # public alias for admin panel
 
 
 @event.listens_for(_engine, "connect")
@@ -47,6 +48,16 @@ class AuthSession(SQLModel, table=True):
     created_at: datetime = Field(default_factory=datetime.utcnow)
 
 
+class InviteCode(SQLModel, table=True):
+    id: Optional[int] = Field(default=None, primary_key=True)
+    code: str = Field(unique=True, index=True)
+    created_by_id: int = Field(foreign_key="useraccount.id")
+    used_by_id: Optional[int] = Field(default=None, foreign_key="useraccount.id")
+    used_at: Optional[datetime] = None
+    expires_at: Optional[datetime] = None
+    created_at: datetime = Field(default_factory=datetime.utcnow)
+
+
 class ModelProfile(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     owner_user_id: int = Field(foreign_key="useraccount.id", index=True)
@@ -67,7 +78,7 @@ class Task(SQLModel, table=True):
     owner_user_id: Optional[int] = Field(default=None, foreign_key="useraccount.id", index=True)
     model_profile_id: Optional[int] = Field(default=None, foreign_key="modelprofile.id", index=True)
     model_profile_snapshot: Optional[str] = None
-    type: str  # hero | detail | replica
+    type: str  # hero | detail | replica | video
     title: str
     status: str = "collecting"  # collecting | planning | confirmed | generating | done | failed
     product_info: Optional[str] = None  # JSON str (Qwen-VL 反推结果)
@@ -88,6 +99,9 @@ class Floor(SQLModel, table=True):
     aspect_ratio: str = "1:1"
     resolution: str = "2K"
     preserve: str = "outfit"  # strict / outfit / loose - 保真强度
+    media_type: str = "image"  # image | video — Phase 2/3 视频分镜复用
+    duration_sec: Optional[float] = None  # 计划时长(视频专用)
+    scene_brief: Optional[str] = None  # 分镜描述(Phase 2 使用)
     created_at: datetime = Field(default_factory=datetime.utcnow)
 
 
@@ -98,6 +112,9 @@ class Variant(SQLModel, table=True):
     is_current: bool = False
     quality_score: Optional[float] = None
     quality_json: Optional[str] = None
+    video_url: Optional[str] = None  # 视频片段 URL(media_type='video' 时使用)
+    duration_sec: Optional[float] = None  # 实际时长,秒
+    audio_url: Optional[str] = None  # 配音 URL(Phase 2 预留)
     created_at: datetime = Field(default_factory=datetime.utcnow)
 
 
@@ -129,11 +146,19 @@ def _add_column_if_missing(table: str, column: str, ddl: str) -> None:
 
 def _migrate_task_columns() -> None:
     inspector = inspect(_engine)
-    if "task" not in inspector.get_table_names():
-        return
-    _add_column_if_missing("task", "owner_user_id", "owner_user_id INTEGER")
-    _add_column_if_missing("task", "model_profile_id", "model_profile_id INTEGER")
-    _add_column_if_missing("task", "model_profile_snapshot", "model_profile_snapshot TEXT")
+    tables = set(inspector.get_table_names())
+    if "task" in tables:
+        _add_column_if_missing("task", "owner_user_id", "owner_user_id INTEGER")
+        _add_column_if_missing("task", "model_profile_id", "model_profile_id INTEGER")
+        _add_column_if_missing("task", "model_profile_snapshot", "model_profile_snapshot TEXT")
+    if "floor" in tables:
+        _add_column_if_missing("floor", "media_type", "media_type TEXT DEFAULT 'image'")
+        _add_column_if_missing("floor", "duration_sec", "duration_sec REAL")
+        _add_column_if_missing("floor", "scene_brief", "scene_brief TEXT")
+    if "variant" in tables:
+        _add_column_if_missing("variant", "video_url", "video_url TEXT")
+        _add_column_if_missing("variant", "duration_sec", "duration_sec REAL")
+        _add_column_if_missing("variant", "audio_url", "audio_url TEXT")
 
 
 def _ensure_default_admin() -> UserAccount:

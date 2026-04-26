@@ -3,7 +3,8 @@
 import { useState } from "react";
 import type { Task, TaskType } from "@/types";
 import * as api from "@/lib/api";
-import { Plus, Copy, Trash2, Search, Star, List, Loader2 } from "lucide-react";
+import { toast } from "sonner";
+import { Plus, Copy, Trash2, Search, List, Loader2 } from "lucide-react";
 
 interface Props {
   tasks: Task[];
@@ -46,7 +47,6 @@ export function Sidebar({ tasks, currentId, onSelect, onRefresh, onNewTask }: Pr
               { t: "hero" as const, label: "新增主图任务" },
               { t: "detail" as const, label: "新增详情任务" },
               { t: "replica" as const, label: "新增复刻任务" },
-              { t: "video" as const, label: "新增视频任务" },
             ].map((x) => (
               <button
                 key={x.t}
@@ -63,6 +63,7 @@ export function Sidebar({ tasks, currentId, onSelect, onRefresh, onNewTask }: Pr
         )}
       </div>
 
+
       {/* 任务列表 */}
       <div className="flex-1 overflow-y-auto px-3 space-y-2">
         {filtered.length === 0 && (
@@ -78,13 +79,21 @@ export function Sidebar({ tasks, currentId, onSelect, onRefresh, onNewTask }: Pr
             active={t.id === currentId}
             onSelect={() => onSelect(t.id)}
             onCopy={async () => {
-              await api.copyTask(t.id);
-              onRefresh();
+              try {
+                await api.copyTask(t.id);
+                onRefresh();
+              } catch (e: any) {
+                toast.error("复制失败: " + (e instanceof api.ApiError ? e.friendly : e.message));
+              }
             }}
             onDelete={async () => {
               if (!confirm(`删除任务 "${t.title}"?`)) return;
-              await api.deleteTask(t.id);
-              onRefresh();
+              try {
+                await api.deleteTask(t.id);
+                onRefresh();
+              } catch (e: any) {
+                toast.error("删除失败: " + (e instanceof api.ApiError ? e.friendly : e.message));
+              }
             }}
           />
         ))}
@@ -143,8 +152,32 @@ function TaskCard({
     video: { text: "频", bg: "#4158d0" },
   };
   const b = typeBadge[task.type] || typeBadge.detail;
+  const isDraft = task.id < 0;
   const statusLabel = labelOfStatus(task.status);
   const statusBg = colorOfStatus(task.status);
+
+  // 草稿任务（负 ID）：仅展示，不可点击，无操作按钮
+  if (isDraft) {
+    return (
+      <div className="relative rounded-2xl border border-dashed border-[rgba(117,106,255,0.4)] p-3 bg-[#f7f8ff] opacity-80">
+        <div className="flex items-start gap-2">
+          <div className="relative w-11 h-11 flex-shrink-0 rounded-lg bg-neutral-100 overflow-hidden">
+            <div className="w-full h-full flex items-center justify-center text-neutral-300 text-xl">📦</div>
+            <span style={{ background: b.bg }} className="absolute -top-0 -left-0 px-1 h-4 text-[10px] font-bold text-white rounded-br-md flex items-center">
+              {b.text}
+            </span>
+          </div>
+          <div className="flex-1 min-w-0">
+            <div className="text-sm font-medium truncate text-neutral-500">{task.title}</div>
+            <div className="mt-1.5 flex items-center gap-1">
+              <Loader2 className="w-2.5 h-2.5 animate-spin text-[#756aff]" />
+              <span className="text-[10px] text-[#756aff]">填写中…</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div

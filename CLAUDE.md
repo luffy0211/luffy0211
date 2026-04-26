@@ -1,5 +1,7 @@
 # CLAUDE.md — ecom-image-optimizer
 
+> 📖 完整项目梳理见 [PROJECT_OVERVIEW.md](./PROJECT_OVERVIEW.md) —— 架构、前后端、任务流、视频 Pipeline、Luffy 商品分发、部署、配置、半成品/陷阱全在这里。本文件保留作为 Claude Code 的工作约束清单。
+
 ## 项目定位
 
 这是一个面向电商图片生产的 AI 工作台，当前主线不是旧版“上传后直接点几个传统接口”，而是：

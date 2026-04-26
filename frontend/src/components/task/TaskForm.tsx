@@ -14,7 +14,7 @@ interface Props {
 
 /** 中间栏默认展示的商品信息表单(没有当前任务时) */
 export function TaskForm({ defaultType = "detail", onCreated }: Props) {
-  const [type, setType] = useState<TaskType>(defaultType);
+  const type = defaultType;
   const typeLabel = ({ hero: "主图", detail: "详情", replica: "复刻" } as any)[type];
 
   const [productName, setProductName] = useState("");
@@ -30,6 +30,7 @@ export function TaskForm({ defaultType = "detail", onCreated }: Props) {
   const [heroModelRequirement, setHeroModelRequirement] = useState("自动");
   const [heroTextLevel, setHeroTextLevel] = useState("少量短句");
   const [heroVisualTaboo, setHeroVisualTaboo] = useState("");
+  const [heroFlatlayMode, setHeroFlatlayMode] = useState<"none" | "only">("none");
   const [files, setFiles] = useState<File[]>([]);
   const [refFiles, setRefFiles] = useState<File[]>([]);
   const [modelProfiles, setModelProfiles] = useState<ModelProfile[]>([]);
@@ -95,6 +96,7 @@ export function TaskForm({ defaultType = "detail", onCreated }: Props) {
       const selectedModelId: number | null | undefined = modelMode === "none" ? null : modelMode === "auto" ? undefined : Number(modelMode);
       const heroSettings = type === "hero" ? {
         hero_mode: "template_reference",
+        ...(heroFlatlayMode === "only" ? { hero_flatlay_mode: "only" } : {}),
       } : {};
       const task = await api.createTask({
         type,
@@ -131,36 +133,17 @@ export function TaskForm({ defaultType = "detail", onCreated }: Props) {
           <Bot className="w-4 h-4" />
         </div>
         <div className="text-sm text-neutral-700">
-          {type === "hero" ? "上传商品图和参考模板图,AI 会锁定模板布局并引导你修改图上文字" : "请先填写下面的"}
-          {type !== "hero" && <b className="dd-gradient-text">商品信息表单</b>}
-          {type !== "hero" && "提交后再继续生成"}
+          新建
+          <span className="mx-1 px-2 py-0.5 rounded-md text-xs font-semibold bg-gradient-to-br from-[#4158d0] to-[#c850c0] text-white">
+            {typeLabel}
+          </span>
+          任务，填写商品信息后 AI 开始生成方案
         </div>
       </div>
 
       {/* 表单滚动区 */}
       <div className="flex-1 overflow-y-auto px-4 py-4">
         <div className="dd-card p-4 space-y-4">
-          {/* 任务类型切换 */}
-          <div className="flex items-center gap-2">
-            {([
-              { t: "detail", label: "详情页" },
-              { t: "hero", label: "主图" },
-              { t: "replica", label: "复刻" },
-            ] as { t: TaskType; label: string }[]).map((x) => (
-              <button
-                key={x.t}
-                onClick={() => setType(x.t)}
-                className={`h-8 px-4 rounded-lg text-xs font-semibold ${
-                  type === x.t
-                    ? "bg-gradient-to-br from-[#4158d0] to-[#c850c0] text-white"
-                    : "bg-[#f0f2ff] text-neutral-600 hover:bg-[#e4e7ff]"
-                }`}
-              >
-                {x.label}
-              </button>
-            ))}
-          </div>
-
           <Field label="商品名称" required>
             <input
               value={productName}
@@ -264,60 +247,73 @@ export function TaskForm({ defaultType = "detail", onCreated }: Props) {
             </div>
           )}
 
-          <Field label="指定固定模特(来自我的模特库)">
+          <Field label="模特 / 图片风格">
             <div className="space-y-3 rounded-xl border border-[rgba(65,88,208,0.22)] bg-[#f7f8ff] p-3">
-              <div className="grid grid-cols-2 gap-2">
+              <div className={`grid gap-2 ${type === "hero" ? "grid-cols-3" : "grid-cols-2"}`}>
                 <button
                   type="button"
-                  onClick={() => setModelMode("auto")}
-                  className={`rounded-xl border p-3 text-left transition ${modelMode === "auto" ? "border-[#756aff] bg-white shadow-sm" : "border-[rgba(65,88,208,0.14)] bg-white/60 hover:bg-white"}`}
+                  onClick={() => { setModelMode("auto"); setHeroFlatlayMode("none"); }}
+                  className={`rounded-xl border p-3 text-left transition ${modelMode === "auto" && heroFlatlayMode === "none" ? "border-[#756aff] bg-white shadow-sm" : "border-[rgba(65,88,208,0.14)] bg-white/60 hover:bg-white"}`}
                 >
                   <div className="text-sm font-semibold text-neutral-800">自动默认模特</div>
                   <div className="mt-1 text-[11px] text-neutral-500">使用模特库里标记为默认的模特</div>
                 </button>
                 <button
                   type="button"
-                  onClick={() => setModelMode("none")}
-                  className={`rounded-xl border p-3 text-left transition ${modelMode === "none" ? "border-[#756aff] bg-white shadow-sm" : "border-[rgba(65,88,208,0.14)] bg-white/60 hover:bg-white"}`}
+                  onClick={() => { setModelMode("none"); setHeroFlatlayMode("none"); }}
+                  className={`rounded-xl border p-3 text-left transition ${modelMode === "none" && heroFlatlayMode === "none" ? "border-[#756aff] bg-white shadow-sm" : "border-[rgba(65,88,208,0.14)] bg-white/60 hover:bg-white"}`}
                 >
                   <div className="text-sm font-semibold text-neutral-800">不使用固定模特</div>
                   <div className="mt-1 text-[11px] text-neutral-500">保留原图人物或由 AI 自然生成</div>
                 </button>
+                {type === "hero" && (
+                  <button
+                    type="button"
+                    onClick={() => { setHeroFlatlayMode("only"); setModelMode("none"); }}
+                    className={`rounded-xl border p-3 text-left transition ${heroFlatlayMode === "only" ? "border-[#756aff] bg-white shadow-sm" : "border-[rgba(65,88,208,0.14)] bg-white/60 hover:bg-white"}`}
+                  >
+                    <div className="text-sm font-semibold text-neutral-800">仅平铺图</div>
+                    <div className="mt-1 text-[11px] text-neutral-500">平铺+挂拍，全部无人物</div>
+                  </button>
+                )}
               </div>
 
-              {modelProfiles.length > 0 ? (
-                <div className="grid grid-cols-2 gap-2">
-                  {modelProfiles.map((profile) => {
-                    const active = modelMode === String(profile.id);
-                    return (
-                      <button
-                        key={profile.id}
-                        type="button"
-                        onClick={() => setModelMode(String(profile.id))}
-                        className={`flex items-center gap-2 rounded-xl border p-2 text-left transition ${active ? "border-[#756aff] bg-white shadow-sm" : "border-[rgba(65,88,208,0.14)] bg-white/60 hover:bg-white"}`}
-                      >
-                        <div className="flex -space-x-2">
-                          {profile.reference_image_ids.slice(0, 2).map((id) => (
-                            <img key={id} src={api.apiUrl(`/uploads/${id}`)} className="h-10 w-10 rounded-lg border border-white object-cover" alt={profile.name} />
-                          ))}
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <div className="truncate text-xs font-semibold text-neutral-800">{profile.name}</div>
-                          <div className="mt-0.5 text-[10px] text-neutral-500">{profile.is_default ? "默认模特" : `${profile.reference_image_ids.length} 张参考图`}</div>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              ) : (
-                <div className="rounded-lg bg-white/70 px-3 py-2 text-xs text-neutral-500">
-                  还没有模特。请先到顶部「我的模特库」上传固定模特，或暂时选择不使用固定模特。
-                </div>
+              {heroFlatlayMode !== "only" && (
+                <>
+                  {modelProfiles.length > 0 ? (
+                    <div className="grid grid-cols-2 gap-2">
+                      {modelProfiles.map((profile) => {
+                        const active = modelMode === String(profile.id);
+                        return (
+                          <button
+                            key={profile.id}
+                            type="button"
+                            onClick={() => { setModelMode(String(profile.id)); setHeroFlatlayMode("none"); }}
+                            className={`flex items-center gap-2 rounded-xl border p-2 text-left transition ${active ? "border-[#756aff] bg-white shadow-sm" : "border-[rgba(65,88,208,0.14)] bg-white/60 hover:bg-white"}`}
+                          >
+                            <div className="flex -space-x-2">
+                              {profile.reference_image_ids.slice(0, 2).map((id) => (
+                                <img key={id} src={api.apiUrl(`/uploads/${id}`)} className="h-10 w-10 rounded-lg border border-white object-cover" alt={profile.name} />
+                              ))}
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <div className="truncate text-xs font-semibold text-neutral-800">{profile.name}</div>
+                              <div className="mt-0.5 text-[10px] text-neutral-500">{profile.is_default ? "默认模特" : `${profile.reference_image_ids.length} 张参考图`}</div>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <div className="rounded-lg bg-white/70 px-3 py-2 text-xs text-neutral-500">
+                      还没有模特。请先到顶部「我的模特库」上传固定模特，或暂时选择不使用固定模特。
+                    </div>
+                  )}
+                  <div className="text-[11px] text-neutral-500">
+                    当前选择：{modelMode === "auto" ? "自动默认模特" : modelMode === "none" ? "不使用固定模特" : selectedModel?.name || "指定模特"}
+                  </div>
+                </>
               )}
-
-              <div className="text-[11px] text-neutral-500">
-                当前选择：{modelMode === "auto" ? "自动默认模特" : modelMode === "none" ? "不使用固定模特" : selectedModel?.name || "指定模特"}
-              </div>
             </div>
           </Field>
 

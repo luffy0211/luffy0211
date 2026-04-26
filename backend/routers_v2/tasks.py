@@ -63,6 +63,9 @@ def _task_to_dict(t: Task, floors: list[Floor] = None, variants_map: dict = None
             {
                 "id": f.id, "order": f.order, "name": f.name, "prompt": f.prompt,
                 "aspect_ratio": f.aspect_ratio, "resolution": f.resolution,
+                "media_type": getattr(f, "media_type", "image"),
+                "duration_sec": getattr(f, "duration_sec", None),
+                "scene_brief": getattr(f, "scene_brief", None),
                 "variants": [
                     {
                         "id": v.id,
@@ -70,6 +73,9 @@ def _task_to_dict(t: Task, floors: list[Floor] = None, variants_map: dict = None
                         "is_current": v.is_current,
                         "quality_score": v.quality_score,
                         "quality": _loads_json(v.quality_json),
+                        "video_url": getattr(v, "video_url", None),
+                        "duration_sec": getattr(v, "duration_sec", None),
+                        "audio_url": getattr(v, "audio_url", None),
                     }
                     for v in (variants_map or {}).get(f.id, [])
                 ],
@@ -226,15 +232,21 @@ async def update_task(task_id: int, req: TaskUpdateReq, user: UserAccount = Depe
 async def delete_task(task_id: int, user: UserAccount = Depends(get_current_user)):
     with get_session() as s:
         t = _require_owned_task(s, task_id, user)
-        # 级联
+        # 级联删除：先 flush variants，再 flush floors，最后 commit
         floors = s.exec(select(Floor).where(Floor.task_id == task_id)).all()
-        for f in floors:
-            vs = s.exec(select(Variant).where(Variant.floor_id == f.id)).all()
-            for v in vs: s.delete(v)
-            s.delete(f)
+        floor_ids = [f.id for f in floors]
+        if floor_ids:
+            variants = s.exec(select(Variant).where(Variant.floor_id.in_(floor_ids))).all()
+            for v in variants:
+                s.delete(v)
+            s.flush()  # variants 先落库
+            for f in floors:
+                s.delete(f)
+            s.flush()  # floors 再落库
         msgs = s.exec(select(Message).where(Message.task_id == task_id)).all()
         for m in msgs: s.delete(m)
-        s.delete(t); s.commit()
+        s.delete(t)
+        s.commit()
     return {"ok": True}
 
 

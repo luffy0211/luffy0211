@@ -1,33 +1,40 @@
 "use client";
 
-import { useState, useEffect, useRef, useCallback, useMemo } from "react";
-import { X, Loader2, Play, Video, Download, Upload, Bot } from "lucide-react";
+import { useState, useEffect, useRef, useMemo } from "react";
+import { Loader2, Video, Download, Upload, Bot, Plus } from "lucide-react";
 import * as api from "@/lib/api";
 import { toast } from "sonner";
+import type { Task } from "@/types";
 
-interface VideoHistory {
-  id: string;
-  requestId: string;
-  imageUrl: string;
-  prompt: string;
-  status: string;
-  videoUrl: string | null;
-  error: string | null;
-  createdAt: number;
+interface VideoPanelProps {
+  /** 'new' 显示提交表单;'view' 显示已有任务详情 */
+  mode: "new" | "view";
+  /** mode='view' 时传入 */
+  task?: Task | null;
+  /** mode='new' 提交成功后回调,父组件切换到 view */
+  onCreated?: (taskId: number) => void;
+  /** 切回新建表单(view 模式右上角"新建" 按钮) */
+  onNew?: () => void;
 }
 
-export function VideoPanel({ onBack }: { onBack: () => void }) {
+export function VideoPanel({ mode, task, onCreated, onNew }: VideoPanelProps) {
+  if (mode === "view" && task) {
+    return <VideoTaskView task={task} onNew={onNew} />;
+  }
+  return <VideoNewForm onCreated={onCreated} />;
+}
+
+// ── 新建模式:表单 ──────────────────────────────────────────────────
+
+function VideoNewForm({ onCreated }: { onCreated?: (taskId: number) => void }) {
   const [file, setFile] = useState<File | null>(null);
   const [prompt, setPrompt] = useState(
     "这个人物开始跳舞，动作流畅自然，表情愉悦。背景简洁干净，光线柔和。高清画质。"
   );
   const [aspectRatio, setAspectRatio] = useState("9:16");
   const [duration, setDuration] = useState(5);
-  const [quality, setQuality] = useState("basic");
+  const [quality, setQuality] = useState<"basic" | "high">("basic");
   const [submitting, setSubmitting] = useState(false);
-
-  const [history, setHistory] = useState<VideoHistory[]>([]);
-  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const previewUrl = useMemo(
@@ -35,49 +42,10 @@ export function VideoPanel({ onBack }: { onBack: () => void }) {
     [file]
   );
   useEffect(() => {
-    return () => { if (previewUrl) URL.revokeObjectURL(previewUrl); };
+    return () => {
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+    };
   }, [previewUrl]);
-
-  const stopPolling = useCallback(() => {
-    if (pollRef.current) {
-      clearInterval(pollRef.current);
-      pollRef.current = null;
-    }
-  }, []);
-
-  useEffect(() => {
-    return () => stopPolling();
-  }, [stopPolling]);
-
-  useEffect(() => {
-    const pending = history.filter(
-      (h) => h.status !== "completed" && h.status !== "failed"
-    );
-    if (pending.length === 0) {
-      stopPolling();
-      return;
-    }
-    stopPolling();
-    pollRef.current = setInterval(async () => {
-      let changed = false;
-      for (const item of pending) {
-        try {
-          const s = await api.getVideoStatus(item.requestId);
-          if (s.status !== item.status || s.video_url !== item.videoUrl) {
-            changed = true;
-            item.status = s.status;
-            item.videoUrl = s.video_url ?? null;
-            item.error = s.error ?? null;
-            if (s.status === "completed") toast.success("视频生成完成！");
-            if (s.status === "failed") toast.error("视频生成失败: " + (s.error || "未知错误"));
-          }
-        } catch {
-          // transient error, keep polling
-        }
-      }
-      if (changed) setHistory((h) => [...h]);
-    }, 5000);
-  }, [history, stopPolling]);
 
   async function handleSubmit() {
     if (!file) return toast.warning("请先上传一张图片");
@@ -92,21 +60,11 @@ export function VideoPanel({ onBack }: { onBack: () => void }) {
         aspect_ratio: aspectRatio,
         duration,
         quality,
+        title: prompt.slice(0, 30),
       });
-      const newRequestId = res.request_id || res.task_id;
-      if (!newRequestId) throw new Error("视频任务返回缺少 request_id");
-      const newItem: VideoHistory = {
-        id: newRequestId,
-        requestId: newRequestId,
-        imageUrl: api.apiUrl(upload.url),
-        prompt,
-        status: "submitted",
-        videoUrl: null,
-        error: null,
-        createdAt: Date.now(),
-      };
-      setHistory((h) => [newItem, ...h]);
+      if (!res.task_id) throw new Error("视频任务返回缺少 task_id");
       toast.success("视频任务已提交");
+      onCreated?.(res.task_id);
     } catch (e: any) {
       const msg =
         e instanceof api.ApiError ? e.friendly : e?.message || "提交失败";
@@ -116,15 +74,10 @@ export function VideoPanel({ onBack }: { onBack: () => void }) {
     }
   }
 
-  const pending = history.filter(
-    (h) => h.status !== "completed" && h.status !== "failed"
-  );
-
   return (
     <div className="flex h-full">
-      {/* 左侧:表单 */}
+      {/* 左:表单 */}
       <div className="w-[440px] min-w-[440px] border-r border-[rgba(199,210,254,0.5)] bg-white/40 flex flex-col">
-        {/* Header */}
         <div className="px-4 py-3 border-b border-[rgba(199,210,254,0.5)] bg-white/60 flex items-center gap-2">
           <div className="w-7 h-7 rounded-full bg-gradient-to-br from-[#4158d0] to-[#c850c0] flex items-center justify-center text-white">
             <Bot className="w-4 h-4" />
@@ -136,18 +89,17 @@ export function VideoPanel({ onBack }: { onBack: () => void }) {
 
         <div className="flex-1 overflow-y-auto px-4 py-4">
           <div className="dd-card p-4 space-y-4">
-            {/* Type badge */}
             <div className="flex items-center gap-2">
               <div className="h-8 px-4 rounded-lg text-xs font-semibold bg-gradient-to-br from-[#4158d0] to-[#c850c0] text-white flex items-center gap-1">
                 <Video className="w-3.5 h-3.5" />
                 AI 视频
               </div>
               <span className="text-[10px] px-1.5 py-0.5 rounded bg-[rgba(200,80,192,0.1)] text-[#c850c0] font-semibold">
-                Seedance 2.0
+                巨浪 V1
               </span>
             </div>
 
-            {/* Image upload */}
+            {/* 上传 */}
             <div>
               <div className="text-[13px] text-neutral-700 mb-1.5 font-medium">
                 商品图<span className="text-red-500 ml-0.5">*</span>
@@ -204,7 +156,7 @@ export function VideoPanel({ onBack }: { onBack: () => void }) {
               />
             </div>
 
-            {/* Prompt */}
+            {/* 描述 */}
             <div>
               <div className="text-[13px] text-neutral-700 mb-1.5 font-medium">
                 视频描述
@@ -218,7 +170,7 @@ export function VideoPanel({ onBack }: { onBack: () => void }) {
               />
             </div>
 
-            {/* Settings */}
+            {/* 设置 */}
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <div className="text-[13px] text-neutral-700 mb-1.5 font-medium">
@@ -233,6 +185,7 @@ export function VideoPanel({ onBack }: { onBack: () => void }) {
                   <option value="16:9">16:9 横屏</option>
                   <option value="4:3">4:3</option>
                   <option value="3:4">3:4</option>
+                  <option value="1:1">1:1</option>
                 </select>
               </div>
               <div>
@@ -254,18 +207,17 @@ export function VideoPanel({ onBack }: { onBack: () => void }) {
                 </div>
                 <select
                   value={quality}
-                  onChange={(e) => setQuality(e.target.value)}
+                  onChange={(e) => setQuality(e.target.value as "basic" | "high")}
                   className="w-full h-10 rounded-lg border border-[rgba(65,88,208,0.3)] bg-[#f0f2ff] pl-3 pr-8 text-sm focus:outline-none focus:border-[#756aff] appearance-none"
                 >
-                  <option value="basic">标准</option>
-                  <option value="high">高清 (2K)</option>
+                  <option value="basic">标准 720p</option>
+                  <option value="high">高清 1080p</option>
                 </select>
               </div>
             </div>
           </div>
         </div>
 
-        {/* Submit */}
         <div className="p-3 border-t border-[rgba(199,210,254,0.5)] bg-white/60">
           <button
             onClick={handleSubmit}
@@ -277,39 +229,186 @@ export function VideoPanel({ onBack }: { onBack: () => void }) {
           </button>
           <div className="text-center text-[11px] text-neutral-400 mt-1.5">
             视频生成通常需要 30-90 秒
-            {pending.length > 0 && ` · ${pending.length} 个任务进行中`}
           </div>
         </div>
       </div>
 
-      {/* 右侧:结果画廊 */}
-      <div className="flex-1 overflow-hidden flex flex-col">
-        <div className="px-5 py-3 border-b border-[rgba(199,210,254,0.5)] bg-white/70 flex items-center justify-between">
-          <div className="text-sm font-semibold">
-            视频画廊 · {history.length} 个
+      {/* 右:空态 */}
+      <div className="flex-1 overflow-hidden flex items-center justify-center">
+        <div className="text-center text-neutral-400">
+          <div className="w-28 h-28 mx-auto mb-3 rounded-full bg-gradient-to-br from-[#edeefe] to-[#f6f4ff] flex items-center justify-center">
+            <Video className="w-12 h-12 text-[#756aff]" />
+          </div>
+          <div className="text-sm font-semibold dd-gradient-text">AI 视频生成</div>
+          <div className="text-xs mt-1.5">
+            上传图片并提交后，将自动保存为任务并开始生成
           </div>
         </div>
+      </div>
+    </div>
+  );
+}
 
-        <div className="flex-1 overflow-y-auto p-5">
-          {history.length === 0 ? (
-            <div className="h-full flex items-center justify-center">
-              <div className="text-center text-neutral-400">
-                <div className="w-28 h-28 mx-auto mb-3 rounded-full bg-gradient-to-br from-[#edeefe] to-[#f6f4ff] flex items-center justify-center">
-                  <Video className="w-12 h-12 text-[#756aff]" />
-                </div>
-                <div className="text-sm font-semibold dd-gradient-text">
-                  AI 视频生成
-                </div>
-                <div className="text-xs mt-1.5">
-                  上传图片并提交后，生成的视频将在此展示
-                </div>
+// ── 查看模式:已有任务详情 + 视频播放 ─────────────────────────────
+
+function VideoTaskView({ task, onNew }: { task: Task; onNew?: () => void }) {
+  const settings = (task.settings || {}) as Record<string, any>;
+  const floor = task.floors?.[0];
+  const currentVariant = floor?.variants.find((v) => v.is_current);
+  const errorVariant = floor?.variants.find(
+    (v) => !v.video_url && !v.image_url && (v.quality as any)?.error
+  );
+  const errorMsg = (errorVariant?.quality as any)?.error || null;
+
+  const isGenerating = task.status === "generating";
+  const isDone = task.status === "done";
+  const isFailed = task.status === "failed";
+
+  const sourceImageUrl: string | undefined =
+    settings.video_image_url || (task.upload_ids?.[0] as any);
+
+  return (
+    <div className="flex h-full">
+      {/* 左:任务详情 */}
+      <div className="w-[440px] min-w-[440px] border-r border-[rgba(199,210,254,0.5)] bg-white/40 flex flex-col">
+        <div className="px-4 py-3 border-b border-[rgba(199,210,254,0.5)] bg-white/60 flex items-center gap-2">
+          <div className="w-7 h-7 rounded-full bg-gradient-to-br from-[#4158d0] to-[#c850c0] flex items-center justify-center text-white">
+            <Video className="w-4 h-4" />
+          </div>
+          <div className="text-sm text-neutral-700 flex-1 truncate">{task.title}</div>
+          {onNew && (
+            <button
+              onClick={onNew}
+              className="dd-button-soft !h-7 !min-h-7 !px-2 gap-1 !text-xs"
+              title="新建视频"
+            >
+              <Plus className="w-3 h-3" />
+              新建
+            </button>
+          )}
+        </div>
+
+        <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4">
+          <div className="dd-card p-4 space-y-3">
+            <div className="flex items-center gap-2">
+              <span className="text-[10px] px-1.5 py-0.5 rounded bg-[rgba(200,80,192,0.1)] text-[#c850c0] font-semibold">
+                巨浪 V1
+              </span>
+              <span
+                className={`text-[10px] px-1.5 py-0.5 rounded font-semibold ${
+                  isDone
+                    ? "bg-[#d1fae5] text-[#059669]"
+                    : isFailed
+                    ? "bg-[#fecaca] text-[#b91c1c]"
+                    : "bg-[#fed7aa] text-[#c2410c]"
+                }`}
+              >
+                {isDone ? "已完成" : isFailed ? "失败" : "生成中"}
+              </span>
+            </div>
+
+            {sourceImageUrl && (
+              <div>
+                <div className="text-[12px] text-neutral-500 mb-1">原图</div>
+                <img
+                  src={api.apiUrl(sourceImageUrl)}
+                  alt="source"
+                  className="w-full max-h-48 object-contain rounded-lg border border-[rgba(199,210,254,0.5)] bg-neutral-50"
+                />
+              </div>
+            )}
+
+            <div>
+              <div className="text-[12px] text-neutral-500 mb-1">视频描述</div>
+              <div className="text-[13px] text-neutral-700 whitespace-pre-wrap break-words">
+                {settings.video_prompt || floor?.prompt || "—"}
               </div>
             </div>
+
+            <div className="grid grid-cols-3 gap-2 text-center">
+              <Stat label="画面比例" value={settings.video_ratio || "—"} />
+              <Stat
+                label="时长"
+                value={
+                  currentVariant?.duration_sec
+                    ? `${currentVariant.duration_sec}s`
+                    : settings.video_duration
+                    ? `${settings.video_duration}s`
+                    : "—"
+                }
+              />
+              <Stat label="画质" value={settings.video_resolution || "—"} />
+            </div>
+
+            {isFailed && errorMsg && (
+              <div className="rounded-lg bg-[#fff5f5] border border-[#fecaca] px-3 py-2 text-xs text-[#b91c1c] break-words">
+                {errorMsg}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* 右:视频播放区 */}
+      <div className="flex-1 overflow-hidden flex flex-col">
+        <div className="px-5 py-3 border-b border-[rgba(199,210,254,0.5)] bg-white/70 flex items-center justify-between">
+          <div className="text-sm font-semibold">视频成品</div>
+          {currentVariant?.video_url && (
+            <a
+              href={currentVariant.video_url}
+              download
+              target="_blank"
+              rel="noopener noreferrer"
+              className="dd-button-soft !h-8 !min-h-8 !px-3 gap-1.5 !text-xs"
+            >
+              <Download className="w-3.5 h-3.5" />
+              下载
+            </a>
+          )}
+        </div>
+
+        <div className="flex-1 overflow-y-auto p-6 flex items-center justify-center bg-[#f7f8ff]">
+          {isDone && currentVariant?.video_url ? (
+            <video
+              src={currentVariant.video_url}
+              controls
+              loop
+              className="max-h-full max-w-full rounded-xl shadow-lg bg-black"
+              poster={sourceImageUrl ? api.apiUrl(sourceImageUrl) : undefined}
+            />
+          ) : isGenerating ? (
+            <div className="text-center">
+              <Loader2 className="w-10 h-10 animate-spin text-[#756aff] mx-auto mb-3" />
+              <div className="text-sm text-[#4158d0] font-semibold">
+                视频生成中…
+              </div>
+              <div className="text-xs text-neutral-400 mt-1">
+                通常 30-90 秒，刷新页面也不会丢
+              </div>
+            </div>
+          ) : isFailed ? (
+            <div className="text-center max-w-md">
+              <div className="text-4xl mb-3">⚠️</div>
+              <div className="text-sm text-[#b91c1c] font-semibold mb-2">
+                视频生成失败
+              </div>
+              <div className="text-xs text-neutral-500 break-words">
+                {errorMsg || "未知错误"}
+              </div>
+              {onNew && (
+                <button
+                  onClick={onNew}
+                  className="dd-button mt-4 !h-8 !min-h-8 !px-3 !text-xs gap-1"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  重新创建
+                </button>
+              )}
+            </div>
           ) : (
-            <div className="grid grid-cols-2 gap-4">
-              {history.map((item) => (
-                <VideoCard key={item.id} item={item} />
-              ))}
+            <div className="text-center text-neutral-400">
+              <Video className="w-12 h-12 mx-auto mb-2 text-neutral-300" />
+              <div className="text-xs">暂无视频</div>
             </div>
           )}
         </div>
@@ -318,102 +417,11 @@ export function VideoPanel({ onBack }: { onBack: () => void }) {
   );
 }
 
-function VideoCard({ item }: { item: VideoHistory }) {
-  const isPolling =
-    item.status !== "completed" && item.status !== "failed";
-
-  const statusLabel = (() => {
-    const m: Record<string, string> = {
-      submitted: "已提交",
-      queued: "排队中",
-      processing: "生成中",
-      completed: "已完成",
-      failed: "失败",
-    };
-    return m[item.status] || item.status;
-  })();
-
+function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <div className="dd-floor-card">
-      <div className="px-3 py-2 border-b border-[rgba(199,210,254,0.4)] bg-white/60 flex items-center justify-between text-xs">
-        <div className="font-semibold truncate max-w-[200px]">
-          {item.prompt.slice(0, 30)}…
-        </div>
-        <span
-          className={`dd-badge ${
-            item.status === "completed"
-              ? "success"
-              : item.status === "failed"
-              ? ""
-              : "warning"
-          } flex items-center gap-1`}
-        >
-          {isPolling && <Loader2 className="w-2.5 h-2.5 animate-spin" />}
-          {statusLabel}
-        </span>
-      </div>
-
-      <div className="relative bg-neutral-50">
-        {item.videoUrl ? (
-          <video
-            src={item.videoUrl}
-            controls
-            loop
-            className="w-full block"
-            poster={item.imageUrl}
-          />
-        ) : isPolling ? (
-          <div className="aspect-[9/16] max-h-[320px] flex items-center justify-center bg-gradient-to-br from-[#eef0ff] to-[#f6f4ff] relative overflow-hidden">
-            <img
-              src={item.imageUrl}
-              alt="source"
-              className="absolute inset-0 w-full h-full object-cover opacity-20"
-            />
-            <div className="relative text-center">
-              <Loader2 className="w-8 h-8 animate-spin text-[#756aff] mx-auto mb-2" />
-              <div className="text-xs text-[#4158d0] font-semibold">
-                视频生成中…
-              </div>
-              <div className="text-[10px] text-neutral-400 mt-0.5">
-                约需 30-90 秒
-              </div>
-            </div>
-          </div>
-        ) : item.error ? (
-          <div className="aspect-[9/16] max-h-[320px] flex items-center justify-center bg-gradient-to-br from-[#ffecec] to-[#fff5f5]">
-            <div className="text-center px-4">
-              <div className="text-2xl mb-2">⚠️</div>
-              <div className="text-xs text-[#c53030] font-semibold mb-1">
-                生成失败
-              </div>
-              <div className="text-[10px] text-neutral-500 break-words">
-                {item.error}
-              </div>
-            </div>
-          </div>
-        ) : (
-          <img
-            src={item.imageUrl}
-            alt="source"
-            className="w-full block opacity-50"
-          />
-        )}
-      </div>
-
-      {item.videoUrl && (
-        <div className="px-3 py-2 bg-white border-t border-[rgba(199,210,254,0.4)]">
-          <a
-            href={item.videoUrl}
-            download
-            target="_blank"
-            rel="noopener noreferrer"
-            className="dd-btn-primary h-7 w-full rounded text-[11px] font-semibold text-white flex items-center justify-center gap-1"
-          >
-            <Download className="w-3.5 h-3.5" />
-            下载视频
-          </a>
-        </div>
-      )}
+    <div className="rounded-lg bg-[#f0f2ff] px-2 py-1.5">
+      <div className="text-[10px] text-neutral-400">{label}</div>
+      <div className="text-xs font-semibold text-neutral-700 mt-0.5">{value}</div>
     </div>
   );
 }

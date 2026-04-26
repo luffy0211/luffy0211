@@ -12,6 +12,7 @@ from services_v2.db import Floor, Message, Task, Variant, get_session
 from services_v2.prompt_builder import (
     AGENT_SYSTEM_PROMPT,
     PLAN_3_STYLES_PROMPT,
+    PLAN_HERO_STYLES_PROMPT,
     PLAN_REFERENCE_PROMPT,
     PLAN_HERO_TEMPLATE_PROMPT,
     FLOOR_PLAN_PROMPT,
@@ -799,6 +800,8 @@ async def generate_plans(task_id: int, user_requirements: str = "") -> dict:
     hero_template = ref_analysis.get("hero_template") if isinstance(ref_analysis, dict) else None
     if task.type == "hero" and hero_template:
         system_prompt = PLAN_HERO_TEMPLATE_PROMPT
+    elif task.type == "hero" and not use_reference_mode:
+        system_prompt = PLAN_HERO_STYLES_PROMPT
     else:
         system_prompt = _localize(PLAN_REFERENCE_PROMPT if use_reference_mode else PLAN_3_STYLES_PROMPT, task.type)
 
@@ -900,8 +903,13 @@ async def adjust_plans(task_id: int, base_plan_id: str, feedback: str) -> dict:
     platform = settings.get("platform", "淘宝")
     n_floors = settings.get("floors_count", 4)
 
+    if task.type == "hero":
+        adjust_prompt = PLAN_HERO_STYLES_PROMPT
+    else:
+        adjust_prompt = _localize(PLAN_3_STYLES_PROMPT, task.type)
+
     messages = [
-        {"role": "system", "content": _localize(PLAN_3_STYLES_PROMPT, task.type)},
+        {"role": "system", "content": adjust_prompt},
         {"role": "user", "content": (
             f"商品反推信息:\n{info_text}\n\n"
             f"目标平台:{platform}\n楼层数:{n_floors}\n\n"

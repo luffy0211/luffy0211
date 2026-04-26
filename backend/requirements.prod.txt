@@ -9,6 +9,11 @@ python-multipart>=0.0.9
 # DB
 sqlmodel>=0.0.18
 pydantic>=2.0.0
+sqlalchemy>=2.0.0
+aiosqlite>=0.19.0
+
+# Luffy scheduler
+apscheduler>=3.10.0
 
 # HTTP / DMX TLS impersonation
 httpx>=0.25.0
@@ -24,3 +29,7 @@ requests>=2.28.0
 
 # Config
 python-dotenv>=1.0.0
+
+# Admin panel
+starlette-admin>=0.13.0
+itsdangerous>=2.1.0

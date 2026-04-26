@@ -16,6 +16,22 @@ OUTPUT_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "outputs")
 PROMPT_MODE_ORDER = ["normal", "compressed", "textless_safe", "ultra_safe"]
 
 
+async def _background_review(floor_id: int, variant_id: int, image_path: str, **kwargs):
+    """后台运行 review_generation 并把结果写回 Variant.quality_json。"""
+    try:
+        review = await qwen_vision.review_generation(image_path, **kwargs)
+        with get_session() as s:
+            v = s.get(Variant, variant_id)
+            if v and v.quality_json:
+                meta = json.loads(v.quality_json)
+                meta["review"] = review
+                v.quality_json = json.dumps(meta, ensure_ascii=False)
+                s.add(v)
+                s.commit()
+    except Exception as e:
+        print(f"[floor {floor_id}] background review 失败: {e}")
+
+
 def _resolve_size(aspect: str, resolution: str, model: Optional[str] = None) -> str:
     """Convert aspect/resolution to a supported image size.
     高清/4K use the largest supported size for the selected aspect; 标准/2K keep square for speed.
@@ -76,6 +92,26 @@ def _reference_images_for_floor(
     elif style_images:
         refs += style_images[:1]
     return refs[:4]
+
+
+def _safe_refs_for_floor(
+    floor: Floor,
+    sku_images: list[str],
+    style_images: Optional[list[str]] = None,
+) -> list[str]:
+    """永远安全的参考图：SKU 商品图 + 风格图（无人脸）。"""
+    refs = list(sku_images[:2])
+    style_images = style_images or []
+    if not _needs_model_reference(floor) and style_images:
+        refs += style_images[:1]
+    return refs[:4]
+
+
+def _model_refs_for_floor(floor: Floor, model_images: list[str]) -> list[str]:
+    """模特参考图（含真实儿童脸）— 仅 outfit 楼层用，且仅在 normal/compressed 模式启用。"""
+    if _needs_model_reference(floor):
+        return list((model_images or [])[:2])
+    return []
 
 
 def _floor_prompt_mode(floor: Floor) -> str:
@@ -218,8 +254,32 @@ def _is_hero_layout_floor(floor: Floor) -> bool:
     return name in {"主图 1 · 首图", "主图 3 · 核心卖点"}
 
 
-async def _generate_one_floor(floor: Floor, info: dict, ref_images: Optional[list[str]] = None, model: Optional[str] = None, max_retries: int = 2) -> Variant:
-    """为一个楼层生成 1 张变体。QC 不过则把问题回灌进下轮 prompt,最多 max_retries 次。"""
+def _effective_refs(prompt_mode: str, sku_refs: list[str], model_refs: list[str]) -> list[str]:
+    """根据安全模式分级决定本次 attempt 用哪些参考图。
+
+    textless_safe / ultra_safe → 仅 SKU 商品图（无人脸，避免儿童脸触发儿童安全分类器）
+    normal / compressed → SKU + 模特图，全保真
+    """
+    sku_refs = sku_refs or []
+    model_refs = model_refs or []
+    if prompt_mode in ("textless_safe", "ultra_safe"):
+        return sku_refs[:2]
+    return (sku_refs + model_refs)[:4]
+
+
+async def _generate_one_floor(
+    floor: Floor,
+    info: dict,
+    ref_images: Optional[list[str]] = None,
+    model: Optional[str] = None,
+    max_retries: int = 2,
+    model_ref_images: Optional[list[str]] = None,
+) -> Variant:
+    """为一个楼层生成 1 张变体。QC 不过则把问题回灌进下轮 prompt,最多 max_retries 次。
+
+    ref_images = SKU 商品参考图（永远使用）
+    model_ref_images = 品牌模特参考图（仅 normal/compressed 模式使用，避免被儿童安全分类器拦截）
+    """
     floor_id = floor.id
     prompt_cn = _base_prompt_for_floor(floor)
     aspect_ratio = floor.aspect_ratio
@@ -240,9 +300,13 @@ async def _generate_one_floor(floor: Floor, info: dict, ref_images: Optional[lis
     failure_class = ""
     attempt_trace: list[dict] = []
 
+    sku_refs_safe = list(ref_images or [])
+    model_refs_risky = list(model_ref_images or [])
+
     for attempt in range(max_retries + 1):
+        effective_refs = _effective_refs(prompt_mode, sku_refs_safe, model_refs_risky)
         risk_mode = "safety_softened" if (attempt > 0 and failure_class == "safety_rejection" and info.get("_task") and getattr(info.get("_task"), "type", None) == "hero" and _is_hero_layout_floor(floor)) else "normal"
-        prompt_en = build_image_prompt_en(prompt_cn, info, preserve=preserve, retry_feedback=retry_feedback, risk_mode=risk_mode)
+        prompt_en = build_image_prompt_en(prompt_cn, info, preserve=preserve, retry_feedback=retry_feedback, risk_mode=risk_mode, prompt_mode=prompt_mode, floor_name=getattr(floor, "name", "") or "")
 
         def _on_partial(partial_url: str, idx: int):
             try:
@@ -274,34 +338,51 @@ async def _generate_one_floor(floor: Floor, info: dict, ref_images: Optional[lis
         score: float = 0.0
         error_text = ""
         image_url = ""
+        local_path = ""
+        _review_kwargs: dict = {}
         try:
+            # Hero 任务用 quality="high"，文字渲染和细节质感更好；detail/replica 保持默认
+            quality_arg = "high" if (info.get("_task") and getattr(info.get("_task"), "type", None) == "hero") else None
+            print(f"[floor {floor_id}] attempt {attempt+1} mode={prompt_mode} refs={len(effective_refs)} (sku={len(sku_refs_safe)} model={len(model_refs_risky)}) quality={quality_arg or 'default'}")
             urls = await image_service.generate(
-                prompt_en, size=size, n=1, model=model, reference_images=ref_images,
-                on_partial=_on_partial,
+                prompt_en, size=size, n=1, model=model, reference_images=effective_refs,
+                on_partial=_on_partial, quality=quality_arg,
             )
             image_url = urls[0] if urls else ""
             local_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), image_url.lstrip("/"))
-            qc = await qwen_vision.check_quality(local_path, reference_paths=ref_images[:1] if ref_images else None)
-            score = float(qc.get("overall_score") or 0)
+            # QC 用 SKU 商品图做主体一致性比对（不用模特图，避免比对脸部）
+            qc_ref = sku_refs_safe[:1] if sku_refs_safe else None
+            # check_quality 与 check_text_errors 并行（preserve=="loose" 时节省 ~20s）
             if preserve == "loose":
-                ocr = await qwen_vision.check_text_errors(local_path)
+                qc, ocr = await asyncio.gather(
+                    qwen_vision.check_quality(local_path, reference_paths=qc_ref),
+                    qwen_vision.check_text_errors(local_path),
+                )
                 if ocr.get("errors"):
                     qc["text_errors"] = list(set((qc.get("text_errors") or []) + ocr["errors"]))
                     qc["pass"] = False
                 qc["ocr"] = ocr
-            try:
-                review = await qwen_vision.review_generation(
-                    local_path,
-                    task_type=getattr(info.get("_task"), "type", "detail") if info.get("_task") else "detail",
-                    floor_name=floor.name or "",
-                    floor_prompt=prompt_cn,
-                    product_info={k: v for k, v in info.items() if k != "_task"},
-                    qc=qc,
-                    reference_paths=ref_images[:1] if ref_images else None,
-                )
-                qc["review"] = review
-            except Exception as re:
-                print(f"[floor {floor_id}] review 失败: {re}")
+            else:
+                qc = await qwen_vision.check_quality(local_path, reference_paths=qc_ref)
+            score = float(qc.get("overall_score") or 0)
+
+            _review_kwargs = dict(
+                task_type=getattr(info.get("_task"), "type", "detail") if info.get("_task") else "detail",
+                floor_name=floor.name or "",
+                floor_prompt=prompt_cn,
+                product_info={k: v for k, v in info.items() if k != "_task"},
+                qc=qc,
+                reference_paths=qc_ref,
+            )
+            if attempt < max_retries:
+                # 非最终次：同步跑，patch 可用于下次 prompt 优化
+                try:
+                    review = await qwen_vision.review_generation(local_path, **_review_kwargs)
+                    qc["review"] = review
+                except Exception as re:
+                    print(f"[floor {floor_id}] review 失败: {re}")
+            # 最终次的 review 在 Variant 写入后以后台任务运行（见下方）
+
             failure_class = _classify_generation_failure("", qc)
         except Exception as e:
             error_text = f"{type(e).__name__}: {str(e)[:300]}"
@@ -356,6 +437,11 @@ async def _generate_one_floor(floor: Floor, info: dict, ref_images: Optional[lis
                 best_score = score
 
         if attempt >= max_retries:
+            # 最终次：后台异步跑 review，不阻塞信号量释放
+            if image_url and not qc.get("review"):
+                asyncio.create_task(_background_review(
+                    floor_id, v.id, local_path, **_review_kwargs
+                ))
             break
 
         need_retry = False
@@ -380,8 +466,40 @@ async def _generate_one_floor(floor: Floor, info: dict, ref_images: Optional[lis
         if need_retry:
             prompt_mode = _next_prompt_mode(prompt_mode, failure_class)
             retry_feedback = _retry_feedback_for_failure(failure_class, issues, prompt_mode)
+            # Qwen点评 patch 回流：把 review 里的改进建议注入下次重试 prompt
+            review = qc.get("review") or {}
+            review_label = (review.get("overall") or {}).get("label", "")
+            if review_label in ("建议微调", "建议重生"):
+                patches = [
+                    sg.get("action", {}).get("prompt_patch", "")
+                    for sg in (review.get("suggestions") or [])
+                    if sg.get("action", {}).get("prompt_patch")
+                ]
+                if patches:
+                    patch_text = "; ".join(patches[:2])
+                    retry_feedback = f"{retry_feedback}; Qwen建议: {patch_text}"
+                    print(f"[floor {floor_id}] Qwen patch 注入重试: {patch_text[:80]}")
             print(f"[floor {floor_id}] 第 {attempt+1}/{max_retries} 次失败, failure_class={failure_class}, prompt_mode=>{prompt_mode}")
             continue
+
+        # 「建议微调」自动二次迭代：pass 已通过但 score < 8 且有高优先级 patch → 多跑一次精修
+        if image_url and not retry_feedback and attempt < max_retries:
+            review = qc.get("review") or {}
+            review_label = (review.get("overall") or {}).get("label", "")
+            try:
+                review_score = float((review.get("overall") or {}).get("score") or 10)
+            except Exception:
+                review_score = 10.0
+            if review_label == "建议微调" and review_score < 8:
+                high_patches = [
+                    sg.get("action", {}).get("prompt_patch", "")
+                    for sg in (review.get("suggestions") or [])
+                    if sg.get("priority") == "high" and sg.get("action", {}).get("prompt_patch")
+                ]
+                if high_patches:
+                    retry_feedback = "REFINEMENT (keep current image's good parts, fix only): " + "; ".join(high_patches[:2])
+                    print(f"[floor {floor_id}] 质量微调({review_score}<8): {retry_feedback[:120]}")
+                    continue
         break
 
     if best_variant is not None:
@@ -410,6 +528,7 @@ async def _generate_one_floor_safe(
     ref_images: Optional[list[str]] = None,
     model: Optional[str] = None,
     per_floor_timeout: float = 900.0,
+    model_ref_images: Optional[list[str]] = None,
 ) -> Variant:
     """Wrap _generate_one_floor with a hard per-floor timeout.
     On timeout / unhandled exception, write a marker Variant so the
@@ -418,7 +537,7 @@ async def _generate_one_floor_safe(
     floor_id = floor.id
     try:
         return await asyncio.wait_for(
-            _generate_one_floor(floor, info, ref_images=ref_images, model=model),
+            _generate_one_floor(floor, info, ref_images=ref_images, model=model, model_ref_images=model_ref_images),
             timeout=per_floor_timeout,
         )
     except asyncio.TimeoutError:
@@ -487,7 +606,7 @@ async def generate_all_floors(task_id: int, model: Optional[str] = None) -> dict
             info["language"] = settings.get("language")
         if settings.get("reference_analysis"):
             info["reference_analysis"] = settings.get("reference_analysis")
-        for key in ("hero_selling_points", "hero_first_image_style", "hero_model_requirement", "hero_text_level", "hero_visual_taboo"):
+        for key in ("hero_selling_points", "hero_first_image_style", "hero_model_requirement", "hero_text_level", "hero_visual_taboo", "hero_flatlay_mode"):
             if settings.get(key):
                 info[key] = settings.get(key)
 
@@ -496,7 +615,8 @@ async def generate_all_floors(task_id: int, model: Optional[str] = None) -> dict
             _generate_one_floor_safe(
                 f,
                 info,
-                ref_images=_reference_images_for_floor(f, sku_images, model_images, style_images),
+                ref_images=_safe_refs_for_floor(f, sku_images, style_images),
+                model_ref_images=_model_refs_for_floor(f, model_images),
                 model=model,
             )
             for f in floors
@@ -563,7 +683,7 @@ async def plan_floors(task_id: int, floors_count: int = 6) -> list[Floor]:
         ref_analysis = settings.get("reference_analysis") or {}
         if ref_analysis:
             info["reference_analysis"] = ref_analysis
-        for key in ("hero_selling_points", "hero_first_image_style", "hero_model_requirement", "hero_text_level", "hero_visual_taboo"):
+        for key in ("hero_selling_points", "hero_first_image_style", "hero_model_requirement", "hero_text_level", "hero_visual_taboo", "hero_flatlay_mode"):
             if settings.get(key):
                 info[key] = settings.get(key)
         # 收集对话历史(让 Qwen 合并 user chat 里透露的信息,例如"聚酯纤维")

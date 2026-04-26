@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
-import type { Task } from "@/types";
+import type { Task, UserAccount } from "@/types";
 
 interface AppState {
   currentTaskId: number | null;
@@ -12,6 +12,8 @@ interface AppState {
   removeTask: (id: number) => void;
   currentTask: Task | null;
   setCurrentTask: (t: Task | null) => void;
+  currentUser: UserAccount | null;
+  setCurrentUser: (user: UserAccount | null) => void;
 }
 
 export const useAppStore = create<AppState>()(
@@ -28,9 +30,17 @@ export const useAppStore = create<AppState>()(
         else tasks.unshift(task);
         set({ tasks });
       },
-      removeTask: (id) => set({ tasks: get().tasks.filter((t) => t.id !== id) }),
+      removeTask: (id) => {
+        const { currentTaskId } = get();
+        set({
+          tasks: get().tasks.filter((t) => t.id !== id),
+          ...(currentTaskId === id ? { currentTaskId: null } : {}),
+        });
+      },
       currentTask: null,
       setCurrentTask: (t) => set({ currentTask: t }),
+      currentUser: null,
+      setCurrentUser: (user) => set({ currentUser: user }),
     }),
     {
       name: "kidswear-app-v1",

@@ -1,13 +1,23 @@
-"""Video generation routes — Seedance 2.0 via Volcengine Ark."""
+"""Video generation routes — Seedance 2.0 via Volcengine Ark.
+
+Phase 1 重构后:
+- POST /generate: 创建项目 Task(type='video') + 后台跑 Seedance,返回项目 task_id(int)
+- GET /status/{task_id}: 查项目 Task(不再直查 Seedance)
+- /templates: 保留(Phase 3 的多模态参考视频用)
+"""
 
 import os
+import json
 import logging
 from typing import Optional
 
-from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
+from sqlmodel import select
 
-from services_v2 import seedance_service
+from services_v2 import seedance_service, video_service
+from services_v2.auth_service import get_current_user
+from services_v2.db import Floor, Task, UserAccount, Variant, get_session
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/video", tags=["video"])
@@ -19,21 +29,28 @@ DANCES_DIR = os.path.join(ASSETS_DIR, "dances")
 # ── Request / Response schemas ──────────────────────────────────────
 
 class VideoGenerateRequest(BaseModel):
+    """字段名与前端一致(aspect_ratio/quality),内部映射到 Seedance(ratio/resolution)。"""
     image_url: str
     prompt: str = "图中人物开始跳舞，动作流畅自然，表情愉悦。背景简洁干净，光线柔和。高清画质。"
-    ratio: str = "9:16"
+    aspect_ratio: str = "9:16"
     duration: int = 5
-    resolution: str = "720p"
+    quality: str = "basic"  # basic=720p / high=1080p
+    title: Optional[str] = None
+
+    # 兼容旧 ratio/resolution 命名,前端老调用方仍可继续工作
+    ratio: Optional[str] = None
+    resolution: Optional[str] = None
 
 
 class VideoGenerateResponse(BaseModel):
-    task_id: str
-    status: str
+    task_id: int
+    status: str  # generating | done | failed
 
 
 class VideoStatusResponse(BaseModel):
-    status: str
+    status: str  # generating | done | failed
     video_url: Optional[str] = None
+    duration_sec: Optional[float] = None
     error: Optional[str] = None
 
 
@@ -46,58 +63,78 @@ class DanceTemplate(BaseModel):
 # ── Endpoints ───────────────────────────────────────────────────────
 
 @router.post("/generate", response_model=VideoGenerateResponse)
-async def generate_video(req: VideoGenerateRequest):
+async def generate_video(req: VideoGenerateRequest, user: UserAccount = Depends(get_current_user)):
     if not seedance_service.is_configured():
         raise HTTPException(status_code=503, detail="视频生成服务未配置 (VOLC_API_KEY)")
 
+    # 兼容旧字段:如果传了 ratio/resolution 就用,否则走 aspect_ratio/quality
+    aspect_ratio = req.ratio or req.aspect_ratio
+    if req.resolution in ("720p", "1080p"):
+        # 旧 client 直接传了 resolution
+        quality = "high" if req.resolution == "1080p" else "basic"
+    else:
+        quality = req.quality
+
     try:
-        data = await seedance_service.submit_image_to_video(
+        task = await video_service.create_video_task(
+            owner_user_id=user.id,
             image_url=req.image_url,
             prompt=req.prompt,
-            ratio=req.ratio,
+            aspect_ratio=aspect_ratio,
             duration=req.duration,
-            resolution=req.resolution,
+            quality=quality,
+            title=req.title,
         )
-        task_id = data.get("id", "")
-        return VideoGenerateResponse(
-            task_id=task_id,
-            status="queued",
-        )
+        return VideoGenerateResponse(task_id=task.id, status=task.status)
     except Exception as e:
-        logger.error("[video] generate failed: %s", e)
-        raise HTTPException(status_code=502, detail=f"视频生成提交失败: {e}")
+        logger.exception("[video] create_video_task failed: %s", e)
+        raise HTTPException(status_code=502, detail=f"视频任务创建失败: {e}")
 
 
 @router.get("/status/{task_id}", response_model=VideoStatusResponse)
-async def video_status(task_id: str):
-    if not seedance_service.is_configured():
-        raise HTTPException(status_code=503, detail="视频生成服务未配置")
+async def video_status(task_id: int, user: UserAccount = Depends(get_current_user)):
+    """查询项目 Task 状态,返回当前 Variant 的 video_url(成功时)。"""
+    with get_session() as s:
+        task = s.get(Task, task_id)
+        if not task or task.owner_user_id != user.id:
+            raise HTTPException(404, "任务不存在")
+        if task.type != "video":
+            raise HTTPException(400, "非视频任务")
 
-    try:
-        data = await seedance_service.get_status(task_id)
-        status = data.get("status", "unknown")
+        floor = s.exec(
+            select(Floor).where(Floor.task_id == task_id).order_by(Floor.order)
+        ).first()
 
-        video_url = None
-        if status == "succeeded":
-            content = data.get("content") or {}
-            video_url = content.get("video_url")
+        video_url: Optional[str] = None
+        duration_sec: Optional[float] = None
+        error: Optional[str] = None
 
-        error_obj = data.get("error")
-        error_msg = None
-        if status == "failed" and error_obj:
-            if isinstance(error_obj, dict):
-                error_msg = error_obj.get("message") or str(error_obj)
+        if floor:
+            variants = s.exec(
+                select(Variant).where(Variant.floor_id == floor.id).order_by(Variant.id.desc())
+            ).all()
+            current = next((v for v in variants if v.is_current), None)
+            if current and current.video_url:
+                video_url = current.video_url
+                duration_sec = current.duration_sec
             else:
-                error_msg = str(error_obj)
+                # 找最新的失败 marker
+                for v in variants:
+                    if v.quality_json:
+                        try:
+                            qj = json.loads(v.quality_json)
+                            if qj.get("error"):
+                                error = qj.get("error")
+                                break
+                        except Exception:
+                            pass
 
-        return VideoStatusResponse(
-            status=status,
-            video_url=video_url,
-            error=error_msg,
-        )
-    except Exception as e:
-        logger.error("[video] status check failed: %s", e)
-        raise HTTPException(status_code=502, detail=f"查询视频状态失败: {e}")
+    return VideoStatusResponse(
+        status=task.status,
+        video_url=video_url,
+        duration_sec=duration_sec,
+        error=error,
+    )
 
 
 @router.get("/templates", response_model=list[DanceTemplate])

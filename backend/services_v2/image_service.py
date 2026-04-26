@@ -78,7 +78,7 @@ def _get(url, **kwargs):
 
 _MODEL = os.environ.get("OPENAI_IMAGE_MODEL", "gpt-image-2")
 _FALLBACK = os.environ.get("OPENAI_IMAGE_FALLBACK", "dall-e-3")
-_CONCURRENCY = int(os.environ.get("IMAGE_CONCURRENCY", "2"))
+_CONCURRENCY = int(os.environ.get("IMAGE_CONCURRENCY", "3"))
 
 _sem: Optional[asyncio.Semaphore] = None
 
@@ -107,13 +107,15 @@ def _save_image(data: dict) -> str:
     return f"/outputs/{fname}"
 
 
-def _call_sync(model: str, prompt: str, size: str, n: int, timeout: int) -> list[str]:
+def _call_sync(model: str, prompt: str, size: str, n: int, timeout: int, quality: Optional[str] = None) -> list[str]:
     url = f"{_BASE_URL}/images/generations"
     headers = {
         "Authorization": f"Bearer {_API_KEY}",
         "Content-Type": "application/json",
     }
-    payload = {"model": model, "prompt": prompt, "size": size, "n": n}
+    payload = {"model": model, "prompt": prompt, "size": size, "n": n, "moderation": "low"}
+    if quality:
+        payload["quality"] = quality
     r = _post(url, headers=headers, json=payload, timeout=timeout)
     if r.status_code >= 400:
         raise RuntimeError(f"DMX {r.status_code}: {r.text[:500]}")
@@ -140,7 +142,7 @@ def _build_edit_mime(model: str, prompt: str, image_paths: list[str], size: str,
     return mp
 
 
-def _call_edit_sync(model: str, prompt: str, image_paths: list[str], size: str, n: int, timeout: int) -> list[str]:
+def _call_edit_sync(model: str, prompt: str, image_paths: list[str], size: str, n: int, timeout: int, quality: Optional[str] = None) -> list[str]:
     """调用 images/edits — 以参考图为基底生成,保 SKU 样式。内置 1 次重试,DMX 偶发 timeout 常见。"""
     url = f"{_BASE_URL}/images/edits"
     headers = {"Authorization": f"Bearer {_API_KEY}"}
@@ -156,7 +158,9 @@ def _call_edit_sync(model: str, prompt: str, image_paths: list[str], size: str, 
                 ext = p.lower().rsplit(".", 1)[-1]
                 mime = {"png":"image/png","jpg":"image/jpeg","jpeg":"image/jpeg","webp":"image/webp"}.get(ext,"image/png")
                 files_list.append(("image", (os.path.basename(p), fh, mime)))
-            data = {"model": model, "prompt": prompt, "size": size, "n": str(n)}
+            data = {"model": model, "prompt": prompt, "size": size, "n": str(n), "moderation": "low"}
+            if quality:
+                data["quality"] = quality
             try:
                 r, mp = _post_files(url, headers=headers, data=data, files=files_list, timeout=timeout)
             except Exception as e:
@@ -191,6 +195,7 @@ async def generate(
     timeout: int = 600,
     reference_images: Optional[list[str]] = None,
     on_partial: Optional[Callable[[str, int], None]] = None,
+    quality: Optional[str] = None,
 ) -> list[str]:
     """异步生成图片。
     - reference_images 非空 → 走 /images/edits(保留原 SKU 样式)
@@ -215,8 +220,8 @@ async def generate(
         if reference_images:
             valid = [p for p in reference_images if os.path.isfile(p)]
             if valid:
-                return await asyncio.to_thread(_call_edit_sync, target_model, prompt, valid, size, n, timeout)
-        return await asyncio.to_thread(_call_sync, target_model, prompt, size, n, timeout)
+                return await asyncio.to_thread(_call_edit_sync, target_model, prompt, valid, size, n, timeout, quality)
+        return await asyncio.to_thread(_call_sync, target_model, prompt, size, n, timeout, quality)
 
 
 def _call_stream_sync(

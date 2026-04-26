@@ -9,7 +9,7 @@ from typing import Optional
 from fastapi import Depends, Header, HTTPException
 from sqlmodel import select
 
-from services_v2.db import AuthSession, UserAccount, get_session
+from services_v2.db import AuthSession, InviteCode, UserAccount, get_session
 
 SESSION_DAYS = 30
 
@@ -35,6 +35,34 @@ def verify_password(password: str, password_hash: str) -> bool:
         return secrets.compare_digest(digest, expected)
     except Exception:
         return False
+
+
+def register_with_invite(username: str, password: str, display_name: str, code: str) -> UserAccount:
+    with get_session() as s:
+        ic = s.exec(select(InviteCode).where(InviteCode.code == code)).first()
+        if not ic:
+            raise ValueError("邀请码无效")
+        if ic.used_by_id is not None:
+            raise ValueError("邀请码已被使用")
+        if ic.expires_at and ic.expires_at < datetime.utcnow():
+            raise ValueError("邀请码已过期")
+        existing = s.exec(select(UserAccount).where(UserAccount.username == username)).first()
+        if existing:
+            raise ValueError("用户名已存在")
+        user = UserAccount(
+            username=username,
+            password_hash=hash_password(password),
+            display_name=display_name or username,
+            role="user",
+        )
+        s.add(user)
+        s.flush()
+        ic.used_by_id = user.id
+        ic.used_at = datetime.utcnow()
+        s.add(ic)
+        s.commit()
+        s.refresh(user)
+        return user
 
 
 def create_session(user_id: int) -> str:

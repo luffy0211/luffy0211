@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlmodel import select
 
-from services_v2.auth_service import create_session, current_token, delete_session, get_current_user, verify_password
+from services_v2.auth_service import create_session, current_token, delete_session, get_current_user, register_with_invite, verify_password
 from services_v2.db import UserAccount, get_session
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -24,6 +24,23 @@ def _user_to_dict(user: UserAccount) -> dict:
         "role": user.role,
         "created_at": user.created_at.isoformat(),
     }
+
+
+class RegisterReq(BaseModel):
+    username: str
+    password: str
+    display_name: str = ""
+    invite_code: str
+
+
+@router.post("/register")
+async def register(req: RegisterReq):
+    try:
+        user = register_with_invite(req.username, req.password, req.display_name, req.invite_code)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    token = create_session(user.id)
+    return {"ok": True, "token": token, "user": _user_to_dict(user)}
 
 
 @router.post("/login")

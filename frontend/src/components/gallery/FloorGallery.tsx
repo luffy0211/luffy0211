@@ -277,7 +277,7 @@ function GeneratingProgress({ floors }: { floors: Floor[] }) {
         />
       </div>
       <div className="mt-2 text-[11px] text-neutral-400">
-        单张约需 1-3 分钟(gpt-image-2 edit 保留原衣),并发 3 张,请耐心等待…
+        单张约需 1-3 分钟(巨浪 V1 保留原衣),并发 3 张,请耐心等待…
       </div>
     </div>
   );
@@ -354,7 +354,7 @@ function FloorCard({
   const current = currentVisibleVariant(floor);
   const isHero = taskType === "hero";
   const failedVariant = finalFailedVariant(floor);
-  const imgUrl = current && current.image_url ? apiBase + current.image_url : null;
+  const imgUrl = current && current.image_url ? api.apiUrl(current.image_url) : null;
   const isGenerating = isFloorGenerating(floor, taskStatus);
 
   async function handleSwitchByOffset(delta: number) {
@@ -465,7 +465,7 @@ function FloorCard({
           {variants.map((v) => (
             <img
               key={v.id}
-              src={apiBase + v.image_url}
+              src={api.apiUrl(v.image_url)}
               onClick={() => handleSwitch(v.id)}
               className={`w-10 h-10 object-cover rounded cursor-pointer flex-shrink-0 ${v.is_current ? "ring-2 ring-[#756aff]" : "opacity-60 hover:opacity-100"}`}
             />

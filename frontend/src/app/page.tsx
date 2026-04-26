@@ -1,240 +1,206 @@
-"use client";
+import Link from "next/link";
+import {
+  ArrowRight,
+  Blocks,
+  Image as ImageIcon,
+  Sparkles,
+  Upload,
+  MessageSquareText,
+  Layers,
+  Wand2,
+  Package,
+  Settings2,
+  ListTodo,
+  BarChart3,
+} from "lucide-react";
 
-import { useCallback, useEffect, useState } from "react";
-import { Sidebar } from "@/components/layout/Sidebar";
-import { TopBar } from "@/components/layout/TopBar";
-import { TaskForm } from "@/components/task/TaskForm";
-import { AgentChat } from "@/components/agent/AgentChat";
-import { FloorGallery } from "@/components/gallery/FloorGallery";
-import { VideoPanel } from "@/components/gallery/VideoPanel";
-import { ModelLibrary } from "@/components/model/ModelLibrary";
-import * as api from "@/lib/api";
-import { toast } from "sonner";
-import { useAppStore } from "@/lib/store";
-import type { Task, TaskType, UserAccount } from "@/types";
+const ECOM_STEPS = [
+  { icon: Upload,             label: "上传商品图",   desc: "SKU 图视觉识别，自动反推商品描述" },
+  { icon: MessageSquareText,  label: "Agent 对话",   desc: "补齐需求，一键生成 3 套差异化方案" },
+  { icon: Layers,             label: "规划楼层结构", desc: "按任务类型自动拆分图片楼层" },
+  { icon: Wand2,              label: "批量生成出图", desc: "异步生成，支持重生、精修与版本管理" },
+];
 
-export default function Home() {
-  const { tasks, setTasks, currentTaskId, setCurrentTaskId } = useAppStore();
-  const [currentTask, setCurrentTask] = useState<Task | null>(null);
-  const [pendingType, setPendingType] = useState<TaskType>("detail");
-  // 独立状态:是否显示新建表单。与 currentTaskId 解耦,
-  // 这样用户在任务生成中也能点"新建",不会干扰后台正在跑的任务
-  const [showNewForm, setShowNewForm] = useState(false);
-  const [showModelLibrary, setShowModelLibrary] = useState(false);
-  const [authChecked, setAuthChecked] = useState(false);
-  const [user, setUser] = useState<UserAccount | null>(null);
-  const [loginUsername, setLoginUsername] = useState("admin");
-  const [loginPassword, setLoginPassword] = useState("admin123");
-  const [loginLoading, setLoginLoading] = useState(false);
+const ECOM_FEATURES = [
+  "支持主图、详情页、高还原复刻三种任务类型",
+  "Agent 对话收集需求，生成 3 套差异化方案",
+  "楼层结构一键规划，批量异步生成全套图片",
+  "重生 · 精修 · 多版本对比，灵活选用最优结果",
+];
 
-  const refreshTasks = useCallback(async () => {
-    try {
-      const r = await api.listTasks();
-      setTasks(r.tasks);
-    } catch (e) { console.error(e); }
-  }, [setTasks]);
+const LUFFY_STEPS = [
+  { icon: Package,    label: "商品库管理",   desc: "统一录入商品信息，批量维护 SKU" },
+  { icon: Settings2,  label: "配置平台账号", desc: "多平台账号一站式关联与鉴权" },
+  { icon: ListTodo,   label: "创建分发任务", desc: "批量排期，自动调度上架流程" },
+  { icon: BarChart3,  label: "实时监控进度", desc: "仪表盘追踪各平台发布状态" },
+];
 
-  const refreshCurrentTask = useCallback(async () => {
-    if (!currentTaskId) { setCurrentTask(null); return; }
-    try {
-      const t = await api.getTask(currentTaskId);
-      setCurrentTask(t);
-    } catch (e) {
-      if (e instanceof api.ApiError && e.status === 404) {
-        setCurrentTaskId(null);
-        setCurrentTask(null);
-        await refreshTasks();
-        return;
-      }
-      console.error(e);
-    }
-  }, [currentTaskId, refreshTasks, setCurrentTaskId]);
+const LUFFY_FEATURES = [
+  "商品库与多平台账号统一配置管理",
+  "任务调度，批量分发上架至各电商平台",
+  "仪表盘实时追踪各平台发布进度与状态",
+  "本地代理一键下载安装，无需复杂环境配置",
+];
 
-  useEffect(() => {
-    api.me()
-      .then((r) => setUser(r.user))
-      .catch(() => setUser(null))
-      .finally(() => setAuthChecked(true));
-  }, []);
-
-  useEffect(() => { if (user) refreshTasks(); }, [user, refreshTasks]);
-  useEffect(() => { refreshCurrentTask(); }, [refreshCurrentTask]);
-
-  useEffect(() => {
-    if (currentTask?.status !== "generating") return;
-    const t = setInterval(refreshCurrentTask, 2500);
-    return () => clearInterval(t);
-  }, [currentTask?.status, refreshCurrentTask]);
-
-  // 全局任务轮询:只要有任意任务在 generating / planning,就刷新列表
-  useEffect(() => {
-    const hasActive = tasks.some((t) => t.status === "generating" || t.status === "planning");
-    if (!hasActive) return;
-    const t = setInterval(refreshTasks, 15000);
-    return () => clearInterval(t);
-  }, [tasks, refreshTasks]);
-
-  async function handleStartGenerate() {
-    if (!currentTaskId) return;
-    try {
-      // 不依赖 React state — 直接拉最新 task,避免 confirmPlan 后的竞态
-      const t = await api.getTask(currentTaskId);
-      const count = t.settings?.floors_count || (t.type === "hero" ? 5 : 6);
-      console.log("[handleStartGenerate] task=", t.id, "status=", t.status, "count=", count);
-
-      await api.planFloors(currentTaskId, count);
-      await refreshCurrentTask();
-
-      const r = await api.startGeneration(currentTaskId);
-      console.log("[handleStartGenerate] started:", r);
-      await refreshCurrentTask();
-    } catch (e: any) {
-      console.error("[handleStartGenerate] failed:", e);
-      const msg = e instanceof api.ApiError ? e.friendly : (e?.message || "未知错误");
-      toast.error(`启动生成失败:${msg}`, { description: '任务保持在"已确认"状态,可再次点击"开始生成"重试' });
-      await refreshCurrentTask();
-    }
-  }
-
-  async function handleLogin(e: React.FormEvent) {
-    e.preventDefault();
-    setLoginLoading(true);
-    try {
-      const r = await api.login(loginUsername.trim(), loginPassword);
-      setUser(r.user);
-      await refreshTasks();
-      toast.success("登录成功");
-    } catch (err: any) {
-      toast.error("登录失败: " + (err instanceof api.ApiError ? err.friendly : err.message));
-    } finally {
-      setLoginLoading(false);
-    }
-  }
-
-  async function handleLogout() {
-    await api.logout();
-    setUser(null);
-    setTasks([]);
-    setCurrentTask(null);
-    setCurrentTaskId(null);
-  }
-
-  // 中间栏显示什么:新建表单优先,其次当前任务对话,否则空态表单(首次进入)
-  const showForm = showNewForm || !currentTask;
-
-  if (!authChecked) {
-    return <div className="h-screen flex items-center justify-center bg-[#f6f4ff] text-sm text-neutral-500">正在检查登录状态…</div>;
-  }
-
-  if (!user) {
-    return (
-      <div className="h-screen flex items-center justify-center bg-gradient-to-br from-[#f0f2ff] via-[#eef3ff] to-[#f6f4ff]">
-        <form onSubmit={handleLogin} className="dd-card w-[360px] p-6 space-y-4 bg-white/80">
-          <div>
-            <div className="text-lg font-bold dd-gradient-text">登录账号</div>
-            <div className="text-xs text-neutral-500 mt-1">不同账号会使用各自独立的固定模特库</div>
-          </div>
-          <input value={loginUsername} onChange={(e) => setLoginUsername(e.target.value)} className="dd-input w-full" placeholder="用户名" />
-          <input value={loginPassword} onChange={(e) => setLoginPassword(e.target.value)} className="dd-input w-full" placeholder="密码" type="password" />
-          <button disabled={loginLoading} className="dd-btn-primary w-full h-10 rounded-xl text-sm font-bold text-white">
-            {loginLoading ? "登录中…" : "登录"}
-          </button>
-          <div className="text-[11px] text-neutral-400 text-center">默认账号：admin / admin123，可用环境变量修改</div>
-        </form>
-      </div>
-    );
-  }
-
+function StepList({
+  steps,
+  light = false,
+}: {
+  steps: { icon: React.ElementType; label: string; desc: string }[];
+  light?: boolean;
+}) {
   return (
-    <div className="h-screen flex flex-col bg-gradient-to-br from-[#f0f2ff] via-[#eef3ff] to-[#f6f4ff]">
-      <TopBar onOpenModelLibrary={() => { setShowNewForm(false); setShowModelLibrary(true); }} />
-      <div className="h-8 px-4 border-b border-[rgba(199,210,254,0.5)] bg-white/60 flex items-center justify-end gap-3 text-xs text-neutral-500">
-        <span>当前账号：{user.display_name || user.username}</span>
-        <button onClick={handleLogout} className="text-[#756aff] hover:underline">退出</button>
-      </div>
-      <div className="flex-1 flex overflow-hidden">
-        <Sidebar
-          tasks={tasks}
-          currentId={showForm ? null : currentTaskId}
-          onSelect={(id) => { setShowModelLibrary(false); setShowNewForm(false); setCurrentTaskId(id); }}
-          onRefresh={refreshTasks}
-          onNewTask={(t) => { setShowModelLibrary(false); setPendingType(t); setShowNewForm(true); }}
-        />
-
-        <main className="flex-1 flex overflow-hidden">
-          {showModelLibrary ? (
-            <ModelLibrary onBack={() => setShowModelLibrary(false)} />
-          ) : showForm && pendingType === "video" ? (
-            <VideoPanel onBack={() => setShowNewForm(false)} />
-          ) : (
-            <>
-              {/* 中间栏 */}
-              <div className="w-[440px] min-w-[440px] border-r border-[rgba(199,210,254,0.5)] bg-white/40">
-                {showForm ? (
-                  <TaskForm
-                    defaultType={pendingType}
-                    onCreated={async (id) => {
-                      setShowNewForm(false);
-                      setCurrentTaskId(id);
-                      await refreshTasks();
-                      try {
-                        const t = await api.getTask(id);
-                        setCurrentTask(t);
-                      } catch (e) {
-                        console.error(e);
-                      }
-                    }}
-                  />
-                ) : (
-                  <AgentChat
-                    task={currentTask!}
-                    onTaskUpdate={refreshCurrentTask}
-                    onStartGenerate={handleStartGenerate}
-                  />
-                )}
-              </div>
-
-              {/* 右侧 */}
-              <div className="flex-1 overflow-hidden">
-                {showForm ? (
-                  <FloorGalleryEmpty />
-                ) : (
-                  <FloorGallery task={currentTask!} onRefresh={refreshCurrentTask} />
-                )}
-              </div>
-            </>
-          )}
-        </main>
-      </div>
+    <div className="space-y-3 w-full max-w-[230px]">
+      {steps.map((step, i) => {
+        const Icon = step.icon;
+        return (
+          <div
+            key={i}
+            className="flex items-start gap-3 rounded-xl px-4 py-3 ring-1"
+            style={{
+              background: "rgba(255,255,255,0.14)",
+              backdropFilter: "blur(8px)",
+              boxShadow: "inset 0 1px 0 rgba(255,255,255,0.18), 0 0 0 1px rgba(255,255,255,0.22)",
+            }}
+          >
+            <div
+              className="w-7 h-7 rounded-full flex items-center justify-center text-xs font-black shrink-0 mt-0.5"
+              style={{ background: "rgba(255,255,255,0.22)", color: "#fff" }}
+            >
+              {i + 1}
+            </div>
+            <div>
+              <div className="text-white text-xs font-bold leading-tight">{step.label}</div>
+              <div className="text-white/60 text-[11px] mt-0.5 leading-snug">{step.desc}</div>
+            </div>
+          </div>
+        );
+      })}
     </div>
   );
 }
 
-function FloorGalleryEmpty() {
+function FeatureList({ features }: { features: string[] }) {
   return (
-    <div className="h-full flex flex-col">
-      <div className="px-5 py-3 border-b border-[rgba(199,210,254,0.5)] bg-white/70 flex items-center gap-3">
-        <div className="text-xs font-semibold text-neutral-500">操作引导:</div>
-        <div className="flex-1 flex items-center gap-1 text-xs">
-          {["输入信息", "定制方案", "确认方案", "生成图片", "打包下载"].map((s, i) => (
-            <div key={i} className="flex items-center gap-1">
-              <div className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold ${
-                i === 0 ? "bg-gradient-to-br from-[#4158d0] to-[#c850c0] text-white" : "bg-neutral-200 text-neutral-400"
-              }`}>{i + 1}</div>
-              <span className={i === 0 ? "text-neutral-700 font-medium" : "text-neutral-400"}>{s}</span>
-              {i < 4 && <div className="w-6 h-0.5 mx-1 bg-neutral-200" />}
-            </div>
-          ))}
-        </div>
-      </div>
-      <div className="flex-1 flex items-center justify-center">
-        <div className="text-center text-neutral-400">
-          <div className="w-28 h-28 mx-auto mb-3 rounded-full bg-gradient-to-br from-[#edeefe] to-[#f6f4ff] flex items-center justify-center text-4xl">
-            📥
+    <ul className="space-y-2.5">
+      {features.map((f) => (
+        <li key={f} className="flex items-center gap-2.5 text-sm text-neutral-600">
+          <span
+            className="w-1.5 h-1.5 rounded-full shrink-0"
+            style={{ background: "linear-gradient(135deg, #4158d0, #c850c0)" }}
+          />
+          {f}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export default function HomePage() {
+  return (
+    <div className="h-full overflow-y-auto">
+      <div className="max-w-5xl mx-auto px-6 py-12 flex flex-col gap-10">
+
+        {/* ── Hero ───────────────────────────────────── */}
+        <div className="text-center space-y-5 animate-fade-in-up">
+          <div className="inline-flex items-center gap-1.5 text-xs font-semibold
+              text-[#756aff] bg-[rgba(117,106,255,0.08)]
+              border border-[rgba(117,106,255,0.2)] px-3.5 py-1.5 rounded-full">
+            <Sparkles className="w-3 h-3" />
+            巨浪童装 AI 工作台
           </div>
-          <div className="text-sm font-semibold dd-gradient-text">智能详情生成</div>
-          <div className="text-xs mt-1.5">请先在左侧填写商品信息表单</div>
+          <h1 className="text-[2.6rem] font-black leading-[1.2] tracking-tight">
+            <span className="dd-gradient-text">让每一张图，都值得被看见</span>
+          </h1>
         </div>
+
+        {/* ── Section 1：图片优化工作台 ───────────────── */}
+        <section className="dd-panel overflow-hidden grid grid-cols-[1.1fr_1fr] min-h-[400px]">
+
+          {/* 左：文字内容 */}
+          <div className="p-10 flex flex-col justify-center gap-6">
+            <div>
+              <span className="inline-block text-[11px] font-bold px-2.5 py-0.5 rounded-md mb-3
+                bg-[rgba(65,88,208,0.07)] text-[#4158d0] border border-[rgba(65,88,208,0.14)]">
+                AI 视觉生产
+              </span>
+              <h2 className="text-2xl font-black text-neutral-900 leading-tight">
+                图片优化工作台
+              </h2>
+              <p className="text-sm text-neutral-500 mt-2.5 leading-relaxed max-w-xs">
+                从商品图到成品电商图，全链路 AI 加速。上传即开始，对话即出图。
+              </p>
+            </div>
+
+            <FeatureList features={ECOM_FEATURES} />
+
+            <Link
+              href="/ecom"
+              className="dd-button self-start flex items-center gap-2 text-sm"
+            >
+              进入工作台
+              <ArrowRight className="w-4 h-4" />
+            </Link>
+          </div>
+
+          {/* 右：渐变工作流 */}
+          <div
+            className="relative flex items-center justify-center p-8"
+            style={{ background: "linear-gradient(135deg, #4158d0, #756aff 48%, #c850c0)" }}
+          >
+            <StepList steps={ECOM_STEPS} />
+            <ImageIcon className="absolute right-5 bottom-5 w-20 h-20 text-white/10 pointer-events-none" />
+          </div>
+        </section>
+
+        {/* ── 第二句引入语 ────────────────────────────── */}
+        <h2 className="text-[2.6rem] font-black leading-[1.2] tracking-tight text-center">
+          <span className="dd-gradient-text">让每一个商品，都抵达对的平台</span>
+        </h2>
+
+        {/* ── Section 2：商品分发中枢（左右互换） ─────── */}
+        <section className="dd-panel overflow-hidden grid grid-cols-[1.1fr_1fr] min-h-[400px]">
+
+          {/* 左：文字内容 */}
+          <div className="p-10 flex flex-col justify-center gap-6">
+            <div>
+              <span className="inline-block text-[11px] font-bold px-2.5 py-0.5 rounded-md mb-3
+                bg-[rgba(200,80,192,0.07)] text-[#c850c0] border border-[rgba(200,80,192,0.14)]">
+                商品运营分发
+              </span>
+              <h2 className="text-2xl font-black text-neutral-900 leading-tight">
+                商品分发中枢
+              </h2>
+              <p className="text-sm text-neutral-500 mt-2.5 leading-relaxed max-w-xs">
+                多平台批量上架与任务调度。统一管理商品、账号和分发流程，一个界面搞定所有平台。
+              </p>
+            </div>
+
+            <FeatureList features={LUFFY_FEATURES} />
+
+            <Link
+              href="/luffy"
+              className="dd-button self-start flex items-center gap-2 text-sm"
+              style={{
+                background: "linear-gradient(135deg, #c850c0, #756aff 48%, #4158d0)",
+              }}
+            >
+              进入系统
+              <ArrowRight className="w-4 h-4" />
+            </Link>
+          </div>
+
+          {/* 右：渐变工作流 */}
+          <div
+            className="relative flex items-center justify-center p-8"
+            style={{ background: "linear-gradient(135deg, #c850c0, #756aff 48%, #4158d0)" }}
+          >
+            <StepList steps={LUFFY_STEPS} />
+            {/* 水印图标 */}
+            <Blocks className="absolute right-5 bottom-5 w-20 h-20 text-white/10 pointer-events-none" />
+          </div>
+        </section>
+
       </div>
     </div>
   );

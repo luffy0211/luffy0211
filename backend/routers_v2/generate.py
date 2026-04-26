@@ -87,13 +87,20 @@ def _info_with_model(task: Task) -> dict:
         info["language"] = settings.get("language")
     if settings.get("reference_analysis"):
         info["reference_analysis"] = settings.get("reference_analysis")
-    for key in ("hero_selling_points", "hero_first_image_style", "hero_model_requirement", "hero_text_level", "hero_visual_taboo"):
+    for key in ("hero_selling_points", "hero_first_image_style", "hero_model_requirement", "hero_text_level", "hero_visual_taboo", "hero_flatlay_mode"):
         if settings.get(key):
             info[key] = settings.get(key)
     return info
 
 
 def _reference_images(task: Task, floor: Floor) -> list[str]:
+    """legacy: 返回 SKU + 模特 + style 合并列表（保留兼容）"""
+    sku, model_imgs, style = _split_reference_images(task)
+    return generate_service._reference_images_for_floor(floor, sku, model_imgs, style)
+
+
+def _split_reference_images(task: Task):
+    """返回 (sku_images, model_images, style_images) — 上层按 prompt_mode 决定怎么用。"""
     from utils.path_safety import safe_upload_path
 
     upload_ids = json.loads(task.upload_ids or "[]")
@@ -110,7 +117,7 @@ def _reference_images(task: Task, floor: Floor) -> list[str]:
         settings = {}
     style_ids = settings.get("reference_ids") or []
     style_images = [p for p in (safe_upload_path(uid) for uid in style_ids) if p]
-    return generate_service._reference_images_for_floor(floor, sku_images, model_images, style_images)
+    return sku_images, model_images, style_images
 
 
 @router.post("/plan-floors")
@@ -155,6 +162,8 @@ async def start_generation(req: GenerateAllReq, user: UserAccount = Depends(get_
 
     with get_session() as s:
         task = _require_task_owner(s.get(Task, req.task_id), user)
+        if task.status == "generating":
+            return {"ok": True, "started": False, "message": "任务已在生成中", "preflight": {}}
         floors = s.exec(select(Floor).where(Floor.task_id == req.task_id).order_by(Floor.order)).all()
         if not floors:
             raise HTTPException(400, "请先生成楼层")
@@ -199,8 +208,10 @@ async def regenerate(req: RegenerateReq, user: UserAccount = Depends(get_current
         if req.extra_prompt:
             floor_copy.prompt = (floor_copy.prompt or "") + f" 追加要求:{req.extra_prompt}"
 
-    ref_images = _reference_images(task, floor_copy)
-    v = await generate_service._generate_one_floor(floor_copy, info, ref_images=ref_images, model=req.model)
+    sku_imgs, model_imgs, style_imgs = _split_reference_images(task)
+    safe_refs = generate_service._safe_refs_for_floor(floor_copy, sku_imgs, style_imgs)
+    risky_model_refs = generate_service._model_refs_for_floor(floor_copy, model_imgs)
+    v = await generate_service._generate_one_floor(floor_copy, info, ref_images=safe_refs, model_ref_images=risky_model_refs, model=req.model)
     return {"ok": True, "variant": {"id": v.id, "image_url": v.image_url, "quality_score": v.quality_score, "quality": json.loads(v.quality_json) if v.quality_json else None}}
 
 
@@ -217,8 +228,10 @@ async def edit_variant(req: EditReq, user: UserAccount = Depends(get_current_use
         floor_copy = Floor(**{c.name: getattr(f, c.name) for c in Floor.__table__.columns})
         floor_copy.prompt = (floor_copy.prompt or "") + f" 修改要求:{req.instruction}"
 
-    ref_images = _reference_images(task, floor_copy)
-    new_v = await generate_service._generate_one_floor(floor_copy, info, ref_images=ref_images)
+    sku_imgs, model_imgs, style_imgs = _split_reference_images(task)
+    safe_refs = generate_service._safe_refs_for_floor(floor_copy, sku_imgs, style_imgs)
+    risky_model_refs = generate_service._model_refs_for_floor(floor_copy, model_imgs)
+    new_v = await generate_service._generate_one_floor(floor_copy, info, ref_images=safe_refs, model_ref_images=risky_model_refs)
     return {"ok": True, "variant": {"id": new_v.id, "image_url": new_v.image_url, "quality_score": new_v.quality_score}}
 
 

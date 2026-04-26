@@ -24,12 +24,14 @@ from fastapi.staticfiles import StaticFiles
 
 from routers import upload, metrics
 from routers_v2 import probe as probe_v2
+from luffy.router import router as luffy_router
 from routers_v2 import tasks as tasks_v2
 from routers_v2 import agent as agent_v2
 from routers_v2 import generate as generate_v2
 from routers_v2 import auth as auth_v2
 from routers_v2 import model_profiles as model_profiles_v2
 from routers_v2 import video as video_v2
+from routers_v2 import admin_users as admin_users_v2
 
 
 @asynccontextmanager
@@ -38,6 +40,22 @@ async def lifespan(app: FastAPI):
     from services_v2.db import init_db
     init_db()
     print("[startup] sqlite initialized")
+
+    # Initialize Luffy DB (async)
+    try:
+        from luffy.database import init_db as luffy_init_db
+        await luffy_init_db()
+        print("[startup] luffy sqlite initialized")
+    except Exception as e:
+        print(f"[startup] luffy db init failed: {e}")
+
+    try:
+        from luffy.services.scheduler_service import scheduler
+        if not scheduler.running:
+            scheduler.start()
+        print("[startup] luffy scheduler started")
+    except Exception as e:
+        print(f"[startup] luffy scheduler failed: {e}")
 
     # 僵尸任务恢复:上一次进程在 generating 阶段被杀死的任务,
     # 它们的后台协程已随进程死去,不会再推进。把它们回滚到 confirmed,
@@ -49,9 +67,15 @@ async def lifespan(app: FastAPI):
             stuck = s.exec(select(Task).where(Task.status == "generating")).all()
             stuck_ids = [t.id for t in stuck]
             for t in stuck:
-                t.status = "confirmed"
+                # 视频任务没有"确认 → 开始生成"两步流程,回滚到 confirmed 会卡死;
+                # 直接标 failed,前端会展示失败状态,用户可重新创建任务。
+                if t.type == "video":
+                    t.status = "failed"
+                    print(f"[startup] 回滚僵尸视频任务 #{t.id} ({t.title}): generating -> failed")
+                else:
+                    t.status = "confirmed"
+                    print(f"[startup] 回滚僵尸任务 #{t.id} ({t.title}): generating -> confirmed")
                 s.add(t)
-                print(f"[startup] 回滚僵尸任务 #{t.id} ({t.title}): generating -> confirmed")
             # 只清理这些 stuck task 的楼层上的空 variants(fatal error 标记 + preview 临时图)
             # 绝不动别的任务的 fatal variants,那是用户可见的失败记录
             if stuck_ids:
@@ -200,6 +224,14 @@ app.include_router(tasks_v2.router, tags=["tasks"])
 app.include_router(agent_v2.router, tags=["agent"])
 app.include_router(generate_v2.router, tags=["generate"])
 app.include_router(video_v2.router, tags=["video"])
+app.include_router(admin_users_v2.router, tags=["admin"])
+app.include_router(luffy_router, prefix="/api", tags=["luffy"])
+
+try:
+    from admin_panel import create_admin_panel
+    create_admin_panel(app)
+except ImportError:
+    print("[startup] starlette-admin 未安装，跳过 /admin 面板（pip install starlette-admin）")
 
 
 # ── Serve Next.js static export (frontend/out) ──
@@ -213,20 +245,30 @@ if os.path.isdir(FRONTEND_DIR):
     if os.path.isdir(fonts_dir):
         app.mount("/fonts", StaticFiles(directory=fonts_dir), name="frontend_fonts")
 
-    # Catch-all: serve SPA index.html for non-API, non-static paths
+    # Catch-all: serve Next.js static export pages
     @app.api_route("/{full_path:path}", methods=["GET"], include_in_schema=False)
     async def serve_frontend(full_path: str):
-        """Serve frontend SPA - try exact file first, then fallback to index.html."""
+        """Serve frontend static export - Next.js generates per-page HTML files."""
         # Skip API and existing mount paths
-        if full_path.startswith(("api/", "uploads/", "outputs/", "assets/", "_next/", "fonts/")):
+        if full_path.startswith(("api/", "uploads/", "outputs/", "assets/", "_next/", "fonts/", "admin", "statics/")):
             return JSONResponse(status_code=404, content={"detail": "Not found"})
 
-        # Try exact file (e.g., favicon.ico, file.svg)
+        # Try exact file (e.g., favicon.ico, robots.txt)
         file_path = os.path.join(FRONTEND_DIR, full_path)
         if os.path.isfile(file_path):
             return FileResponse(file_path)
 
-        # Fallback to index.html (SPA)
+        # Next.js static export: /video → video/index.html, /ecom → ecom/index.html
+        clean = full_path.strip("/")
+        if clean:
+            page_dir_index = os.path.join(FRONTEND_DIR, clean, "index.html")
+            if os.path.isfile(page_dir_index):
+                return FileResponse(page_dir_index, media_type="text/html")
+            page_html = os.path.join(FRONTEND_DIR, clean + ".html")
+            if os.path.isfile(page_html):
+                return FileResponse(page_html, media_type="text/html")
+
+        # Fallback to root index.html
         index_path = os.path.join(FRONTEND_DIR, "index.html")
         if os.path.isfile(index_path):
             return FileResponse(index_path, media_type="text/html")

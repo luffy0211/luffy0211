@@ -7,6 +7,13 @@ const API_BASE = API_BASE_RAW.replace(/\/+$/, "");  // 去掉末尾 /
 
 export function apiUrl(path: string): string {
   if (!path) return API_BASE;
+  // 把本地地址重写为当前 origin（修复公网访问时 DB 存的 127.0.0.1 地址导致的 Mixed Content）
+  if (/^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?/.test(path)) {
+    try {
+      const u = new URL(path);
+      return `${API_BASE}${u.pathname}${u.search}`;
+    } catch { /* fall through */ }
+  }
   if (path.startsWith("http")) return path;
   return `${API_BASE}${path.startsWith("/") ? path : `/${path}`}`;
 }
@@ -84,6 +91,18 @@ export async function login(username: string, password: string): Promise<LoginRe
   });
   setAuthToken(r.token);
   return r;
+}
+
+export async function register(
+  username: string,
+  password: string,
+  displayName: string,
+  inviteCode: string,
+): Promise<LoginResponse> {
+  return fetchJson<LoginResponse>("/api/auth/register", {
+    method: "POST",
+    body: JSON.stringify({ username, password, display_name: displayName, invite_code: inviteCode }),
+  });
 }
 
 export async function logout(): Promise<void> {
@@ -295,22 +314,24 @@ export async function editVariant(variantId: number, instruction: string) {
 
 // ── Video (Seedance 2.0) ─────────────────────────────────────────
 
+/** 提交视频任务 → 后端创建 Task(type='video', status='generating') 并启动 Seedance,
+ *  立即返回项目 task_id(int)。前端用 listTasks/getTask 跟踪状态。 */
 export async function submitVideo(payload: {
   image_url: string;
   prompt?: string;
-  ratio?: string;
   aspect_ratio?: string;
   duration?: number;
-  quality?: string;
-  resolution?: string;
-}): Promise<{ task_id?: string; request_id?: string; status: string }> {
+  quality?: "basic" | "high" | string;
+  title?: string;
+}): Promise<{ task_id: number; status: string }> {
   return fetchJson("/api/video/generate", {
     method: "POST",
     body: JSON.stringify(payload),
   });
 }
 
-export async function getVideoStatus(taskId: string): Promise<VideoTask> {
+/** 单独查询某个视频 Task 的状态(也可以直接用 getTask 拿完整 floors+variants)。 */
+export async function getVideoStatus(taskId: number | string): Promise<VideoTask> {
   return fetchJson(`/api/video/status/${taskId}`);
 }
 

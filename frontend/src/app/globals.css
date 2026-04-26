@@ -465,3 +465,133 @@ html, body { background-color: #f5f6fb !important; color: #1e293b !important; }
   background: linear-gradient(135deg, rgba(65,88,208,0.08), rgba(200,80,192,0.06)) !important;
   color: #4158d0 !important;
 }
+
+/* ========== 共享组件 (luffy 迁移后需要) ========== */
+
+.dd-select {
+  height: 40px;
+  border-radius: 999px;
+  border: 1px solid rgba(199,210,254,.72);
+  background: rgba(255,255,255,.9);
+  padding: 0 16px;
+  font-size: 14px;
+  box-shadow: 0 4px 14px rgba(65,88,208,.04);
+  outline: none;
+  cursor: pointer;
+}
+.dd-select:focus { border-color: rgba(65,88,208,.67); }
+
+.dd-close-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  min-width: 36px;
+  border-radius: 999px;
+  background: rgba(255,255,255,.72);
+  color: rgba(117,106,255,.78);
+  font-size: 18px;
+  font-weight: 700;
+  transition: background .18s, color .18s;
+}
+.dd-close-button:hover { color: #4158d0; background: rgba(65,88,208,.08); }
+
+.dd-icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  min-width: 40px;
+  border-radius: 999px;
+  transition: background .18s;
+}
+
+/* Badge 语义变体 (luffy 风格，用 dd-badge-xxx 格式) */
+.dd-badge-success { background: rgba(16,185,129,.1); color: #047857; border: 1px solid rgba(16,185,129,.18); }
+.dd-badge-danger  { background: rgba(239,68,68,.1);  color: #b91c1c; border: 1px solid rgba(239,68,68,.18); }
+.dd-badge-info    { background: rgba(65,88,208,.1);  color: #4158d0; border: 1px solid rgba(65,88,208,.18); }
+.dd-badge-warning { background: rgba(245,158,11,.12); color: #b45309; border: 1px solid rgba(245,158,11,.2); }
+.dd-badge-muted   { background: rgba(100,116,139,.1); color: #64748b; border: 1px solid rgba(100,116,139,.16); }
+.dd-badge-gradient{ background: linear-gradient(135deg,rgba(65,88,208,.12),rgba(200,80,192,.12)); color: #4158d0; border: 1px solid rgba(199,210,254,.7); }
+
+/* Table container */
+.dd-table {
+  overflow: hidden;
+  border-radius: 22px;
+  border: 1px solid var(--dd-border);
+  background: var(--dd-surface);
+  box-shadow: 0 16px 38px rgba(65,88,208,.09);
+}
+.dd-table table { width: 100%; border-collapse: collapse; }
+.dd-table thead { background: linear-gradient(90deg,rgba(65,88,208,.08),rgba(200,80,192,.07)); }
+.dd-table th { padding: 13px 16px; font-size: 12px; font-weight: 800; text-align: left; color: #475569; }
+.dd-table td { padding: 14px 16px; border-top: 1px solid rgba(226,232,240,.85); color: #334155; font-size: 14px; }
+.dd-table tbody tr { transition: background .18s; }
+.dd-table tbody tr:hover { background: rgba(65,88,208,.035); }
+
+/* Tabs */
+.dd-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px;
+  border-radius: 999px;
+  border: 1px solid var(--dd-border);
+  background: rgba(255,255,255,.82);
+  box-shadow: 0 8px 22px rgba(65,88,208,.06);
+}
+.dd-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 36px;
+  border-radius: 999px;
+  padding: 0 14px;
+  font-size: 14px;
+  font-weight: 700;
+  color: #64748b;
+  transition: background .18s, color .18s, box-shadow .18s;
+  cursor: pointer;
+}
+.dd-tab-active {
+  background: var(--dd-gradient);
+  color: #fff;
+  box-shadow: 0 6px 18px rgba(117,106,255,.26);
+}
+
+/* Empty state */
+.dd-empty {
+  border-radius: 20px;
+  border: 1px dashed rgba(199,210,254,.9);
+  background: linear-gradient(135deg,rgba(255,255,255,.74),rgba(246,244,255,.86));
+  color: #64748b;
+}
+
+/* Modal & Overlay */
+.dd-modal {
+  border-radius: 24px;
+  border: 1px solid var(--dd-border);
+  background: rgba(255,255,255,.96);
+  box-shadow: 0 24px 70px rgba(65,88,208,.16);
+}
+.dd-overlay {
+  background: rgba(15,23,42,.36);
+  backdrop-filter: blur(6px);
+}
+
+/* Panel */
+.dd-panel {
+  background: var(--dd-surface);
+  border: 1px solid var(--dd-border);
+  border-radius: 28px;
+  box-shadow: var(--dd-shadow);
+  backdrop-filter: blur(14px);
+}
+
+/* Scrollbar */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
