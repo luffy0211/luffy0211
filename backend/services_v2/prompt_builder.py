@@ -10,28 +10,28 @@ from typing import Any
 #   "loose"   - 允许创意(海报、文案、品牌氛围)
 DETAIL_FLOORS = [
     {"name": "首屏钩子", "preserve": "strict",
-     "prompt_cn": "成交首屏,奶油白大留白背景,只展示单件产品正面平铺{subcategory},用一句短文案讲清人群/季节/核心卖点'{key_features}',不做多标签堆叠",
+     "prompt_cn": "成交首屏,奶油白或浅灰渐变背景,{subcategory}正面完整居中展示占画面55%以上,背景有轻柔色块层次不要纯空白;画面下方或一侧用中等字号中文写明核心卖点'{key_features}'(1-2行,手机端清晰可读),不做密集多标签堆叠",
      "aspect_ratio": "3:4"},
     {"name": "面料证据", "preserve": "strict",
-     "prompt_cn": "单一面料微距特写,右下角一张小信息卡,材质必须写{material_guess},卖点只围绕{key_features}中最可信的一项做可视化证据,不要写未提供认证",
+     "prompt_cn": "单一面料微距特写,右下角一张小信息卡片,材质必须写{material_guess},卖点只围绕{key_features}中最可信的一项做可视化证据,卡片文字清晰可读,不要写未提供认证",
      "aspect_ratio": "3:4"},
-    {"name": "场景说服", "preserve": "outfit",
-     "prompt_cn": "{age_range}{gender}东亚儿童模特穿着本款,在{recommended_scenes[0]}场景中自然活动,画面干净,突出夏季/日常使用体验和穿着舒适感,不要抢商品主体",
+    {"name": "场景说服", "preserve": "outfit", "safe_first_strategy": "compressed",
+     "prompt_cn": "{age_range}{gender}东亚儿童模特穿着本款,在{recommended_scenes[0]}场景中自然活动,画面干净温馨;画面右上角或底部加一个简短中文场景标签(如'日常穿搭'/'户外游玩',不超过6字),字号中等清晰可读,突出穿着舒适感",
      "aspect_ratio": "3:4"},
     {"name": "尺码决策", "preserve": "strict",
-     "prompt_cn": "奶油白背景,简洁尺码建议卡片,**严格使用尺码 {size_label}**(共 {size_count} 档,不得增减不得改数值),呈现身高/体重/测量提示三类购买决策信息",
+     "prompt_cn": "奶油白背景,简洁尺码建议卡片,**严格使用尺码 {size_label}**(共 {size_count} 档,不得增减不得改数值),呈现身高/体重/测量提示三类购买决策信息,文字清晰可读",
      "aspect_ratio": "3:4"},
     {"name": "结构细节", "preserve": "strict",
-     "prompt_cn": "只展示一个关键结构或工艺细节近景,优先选择领口/袖口/纽扣/腰头/裤型中与当前{subcategory}最相关的一项,大留白,少文字,突出真实做工",
+     "prompt_cn": "只展示一个关键结构或工艺细节近景,优先选择领口/袖口/纽扣/腰头/裤型中与当前{subcategory}最相关的一项,轻柔留白但商品占画面50%以上,右下角或左下角加一行简短中文工艺说明文字,突出真实做工",
      "aspect_ratio": "1:1"},
-    {"name": "穿搭承接", "preserve": "outfit",
-     "prompt_cn": "同一模特穿着本款在{recommended_scenes[1]}场景中自然站立或行走,单场景单主体,说明适合{recommended_scenes[1]}的穿搭理由,不做拼图",
+    {"name": "穿搭承接", "preserve": "outfit", "safe_first_strategy": "compressed",
+     "prompt_cn": "{age_range}{gender}东亚儿童模特穿着本款在{recommended_scenes[1]}场景中自然站立或行走,单场景单主体;底部或右侧用中文写一句穿搭理由(如'轻盈透气,适合{recommended_scenes[1]}',1行清晰可读),不做拼图",
      "aspect_ratio": "3:4"},
     {"name": "信任补充", "preserve": "loose",
-     "prompt_cn": "温馨童装信任氛围图,柔色系,大留白,围绕适穿人群、易打理或日常陪伴写一句中文短文案,只使用用户已提供的商品事实,不得编造认证/检测/销量/晒单/材质",
+     "prompt_cn": "温馨童装信任氛围图,柔色系,围绕适穿人群/易打理/日常陪伴写一句中文短文案(字号中等清晰可读),商品局部或叠放展示在画面一侧,只使用用户已提供的商品事实,不得编造认证/检测/销量",
      "aspect_ratio": "3:4"},
     {"name": "购买承接", "preserve": "loose",
-     "prompt_cn": "极简购买决策收尾卡片,围绕适用年龄、尺码范围、使用场景和已确认卖点做清爽总结,不得编造七天无理由/包邮/品质承诺/官方认证等未提供权益",
+     "prompt_cn": "极简购买决策收尾卡片,围绕适用年龄/尺码范围/使用场景/已确认卖点做清爽总结,关键数据字号大清晰可读,不得编造七天无理由/包邮/品质承诺/官方认证等未提供权益",
      "aspect_ratio": "3:4"},
 ]
 
@@ -455,7 +455,7 @@ def build_floor_prompts(task_type: str, info: dict, plan: dict, floors_count: in
             else:
                 full += "画面要求:高级电商极简风,元素适量,文字少,不要拼贴堆叠"
         else:
-            full += "画面要求:详情页成交结构优先,大留白,单屏只表达一个购买决策点,元素少,文字少,不要拼贴堆叠;必须围绕当前商品事实组织画面,材质/尺码/场景/工艺/保障各司其职"
+            full += "画面要求:详情页成交结构优先,单屏只表达一个购买决策点,不要拼贴堆叠;每张图必须有至少一处简短中文功能文字(卖点/场景标签/工艺说明/尺码信息),字号中等手机端清晰可读;商品主体占画面50%以上不要过度留白;必须围绕当前商品事实组织画面,材质/尺码/场景/工艺各司其职"
             if floor_logic:
                 full += f";所选方案楼层逻辑:{floor_logic}"
         if task_type != "hero" and copy_tone:
@@ -736,7 +736,12 @@ def build_image_prompt_en(
     elif (hero_layout or softened_text) and info.get("hero_text_level") != "无文字":
         final_text_rule = " Any on-image text must stay minimal, secondary, and non-poster-like."
     else:
-        final_text_rule = f" Any rendered text must use {output_language} only and MUST correspond to the listed FACTS — do NOT invent material names, colors, or specs."
+        final_text_rule = (
+            f" DETAIL PAGE TEXT RULE: Each detail-page image MUST include at least one short {output_language} functional label"
+            " (selling point, scene tag, material note, or size info) rendered in medium-sized readable text."
+            " Place it naturally at a corner or bottom strip — do NOT omit text entirely, do NOT invent claims or certifications."
+            f" Any rendered text must use {output_language} only and correspond to listed FACTS."
+        )
     # textless_safe / ultra_safe：去掉年龄指定 + 简化 layout，降低 edit 接口被拒概率
     safe_escalated = prompt_mode in ("textless_safe", "ultra_safe")
     if safe_escalated:
