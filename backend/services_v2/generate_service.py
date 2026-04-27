@@ -295,7 +295,7 @@ async def _generate_one_floor(
     info: dict,
     ref_images: Optional[list[str]] = None,
     model: Optional[str] = None,
-    max_retries: int = 2,
+    max_retries: int = 1,
     model_ref_images: Optional[list[str]] = None,
 ) -> Variant:
     """为一个楼层生成 1 张变体。QC 不过则把问题回灌进下轮 prompt,最多 max_retries 次。
@@ -366,48 +366,57 @@ async def _generate_one_floor(
         image_url = ""
         local_path = ""
         _review_kwargs: dict = {}
+        is_final_attempt = (attempt >= max_retries)
         try:
-            # Hero 任务用 quality="high"，文字渲染和细节质感更好；detail/replica 保持默认
             quality_arg = "high" if (info.get("_task") and getattr(info.get("_task"), "type", None) == "hero") else None
-            print(f"[floor {floor_id}] attempt {attempt+1} mode={prompt_mode} refs={len(effective_refs)} (sku={len(sku_refs_safe)} model={len(model_refs_risky)}) quality={quality_arg or 'default'}")
+            print(f"[floor {floor_id}] attempt {attempt+1}/{max_retries+1} mode={prompt_mode} refs={len(effective_refs)} quality={quality_arg or 'default'} final={is_final_attempt}")
             urls = await image_service.generate(
                 prompt_en, size=size, n=1, model=model, reference_images=effective_refs,
                 on_partial=_on_partial, quality=quality_arg,
             )
             image_url = urls[0] if urls else ""
             local_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), image_url.lstrip("/"))
-            # QC 用 SKU 商品图做主体一致性比对（不用模特图，避免比对脸部）
             qc_ref = sku_refs_safe[:1] if sku_refs_safe else None
-            # check_quality 与 check_text_errors 并行（preserve=="loose" 时节省 ~20s）
-            if preserve == "loose":
-                qc, ocr = await asyncio.gather(
-                    qwen_vision.check_quality(local_path, reference_paths=qc_ref),
-                    qwen_vision.check_text_errors(local_path),
-                )
-                if ocr.get("errors"):
-                    qc["text_errors"] = list(set((qc.get("text_errors") or []) + ocr["errors"]))
-                    qc["pass"] = False
-                qc["ocr"] = ocr
-            else:
-                qc = await qwen_vision.check_quality(local_path, reference_paths=qc_ref)
-            score = float(qc.get("overall_score") or 0)
 
-            _review_kwargs = dict(
-                task_type=getattr(info.get("_task"), "type", "detail") if info.get("_task") else "detail",
-                floor_name=floor.name or "",
-                floor_prompt=prompt_cn,
-                product_info={k: v for k, v in info.items() if k != "_task"},
-                qc=qc,
-                reference_paths=qc_ref,
-            )
-            if attempt < max_retries:
-                # 非最终次：同步跑，patch 可用于下次 prompt 优化
+            if not is_final_attempt:
+                # 非最终次：同步跑 QC + review，用于决策是否重试
+                if preserve == "loose":
+                    qc, ocr = await asyncio.gather(
+                        qwen_vision.check_quality(local_path, reference_paths=qc_ref),
+                        qwen_vision.check_text_errors(local_path),
+                    )
+                    if ocr.get("errors"):
+                        qc["text_errors"] = list(set((qc.get("text_errors") or []) + ocr["errors"]))
+                        qc["pass"] = False
+                    qc["ocr"] = ocr
+                else:
+                    qc = await qwen_vision.check_quality(local_path, reference_paths=qc_ref)
+                score = float(qc.get("overall_score") or 0)
+                _review_kwargs = dict(
+                    task_type=getattr(info.get("_task"), "type", "detail") if info.get("_task") else "detail",
+                    floor_name=floor.name or "",
+                    floor_prompt=prompt_cn,
+                    product_info={k: v for k, v in info.items() if k != "_task"},
+                    qc=qc,
+                    reference_paths=qc_ref,
+                )
                 try:
                     review = await qwen_vision.review_generation(local_path, **_review_kwargs)
                     qc["review"] = review
                 except Exception as re:
-                    print(f"[floor {floor_id}] review 失败: {re}")
-            # 最终次的 review 在 Variant 写入后以后台任务运行（见下方）
+                    print(f"[floor {floor_id}] review failed: {re}")
+            else:
+                # 最终次：跳过 QC，图片已出来直接写入，QC 后台异步补充
+                qc = {"skipped": True}
+                score = 0.0
+                _review_kwargs = dict(
+                    task_type=getattr(info.get("_task"), "type", "detail") if info.get("_task") else "detail",
+                    floor_name=floor.name or "",
+                    floor_prompt=prompt_cn,
+                    product_info={k: v for k, v in info.items() if k != "_task"},
+                    qc={},
+                    reference_paths=sku_refs_safe[:1] if sku_refs_safe else None,
+                )
 
             failure_class = _classify_generation_failure("", qc)
         except Exception as e:
