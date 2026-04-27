@@ -54,7 +54,7 @@ HERO_FLOORS = [
 # 平铺楼层模板（plan A，全部无人物无衣架）— 每张场景差异化
 _FLATLAY_FLOORS = [
     {"name": "平铺主图", "preserve": "strict", "aspect_ratio": "1:1",
-     "prompt_cn_tpl": "{subcategory}整件正面平铺居中，纯白或奶油白背景，正上方俯拍，商品占画面70%左右四周留白均匀，商品完整可见，廓形/版型/印花/面料纹理全部清晰，领口平展衣身顺直无褶皱堆叠，无人体无手部无衣架，柔和均匀散射光，无硬阴影，电商白底产品主图"},
+     "prompt_cn_tpl": "{subcategory}平铺生活氛围图，深色亚光木桌面（深炭灰/近黑木纹，非白底），50-60度斜上方拍摄（非正俯拍，有轻微透视感），商品占画面65%左右居中，衣身顺直领口平展无褶皱堆叠，旁边点缀2个小道具（翻开的书刊/陶瓷杯/小玩偶任选，道具放画面边缘不遮挡商品），温暖左侧窗边自然光，无人体无手部无衣架，无文字水印，商品廓形/版型/印花/面料纹理全部清晰"},
     {"name": "平铺细节", "preserve": "strict", "aspect_ratio": "1:1",
      "prompt_cn_tpl": "{subcategory}局部平铺特写，铺在天然米白亚麻布上，微距聚焦最具辨识度的一处细节（领口/印花图案/袖口/面料纹理任选一），大幅留白，无人体无衣架，侧方柔光营造轻微立体感"},
     {"name": "平铺场景", "preserve": "strict", "aspect_ratio": "1:1",
@@ -86,11 +86,18 @@ FLATLAY_ONLY_FLOORS = _FLATLAY_FLOORS
 # 平铺/挂拍各楼层专属英文场景描述（用于 _build_flatlay_image_prompt_en）
 _FLATLAY_SCENE_EN = {
     "平铺主图": (
-        "SHOT: Overhead Flat-lay hero shot. Garment laid completely flat, face-up, centered on a pure white or cream-white seamless background. "
-        "Camera directly above (90°). Full garment visible — entire silhouette, hem, collar, and print. "
-        "Garment fills approximately 70% of the frame width; keep even negative space on all four sides. "
-        "Collar/neckline lying flat and fully open. Sleeves spread symmetrically left and right at a natural relaxed angle. "
-        "Soft, even, diffused studio light. No hard shadows. Clean minimal presentation."
+        "SHOT: Lifestyle flat-lay on a dark charcoal matte wood surface "
+        "(deep gray-black wood grain texture — NOT white, cream, or light colored surface). "
+        "Camera angle: approximately 50-60° overhead with gentle downward perspective "
+        "(NOT strict 90° top-down — this reveals the surface depth and adds lifestyle feel). "
+        "Garment centered, filling approximately 65% of the frame. "
+        "Place exactly 2 small lifestyle props at the EDGES of the frame, "
+        "NOT touching or covering any part of the garment: choose TWO from — "
+        "(a) an open fashion magazine or hardcover art book, "
+        "(b) a small ceramic coffee cup, "
+        "(c) a small stuffed plush toy. "
+        "Lighting: warm natural daylight entering from upper-left; "
+        "gentle soft directional shadows; no harsh flash or blown highlights."
     ),
     "平铺细节": (
         "SHOT: Macro flat-lay close-up. Garment section laid on a natural off-white linen or cotton fabric surface. "

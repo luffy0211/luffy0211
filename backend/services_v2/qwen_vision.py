@@ -128,8 +128,14 @@ DESCRIBE_PROMPT = """你是顶级童装电商产品经理 + 视觉美术指导�
   "recommended_scenes": ["幼儿园", "户外游乐", "居家", "节日", "日常穿搭"],
   "target_emotions": ["甜美", "温馨", "活泼"],
 
-  "prompt_en": "一句精炼英文 prompt,用于电商商品图生成。必须包含:年龄+性别+品类+主色+风格+核心视觉关键词"
+  "prompt_en": "一句精炼英文 prompt,用于电商商品图生成。必须包含:年龄+性别+品类+主色+风格+核心视觉关键词",
+  "sku_count": 1
 }
+
+sku_count 判断规则:
+- 多张图是同一件衣服的不同角度/光线 → sku_count=1
+- 多张图是同款不同颜色/色版 → sku_count=实际色版数
+- 只有1张图 → sku_count=1
 
 识别原则:
 1. **尽量详尽** —— 能看到的每个设计细节都要录,哪怕用户没提
@@ -194,7 +200,7 @@ async def merge_truth(base_info: dict, form_text: str = "", chat_text: str = "")
         "input_type", "category", "subcategory", "age_range", "gender", "season",
         "main_color", "accent_colors", "material_guess", "material_confidence",
         "style", "design_details", "key_features", "pattern_motifs", "trim_details",
-        "fit_description", "recommended_scenes", "target_emotions", "prompt_en"
+        "fit_description", "recommended_scenes", "target_emotions", "prompt_en", "sku_count"
     ]
     schema_hint = "{ " + ", ".join(f'"{k}": ...' for k in schema_keys) + " }"
     prompt = MERGE_TRUTH_PROMPT.format(

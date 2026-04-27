@@ -629,6 +629,7 @@ async def generate_all_floors(task_id: int, model: Optional[str] = None) -> dict
         upload_ids = json.loads(task.upload_ids or "[]")
         from utils.path_safety import safe_upload_path
         sku_images = [p for p in (safe_upload_path(uid) for uid in upload_ids) if p]
+        info["sku_count"] = info.get("sku_count") or len(sku_images) or 1
         model_ids = snapshot.get("reference_image_ids") or []
         model_images = [p for p in (safe_upload_path(uid) for uid in model_ids) if p]
         style_images = _style_reference_images(task)
@@ -651,7 +652,11 @@ async def generate_all_floors(task_id: int, model: Optional[str] = None) -> dict
             _generate_one_floor_safe(
                 f,
                 info,
-                ref_images=_safe_refs_for_floor(f, sku_images, style_images),
+                ref_images=(
+                    sku_images[:5]
+                    if ("平铺" in f.name or "挂拍" in f.name)
+                    else _safe_refs_for_floor(f, sku_images, style_images)
+                ),
                 model_ref_images=_model_refs_for_floor(f, model_images),
                 model=model,
             )

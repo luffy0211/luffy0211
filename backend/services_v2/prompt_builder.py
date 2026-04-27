@@ -240,10 +240,16 @@ def _hero_prompt_slot(floor_prompt_cn: str) -> str:
 
 
 def _build_flatlay_image_prompt_en(floor_name: str, info: dict, preserve: str, retry_feedback: str) -> str:
-    """平铺/挂拍楼层专用 English prompt — 完全无人物，纯商品展示。"""
+    """平铺/挂拍楼层专用 English prompt — 完全无人物，纯商品展示。
+    单 SKU：深色木桌 + 生活道具 lifestyle 风格。
+    多 SKU：所有色版扇形铺开对比展示。
+    """
     feedback = f"\n\nIMPORTANT FIX FROM PREVIOUS ATTEMPT: {retry_feedback}" if retry_feedback else ""
     subcategory = info.get("subcategory") or info.get("name") or "garment"
+    sku_count = int(info.get("sku_count") or 1)
+    is_multi = sku_count >= 2
 
+    # ── PRESERVE block ─────────────────────────────────────────────────────────
     preserve_details: list[str] = []
     main_color = info.get("main_color", "")
     if main_color:
@@ -258,20 +264,80 @@ def _build_flatlay_image_prompt_en(floor_name: str, info: dict, preserve: str, r
     for d in design[:6]:
         preserve_details.append(str(d))
 
-    preserve_block = (
-        "PRESERVE — MUST NOT CHANGE (match reference image exactly):\n"
-        "- Garment silhouette and cut (collar shape, sleeve type, hem length and shape, waist line)\n"
-        "- Every print, pattern, motif: exact colors, scale, placement, and density on the fabric\n"
-        "- All construction details: buttons, stitching, cuffs, hems, pockets, waistband, any trims\n"
-        "- Fabric texture and weight appearance\n"
-    )
-    if preserve_details:
-        preserve_block += "- Specific details from this SKU: " + "; ".join(preserve_details) + "\n"
-    preserve_block += (
-        "Do NOT redesign, simplify, stylize, or alter any part of the garment. "
-        "The garment in the output must be IDENTICAL to the reference — only the surface, background, props, and lighting change."
-    )
+    if is_multi:
+        preserve_block = (
+            f"PRESERVE — MUST NOT CHANGE (reproduce every uploaded reference garment exactly):\n"
+            f"- Each color variant must match its reference image: exact colors, prints, cuts, and construction\n"
+            "- Garment silhouette and cut (collar shape, sleeve type, hem length, waist line)\n"
+            "- Every print, pattern, motif on each variant: exact colors, scale, placement\n"
+            "- All construction details: buttons, stitching, cuffs, pockets, waistband, trims\n"
+            "- Fabric texture and weight appearance\n"
+        )
+        if preserve_details:
+            preserve_block += "- Shared SKU details: " + "; ".join(preserve_details) + "\n"
+        preserve_block += (
+            "Do NOT redesign or alter any variant. "
+            "Each garment in the output must be IDENTICAL to its reference — only placement, surface, props, and lighting change."
+        )
+    else:
+        preserve_block = (
+            "PRESERVE — MUST NOT CHANGE (match reference image exactly):\n"
+            "- Garment silhouette and cut (collar shape, sleeve type, hem length and shape, waist line)\n"
+            "- Every print, pattern, motif: exact colors, scale, placement, and density on the fabric\n"
+            "- All construction details: buttons, stitching, cuffs, hems, pockets, waistband, any trims\n"
+            "- Fabric texture and weight appearance\n"
+        )
+        if preserve_details:
+            preserve_block += "- Specific details from this SKU: " + "; ".join(preserve_details) + "\n"
+        preserve_block += (
+            "Do NOT redesign, simplify, stylize, or alter any part of the garment. "
+            "The garment in the output must be IDENTICAL to the reference — only the surface, background, props, and lighting change."
+        )
 
+    # ── ARRANGEMENT block ──────────────────────────────────────────────────────
+    is_set = any(k in subcategory for k in ("套装", "套", "两件"))
+    is_top = any(k in subcategory for k in ("T恤", "衬衫", "上衣", "外套", "卫衣", "Polo", "polo"))
+    is_dress = any(k in subcategory for k in ("连衣裙", "裙"))
+    is_pants = any(k in subcategory for k in ("裤", "短裤", "长裤"))
+
+    if is_multi:
+        arrangement_lines = [
+            f"Arrange all {sku_count} color variants in a natural fan/spread layout across the frame.",
+            "Tops of the garments slightly overlap at the upper corner to show color relationships.",
+            "Every variant must be clearly and fully visible — no variant hidden behind another.",
+            f"All {sku_count} garments together fill approximately 70-80% of the frame.",
+            "All fabric panels lie completely flat — no visible folds, creases, or bunching.",
+        ]
+    else:
+        arrangement_lines = [
+            "Garment fills approximately 65% of the frame; keep even negative space on all sides.",
+            "All fabric panels must lie completely flat — no visible folds, creases, or bunching.",
+        ]
+        if is_set:
+            arrangement_lines.append(
+                "Set layout: place the top garment in the upper-center area and the bottom garment directly below "
+                "with a small gap or very slight overlap to show the complete outfit proportions. "
+                "Both pieces must be fully visible."
+            )
+        elif is_top or is_dress:
+            arrangement_lines.append(
+                "Collar/neckline opened flat and fully visible. "
+                "Both sleeves spread symmetrically left and right at a natural relaxed angle. "
+                "Hem lies flat and straight."
+            )
+        elif is_pants:
+            arrangement_lines.append(
+                "Both legs laid parallel and symmetrically. Waistband flat at the top, "
+                "pant legs straight and even. No twisting or overlapping legs."
+            )
+        else:
+            arrangement_lines.append(
+                "All parts of the garment arranged neatly and symmetrically. "
+                "Any collar or neckline lying flat. Hemline straight."
+            )
+    arrangement_block = "ARRANGEMENT:\n" + "\n".join(f"- {line}" for line in arrangement_lines)
+
+    # ── Scene / Shot setup ──────────────────────────────────────────────────────
     scene_en = _FLATLAY_SCENE_EN.get(floor_name, "")
     if not scene_en:
         if "挂拍" in floor_name:
@@ -279,43 +345,35 @@ def _build_flatlay_image_prompt_en(floor_name: str, info: dict, preserve: str, r
                 "SHOT: Hanger shot. Garment hung on a simple wooden or white metal hanger. "
                 "Pure white or very light gray background. Natural drape. Even soft studio light."
             )
+        elif is_multi:
+            scene_en = (
+                f"SHOT: Lifestyle flat-lay showing {sku_count} color variants on a dark charcoal matte wood surface. "
+                "Camera angle approximately 50-60° overhead (gentle perspective, not strict 90°). "
+                "Props: 2 small lifestyle items at outer corners — open magazine/book + small ceramic cup — "
+                "NOT covering any garment. Warm natural daylight from upper-left."
+            )
         else:
             scene_en = (
-                "SHOT: Flat-lay. Garment laid completely flat face-up on a clean light surface. "
-                "Camera overhead. Natural soft light. Full garment visible."
+                "SHOT: Lifestyle flat-lay on a dark charcoal matte wood surface "
+                "(deep gray-black — NOT white or light). "
+                "Camera ~50-60° overhead. Garment centered. "
+                "2 small props at frame edges. Warm natural daylight from upper-left."
             )
 
-    is_set = any(k in subcategory for k in ("套装", "套", "两件"))
-    is_top = any(k in subcategory for k in ("T恤", "衬衫", "上衣", "外套", "卫衣", "Polo", "polo"))
-    is_dress = any(k in subcategory for k in ("连衣裙", "裙"))
-    is_pants = any(k in subcategory for k in ("裤", "短裤", "长裤"))
-    arrangement_lines = [
-        "Garment fills approximately 70% of the frame; keep even negative space on all four sides.",
-        "All fabric panels must lie completely flat — no visible folds, creases, or bunching.",
-    ]
-    if is_set:
-        arrangement_lines.append(
-            "Set layout: place the top garment in the upper-center area and the bottom garment directly below "
-            "with a small gap or very slight overlap to show the complete outfit proportions. "
-            "Both pieces must be fully visible."
+    # For 平铺主图 with multi SKU, override the scene description to mention all variants
+    if is_multi and floor_name == "平铺主图":
+        scene_en = (
+            f"SHOT: Lifestyle flat-lay showing all {sku_count} color variants of a {subcategory} on a dark charcoal "
+            "matte wood surface (deep gray-black wood grain — NOT white or light surface). "
+            "Camera angle approximately 50-60° overhead with gentle downward perspective "
+            "(NOT strict 90° top-down). "
+            f"All {sku_count} garments spread in a natural fan arrangement, "
+            "tops slightly overlapping at upper corner to show color relationships. "
+            "2 small lifestyle props at the outer corners of the frame — "
+            "open fashion magazine or hardcover art book + small ceramic coffee cup — "
+            "NOT touching or covering any garment. "
+            "Lighting: warm natural daylight from upper-left; gentle soft shadows; no harsh flash."
         )
-    elif is_top or is_dress:
-        arrangement_lines.append(
-            "Collar/neckline opened flat and fully visible. "
-            "Both sleeves spread symmetrically left and right at a natural relaxed angle. "
-            "Hem lies flat and straight."
-        )
-    elif is_pants:
-        arrangement_lines.append(
-            "Both legs laid parallel and symmetrically. Waistband flat at the top, "
-            "pant legs straight and even. No twisting or overlapping legs."
-        )
-    else:
-        arrangement_lines.append(
-            "All parts of the garment arranged neatly and symmetrically. "
-            "Any collar or neckline lying flat. Hemline straight."
-        )
-    arrangement_block = "ARRANGEMENT:\n" + "\n".join(f"- {line}" for line in arrangement_lines)
 
     constraints = (
         "CONSTRAINTS:\n"
@@ -323,17 +381,24 @@ def _build_flatlay_image_prompt_en(floor_name: str, info: dict, preserve: str, r
         "- NO clothing hanger or mannequin visible in flat-lay shots\n"
         "- NO readable text, labels, badges, watermarks, or typography rendered in the image\n"
         "- NO extra props beyond what is specified in the shot description above\n"
+        "- NO shoes, footwear, or accessories not specified above\n"
         "- NO distortion, warping, or AI artifacts on the garment\n"
         "- Garment must be clean, wrinkle-free, and neatly arranged"
     )
 
+    intro = (
+        f"Photorealistic e-commerce lifestyle flat-lay product photography "
+        f"of {'all ' + str(sku_count) + ' color variants of ' if is_multi else 'a '}"
+        f"{subcategory} kidswear garment{'s' if is_multi else ''}. "
+        f"Generate a commercial product image based on the REFERENCE garment{'s' if is_multi else ''} "
+        f"in the uploaded image(s)."
+    )
+
     return (
-        f"E-commerce product photography for a {subcategory} kidswear garment. "
-        f"Generate a clean, commercial product image based on the REFERENCE garment in the uploaded image(s).\n\n"
+        f"{intro}\n\n"
         f"{preserve_block}\n\n"
         f"{arrangement_block}\n\n"
-        f"CHANGE (only these elements):\n"
-        f"{scene_en}\n\n"
+        f"SHOT SETUP:\n{scene_en}\n\n"
         f"{constraints}"
         f"{feedback}\n\n"
         f"{_CLARITY_INSTRUCTION} "

@@ -535,7 +535,7 @@ def test_image_prompt_en_flatlay_floor_no_human():
     info = {**FLATLAY_INFO}
     out = pb.build_image_prompt_en("layout brief", info, preserve="strict", floor_name="平铺主图")
     assert "NO HUMAN FIGURES" in out
-    assert "Flat-lay" in out
+    assert "flat-lay" in out.lower()
     assert "no person" in out
 
 
@@ -565,7 +565,7 @@ def test_image_prompt_en_normal_floor_not_affected_by_floor_name_param():
 def test_image_prompt_en_flatlay_main_has_frame_fill_hint():
     """平铺主图英文 prompt 必须包含商品占画面比例指引（防止 AI 生成过小商品）。"""
     out = pb.build_image_prompt_en("layout brief", {**FLATLAY_INFO}, preserve="strict", floor_name="平铺主图")
-    assert "70%" in out or "fills approximately" in out
+    assert "65%" in out or "fills approximately" in out
 
 
 def test_image_prompt_en_flatlay_main_has_sleeve_symmetry():
@@ -612,10 +612,45 @@ def test_image_prompt_en_flatlay_pants_has_legs_instruction():
 def test_build_floor_prompts_flatlay_cn_has_frame_fill():
     """平铺主图中文楼层模板必须包含商品占画面比例约束。"""
     floors = pb.build_floor_prompts("hero", {**FLATLAY_INFO, "hero_flatlay_mode": "only"}, {}, floors_count=1)
-    assert "70%" in floors[0]["prompt_cn"] or "占画面" in floors[0]["prompt_cn"]
+    assert "65%" in floors[0]["prompt_cn"] or "占画面" in floors[0]["prompt_cn"]
 
 
 def test_build_floor_prompts_flatlay_cn_no_wrinkle():
     """平铺主图中文楼层模板必须包含无褶皱约束。"""
     floors = pb.build_floor_prompts("hero", {**FLATLAY_INFO, "hero_flatlay_mode": "only"}, {}, floors_count=1)
     assert "褶皱" in floors[0]["prompt_cn"] or "堆叠" in floors[0]["prompt_cn"]
+
+
+def test_image_prompt_en_flatlay_main_has_dark_surface():
+    """平铺主图英文 prompt 必须指定深色亚光木桌面。"""
+    out = pb.build_image_prompt_en("layout brief", {**FLATLAY_INFO}, preserve="strict", floor_name="平铺主图")
+    assert "dark charcoal" in out.lower() or "charcoal" in out.lower()
+
+
+def test_image_prompt_en_flatlay_main_has_camera_angle():
+    """平铺主图英文 prompt 必须包含 50-60° 斜侧俯拍指引。"""
+    out = pb.build_image_prompt_en("layout brief", {**FLATLAY_INFO}, preserve="strict", floor_name="平铺主图")
+    assert "50-60" in out or "overhead" in out.lower()
+
+
+def test_image_prompt_en_flatlay_multi_sku_shows_all_variants():
+    """多 SKU 平铺主图 prompt 必须包含色版数量及扇形排布指引。"""
+    info = {**FLATLAY_INFO, "sku_count": 3}
+    out = pb.build_image_prompt_en("layout brief", info, preserve="strict", floor_name="平铺主图")
+    assert "3" in out and ("color variant" in out.lower() or "colorway" in out.lower())
+
+
+def test_image_prompt_en_flatlay_single_sku_no_multi_variant_text():
+    """单 SKU 平铺主图 prompt 不应出现多色版描述。"""
+    info = {**FLATLAY_INFO, "sku_count": 1}
+    out = pb.build_image_prompt_en("layout brief", info, preserve="strict", floor_name="平铺主图")
+    assert "color variant" not in out.lower()
+
+
+def test_image_prompt_en_flatlay_no_shoes_in_props():
+    """平铺主图 prompt 道具候选列表不应出现鞋履（CONSTRAINTS 中的负向约束除外）。"""
+    out = pb.build_image_prompt_en("layout brief", {**FLATLAY_INFO}, preserve="strict", floor_name="平铺主图")
+    # "shoe" may appear in CONSTRAINTS as a negative guard — only check the props list section
+    props_section = out.lower().split("constraints")[0] if "constraints" in out.lower() else out.lower()
+    assert "sandal" not in props_section
+    assert "sneaker" not in props_section
