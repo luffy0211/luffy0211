@@ -32,8 +32,17 @@ backend/models/
 
 # Local debug artifacts
 *.tgz
+*.tar.gz
 *.html
 *.db
+*.sqlite3
+
+# Test / coverage artifacts
+.pytest_cache/
+coverage/
+
+# Production env
+.env.production
 
 # Test files (keep test_dance_api.py as example)
 backend/test_*.py

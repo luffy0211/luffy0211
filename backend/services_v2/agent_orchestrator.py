@@ -1,6 +1,7 @@
 """Agent 对话编排:状态机 + Qwen 流式 (叮当风格)。"""
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import re
@@ -12,7 +13,7 @@ from sqlmodel import select
 
 from services_v2 import qwen_chat
 from services_v2.db import Floor, Message, Task, Variant, get_session
-from services_v2.prompt_builder import (
+from services_v2.system_prompts import (
     AGENT_SYSTEM_PROMPT,
     PLAN_3_STYLES_PROMPT,
     PLAN_HERO_STYLES_PROMPT,
@@ -747,19 +748,19 @@ def _should_generate_plans(task: Task) -> bool:
 
 
 async def chat_stream(task_id: int, user_message: str) -> AsyncIterator[str]:
-    task = _get_task(task_id)
+    task = await asyncio.to_thread(_get_task, task_id)
     if not task:
         yield f"[错误] 任务 {task_id} 不存在"
         return
 
     logger.info("[agent:T%d] ── chat ── status=%s | user: %s", task_id, task.status, user_message[:80])
-    _save_message(task_id, "user", user_message)
+    await asyncio.to_thread(_save_message, task_id, "user", user_message)
 
     if _is_direct_copy_update(task, user_message):
         logger.info("[agent:T%d] → 路径: 文字直更", task_id)
-        _persist_template_copy(task_id, user_message)
+        await asyncio.to_thread(_persist_template_copy, task_id, user_message)
         ack = _template_copy_ack(task_id, user_message)
-        _save_message(task_id, "assistant", ack)
+        await asyncio.to_thread(_save_message, task_id, "assistant", ack)
         yield ack
         return
 
@@ -773,19 +774,24 @@ async def chat_stream(task_id: int, user_message: str) -> AsyncIterator[str]:
     if _is_template_generate_intent(task, user_message) and _template_generation_ready(task_id):
         logger.info("[agent:T%d] → 路径: 模板生成意图 → 自动确认方案", task_id)
         ack = _template_plan_ack()
-        _save_message(task_id, "assistant", ack)
+        await asyncio.to_thread(_save_message, task_id, "assistant", ack)
         yield ack
-        latest_task = _get_task(task_id)
+        latest_task = await asyncio.to_thread(_get_task, task_id)
         if latest_task and _should_generate_plans(latest_task):
-            await generate_plans(task_id)
-            latest_task = _get_task(task_id)
+            try:
+                await generate_plans(task_id)
+            except Exception as e:
+                logger.error("[agent:T%d] generate_plans failed (template path): %s", task_id, e)
+                yield "方案生成遇到问题，请稍后重试。"
+                return
+            latest_task = await asyncio.to_thread(_get_task, task_id)
         if latest_task and latest_task.status == "planning":
             _auto_confirm_template_plan(task_id)
             _save_template_generation_message(task_id)
         return
 
-    logger.info("[agent:T%d] → 路径: LLM 对话 (history=%d)", task_id, len(_load_history(task_id, limit=20)))
-    history = _load_history(task_id, limit=20)
+    history = await asyncio.to_thread(_load_history, task_id, 20)
+    logger.info("[agent:T%d] → 路径: LLM 对话 (history=%d)", task_id, len(history))
     messages = [{"role": "system", "content": _build_system_prompt(task)}, *history]
 
     buf = []
@@ -795,17 +801,22 @@ async def chat_stream(task_id: int, user_message: str) -> AsyncIterator[str]:
 
     full = "".join(buf)
     logger.info("[agent:T%d] ← LLM 回复 (%d chars)", task_id, len(full))
-    _save_message(task_id, "assistant", full)
+    await asyncio.to_thread(_save_message, task_id, "assistant", full)
 
-    latest_task = _get_task(task_id)
+    latest_task = await asyncio.to_thread(_get_task, task_id)
     if not _should_generate_plans(latest_task):
         return
     logger.info("[agent:T%d] → 检查就绪度…", task_id)
     readiness = await check_readiness(task_id)
     logger.info("[agent:T%d] ← 就绪度: ready=%s completeness=%s missing=%s",
                 task_id, readiness.get("ready"), readiness.get("completeness"), readiness.get("missing"))
-    if readiness.get("ready") and _should_generate_plans(_get_task(task_id)):
-        await generate_plans(task_id)
+    latest_task_check = await asyncio.to_thread(_get_task, task_id)
+    if readiness.get("ready") and _should_generate_plans(latest_task_check):
+        try:
+            await generate_plans(task_id)
+        except Exception as e:
+            logger.error("[agent:T%d] generate_plans failed: %s", task_id, e)
+            yield "方案生成遇到问题，请稍后重试。"
 
 
 async def generate_plans(task_id: int, user_requirements: str = "") -> dict:

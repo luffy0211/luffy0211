@@ -7,6 +7,7 @@ import os
 from typing import Optional
 
 from services_v2 import image_service, qwen_vision
+from sqlmodel import select
 from services_v2.db import Floor, Message, Task, Variant, get_session
 from services_v2.prompt_builder import build_floor_prompts, build_image_prompt_en, score_floor_generation_risk
 
@@ -18,7 +19,7 @@ def _write_stage_marker(floor_id: int, stage: str, label: str) -> None:
     """向楼层写入阶段进度标记（无 image_url，quality.stage 标识当前阶段）。"""
     try:
         with get_session() as s:
-            for v in s.exec(__import__("sqlmodel").select(Variant).where(Variant.floor_id == floor_id)).all():
+            for v in s.exec(select(Variant).where(Variant.floor_id == floor_id)).all():
                 try:
                     meta = json.loads(v.quality_json or "{}")
                     if "stage" in meta and not meta.get("preview") and not meta.get("fatal") and not v.image_url:
@@ -338,7 +339,7 @@ async def _generate_one_floor(
             try:
                 with get_session() as s2:
                     prev = s2.exec(
-                        __import__("sqlmodel").select(Variant).where(Variant.floor_id == floor_id)
+                        select(Variant).where(Variant.floor_id == floor_id)
                     ).all()
                     for pv in prev:
                         if pv.is_current:
@@ -446,7 +447,7 @@ async def _generate_one_floor(
 
         with get_session() as s:
             existing = s.exec(
-                __import__("sqlmodel").select(Variant).where(Variant.floor_id == floor_id)
+                select(Variant).where(Variant.floor_id == floor_id)
             ).all()
             for ev in existing:
                 try:
@@ -540,7 +541,7 @@ async def _generate_one_floor(
     if best_variant is not None:
         with get_session() as s:
             all_v = s.exec(
-                __import__("sqlmodel").select(Variant).where(Variant.floor_id == floor_id)
+                select(Variant).where(Variant.floor_id == floor_id)
             ).all()
             for vv in all_v:
                 vv.is_current = (vv.id == best_variant.id)
@@ -550,7 +551,7 @@ async def _generate_one_floor(
 
     with get_session() as s:
         latest = s.exec(
-            __import__("sqlmodel").select(Variant).where(Variant.floor_id == floor_id).order_by(Variant.id.desc())
+            select(Variant).where(Variant.floor_id == floor_id).order_by(Variant.id.desc())
         ).first()
         if latest:
             return latest
@@ -586,7 +587,7 @@ async def _generate_one_floor_safe(
     try:
         with get_session() as s:
             # 清理本轮 preview 和 stage 标记
-            for ev in s.exec(__import__("sqlmodel").select(Variant).where(Variant.floor_id == floor_id)).all():
+            for ev in s.exec(select(Variant).where(Variant.floor_id == floor_id)).all():
                 try:
                     meta = json.loads(ev.quality_json or "{}")
                     if meta.get("preview") or ("stage" in meta and not ev.image_url and not meta.get("fatal")):
@@ -614,7 +615,7 @@ async def generate_all_floors(task_id: int, model: Optional[str] = None) -> dict
         if not task:
             raise ValueError(f"任务 {task_id} 不存在")
         floors_rows = s.exec(
-            __import__("sqlmodel").select(Floor).where(Floor.task_id == task_id).order_by(Floor.order)
+            select(Floor).where(Floor.task_id == task_id).order_by(Floor.order)
         ).all()
         floors = [Floor(**{c.name: getattr(f, c.name) for c in Floor.__table__.columns}) for f in floors_rows]
         task.status = "generating"
@@ -723,7 +724,7 @@ async def plan_floors(task_id: int, floors_count: int = 6) -> list[Floor]:
                 info[key] = settings.get(key)
         # 收集对话历史(让 Qwen 合并 user chat 里透露的信息,例如"聚酯纤维")
         msgs = s.exec(
-            __import__("sqlmodel").select(Message).where(Message.task_id == task_id).order_by(Message.id)
+            select(Message).where(Message.task_id == task_id).order_by(Message.id)
         ).all()
         chat_text = "\n".join(f"[{m.role}] {m.content}" for m in msgs if m.role in ("user", "assistant"))
 
@@ -753,11 +754,11 @@ async def plan_floors(task_id: int, floors_count: int = 6) -> list[Floor]:
         # 清空旧楼层 —— 必须先删 Variant,否则 Variant.floor_id 会变成孤儿,
         # SQLite PK 回收后会被新 Floor "继承",导致新任务瞬间显示老图的 ghost bug
         old = s.exec(
-            __import__("sqlmodel").select(Floor).where(Floor.task_id == task_id)
+            select(Floor).where(Floor.task_id == task_id)
         ).all()
         for of in old:
             old_variants = s.exec(
-                __import__("sqlmodel").select(Variant).where(Variant.floor_id == of.id)
+                select(Variant).where(Variant.floor_id == of.id)
             ).all()
             for ov in old_variants:
                 s.delete(ov)

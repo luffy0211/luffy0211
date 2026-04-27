@@ -16,18 +16,6 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="zh" className="h-full" style={{ colorScheme: "light" }}>
-      <head>
-        <style dangerouslySetInnerHTML={{ __html: `
-          @font-face {
-            font-family: 'ZCOOL KuaiLe';
-            src: url('/fonts/ZCOOLKuaiLe-Regular.ttf') format('truetype');
-            font-weight: normal;
-            font-style: normal;
-            font-display: swap;
-          }
-          html, body { background-color: #f5f6fb; }
-        `}} />
-      </head>
       <body className="h-full antialiased overflow-hidden">
         <div className="flex h-screen overflow-hidden">
           <GlobalSidebar />
