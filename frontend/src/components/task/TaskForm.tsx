@@ -293,7 +293,7 @@ export function TaskForm({ defaultType = "detail", onCreated }: Props) {
             />
           </Field>
 
-          {type === "hero" && (
+          {type === "hero" && heroFlatlayMode === "none" && (
             <div className="rounded-xl border border-[rgba(65,88,208,0.22)] bg-[#f7f8ff] p-3 space-y-3">
               <div>
                 <div className="text-sm font-semibold text-neutral-800">主图专属策略</div>
