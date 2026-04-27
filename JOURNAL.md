@@ -4,6 +4,614 @@
 > 最新在顶部。用于下次启动时快速知道"上次做到哪"。
 
 
+## 2026-04-27 23:07
+
+**最后一条 commit**: cb28323 perf(generate): skip QC on final attempt, reduce max_retries 2→1 (2 hours ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/services_v2/agent_orchestrator.py
+   M backend/services_v2/prompt_builder.py
+   M frontend/src/components/task/TaskForm.tsx
+   M skills/ecom-deploy/scripts/logs.ps1
+  ?? .claudeignore
+  ?? backend/luffy/
+  ?? backend/routers/compose.py
+```
+
+---
+
+## 2026-04-27 23:03
+
+**最后一条 commit**: cb28323 perf(generate): skip QC on final attempt, reduce max_retries 2→1 (88 minutes ago)
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/services_v2/agent_orchestrator.py
+   M backend/services_v2/prompt_builder.py
+   M frontend/src/components/task/TaskForm.tsx
+   M skills/ecom-deploy/scripts/logs.ps1
+  ?? .claudeignore
+  ?? backend/luffy/
+  ?? backend/routers/compose.py
+```
+
+---
+
+## 2026-04-27 22:52
+
+**最后一条 commit**: cb28323 perf(generate): skip QC on final attempt, reduce max_retries 2→1 (76 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/services_v2/prompt_builder.py
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/services_v2/agent_orchestrator.py
+   M backend/services_v2/prompt_builder.py
+   M frontend/src/components/task/TaskForm.tsx
+   M skills/ecom-deploy/scripts/logs.ps1
+  ?? .claudeignore
+  ?? backend/luffy/
+  ?? backend/routers/compose.py
+```
+
+---
+
+## 2026-04-27 22:47
+
+**最后一条 commit**: cb28323 perf(generate): skip QC on final attempt, reduce max_retries 2→1 (71 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/services_v2/prompt_builder.py
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/services_v2/agent_orchestrator.py
+   M backend/services_v2/prompt_builder.py
+   M frontend/src/components/task/TaskForm.tsx
+   M skills/ecom-deploy/scripts/logs.ps1
+  ?? .claudeignore
+  ?? backend/luffy/
+  ?? backend/routers/compose.py
+```
+
+---
+
+## 2026-04-27 22:43
+
+**最后一条 commit**: cb28323 perf(generate): skip QC on final attempt, reduce max_retries 2→1 (67 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/services_v2/prompt_builder.py
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/services_v2/agent_orchestrator.py
+   M backend/services_v2/prompt_builder.py
+   M frontend/src/components/task/TaskForm.tsx
+   M skills/ecom-deploy/scripts/logs.ps1
+  ?? backend/luffy/
+  ?? backend/routers/compose.py
+  ?? e2e-login-debug.js
+```
+
+---
+
+## 2026-04-27 22:31
+
+**最后一条 commit**: cb28323 perf(generate): skip QC on final attempt, reduce max_retries 2→1 (55 minutes ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/services_v2/agent_orchestrator.py
+   M frontend/src/components/task/TaskForm.tsx
+   M skills/ecom-deploy/scripts/logs.ps1
+  ?? backend/luffy/
+  ?? backend/routers/compose.py
+  ?? e2e-login-debug.js
+  ?? e2e-screenshots/
+```
+
+---
+
+## 2026-04-27 22:28
+
+**最后一条 commit**: cb28323 perf(generate): skip QC on final attempt, reduce max_retries 2→1 (52 minutes ago)
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/services_v2/agent_orchestrator.py
+   M frontend/src/components/task/TaskForm.tsx
+   M skills/ecom-deploy/scripts/logs.ps1
+  ?? backend/luffy/
+  ?? backend/routers/compose.py
+  ?? e2e-login-debug.js
+  ?? e2e-screenshots/
+```
+
+---
+
+## 2026-04-27 22:05
+
+**最后一条 commit**: cb28323 perf(generate): skip QC on final attempt, reduce max_retries 2→1 (30 minutes ago)
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/services_v2/agent_orchestrator.py
+   M frontend/src/components/task/TaskForm.tsx
+   M skills/ecom-deploy/scripts/logs.ps1
+  ?? backend/luffy/
+  ?? backend/routers/compose.py
+  ?? e2e-login-debug.js
+  ?? e2e-screenshots/
+```
+
+---
+
+## 2026-04-27 21:41
+
+**最后一条 commit**: cb28323 perf(generate): skip QC on final attempt, reduce max_retries 2→1 (6 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/services_v2/generate_service.py
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M frontend/src/components/task/TaskForm.tsx
+   M skills/ecom-deploy/scripts/logs.ps1
+  ?? backend/luffy/
+  ?? backend/routers/compose.py
+  ?? e2e-login-debug.js
+  ?? e2e-screenshots/
+  ?? e2e-video-final.js
+```
+
+---
+
+## 2026-04-27 21:36
+
+**最后一条 commit**: cb28323 perf(generate): skip QC on final attempt, reduce max_retries 2→1 (13 seconds ago)
+
+**本次会话改动的文件**:
+  - backend/services_v2/generate_service.py
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M frontend/src/components/task/TaskForm.tsx
+   M skills/ecom-deploy/scripts/logs.ps1
+  ?? backend/luffy/
+  ?? backend/routers/compose.py
+  ?? e2e-login-debug.js
+  ?? e2e-screenshots/
+  ?? e2e-video-final.js
+```
+
+---
+
+## 2026-04-27 21:27
+
+**最后一条 commit**: 98cf5d2 feat(logging): structured agent conversation flow logging (4 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/routers_v2/agent.py
+  - backend/services_v2/agent_orchestrator.py
+  - backend/services_v2/prompt_builder.py
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M frontend/src/components/task/TaskForm.tsx
+   M skills/ecom-deploy/scripts/logs.ps1
+  ?? backend/luffy/
+  ?? backend/routers/compose.py
+  ?? e2e-login-debug.js
+  ?? e2e-screenshots/
+  ?? e2e-video-final.js
+```
+
+---
+
+## 2026-04-27 21:27
+
+**最后一条 commit**: 98cf5d2 feat(logging): structured agent conversation flow logging (4 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/routers_v2/agent.py
+  - backend/services_v2/agent_orchestrator.py
+  - backend/services_v2/prompt_builder.py
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M frontend/src/components/task/TaskForm.tsx
+   M skills/ecom-deploy/scripts/logs.ps1
+  ?? backend/luffy/
+  ?? backend/routers/compose.py
+  ?? e2e-login-debug.js
+  ?? e2e-screenshots/
+  ?? e2e-video-final.js
+```
+
+---
+
+## 2026-04-27 21:26
+
+**最后一条 commit**: 98cf5d2 feat(logging): structured agent conversation flow logging (3 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/routers_v2/agent.py
+  - backend/services_v2/agent_orchestrator.py
+  - backend/services_v2/prompt_builder.py
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M frontend/src/components/task/TaskForm.tsx
+   M skills/ecom-deploy/scripts/logs.ps1
+  ?? backend/luffy/
+  ?? backend/routers/compose.py
+  ?? e2e-login-debug.js
+  ?? e2e-screenshots/
+  ?? e2e-video-final.js
+```
+
+---
+
+## 2026-04-27 21:25
+
+**最后一条 commit**: 98cf5d2 feat(logging): structured agent conversation flow logging (2 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/routers_v2/agent.py
+  - backend/services_v2/agent_orchestrator.py
+  - backend/services_v2/prompt_builder.py
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M frontend/src/components/task/TaskForm.tsx
+   M skills/ecom-deploy/scripts/logs.ps1
+  ?? backend/luffy/
+  ?? backend/routers/compose.py
+  ?? e2e-login-debug.js
+  ?? e2e-screenshots/
+  ?? e2e-video-final.js
+```
+
+---
+
+## 2026-04-27 21:24
+
+**最后一条 commit**: 98cf5d2 feat(logging): structured agent conversation flow logging (55 seconds ago)
+
+**本次会话改动的文件**:
+  - backend/routers_v2/agent.py
+  - backend/services_v2/agent_orchestrator.py
+  - backend/services_v2/prompt_builder.py
+  - frontend/src/components/gallery/FloorGallery.tsx
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M frontend/src/components/task/TaskForm.tsx
+  ?? backend/luffy/
+  ?? backend/routers/compose.py
+  ?? e2e-login-debug.js
+  ?? e2e-screenshots/
+  ?? e2e-video-final.js
+  ?? e2e-video-test-v2.js
+```
+
+---
+
+## 2026-04-27 21:24
+
+**最后一条 commit**: 98cf5d2 feat(logging): structured agent conversation flow logging (28 seconds ago)
+
+**本次会话改动的文件**:
+  - backend/routers_v2/agent.py
+  - backend/services_v2/agent_orchestrator.py
+  - backend/services_v2/generate_service.py
+  - backend/services_v2/prompt_builder.py
+  - frontend/src/components/gallery/FloorGallery.tsx
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M frontend/src/components/task/TaskForm.tsx
+  ?? backend/luffy/
+  ?? backend/routers/compose.py
+  ?? e2e-login-debug.js
+  ?? e2e-screenshots/
+  ?? e2e-video-final.js
+  ?? e2e-video-test-v2.js
+```
+
+---
+
+## 2026-04-27 21:20
+
+**最后一条 commit**: 2ad6f1a fix(detail): reduce whitespace, enforce per-floor text, safe-first for model floors (2 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/services_v2/generate_service.py
+  - backend/services_v2/prompt_builder.py
+  - frontend/src/components/gallery/FloorGallery.tsx
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M frontend/src/components/task/TaskForm.tsx
+  ?? backend/luffy/
+  ?? backend/routers/compose.py
+  ?? e2e-login-debug.js
+  ?? e2e-screenshots/
+  ?? e2e-video-final.js
+  ?? e2e-video-test-v2.js
+```
+
+---
+
+## 2026-04-27 21:19
+
+**最后一条 commit**: 2ad6f1a fix(detail): reduce whitespace, enforce per-floor text, safe-first for model floors (2 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/services_v2/generate_service.py
+  - backend/services_v2/prompt_builder.py
+  - frontend/src/components/gallery/FloorGallery.tsx
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M frontend/src/components/task/TaskForm.tsx
+  ?? backend/luffy/
+  ?? backend/routers/compose.py
+  ?? e2e-login-debug.js
+  ?? e2e-screenshots/
+  ?? e2e-video-final.js
+  ?? e2e-video-test-v2.js
+```
+
+---
+
+## 2026-04-27 21:18
+
+**最后一条 commit**: 2ad6f1a fix(detail): reduce whitespace, enforce per-floor text, safe-first for model floors (14 seconds ago)
+
+**本次会话改动的文件**:
+  - backend/services_v2/generate_service.py
+  - backend/services_v2/prompt_builder.py
+  - frontend/src/components/gallery/FloorGallery.tsx
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M frontend/src/components/task/TaskForm.tsx
+  ?? backend/luffy/
+  ?? backend/routers/compose.py
+  ?? e2e-login-debug.js
+  ?? e2e-screenshots/
+  ?? e2e-video-final.js
+  ?? e2e-video-test-v2.js
+```
+
+---
+
+## 2026-04-27 21:15
+
+**最后一条 commit**: 0ccc263 feat(progress): per-floor stage tracking (制作提示词/调用模型中/生成中) (32 seconds ago)
+
+**本次会话改动的文件**:
+  - backend/services_v2/generate_service.py
+  - frontend/src/components/gallery/FloorGallery.tsx
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M frontend/src/components/task/TaskForm.tsx
+  ?? backend/luffy/
+  ?? backend/routers/compose.py
+  ?? e2e-login-debug.js
+  ?? e2e-screenshots/
+  ?? e2e-video-final.js
+  ?? e2e-video-test-v2.js
+```
+
+---
+
+## 2026-04-27 20:59
+
+**最后一条 commit**: c43d4f1 feat(flatlay): simplify plan flow to A/B binary choice + improve prompts (30 seconds ago)
+
+**本次会话改动的文件**:
+  - backend/services_v2/agent_orchestrator.py
+  - backend/services_v2/prompt_builder.py
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M frontend/src/components/task/TaskForm.tsx
+  ?? backend/luffy/
+  ?? backend/routers/compose.py
+  ?? e2e-login-debug.js
+  ?? e2e-screenshots/
+  ?? e2e-video-final.js
+  ?? e2e-video-test-v2.js
+```
+
+---
+
+## 2026-04-27 20:48
+
+**最后一条 commit**: 1e3e298 fix(flatlay): skip reference_analysis in flatlay-only hero mode (5 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/services_v2/agent_orchestrator.py
+  - backend/services_v2/generate_service.py
+  - frontend/src/components/task/TaskForm.tsx
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M frontend/src/components/task/TaskForm.tsx
+  ?? backend/luffy/
+  ?? backend/routers/compose.py
+  ?? e2e-login-debug.js
+  ?? e2e-screenshots/
+  ?? e2e-video-final.js
+  ?? e2e-video-test-v2.js
+```
+
+---
+
+## 2026-04-27 20:45
+
+**最后一条 commit**: 1e3e298 fix(flatlay): skip reference_analysis in flatlay-only hero mode (63 seconds ago)
+
+**本次会话改动的文件**:
+  - backend/services_v2/agent_orchestrator.py
+  - backend/services_v2/generate_service.py
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+  ?? backend/luffy/
+  ?? backend/routers/compose.py
+  ?? e2e-login-debug.js
+  ?? e2e-screenshots/
+  ?? e2e-video-final.js
+  ?? e2e-video-test-v2.js
+  ?? e2e-video-test.js
+```
+
+---
+
+## 2026-04-27 20:42
+
+**最后一条 commit**: 01ed891 fix(tts): use additional_params for word_timestamp_enabled (dashscope SDK compat) (12 hours ago)
+
+**本次会话改动的文件**:
+  - backend/services_v2/agent_orchestrator.py
+  - backend/services_v2/generate_service.py
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/services_v2/agent_orchestrator.py
+   M backend/services_v2/generate_service.py
+  ?? backend/luffy/
+  ?? backend/routers/compose.py
+  ?? e2e-login-debug.js
+  ?? e2e-screenshots/
+  ?? e2e-video-final.js
+```
+
+---
+
+## 2026-04-27 08:30
+
+**最后一条 commit**: 01ed891 fix(tts): use additional_params for word_timestamp_enabled (dashscope SDK compat) (12 seconds ago)
+
+**本次会话改动的文件**:
+  - backend/services_v2/tts_service.py
+
+**未提交改动**:
+```
+   M JOURNAL.md
+  ?? backend/luffy/
+  ?? backend/routers/compose.py
+  ?? e2e-login-debug.js
+  ?? e2e-screenshots/
+  ?? e2e-video-final.js
+  ?? e2e-video-test-v2.js
+  ?? e2e-video-test.js
+```
+
+---
+
+## 2026-04-27 08:09
+
+**最后一条 commit**: 442af2e feat(video): Phase 2 分镜脚本视频 — LLM+TTS+Seedance+FFmpeg 完整 pipeline (2 hours ago)
+
+**未提交改动**:
+```
+   M JOURNAL.md
+  ?? backend/luffy/
+  ?? backend/routers/compose.py
+  ?? frontend/src/app/luffy/
+  ?? frontend/src/components/luffy/
+  ?? frontend/src/lib/luffy-api.ts
+```
+
+---
+
+## 2026-04-27 06:36
+
+**最后一条 commit**: 442af2e feat(video): Phase 2 分镜脚本视频 — LLM+TTS+Seedance+FFmpeg 完整 pipeline (9 minutes ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+  ?? backend/luffy/
+  ?? backend/routers/compose.py
+  ?? frontend/src/app/luffy/
+  ?? frontend/src/components/luffy/
+  ?? frontend/src/lib/luffy-api.ts
+```
+
+---
+
+## 2026-04-27 06:27
+
+**最后一条 commit**: 442af2e feat(video): Phase 2 分镜脚本视频 — LLM+TTS+Seedance+FFmpeg 完整 pipeline (12 seconds ago)
+
+**未提交改动**:
+```
+  ?? backend/luffy/
+  ?? backend/routers/compose.py
+  ?? frontend/src/app/luffy/
+  ?? frontend/src/components/luffy/
+  ?? frontend/src/lib/luffy-api.ts
+```
+
+---
+
 ## 2026-04-27 05:52
 
 **最后一条 commit**: 704e88f feat: 更新图片优化工作流和前端体验 (32 hours ago)
@@ -2390,611 +2998,3 @@
   - frontend/src/app/layout.tsx
   - frontend/src/app/page.tsx
   - frontend/src/components/gallery/FloorGallery.tsx
-  - frontend/src/components/gallery/VideoPanel.tsx
-  - frontend/src/components/layout/Sidebar.tsx
-  - frontend/src/lib/api.ts
-  - frontend/src/types/index.ts
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M backend/main.py
-   M backend/services_v2/agent_orchestrator.py
-   M backend/services_v2/prompt_builder.py
-   M backend/services_v2/qwen_vision.py
-   M frontend/src/app/globals.css
-   M frontend/src/app/layout.tsx
-   M frontend/src/app/page.tsx
-```
-
----
-
-## 2026-04-25 05:33
-
-**最后一条 commit**: 74cf423 feat(hero): drive main images from reference templates (41 minutes ago)
-
-**本次会话改动的文件**:
-  - backend/main.py
-  - backend/routers_v2/video.py
-  - backend/services_v2/agent_orchestrator.py
-  - backend/services_v2/prompt_builder.py
-  - backend/services_v2/seedance_service.py
-  - frontend/src/components/agent/AgentChat.tsx
-  - frontend/src/components/task/TaskForm.tsx
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M backend/main.py
-   M backend/services_v2/agent_orchestrator.py
-   M backend/services_v2/prompt_builder.py
-   M frontend/src/components/agent/AgentChat.tsx
-   M frontend/src/components/gallery/FloorGallery.tsx
-   M frontend/src/components/task/TaskForm.tsx
-   M frontend/src/types/index.ts
-```
-
----
-
-## 2026-04-25 05:25
-
-**最后一条 commit**: 74cf423 feat(hero): drive main images from reference templates (33 minutes ago)
-
-**本次会话改动的文件**:
-  - backend/services_v2/agent_orchestrator.py
-  - backend/services_v2/prompt_builder.py
-  - frontend/src/components/agent/AgentChat.tsx
-  - frontend/src/components/task/TaskForm.tsx
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M backend/services_v2/agent_orchestrator.py
-   M backend/services_v2/prompt_builder.py
-   M frontend/src/components/agent/AgentChat.tsx
-   M frontend/src/components/gallery/FloorGallery.tsx
-   M frontend/src/components/task/TaskForm.tsx
-   M frontend/src/types/index.ts
-```
-
----
-
-## 2026-04-25 05:20
-
-**最后一条 commit**: 74cf423 feat(hero): drive main images from reference templates (29 minutes ago)
-
-**本次会话改动的文件**:
-  - backend/services_v2/agent_orchestrator.py
-  - frontend/src/components/agent/AgentChat.tsx
-  - frontend/src/components/gallery/FloorGallery.tsx
-  - frontend/src/components/task/TaskForm.tsx
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M backend/services_v2/agent_orchestrator.py
-   M frontend/src/components/agent/AgentChat.tsx
-   M frontend/src/components/gallery/FloorGallery.tsx
-   M frontend/src/components/task/TaskForm.tsx
-   M frontend/src/types/index.ts
-```
-
----
-
-## 2026-04-25 05:18
-
-**最后一条 commit**: 74cf423 feat(hero): drive main images from reference templates (26 minutes ago)
-
-**本次会话改动的文件**:
-  - frontend/src/components/agent/AgentChat.tsx
-  - frontend/src/components/gallery/FloorGallery.tsx
-  - frontend/src/components/task/TaskForm.tsx
-  - frontend/src/types/index.ts
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M backend/services_v2/agent_orchestrator.py
-   M frontend/src/components/agent/AgentChat.tsx
-   M frontend/src/components/gallery/FloorGallery.tsx
-   M frontend/src/components/task/TaskForm.tsx
-   M frontend/src/types/index.ts
-```
-
----
-
-## 2026-04-25 05:12
-
-**最后一条 commit**: 74cf423 feat(hero): drive main images from reference templates (20 minutes ago)
-
-**本次会话改动的文件**:
-  - frontend/src/components/agent/AgentChat.tsx
-  - frontend/src/components/gallery/FloorGallery.tsx
-  - frontend/src/components/task/TaskForm.tsx
-  - frontend/src/types/index.ts
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M backend/services_v2/agent_orchestrator.py
-   M frontend/src/components/agent/AgentChat.tsx
-   M frontend/src/components/gallery/FloorGallery.tsx
-   M frontend/src/components/task/TaskForm.tsx
-   M frontend/src/types/index.ts
-```
-
----
-
-## 2026-04-25 05:00
-
-**最后一条 commit**: 74cf423 feat(hero): drive main images from reference templates (8 minutes ago)
-
-**本次会话改动的文件**:
-  - backend/services_v2/agent_orchestrator.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M backend/services_v2/agent_orchestrator.py
-```
-
----
-
-## 2026-04-25 04:52
-
-**最后一条 commit**: 74cf423 feat(hero): drive main images from reference templates (3 seconds ago)
-
-**本次会话改动的文件**:
-  - backend/routers_v2/tasks.py
-  - backend/services_v2/agent_orchestrator.py
-  - backend/services_v2/prompt_builder.py
-  - backend/services_v2/qwen_vision.py
-  - backend/tests/test_prompt_builder.py
-  - frontend/src/components/task/TaskForm.tsx
-  - frontend/src/types/index.ts
-  - JOURNAL.md
-
----
-
-## 2026-04-25 04:50
-
-**最后一条 commit**: 4441ae0 feat(hero): add account model library and hero workflow controls (21 minutes ago)
-
-**本次会话改动的文件**:
-  - backend/routers_v2/tasks.py
-  - backend/services_v2/agent_orchestrator.py
-  - backend/services_v2/prompt_builder.py
-  - backend/services_v2/qwen_vision.py
-  - backend/tests/test_prompt_builder.py
-  - frontend/src/components/task/TaskForm.tsx
-  - frontend/src/types/index.ts
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M backend/routers_v2/tasks.py
-   M backend/services_v2/agent_orchestrator.py
-   M backend/services_v2/prompt_builder.py
-   M backend/services_v2/qwen_vision.py
-   M backend/tests/test_prompt_builder.py
-   M frontend/src/components/task/TaskForm.tsx
-   M frontend/src/types/index.ts
-```
-
----
-
-## 2026-04-25 04:39
-
-**最后一条 commit**: 4441ae0 feat(hero): add account model library and hero workflow controls (10 minutes ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-```
-
----
-
-## 2026-04-25 04:29
-
-**最后一条 commit**: 4441ae0 feat(hero): add account model library and hero workflow controls (4 seconds ago)
-
-**本次会话改动的文件**:
-  - backend/routers_v2/generate.py
-  - backend/services_v2/agent_orchestrator.py
-  - backend/services_v2/generate_service.py
-  - backend/services_v2/prompt_builder.py
-  - backend/tests/test_prompt_builder.py
-  - frontend/src/components/task/TaskForm.tsx
-  - frontend/src/types/index.ts
-  - JOURNAL.md
-
----
-
-## 2026-04-25 04:25
-
-**最后一条 commit**: 72708c5 fix(readiness): don't block on material with no %, don't pre-post optimistic msg (2 hours ago)
-
-**本次会话改动的文件**:
-  - backend/routers_v2/generate.py
-  - backend/services_v2/agent_orchestrator.py
-  - backend/services_v2/generate_service.py
-  - backend/services_v2/prompt_builder.py
-  - backend/tests/test_prompt_builder.py
-  - frontend/src/components/task/TaskForm.tsx
-  - frontend/src/types/index.ts
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M backend/main.py
-   M backend/routers_v2/generate.py
-   M backend/routers_v2/tasks.py
-   M backend/services_v2/agent_orchestrator.py
-   M backend/services_v2/db.py
-   M backend/services_v2/generate_service.py
-   M backend/services_v2/prompt_builder.py
-```
-
----
-
-## 2026-04-25 04:08
-
-**最后一条 commit**: 72708c5 fix(readiness): don't block on material with no %, don't pre-post optimistic msg (2 hours ago)
-
-**本次会话改动的文件**:
-  - backend/routers_v2/generate.py
-  - backend/services_v2/generate_service.py
-  - backend/services_v2/prompt_builder.py
-  - backend/tests/test_prompt_builder.py
-  - frontend/src/components/task/TaskForm.tsx
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M backend/main.py
-   M backend/routers_v2/generate.py
-   M backend/routers_v2/tasks.py
-   M backend/services_v2/db.py
-   M backend/services_v2/generate_service.py
-   M backend/services_v2/prompt_builder.py
-   M backend/tests/test_prompt_builder.py
-```
-
----
-
-## 2026-04-25 04:07
-
-**最后一条 commit**: 72708c5 fix(readiness): don't block on material with no %, don't pre-post optimistic msg (2 hours ago)
-
-**本次会话改动的文件**:
-  - backend/routers_v2/generate.py
-  - backend/services_v2/generate_service.py
-  - backend/services_v2/prompt_builder.py
-  - backend/tests/test_prompt_builder.py
-  - frontend/src/components/task/TaskForm.tsx
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M backend/main.py
-   M backend/routers_v2/generate.py
-   M backend/routers_v2/tasks.py
-   M backend/services_v2/db.py
-   M backend/services_v2/generate_service.py
-   M backend/services_v2/prompt_builder.py
-   M backend/tests/test_prompt_builder.py
-```
-
----
-
-## 2026-04-25 04:04
-
-**最后一条 commit**: 72708c5 fix(readiness): don't block on material with no %, don't pre-post optimistic msg (2 hours ago)
-
-**本次会话改动的文件**:
-  - backend/routers_v2/generate.py
-  - backend/services_v2/generate_service.py
-  - backend/services_v2/prompt_builder.py
-  - backend/tests/test_prompt_builder.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M backend/main.py
-   M backend/routers_v2/generate.py
-   M backend/routers_v2/tasks.py
-   M backend/services_v2/db.py
-   M backend/services_v2/generate_service.py
-   M backend/services_v2/prompt_builder.py
-   M backend/tests/test_prompt_builder.py
-```
-
----
-
-## 2026-04-25 04:01
-
-**最后一条 commit**: 72708c5 fix(readiness): don't block on material with no %, don't pre-post optimistic msg (2 hours ago)
-
-**本次会话改动的文件**:
-  - backend/routers_v2/generate.py
-  - backend/services_v2/generate_service.py
-  - backend/services_v2/prompt_builder.py
-  - backend/tests/test_prompt_builder.py
-  - frontend/src/components/task/TaskForm.tsx
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M backend/main.py
-   M backend/routers_v2/generate.py
-   M backend/routers_v2/tasks.py
-   M backend/services_v2/db.py
-   M backend/services_v2/generate_service.py
-   M backend/services_v2/prompt_builder.py
-   M backend/tests/test_prompt_builder.py
-```
-
----
-
-## 2026-04-25 03:53
-
-**最后一条 commit**: 72708c5 fix(readiness): don't block on material with no %, don't pre-post optimistic msg (2 hours ago)
-
-**本次会话改动的文件**:
-  - frontend/src/app/page.tsx
-  - frontend/src/components/layout/TopBar.tsx
-  - frontend/src/components/model/ModelLibrary.tsx
-  - frontend/src/components/task/TaskForm.tsx
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M backend/main.py
-   M backend/routers_v2/generate.py
-   M backend/routers_v2/tasks.py
-   M backend/services_v2/db.py
-   M backend/services_v2/generate_service.py
-   M backend/services_v2/prompt_builder.py
-   M backend/tests/test_prompt_builder.py
-```
-
----
-
-## 2026-04-25 03:48
-
-**最后一条 commit**: 72708c5 fix(readiness): don't block on material with no %, don't pre-post optimistic msg (2 hours ago)
-
-**本次会话改动的文件**:
-  - backend/services_v2/prompt_builder.py
-  - backend/tests/test_prompt_builder.py
-  - frontend/src/app/page.tsx
-  - frontend/src/components/layout/TopBar.tsx
-  - frontend/src/components/model/ModelLibrary.tsx
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M backend/main.py
-   M backend/routers_v2/generate.py
-   M backend/routers_v2/tasks.py
-   M backend/services_v2/db.py
-   M backend/services_v2/generate_service.py
-   M backend/services_v2/prompt_builder.py
-   M backend/tests/test_prompt_builder.py
-```
-
----
-
-## 2026-04-25 03:48
-
-**最后一条 commit**: 72708c5 fix(readiness): don't block on material with no %, don't pre-post optimistic msg (2 hours ago)
-
-**本次会话改动的文件**:
-  - backend/services_v2/prompt_builder.py
-  - backend/tests/test_prompt_builder.py
-  - frontend/src/app/page.tsx
-  - frontend/src/components/layout/TopBar.tsx
-  - frontend/src/components/model/ModelLibrary.tsx
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M backend/main.py
-   M backend/routers_v2/generate.py
-   M backend/routers_v2/tasks.py
-   M backend/services_v2/db.py
-   M backend/services_v2/generate_service.py
-   M backend/services_v2/prompt_builder.py
-   M backend/tests/test_prompt_builder.py
-```
-
----
-
-## 2026-04-25 03:44
-
-**最后一条 commit**: 72708c5 fix(readiness): don't block on material with no %, don't pre-post optimistic msg (2 hours ago)
-
-**本次会话改动的文件**:
-  - backend/services_v2/prompt_builder.py
-  - backend/tests/test_prompt_builder.py
-  - frontend/src/app/page.tsx
-  - frontend/src/components/model/ModelLibrary.tsx
-  - frontend/src/components/task/TaskForm.tsx
-  - frontend/src/lib/api.ts
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M backend/main.py
-   M backend/routers_v2/generate.py
-   M backend/routers_v2/tasks.py
-   M backend/services_v2/db.py
-   M backend/services_v2/generate_service.py
-   M backend/services_v2/prompt_builder.py
-   M backend/tests/test_prompt_builder.py
-```
-
----
-
-## 2026-04-25 03:43
-
-**最后一条 commit**: 72708c5 fix(readiness): don't block on material with no %, don't pre-post optimistic msg (2 hours ago)
-
-**本次会话改动的文件**:
-  - backend/services_v2/prompt_builder.py
-  - backend/tests/test_prompt_builder.py
-  - frontend/src/app/page.tsx
-  - frontend/src/components/model/ModelLibrary.tsx
-  - frontend/src/components/task/TaskForm.tsx
-  - frontend/src/lib/api.ts
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M backend/main.py
-   M backend/routers_v2/generate.py
-   M backend/routers_v2/tasks.py
-   M backend/services_v2/db.py
-   M backend/services_v2/generate_service.py
-   M backend/services_v2/prompt_builder.py
-   M backend/tests/test_prompt_builder.py
-```
-
----
-
-## 2026-04-25 03:42
-
-**最后一条 commit**: 72708c5 fix(readiness): don't block on material with no %, don't pre-post optimistic msg (2 hours ago)
-
-**本次会话改动的文件**:
-  - backend/services_v2/prompt_builder.py
-  - backend/tests/test_prompt_builder.py
-  - frontend/src/app/page.tsx
-  - frontend/src/components/model/ModelLibrary.tsx
-  - frontend/src/components/task/TaskForm.tsx
-  - frontend/src/lib/api.ts
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M backend/main.py
-   M backend/routers_v2/generate.py
-   M backend/routers_v2/tasks.py
-   M backend/services_v2/db.py
-   M backend/services_v2/generate_service.py
-   M backend/services_v2/prompt_builder.py
-   M backend/tests/test_prompt_builder.py
-```
-
----
-
-## 2026-04-25 03:42
-
-**最后一条 commit**: 72708c5 fix(readiness): don't block on material with no %, don't pre-post optimistic msg (89 minutes ago)
-
-**本次会话改动的文件**:
-  - backend/services_v2/prompt_builder.py
-  - backend/tests/test_prompt_builder.py
-  - frontend/src/app/page.tsx
-  - frontend/src/components/model/ModelLibrary.tsx
-  - frontend/src/components/task/TaskForm.tsx
-  - frontend/src/lib/api.ts
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M backend/main.py
-   M backend/routers_v2/generate.py
-   M backend/routers_v2/tasks.py
-   M backend/services_v2/db.py
-   M backend/services_v2/generate_service.py
-   M backend/services_v2/prompt_builder.py
-   M backend/tests/test_prompt_builder.py
-```
-
----
-
-## 2026-04-25 03:41
-
-**最后一条 commit**: 72708c5 fix(readiness): don't block on material with no %, don't pre-post optimistic msg (89 minutes ago)
-
-**本次会话改动的文件**:
-  - backend/services_v2/prompt_builder.py
-  - backend/tests/test_prompt_builder.py
-  - frontend/src/app/page.tsx
-  - frontend/src/components/model/ModelLibrary.tsx
-  - frontend/src/components/task/TaskForm.tsx
-  - frontend/src/lib/api.ts
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M backend/main.py
-   M backend/routers_v2/generate.py
-   M backend/routers_v2/tasks.py
-   M backend/services_v2/db.py
-   M backend/services_v2/generate_service.py
-   M backend/services_v2/prompt_builder.py
-   M backend/tests/test_prompt_builder.py
-```
-
----
-
-## 2026-04-25 03:41
-
-**最后一条 commit**: 72708c5 fix(readiness): don't block on material with no %, don't pre-post optimistic msg (88 minutes ago)
-
-**本次会话改动的文件**:
-  - backend/services_v2/prompt_builder.py
-  - backend/tests/test_prompt_builder.py
-  - frontend/src/app/page.tsx
-  - frontend/src/components/model/ModelLibrary.tsx
-  - frontend/src/components/task/TaskForm.tsx
-  - frontend/src/lib/api.ts
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M backend/main.py
-   M backend/routers_v2/generate.py
-   M backend/routers_v2/tasks.py
-   M backend/services_v2/db.py
-   M backend/services_v2/generate_service.py
-   M backend/services_v2/prompt_builder.py
-   M backend/tests/test_prompt_builder.py
-```
-
----
-
-## 2026-04-25 03:37
-
-**最后一条 commit**: 72708c5 fix(readiness): don't block on material with no %, don't pre-post optimistic msg (85 minutes ago)
-
-**本次会话改动的文件**:
-  - frontend/src/app/page.tsx
-  - frontend/src/components/model/ModelLibrary.tsx
-  - frontend/src/components/task/TaskForm.tsx
-  - frontend/src/lib/api.ts
-  - frontend/src/__tests__/api.test.ts
-  - JOURNAL.md

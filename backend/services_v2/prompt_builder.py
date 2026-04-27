@@ -54,54 +54,95 @@ HERO_FLOORS = [
 ]
 
 
-# 平铺楼层模板（plan A，全部无人物无衣架）
+# 平铺楼层模板（plan A，全部无人物无衣架）— 每张场景差异化
 _FLATLAY_FLOORS = [
     {"name": "平铺主图", "preserve": "strict", "aspect_ratio": "1:1",
-     "prompt_cn_tpl": "{subcategory}整件正面平铺，铺在干净浅色大理石或木质桌面上，俯拍或低角度，商品完整居中，廓形/版型/印花/面料纹理全部可见，无人体无手部无衣架，轻柔自然光，极简大留白背景，电商产品摄影"},
+     "prompt_cn_tpl": "{subcategory}整件正面平铺居中，纯白或奶油白背景，正上方俯拍，商品完整可见，廓形/版型/印花/面料纹理全部清晰，无人体无手部无衣架，柔和均匀散射光，无硬阴影，电商白底产品主图"},
     {"name": "平铺细节", "preserve": "strict", "aspect_ratio": "1:1",
-     "prompt_cn_tpl": "{subcategory}局部特写平铺，聚焦最有辨识度的一处工艺或印花细节（领口/袖口/下摆/面料纹理任选一），干净浅色背景，超大留白，无人体无衣架，微距感，精致质感"},
+     "prompt_cn_tpl": "{subcategory}局部平铺特写，铺在天然米白亚麻布上，微距聚焦最具辨识度的一处细节（领口/印花图案/袖口/面料纹理任选一），大幅留白，无人体无衣架，侧方柔光营造轻微立体感"},
     {"name": "平铺场景", "preserve": "strict", "aspect_ratio": "1:1",
-     "prompt_cn_tpl": "{subcategory}平铺氛围图，铺在浅色木质桌面或天然亚麻布上，旁边点缀少量应季小道具（干花/绿植/果实各选一），俯视角构图，无人体无衣架，自然柔光，温馨生活感"},
+     "prompt_cn_tpl": "{subcategory}平铺生活氛围图，铺在浅色原木桌面上，旁边点缀2-3个小道具（干花束/小绿植盆栽/素色陶瓷杯任选其一），道具尺寸明显小于服装不遮挡细节，斜线构图增加动感，俯视角，无人体无衣架，温暖窗边自然光"},
     {"name": "平铺叠搭", "preserve": "strict", "aspect_ratio": "1:1",
-     "prompt_cn_tpl": "{subcategory}套装整体平铺叠搭展示，上衣与下装叠放在一起，展示整套穿搭配色，干净浅色背景，俯拍，商品完整可见，无人体无衣架，轻盈自然光"},
+     "prompt_cn_tpl": "{subcategory}套装完整平铺展示，上衣与下装平行摆放展示整套配色与比例关系，浅灰或浅蓝棉布背景，45度斜角构图，商品完整居中，无人体无衣架，均匀柔光，展示套装整体协调感"},
     {"name": "平铺卖点", "preserve": "strict", "aspect_ratio": "1:1",
-     "prompt_cn_tpl": "{subcategory}正面平铺特写，强调核心设计亮点（拼接结构/印花分布/袖型/领型），干净白色背景，明亮均匀光，无人体无衣架，清晰呈现工艺细节"},
+     "prompt_cn_tpl": "{subcategory}设计亮点平铺特写，纯白背景，明亮均匀影棚光，聚焦最有特色的设计元素（印花分布/版型廓形/领型/袖型），商品正面居中，无人体无衣架，高清细节全部清晰呈现"},
 ]
 
-# 挂拍楼层模板（plan B，全部无人物）
+# 挂拍楼层模板（plan B，全部无人物）— 每张场景差异化
 _HANGER_FLOORS = [
     {"name": "挂拍正面", "preserve": "strict", "aspect_ratio": "1:1",
-     "prompt_cn_tpl": "{subcategory}挂拍正面，悬挂在简洁木质或白色金属衣架上，纯白或极浅灰背景，正面完整展示廓形/版型/下摆长度，自然悬垂，无人体无手部，均匀柔光，电商标准产品图"},
+     "prompt_cn_tpl": "{subcategory}挂拍正面，简洁木质或白色金属衣架，纯白或极浅灰背景，正面完整展示廓形/版型/下摆长度，自然悬垂无褶皱，无人体无手部，均匀柔光，电商标准产品主图"},
     {"name": "挂拍侧面", "preserve": "strict", "aspect_ratio": "1:1",
-     "prompt_cn_tpl": "{subcategory}挂拍侧45度，悬挂在衣架上，浅灰背景，展示侧面廓形/衣身厚度/下摆弧度，无人体无手部，自然悬垂，轻柔侧光"},
+     "prompt_cn_tpl": "{subcategory}挂拍侧45度，悬挂在衣架上，浅灰背景，展示侧面廓形/衣身厚度/下摆弧度，无人体无手部，自然悬垂，单侧柔光，突出版型立体感"},
     {"name": "挂拍细节", "preserve": "strict", "aspect_ratio": "1:1",
-     "prompt_cn_tpl": "{subcategory}挂拍状态下的局部特写，聚焦最有辨识度的工艺细节（领口/袖型/印花/纽扣/裤脚任选一），干净浅色背景，微距感，无人体，精致质感"},
+     "prompt_cn_tpl": "{subcategory}挂拍局部特写，铺在浅色背景前聚焦最有辨识度的工艺细节（领口/袖型/印花/纽扣/裤脚任选一），微距感，无人体，精致质感"},
     {"name": "挂拍全身", "preserve": "strict", "aspect_ratio": "1:1",
-     "prompt_cn_tpl": "{subcategory}挂拍远景全身展示，展示完整套装比例与整体搭配效果，极简白色或浅灰背景，从上到下完整呈现，无人体，均匀光"},
+     "prompt_cn_tpl": "{subcategory}挂拍远景全身展示，完整套装比例与整体搭配效果，极简白色或浅灰背景，上到下完整呈现，无人体，均匀光，突出版型比例"},
     {"name": "挂拍场景", "preserve": "strict", "aspect_ratio": "1:1",
-     "prompt_cn_tpl": "{subcategory}挂拍氛围图，悬挂在木质衣帽钩或原木衣架杆上，背景为浅色木墙或白色砖墙，旁边搭配少量生活道具（绿植/篮筐/木板），自然光，温馨居家感，无人体"},
+     "prompt_cn_tpl": "{subcategory}挂拍居家氛围图，悬挂在木质衣帽钩或原木衣架杆上，背景为浅色木墙或白色砖墙，旁边点缀少量生活道具（绿植/藤编篮筐/木质托盘），自然光，温馨居家感，无人体"},
 ]
 
 # 向后兼容别名（旧代码引用保留）
 FLATLAY_ONLY_FLOORS = _FLATLAY_FLOORS
 
 
-def _build_flatlay_prompt_en_section(floor_name: str) -> str:
-    """为平铺/挂拍楼层生成英文 shot-type 指令（完全无人物）。"""
-    no_human = "NO HUMAN FIGURES — no person, no model, no body parts, no hands anywhere in the frame."
-    if "挂拍" in floor_name:
-        shot = (
-            "SHOT TYPE: Hanger shot. Garment hung on a simple wooden or white metal hanger. "
-            "Pure white or very light gray background. Front-facing or slight angle, natural drape. "
-            "Full silhouette and hem length visible. Clean, minimal, premium product photography."
-        )
-    else:
-        shot = (
-            "SHOT TYPE: Flat-lay product photography. Garment laid completely flat face-up on a "
-            "clean light-colored marble or natural wood surface. Top-down or slightly angled camera. "
-            "Natural soft light. Full garment visible, neat layout showing silhouette and fabric texture."
-        )
-    return f"{no_human} {shot}"
+# 平铺/挂拍各楼层专属英文场景描述（用于 _build_flatlay_image_prompt_en）
+_FLATLAY_SCENE_EN = {
+    "平铺主图": (
+        "SHOT: Overhead flat-lay hero shot. Garment laid completely flat, face-up, centered on a pure white or cream-white seamless background. "
+        "Camera directly above (90°). Full garment visible — entire silhouette, hem, collar, and print. "
+        "Soft, even, diffused studio light. No hard shadows. Clean minimal presentation."
+    ),
+    "平铺细节": (
+        "SHOT: Macro flat-lay close-up. Garment section laid on a natural off-white linen or cotton fabric surface. "
+        "Camera above, slightly angled. Tight crop on the most distinctive detail: print pattern, collar stitching, cuff, or fabric weave. "
+        "Generous negative space around the detail. Soft side light for gentle texture depth. No hard shadows."
+    ),
+    "平铺场景": (
+        "SHOT: Lifestyle flat-lay. Garment laid flat on a light natural wood surface (pale oak or birch). "
+        "2–3 small props placed BESIDE the garment without covering it: choose ONE set — (a) small dried flower bouquet + pebble, "
+        "(b) tiny ceramic cup + sprig of eucalyptus, or (c) miniature potted succulent + linen ribbon. "
+        "Props are clearly smaller than the garment. Diagonal composition. Camera 90° overhead. Warm soft window light from one side."
+    ),
+    "平铺叠搭": (
+        "SHOT: Full-outfit flat-lay. Top and bottom garments laid flat side by side or slightly overlapping to show the complete set's color coordination and proportions. "
+        "Light gray or pale blue cotton/linen background. Camera at 45° angle overhead for slight perspective. "
+        "Full set visible. Even soft studio light. Composition emphasizes the outfit relationship."
+    ),
+    "平铺卖点": (
+        "SHOT: Design-feature flat-lay close-up. Garment laid flat on pure white background. "
+        "Bright, even studio lighting. Camera overhead. Frame tightly on the most visually distinctive design element: "
+        "print distribution, silhouette outline, collar shape, or sleeve construction. "
+        "Every design detail razor-sharp and fully visible."
+    ),
+    "挂拍正面": (
+        "SHOT: Front hanger shot. Garment hung on a simple wooden or white metal hanger. "
+        "Pure white or very light gray seamless background. Camera straight-on at garment level. "
+        "Full garment visible — complete silhouette, hem length, collar, all prints. Natural drape, no wrinkles. "
+        "Even soft frontal lighting. Standard e-commerce product white background."
+    ),
+    "挂拍侧面": (
+        "SHOT: Side-angle hanger shot. Garment hung on hanger, rotated 45° to camera. "
+        "Light gray background. Shows garment depth, fabric body, and hem arc from the side. "
+        "Natural drape. Soft side lighting to reveal garment thickness and structure."
+    ),
+    "挂拍细节": (
+        "SHOT: Hanger close-up detail. Camera zoomed in on the single most distinctive construction detail "
+        "(collar, cuff, print section, button, or pant hem) while garment hangs. "
+        "Clean pale background. Macro-style crop. Soft diffused light. Sharp clarity on fabric texture and stitching."
+    ),
+    "挂拍全身": (
+        "SHOT: Full-length hanger shot. Full outfit (top + bottom if applicable) hung and visible from top to bottom. "
+        "Pure white or very light gray background. Camera pulls back to show complete proportions. "
+        "Even studio lighting. Entire hem and collar visible."
+    ),
+    "挂拍场景": (
+        "SHOT: Lifestyle hanger shot. Garment hung on a wooden wall hook or natural wood clothing rail. "
+        "Background: light wood-panel wall or white brick wall. "
+        "1–2 small props placed nearby (small potted plant, woven basket, or wooden tray) — none blocking the garment. "
+        "Natural daylight from the side. Warm, clean home atmosphere."
+    ),
+}
 
 
 def _build_flatlay_only_floors(info: dict, floors_count: int, plan_id: str = "A") -> list[dict]:
@@ -529,36 +570,78 @@ def _hero_prompt_slot(floor_prompt_cn: str) -> str:
 
 
 def _build_flatlay_image_prompt_en(floor_name: str, info: dict, preserve: str, retry_feedback: str) -> str:
-    """平铺/挂拍楼层专用 English prompt — 完全无人物，纯商品展示。"""
-    instr = _PRESERVE_INSTRUCTIONS.get(preserve, _PRESERVE_INSTRUCTIONS["strict"])
-    feedback = f" IMPORTANT FIX FROM PREVIOUS ATTEMPT: {retry_feedback}" if retry_feedback else ""
+    """平铺/挂拍楼层专用 English prompt — 完全无人物，纯商品展示。
+    使用 GPT Image 2 推荐的 Change/Preserve/Constraints 模式强锁服装细节。
+    """
+    feedback = f"\n\nIMPORTANT FIX FROM PREVIOUS ATTEMPT: {retry_feedback}" if retry_feedback else ""
     subcategory = info.get("subcategory") or info.get("name") or "garment"
-    facts: list[str] = []
-    material = info.get("material_guess", "")
-    if material:
-        facts.append(f"MATERIAL: {material}")
+
+    # ── 1. 服装细节锁定列表（Preserve 块）──────────────────────────────
+    preserve_details: list[str] = []
     main_color = info.get("main_color", "")
     if main_color:
-        facts.append(f"MAIN COLOR: {main_color}")
+        preserve_details.append(f"main color: {main_color}")
     accent = info.get("accent_colors") or []
     if accent:
-        facts.append(f"ACCENT COLORS: {', '.join(accent)}")
+        preserve_details.append(f"accent colors: {', '.join(accent)}")
+    material = info.get("material_guess", "")
+    if material:
+        preserve_details.append(f"fabric/material: {material}")
     design = info.get("design_details") or []
-    if design:
-        facts.append("DESIGN DETAILS (preserve all): " + "; ".join(str(d) for d in design[:4]))
-    language_hint = info.get("language", "中文")
-    output_language = "English" if language_hint == "英文" else "Chinese"
-    facts.append(f"OUTPUT LANGUAGE: {output_language}. Do not render any text in the image.")
-    facts_block = ("\n\nFACTS:\n- " + "\n- ".join(facts)) if facts else ""
-    shot_instr = _build_flatlay_prompt_en_section(floor_name)
+    for d in design[:6]:
+        preserve_details.append(str(d))
+
+    preserve_block = (
+        "PRESERVE — MUST NOT CHANGE (match reference image exactly):\n"
+        "- Garment silhouette and cut (collar shape, sleeve type, hem length and shape, waist line)\n"
+        "- Every print, pattern, motif: exact colors, scale, placement, and density on the fabric\n"
+        "- All construction details: buttons, stitching, cuffs, hems, pockets, waistband, any trims\n"
+        "- Fabric texture and weight appearance\n"
+    )
+    if preserve_details:
+        preserve_block += "- Specific details from this SKU: " + "; ".join(preserve_details) + "\n"
+    preserve_block += (
+        "Do NOT redesign, simplify, stylize, or alter any part of the garment. "
+        "The garment in the output must be IDENTICAL to the reference — only the surface, background, props, and lighting change."
+    )
+
+    # ── 2. 场景描述（Change 块）——每张楼层各不相同 ───────────────────────
+    scene_en = _FLATLAY_SCENE_EN.get(floor_name, "")
+    if not scene_en:
+        # fallback: generic
+        if "挂拍" in floor_name:
+            scene_en = (
+                "SHOT: Hanger shot. Garment hung on a simple wooden or white metal hanger. "
+                "Pure white or very light gray background. Natural drape. Even soft studio light."
+            )
+        else:
+            scene_en = (
+                "SHOT: Flat-lay. Garment laid completely flat face-up on a clean light surface. "
+                "Camera overhead. Natural soft light. Full garment visible."
+            )
+
+    # ── 3. Constraints 块 ─────────────────────────────────────────────
+    constraints = (
+        "CONSTRAINTS:\n"
+        "- NO human figures, NO body parts, NO hands, NO face anywhere in the frame\n"
+        "- NO clothing hanger or mannequin visible in flat-lay shots\n"
+        "- NO readable text, labels, badges, watermarks, or typography rendered in the image\n"
+        "- NO extra props beyond what is specified in the shot description above\n"
+        "- NO distortion, warping, or AI artifacts on the garment\n"
+        "- Garment must be clean, wrinkle-free, and neatly arranged"
+    )
+
     return (
-        f"E-commerce product image for a {subcategory} garment, based on the REFERENCE garment shown in the uploaded image(s). "
-        f"{instr}{_CLARITY_INSTRUCTION}{feedback} "
-        f"{shot_instr}"
-        f"{facts_block}\n\n"
-        f"Layout brief: {floor_name} — clean product photography of the {subcategory}. "
-        f"Studio quality, soft natural lighting, commercial product photography, premium clean presentation. "
-        f"Do NOT render any readable text, labels, badges, or typography in the image."
+        f"E-commerce product photography for a {subcategory} kidswear garment. "
+        f"Generate a clean, commercial product image based on the REFERENCE garment in the uploaded image(s).\n\n"
+        f"{preserve_block}\n\n"
+        f"CHANGE (only these elements):\n"
+        f"{scene_en}\n\n"
+        f"{constraints}"
+        f"{feedback}\n\n"
+        f"{_CLARITY_INSTRUCTION} "
+        f"Studio quality, premium commercial e-commerce photography. "
+        f"Do NOT render any readable text in the image."
     )
 
 

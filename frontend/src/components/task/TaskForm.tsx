@@ -79,7 +79,7 @@ export function TaskForm({ defaultType = "detail", onCreated }: Props) {
     if (!productName.trim()) return toast.warning("请填写商品名称");
     if (files.length === 0) return toast.warning("至少上传 1 张商品图");
     if (type === "replica" && refFiles.length === 0) return toast.warning("复刻任务必须上传至少 1 张参考图");
-    if (type === "hero" && refFiles.length === 0) return toast.warning("主图任务请上传 1 张参考模板图");
+    if (type === "hero" && heroFlatlayMode !== "only" && refFiles.length === 0) return toast.warning("主图任务请上传 1 张参考模板图");
     submittingRef.current = true;
     setLoading(true);
     try {
@@ -335,7 +335,7 @@ export function TaskForm({ defaultType = "detail", onCreated }: Props) {
             </Field>
           </div>
 
-          <Field label={type === "replica" ? "参考图(复刻必填)" : type === "hero" ? "参考模板图(主图必填)" : "参考图(选填)"}>
+          <Field label={type === "replica" ? "参考图(复刻必填)" : type === "hero" ? (heroFlatlayMode === "only" ? "参考模板图(选填)" : "参考模板图(主图必填)") : "参考图(选填)"}>
             <div
               onClick={() => refRef.current?.click()}
               onDragOver={(e) => e.preventDefault()}
@@ -352,7 +352,7 @@ export function TaskForm({ defaultType = "detail", onCreated }: Props) {
             </div>
             <div className="flex items-center justify-between mt-2">
               <div className="text-[11px] text-neutral-500">已上传 {refFiles.length} / 5 张</div>
-              <div className="text-[10px] text-neutral-400">{type === "hero" ? "上传想参考的爆款主图,AI 会先拆模板" : "≤20MB,建议上传历史转化效果好的详情页"}</div>
+              <div className="text-[10px] text-neutral-400">{type === "hero" ? (heroFlatlayMode === "only" ? "可选，不上传则纯 AI 平铺构图" : "上传想参考的爆款主图,AI 会先拆模板") : "≤20MB,建议上传历史转化效果好的详情页"}</div>
             </div>
             {refFiles.length > 0 && (
               <div className="mt-2 flex flex-wrap gap-2">
@@ -385,7 +385,7 @@ export function TaskForm({ defaultType = "detail", onCreated }: Props) {
           制作{typeLabel}方案
         </button>
         <div className="text-center text-[11px] text-neutral-400 mt-1.5">
-          {type === "hero" ? "提交后 AI 会按参考图布局生成,只引导你确认图上文字和文字样式" : "提交后 AI 会反推商品信息,并引导你完善 → 输出 3 套方案供选择"}
+          {type === "hero" ? (heroFlatlayMode === "only" ? "提交后 AI 直接生成平铺+挂拍商品图，无需参考模板" : "提交后 AI 会按参考图布局生成,只引导你确认图上文字和文字样式") : "提交后 AI 会反推商品信息,并引导你完善 → 输出 3 套方案供选择"}
         </div>
       </div>
     </div>

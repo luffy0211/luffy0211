@@ -451,6 +451,15 @@ async def check_readiness(task_id: int) -> dict:
     if not task:
         return {"ready": False, "missing": [{"field": "task", "question": "任务不存在"}]}
     settings = json.loads(task.settings or "{}")
+    # 平铺模式：无需面料/尺码/人群，直接就绪
+    if task.type == "hero" and settings.get("hero_flatlay_mode") == "only":
+        return {
+            "ready": True,
+            "completeness": 95,
+            "confirmed": {"模式": "平铺/挂拍，全部无人物"},
+            "missing": [],
+            "suggestion": "直接生成平铺图，无需补充更多信息",
+        }
     history = _load_history(task_id, limit=40)
     user_text = "\n".join(m["content"] for m in history if m["role"] == "user")
     if task.type == "hero" and settings.get("hero_mode") == "template_reference":
@@ -647,6 +656,24 @@ async def kickoff_intro(task_id: int) -> str:
     logger.info("[agent:T%d] kickoff_intro: type=%s", task_id, task.type)
     info = task.product_info or "{}"
     settings = json.loads(task.settings or "{}")
+
+    # 平铺模式：直接给出简洁引导，不问面料/尺码
+    if task.type == "hero" and settings.get("hero_flatlay_mode") == "only":
+        info_obj = json.loads(info or "{}")
+        subcategory = info_obj.get("subcategory") or info_obj.get("category") or "童装商品"
+        lines = [
+            f"我看完商品图了，这是一款**{subcategory}**。",
+            "",
+            "平铺图模式下不需要模特，AI 会生成两种风格供选择：",
+            "- **方案A「全平铺图」** — 俯拍铺陈，展示廓形/印花/面料，适合淘宝/抖店主图",
+            "- **方案B「全挂拍图」** — 衣架悬挂，展示版型垂坠感",
+            "",
+            "点击「生成方案」，选 A 或 B 即可开始出图，无需填写更多信息。",
+        ]
+        text = "\n".join(lines)
+        _save_message(task_id, "assistant", text)
+        return text
+
     ref_analysis = settings.get("reference_analysis") or {}
     hero_template = ref_analysis.get("hero_template") if isinstance(ref_analysis, dict) else None
     if task.type == "hero" and settings.get("hero_mode") == "template_reference" and hero_template:
