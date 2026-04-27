@@ -48,6 +48,32 @@ export function AgentChat({ task, onTaskUpdate, onStartGenerate }: Props) {
   const plans: Plan[] = task.plans?.plans || [];
   const locked = task.status === "confirmed" || task.status === "generating" || task.status === "done";
   const isTemplateHero = task.type === "hero" && task.settings?.hero_mode === "template_reference";
+  const isFlatlayMode = task.type === "hero" && (task.settings as any)?.hero_flatlay_mode === "only";
+
+  // 平铺模式：后端已自动确认方案，前端自动触发 planFloors + startGeneration
+  const autoStartedRef = useRef(false);
+  useEffect(() => {
+    if (!isFlatlayMode) return;
+    if (task.status !== "confirmed" || !task.plan_selected) return;
+    if (task.floors && task.floors.length > 0) return; // 已有楼层，不重复触发
+    if (autoStartedRef.current) return;
+    autoStartedRef.current = true;
+    (async () => {
+      try {
+        const count = (task.settings as any)?.floors_count || 5;
+        await api.planFloors(task.id, count);
+        await onTaskUpdate();
+        await api.startGeneration(task.id);
+        await onTaskUpdate();
+      } catch (e: any) {
+        toast.error("启动生成失败: " + (e instanceof api.ApiError ? e.friendly : e.message), {
+          description: '可点右侧「开始生成」按钮重试',
+        });
+        autoStartedRef.current = false;
+      }
+    })();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [task.id, task.status, task.plan_selected]);
 
   async function runGeneratePlans(requirements: string) {
     setPlanning(true);
@@ -209,7 +235,7 @@ export function AgentChat({ task, onTaskUpdate, onStartGenerate }: Props) {
           </AiBubble>
         )}
 
-        {plans.length > 0 && (
+        {plans.length > 0 && !isFlatlayMode && (
           <div className="space-y-2 pt-2">
             <SuggestionCards bundle={task.plans?.dynamic_suggestions} />
             <div className="text-xs font-semibold text-neutral-600">{isTemplateHero ? "选择主图文字方案:" : "🎨 选择方案:"}</div>
