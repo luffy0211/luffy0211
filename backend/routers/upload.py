@@ -16,7 +16,7 @@ ALLOWED_MIME_PREFIXES = ("image/",)
 @router.post("/upload")
 async def upload_file(
     file: UploadFile = File(...),
-    category: str = Query("skus", pattern="^(skus|models|backgrounds|dance)$"),
+    category: str = Query("skus", pattern="^(skus|models|backgrounds|dance|flatlays)$"),
 ):
     """Upload an image and return its serveable URL path."""
     content = await file.read()
