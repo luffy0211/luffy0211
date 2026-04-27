@@ -21,16 +21,15 @@ export function TaskForm({ defaultType = "detail", onCreated }: Props) {
   const [productInfo, setProductInfo] = useState("");
   const [designReq, setDesignReq] = useState("");
   const [floorsCount, setFloorsCount] = useState(type === "hero" ? 5 : 6);
-  const [aspect, setAspect] = useState("智能规划");
-  const [resolution, setResolution] = useState("高清");
-  const [language, setLanguage] = useState("中文");
+  const [aspect, setAspect] = useState(type === "hero" ? "1:1" : "智能规划");
+  const [resolution, setResolution] = useState("标准");
   const [platform, setPlatform] = useState("淘宝");
   const [heroSellingPoints, setHeroSellingPoints] = useState("");
   const [heroFirstImageStyle, setHeroFirstImageStyle] = useState("白底商品图");
   const [heroModelRequirement, setHeroModelRequirement] = useState("自动");
   const [heroTextLevel, setHeroTextLevel] = useState("少量短句");
   const [heroVisualTaboo, setHeroVisualTaboo] = useState("");
-  const [heroFlatlayMode, setHeroFlatlayMode] = useState<"none" | "only">("none");
+  const [heroFlatlayMode, setHeroFlatlayMode] = useState<"none" | "flatlay" | "hanger">("none");
   const [files, setFiles] = useState<File[]>([]);
   const [refFiles, setRefFiles] = useState<File[]>([]);
   const [modelProfiles, setModelProfiles] = useState<ModelProfile[]>([]);
@@ -79,7 +78,7 @@ export function TaskForm({ defaultType = "detail", onCreated }: Props) {
     if (!productName.trim()) return toast.warning("请填写商品名称");
     if (files.length === 0) return toast.warning("至少上传 1 张商品图");
     if (type === "replica" && refFiles.length === 0) return toast.warning("复刻任务必须上传至少 1 张参考图");
-    if (type === "hero" && heroFlatlayMode !== "only" && refFiles.length === 0) return toast.warning("主图任务请上传 1 张参考模板图");
+    if (type === "hero" && heroFlatlayMode === "none" && refFiles.length === 0) return toast.warning("主图任务请上传 1 张参考模板图");
     submittingRef.current = true;
     setLoading(true);
     try {
@@ -96,7 +95,10 @@ export function TaskForm({ defaultType = "detail", onCreated }: Props) {
       const selectedModelId: number | null | undefined = modelMode === "none" ? null : modelMode === "auto" ? undefined : Number(modelMode);
       const heroSettings = type === "hero" ? {
         hero_mode: "template_reference",
-        ...(heroFlatlayMode === "only" ? { hero_flatlay_mode: "only" } : {}),
+        ...(heroFlatlayMode !== "none" ? {
+          hero_flatlay_mode: "only",
+          hero_flatlay_plan: heroFlatlayMode === "hanger" ? "B" : "A",
+        } : {}),
       } : {};
       const task = await api.createTask({
         type,
@@ -108,7 +110,7 @@ export function TaskForm({ defaultType = "detail", onCreated }: Props) {
           floors_count: floorsCount,
           aspect_ratio: aspect === "智能规划" ? "" : aspect,
           resolution,
-          language,
+          language: "中文",
           platform,
           extra: designReq,
           product_info: productInfo,
@@ -249,7 +251,7 @@ export function TaskForm({ defaultType = "detail", onCreated }: Props) {
 
           <Field label="模特 / 图片风格">
             <div className="space-y-3 rounded-xl border border-[rgba(65,88,208,0.22)] bg-[#f7f8ff] p-3">
-              <div className={`grid gap-2 ${type === "hero" ? "grid-cols-3" : "grid-cols-2"}`}>
+              <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
                   onClick={() => { setModelMode("auto"); setHeroFlatlayMode("none"); }}
@@ -267,18 +269,28 @@ export function TaskForm({ defaultType = "detail", onCreated }: Props) {
                   <div className="mt-1 text-[11px] text-neutral-500">保留原图人物或由 AI 自然生成</div>
                 </button>
                 {type === "hero" && (
-                  <button
-                    type="button"
-                    onClick={() => { setHeroFlatlayMode("only"); setModelMode("none"); }}
-                    className={`rounded-xl border p-3 text-left transition ${heroFlatlayMode === "only" ? "border-[#756aff] bg-white shadow-sm" : "border-[rgba(65,88,208,0.14)] bg-white/60 hover:bg-white"}`}
-                  >
-                    <div className="text-sm font-semibold text-neutral-800">仅平铺图</div>
-                    <div className="mt-1 text-[11px] text-neutral-500">平铺+挂拍，全部无人物</div>
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => { setHeroFlatlayMode("flatlay"); setModelMode("none"); }}
+                      className={`rounded-xl border p-3 text-left transition ${heroFlatlayMode === "flatlay" ? "border-[#756aff] bg-white shadow-sm" : "border-[rgba(65,88,208,0.14)] bg-white/60 hover:bg-white"}`}
+                    >
+                      <div className="text-sm font-semibold text-neutral-800">平铺图</div>
+                      <div className="mt-1 text-[11px] text-neutral-500">正上方俯拍平铺，全部无人物</div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => { setHeroFlatlayMode("hanger"); setModelMode("none"); }}
+                      className={`rounded-xl border p-3 text-left transition ${heroFlatlayMode === "hanger" ? "border-[#756aff] bg-white shadow-sm" : "border-[rgba(65,88,208,0.14)] bg-white/60 hover:bg-white"}`}
+                    >
+                      <div className="text-sm font-semibold text-neutral-800">挂拍图</div>
+                      <div className="mt-1 text-[11px] text-neutral-500">自然垂挂展示，全部无人物</div>
+                    </button>
+                  </>
                 )}
               </div>
 
-              {heroFlatlayMode !== "only" && (
+              {heroFlatlayMode === "none" && (
                 <>
                   {modelProfiles.length > 0 ? (
                     <div className="grid grid-cols-2 gap-2">
@@ -322,20 +334,17 @@ export function TaskForm({ defaultType = "detail", onCreated }: Props) {
               <Select value={String(floorsCount)} onChange={(v) => setFloorsCount(Number(v))} options={["3","4","5","6","7","8","10"]} />
             </Field>
             <Field label="图片比例">
-              <Select value={aspect} onChange={setAspect} options={["智能规划","9:16","3:4","1:1","4:3","16:9"]} />
+              <Select value={aspect} onChange={setAspect} options={type === "hero" ? ["1:1","3:4","4:3","9:16","16:9","智能规划"] : ["智能规划","9:16","3:4","1:1","4:3","16:9"]} />
             </Field>
             <Field label="图片分辨率">
               <Select value={resolution} onChange={setResolution} options={["标准","高清"]} suffix={resolution==="高清"?"更清晰":"更快"} />
-            </Field>
-            <Field label="语言">
-              <Select value={language} onChange={setLanguage} options={["中文","英文"]} />
             </Field>
             <Field label="平台类型">
               <Select value={platform} onChange={setPlatform} options={["淘宝","天猫","抖店","拼多多","京东","小红书","TikTok"]} />
             </Field>
           </div>
 
-          <Field label={type === "replica" ? "参考图(复刻必填)" : type === "hero" ? (heroFlatlayMode === "only" ? "参考模板图(选填)" : "参考模板图(主图必填)") : "参考图(选填)"}>
+          <Field label={type === "replica" ? "参考图(复刻必填)" : type === "hero" ? (heroFlatlayMode !== "none" ? "参考模板图(选填)" : "参考模板图(主图必填)") : "参考图(选填)"}>
             <div
               onClick={() => refRef.current?.click()}
               onDragOver={(e) => e.preventDefault()}
@@ -352,7 +361,7 @@ export function TaskForm({ defaultType = "detail", onCreated }: Props) {
             </div>
             <div className="flex items-center justify-between mt-2">
               <div className="text-[11px] text-neutral-500">已上传 {refFiles.length} / 5 张</div>
-              <div className="text-[10px] text-neutral-400">{type === "hero" ? (heroFlatlayMode === "only" ? "可选，不上传则纯 AI 平铺构图" : "上传想参考的爆款主图,AI 会先拆模板") : "≤20MB,建议上传历史转化效果好的详情页"}</div>
+              <div className="text-[10px] text-neutral-400">{type === "hero" ? (heroFlatlayMode !== "none" ? "可选，不上传则纯 AI 构图" : "上传想参考的爆款主图,AI 会先拆模板") : "≤20MB,建议上传历史转化效果好的详情页"}</div>
             </div>
             {refFiles.length > 0 && (
               <div className="mt-2 flex flex-wrap gap-2">
@@ -385,7 +394,7 @@ export function TaskForm({ defaultType = "detail", onCreated }: Props) {
           制作{typeLabel}方案
         </button>
         <div className="text-center text-[11px] text-neutral-400 mt-1.5">
-          {type === "hero" ? (heroFlatlayMode === "only" ? "提交后 AI 直接生成平铺+挂拍商品图，无需参考模板" : "提交后 AI 会按参考图布局生成,只引导你确认图上文字和文字样式") : "提交后 AI 会反推商品信息,并引导你完善 → 输出 3 套方案供选择"}
+          {type !== "hero" ? "提交后 AI 会反推商品信息,并引导你完善 → 输出 3 套方案供选择" : heroFlatlayMode === "flatlay" ? "提交后 AI 直接生成平铺商品图，无需参考模板" : heroFlatlayMode === "hanger" ? "提交后 AI 直接生成挂拍商品图，无需参考模板" : "提交后 AI 会按参考图布局生成,只引导你确认图上文字和文字样式"}
         </div>
       </div>
     </div>

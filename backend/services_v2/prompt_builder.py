@@ -124,7 +124,8 @@ def _fmt(tpl: str, info: dict[str, Any]) -> str:
 
 def build_floor_prompts(task_type: str, info: dict, plan: dict, floors_count: int = 6) -> list[dict]:
     if task_type == "hero" and (info.get("hero_flatlay_mode") or "none") == "only":
-        return _build_flatlay_only_floors(info, floors_count, plan_id=plan.get("id", "A"))
+        plan_id = info.get("hero_flatlay_plan") or plan.get("id") or "A"
+        return _build_flatlay_only_floors(info, floors_count, plan_id=plan_id)
     templates = HERO_FLOORS if task_type == "hero" else DETAIL_FLOORS
     templates = templates[:floors_count]
     style_hint = plan.get("style_desc", "")
