@@ -54,19 +54,36 @@ HERO_FLOORS = [
 ]
 
 
-# 平铺/挂拍楼层模板（仅 hero_flatlay_mode="only" 时使用，全部无人物）
-FLATLAY_ONLY_FLOORS = [
+# 平铺楼层模板（plan A，全部无人物无衣架）
+_FLATLAY_FLOORS = [
     {"name": "平铺主图", "preserve": "strict", "aspect_ratio": "1:1",
-     "prompt_cn_tpl": "{subcategory}整件正面平铺展示，铺在干净浅色大理石或木质桌面，俯视或低角度构图，完整居中，不出现任何人体手部或衣架，展示完整廓形版型花型面料纹理，轻柔自然光，极简大留白背景"},
-    {"name": "挂拍正面", "preserve": "strict", "aspect_ratio": "1:1",
-     "prompt_cn_tpl": "{subcategory}挂拍正面展示，悬挂在简洁木质或白色金属衣架上，纯白或极浅灰背景，不出现任何人体或手部，正面完整展示廓形和下摆长度，自然悬垂"},
+     "prompt_cn_tpl": "{subcategory}整件正面平铺，铺在干净浅色大理石或木质桌面上，俯拍或低角度，商品完整居中，廓形/版型/印花/面料纹理全部可见，无人体无手部无衣架，轻柔自然光，极简大留白背景，电商产品摄影"},
     {"name": "平铺细节", "preserve": "strict", "aspect_ratio": "1:1",
-     "prompt_cn_tpl": "{subcategory}局部细节平铺特写，聚焦领口袖口下摆或面料纹理中最有辨识度的一处工艺细节，干净浅色背景，大留白，无人体无衣架"},
-    {"name": "挂拍侧面", "preserve": "strict", "aspect_ratio": "1:1",
-     "prompt_cn_tpl": "{subcategory}挂拍侧45度展示，悬挂在衣架上，浅灰背景，不出现任何人体或手部，展示侧面廓形下摆弧度和衣身厚度"},
+     "prompt_cn_tpl": "{subcategory}局部特写平铺，聚焦最有辨识度的一处工艺或印花细节（领口/袖口/下摆/面料纹理任选一），干净浅色背景，超大留白，无人体无衣架，微距感，精致质感"},
     {"name": "平铺场景", "preserve": "strict", "aspect_ratio": "1:1",
-     "prompt_cn_tpl": "{subcategory}平铺氛围展示，铺在干净自然木质桌面或浅色织物上，旁边搭配少量小道具（干花绿植或轻薄绳织品），俯视角构图，无人体无衣架，营造自然清新生活感"},
+     "prompt_cn_tpl": "{subcategory}平铺氛围图，铺在浅色木质桌面或天然亚麻布上，旁边点缀少量应季小道具（干花/绿植/果实各选一），俯视角构图，无人体无衣架，自然柔光，温馨生活感"},
+    {"name": "平铺叠搭", "preserve": "strict", "aspect_ratio": "1:1",
+     "prompt_cn_tpl": "{subcategory}套装整体平铺叠搭展示，上衣与下装叠放在一起，展示整套穿搭配色，干净浅色背景，俯拍，商品完整可见，无人体无衣架，轻盈自然光"},
+    {"name": "平铺卖点", "preserve": "strict", "aspect_ratio": "1:1",
+     "prompt_cn_tpl": "{subcategory}正面平铺特写，强调核心设计亮点（拼接结构/印花分布/袖型/领型），干净白色背景，明亮均匀光，无人体无衣架，清晰呈现工艺细节"},
 ]
+
+# 挂拍楼层模板（plan B，全部无人物）
+_HANGER_FLOORS = [
+    {"name": "挂拍正面", "preserve": "strict", "aspect_ratio": "1:1",
+     "prompt_cn_tpl": "{subcategory}挂拍正面，悬挂在简洁木质或白色金属衣架上，纯白或极浅灰背景，正面完整展示廓形/版型/下摆长度，自然悬垂，无人体无手部，均匀柔光，电商标准产品图"},
+    {"name": "挂拍侧面", "preserve": "strict", "aspect_ratio": "1:1",
+     "prompt_cn_tpl": "{subcategory}挂拍侧45度，悬挂在衣架上，浅灰背景，展示侧面廓形/衣身厚度/下摆弧度，无人体无手部，自然悬垂，轻柔侧光"},
+    {"name": "挂拍细节", "preserve": "strict", "aspect_ratio": "1:1",
+     "prompt_cn_tpl": "{subcategory}挂拍状态下的局部特写，聚焦最有辨识度的工艺细节（领口/袖型/印花/纽扣/裤脚任选一），干净浅色背景，微距感，无人体，精致质感"},
+    {"name": "挂拍全身", "preserve": "strict", "aspect_ratio": "1:1",
+     "prompt_cn_tpl": "{subcategory}挂拍远景全身展示，展示完整套装比例与整体搭配效果，极简白色或浅灰背景，从上到下完整呈现，无人体，均匀光"},
+    {"name": "挂拍场景", "preserve": "strict", "aspect_ratio": "1:1",
+     "prompt_cn_tpl": "{subcategory}挂拍氛围图，悬挂在木质衣帽钩或原木衣架杆上，背景为浅色木墙或白色砖墙，旁边搭配少量生活道具（绿植/篮筐/木板），自然光，温馨居家感，无人体"},
+]
+
+# 向后兼容别名（旧代码引用保留）
+FLATLAY_ONLY_FLOORS = _FLATLAY_FLOORS
 
 
 def _build_flatlay_prompt_en_section(floor_name: str) -> str:
@@ -87,10 +104,11 @@ def _build_flatlay_prompt_en_section(floor_name: str) -> str:
     return f"{no_human} {shot}"
 
 
-def _build_flatlay_only_floors(info: dict, floors_count: int) -> list[dict]:
-    """仅平铺模式：生成 N 张平铺/挂拍楼层 dict（供 plan_floors 入库用）。"""
+def _build_flatlay_only_floors(info: dict, floors_count: int, plan_id: str = "A") -> list[dict]:
+    """平铺模式：plan_id='A' 全平铺，plan_id='B' 全挂拍。"""
     subcategory = info.get("subcategory") or info.get("name") or "商品"
-    templates = FLATLAY_ONLY_FLOORS[:floors_count]
+    pool = _HANGER_FLOORS if (plan_id or "A").upper() == "B" else _FLATLAY_FLOORS
+    templates = pool[:floors_count]
     results = []
     for i, t in enumerate(templates):
         prompt_cn = t["prompt_cn_tpl"].format(subcategory=subcategory)
@@ -398,7 +416,7 @@ def _fmt(tpl: str, info: dict[str, Any]) -> str:
 
 def build_floor_prompts(task_type: str, info: dict, plan: dict, floors_count: int = 6) -> list[dict]:
     if task_type == "hero" and (info.get("hero_flatlay_mode") or "none") == "only":
-        return _build_flatlay_only_floors(info, floors_count)
+        return _build_flatlay_only_floors(info, floors_count, plan_id=plan.get("id", "A"))
     templates = HERO_FLOORS if task_type == "hero" else DETAIL_FLOORS
     templates = templates[:floors_count]
     style_hint = plan.get("style_desc", "")

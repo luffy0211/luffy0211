@@ -782,6 +782,47 @@ async def generate_plans(task_id: int, user_requirements: str = "") -> dict:
         plans_obj = json.loads(task.plans_json or "{}")
         return {"ready": True, "plans": plans_obj.get("plans", [])}
 
+    # === 平铺模式：直接返回两个硬编码方案，无需 LLM ===
+    settings_tmp = json.loads(task.settings or "{}")
+    if task.type == "hero" and settings_tmp.get("hero_flatlay_mode") == "only":
+        flatlay_plans = {
+            "plans": [
+                {
+                    "id": "A",
+                    "title": "全平铺图",
+                    "subtitle": "俯拍/低角度，纯商品展示",
+                    "style_desc": "商品整件平铺在浅色桌面，俯拍展示廓形、印花与面料，搭配细节和场景氛围图",
+                    "floor_logic": "平铺主图 → 平铺细节特写 → 平铺场景氛围 → 平铺叠搭配色 → 平铺卖点",
+                    "memory_point": "平整干净，一眼看全",
+                    "recommended": True,
+                },
+                {
+                    "id": "B",
+                    "title": "全挂拍图",
+                    "subtitle": "衣架悬挂，展示自然垂坠",
+                    "style_desc": "商品挂在衣架上，正面+侧面展示版型垂坠感，搭配细节特写和居家氛围图",
+                    "floor_logic": "挂拍正面 → 挂拍侧面 → 挂拍细节特写 → 挂拍全身 → 挂拍场景氛围",
+                    "memory_point": "垂坠自然，还原真实穿感",
+                    "recommended": False,
+                },
+            ]
+        }
+        msg_lines = [
+            "好的！平铺模式下二选一：",
+            "",
+            "**方案A「全平铺图」** ⭐推荐 — 俯拍铺陈，展示廓形/印花/面料细节，适合淘宝/抖店商品主图",
+            "**方案B「全挂拍图」** — 衣架悬挂，展示版型垂坠感，适合想突出版型比例的场景",
+            "",
+            "选 A 或 B 即可开始生成。",
+        ]
+        _save_message(task_id, "assistant", "\n".join(msg_lines))
+        with get_session() as s:
+            t = s.get(Task, task_id)
+            t.plans_json = json.dumps(flatlay_plans, ensure_ascii=False)
+            t.status = "planning"
+            s.add(t); s.commit()
+        return {"ready": True, "plans": flatlay_plans["plans"]}
+
     # === 充分性 gate ===
     readiness = await check_readiness(task_id)
     if not readiness.get("ready"):
@@ -976,8 +1017,12 @@ def confirm_plan(task_id: int, plan_id: str) -> Task:
     _save_message(task_id, "user", f"{plan_id.lower()}")
     settings = json.loads(t.settings or "{}")
     ref_analysis = settings.get("reference_analysis") or {}
+    is_flatlay = t.type == "hero" and settings.get("hero_flatlay_mode") == "only"
     is_template_hero = t.type == "hero" and settings.get("hero_mode") == "template_reference" and isinstance(ref_analysis, dict) and ref_analysis.get("hero_template")
-    if is_template_hero:
+    label = "全平铺图" if plan_id.upper() == "A" else "全挂拍图"
+    if is_flatlay:
+        _save_message(task_id, "assistant", f"好的，选择{label}，马上规划楼层开始生成！")
+    elif is_template_hero:
         _save_message(task_id, "assistant", f"已确认方案{plan_id.upper()},正在按参考图布局规划主图文字…")
     else:
         _save_message(task_id, "assistant", f"已确认方案{plan_id.upper()},正在为您规划楼层细节…")
