@@ -271,9 +271,10 @@ def _suggestion_context(task: Task, settings: dict, history: list[dict], plans_o
             k: v for k, v in settings.items()
             if k in (
                 "platform", "floors_count", "language", "extra", "product_info", "reference_analysis",
-                "hero_mode", "hero_selling_points", "hero_first_image_style", "hero_model_requirement",
+                "hero_mode", "hero_flatlay_mode", "hero_selling_points", "hero_first_image_style", "hero_model_requirement",
                 "hero_text_level", "hero_visual_taboo", "hero_template_summary",
             )
+            and not (k == "reference_analysis" and settings.get("hero_flatlay_mode") == "only")
         },
         "recent_history": history[-8:],
     }

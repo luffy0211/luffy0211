@@ -604,7 +604,7 @@ async def generate_all_floors(task_id: int, model: Optional[str] = None) -> dict
             info["platform"] = settings.get("platform")
         if settings.get("language"):
             info["language"] = settings.get("language")
-        if settings.get("reference_analysis"):
+        if settings.get("reference_analysis") and settings.get("hero_flatlay_mode") != "only":
             info["reference_analysis"] = settings.get("reference_analysis")
         for key in ("hero_selling_points", "hero_first_image_style", "hero_model_requirement", "hero_text_level", "hero_visual_taboo", "hero_flatlay_mode"):
             if settings.get(key):
@@ -681,7 +681,7 @@ async def plan_floors(task_id: int, floors_count: int = 6) -> list[Floor]:
         info["platform"] = settings.get("platform", "") or ""
         info["language"] = language
         ref_analysis = settings.get("reference_analysis") or {}
-        if ref_analysis:
+        if ref_analysis and settings.get("hero_flatlay_mode") != "only":
             info["reference_analysis"] = ref_analysis
         for key in ("hero_selling_points", "hero_first_image_style", "hero_model_requirement", "hero_text_level", "hero_visual_taboo", "hero_flatlay_mode"):
             if settings.get(key):
