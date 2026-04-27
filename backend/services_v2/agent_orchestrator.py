@@ -756,6 +756,19 @@ async def chat_stream(task_id: int, user_message: str) -> AsyncIterator[str]:
     logger.info("[agent:T%d] ── chat ── status=%s | user: %s", task_id, task.status, user_message[:80])
     await asyncio.to_thread(_save_message, task_id, "user", user_message)
 
+    # 平铺模式：任何用户消息都不走 LLM 追问，直接出方案（若还没生成）或短回复
+    _settings_now = json.loads(task.settings or "{}")
+    if task.type == "hero" and _settings_now.get("hero_flatlay_mode") == "only":
+        if _should_generate_plans(task):
+            logger.info("[agent:T%d] → 路径: 平铺模式 → 直接生成 A/B 方案", task_id)
+            try:
+                await generate_plans(task_id)
+            except Exception as e:
+                logger.error("[agent:T%d] generate_plans failed (flatlay path): %s", task_id, e)
+                yield "方案生成遇到问题，请稍后重试。"
+        # 方案已存在时静默返回（不追问），AgentChat 的选方案 UI 已在界面上
+        return
+
     if _is_direct_copy_update(task, user_message):
         logger.info("[agent:T%d] → 路径: 文字直更", task_id)
         await asyncio.to_thread(_persist_template_copy, task_id, user_message)
