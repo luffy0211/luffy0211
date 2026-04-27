@@ -2,12 +2,15 @@
 from __future__ import annotations
 
 import json
+import logging
 
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 from services_v2 import agent_orchestrator
+
+logger = logging.getLogger("agent")
 
 router = APIRouter(prefix="/api/agent", tags=["agent"])
 
@@ -44,6 +47,7 @@ async def chat(req: ChatReq):
 
 @router.post("/plan")
 async def plan(req: PlanReq):
+    logger.info("[agent:T%d] POST /plan req=%s", req.task_id, req.requirements[:60] if req.requirements else "")
     try:
         result = await agent_orchestrator.generate_plans(req.task_id, req.requirements)
         # 信息不够,不进方案生成 — 前端根据 ready=false 给出温和提示
@@ -56,6 +60,7 @@ async def plan(req: PlanReq):
 
 @router.post("/confirm")
 async def confirm(req: ConfirmReq):
+    logger.info("[agent:T%d] POST /confirm plan_id=%s", req.task_id, req.plan_id)
     try:
         t = agent_orchestrator.confirm_plan(req.task_id, req.plan_id)
         return {"ok": True, "task_id": t.id, "plan_selected": t.plan_selected, "status": t.status}

@@ -2,8 +2,11 @@
 from __future__ import annotations
 
 import json
+import logging
 import re
 from typing import AsyncIterator, Optional
+
+logger = logging.getLogger("agent")
 
 from sqlmodel import select
 
@@ -641,6 +644,7 @@ async def kickoff_intro(task_id: int) -> str:
     task = _get_task(task_id)
     if not task:
         return ""
+    logger.info("[agent:T%d] kickoff_intro: type=%s", task_id, task.type)
     info = task.product_info or "{}"
     settings = json.loads(task.settings or "{}")
     ref_analysis = settings.get("reference_analysis") or {}
@@ -721,9 +725,11 @@ async def chat_stream(task_id: int, user_message: str) -> AsyncIterator[str]:
         yield f"[错误] 任务 {task_id} 不存在"
         return
 
+    logger.info("[agent:T%d] ── chat ── status=%s | user: %s", task_id, task.status, user_message[:80])
     _save_message(task_id, "user", user_message)
 
     if _is_direct_copy_update(task, user_message):
+        logger.info("[agent:T%d] → 路径: 文字直更", task_id)
         _persist_template_copy(task_id, user_message)
         ack = _template_copy_ack(task_id, user_message)
         _save_message(task_id, "assistant", ack)
@@ -731,12 +737,14 @@ async def chat_stream(task_id: int, user_message: str) -> AsyncIterator[str]:
         return
 
     if _is_template_copy_suggestion_intent(task, user_message):
+        logger.info("[agent:T%d] → 路径: 文字建议生成", task_id)
         text = await _generate_template_copy_suggestions(task_id)
         _save_message(task_id, "assistant", text)
         yield text
         return
 
     if _is_template_generate_intent(task, user_message) and _template_generation_ready(task_id):
+        logger.info("[agent:T%d] → 路径: 模板生成意图 → 自动确认方案", task_id)
         ack = _template_plan_ack()
         _save_message(task_id, "assistant", ack)
         yield ack
@@ -749,6 +757,7 @@ async def chat_stream(task_id: int, user_message: str) -> AsyncIterator[str]:
             _save_template_generation_message(task_id)
         return
 
+    logger.info("[agent:T%d] → 路径: LLM 对话 (history=%d)", task_id, len(_load_history(task_id, limit=20)))
     history = _load_history(task_id, limit=20)
     messages = [{"role": "system", "content": _build_system_prompt(task)}, *history]
 
@@ -758,12 +767,16 @@ async def chat_stream(task_id: int, user_message: str) -> AsyncIterator[str]:
         yield chunk
 
     full = "".join(buf)
+    logger.info("[agent:T%d] ← LLM 回复 (%d chars)", task_id, len(full))
     _save_message(task_id, "assistant", full)
 
     latest_task = _get_task(task_id)
     if not _should_generate_plans(latest_task):
         return
+    logger.info("[agent:T%d] → 检查就绪度…", task_id)
     readiness = await check_readiness(task_id)
+    logger.info("[agent:T%d] ← 就绪度: ready=%s completeness=%s missing=%s",
+                task_id, readiness.get("ready"), readiness.get("completeness"), readiness.get("missing"))
     if readiness.get("ready") and _should_generate_plans(_get_task(task_id)):
         await generate_plans(task_id)
 
@@ -775,8 +788,10 @@ async def generate_plans(task_id: int, user_requirements: str = "") -> dict:
     task = _get_task(task_id)
     if not task:
         raise ValueError(f"任务 {task_id} 不存在")
+    logger.info("[agent:T%d] generate_plans called | status=%s type=%s", task_id, task.status, task.type)
     if task.status != "collecting":
         plans_obj = json.loads(task.plans_json or "{}") if (task.plans_json or "").strip() else {}
+        logger.info("[agent:T%d] generate_plans: 已有方案，跳过 (status=%s)", task_id, task.status)
         return {"ready": bool(plans_obj.get("plans")), "plans": plans_obj.get("plans", [])}
     if (task.plans_json or "").strip():
         plans_obj = json.loads(task.plans_json or "{}")
@@ -785,6 +800,7 @@ async def generate_plans(task_id: int, user_requirements: str = "") -> dict:
     # === 平铺模式：直接返回两个硬编码方案，无需 LLM ===
     settings_tmp = json.loads(task.settings or "{}")
     if task.type == "hero" and settings_tmp.get("hero_flatlay_mode") == "only":
+        logger.info("[agent:T%d] generate_plans: 平铺模式 → 返回硬编码 A/B 方案", task_id)
         flatlay_plans = {
             "plans": [
                 {
@@ -842,10 +858,14 @@ async def generate_plans(task_id: int, user_requirements: str = "") -> dict:
     hero_template = ref_analysis.get("hero_template") if isinstance(ref_analysis, dict) else None
     if task.type == "hero" and hero_template:
         system_prompt = PLAN_HERO_TEMPLATE_PROMPT
+        _prompt_label = "HERO_TEMPLATE"
     elif task.type == "hero" and not use_reference_mode:
         system_prompt = PLAN_HERO_STYLES_PROMPT
+        _prompt_label = "HERO_STYLES"
     else:
         system_prompt = _localize(PLAN_REFERENCE_PROMPT if use_reference_mode else PLAN_3_STYLES_PROMPT, task.type)
+        _prompt_label = "REFERENCE" if use_reference_mode else "3_STYLES"
+    logger.info("[agent:T%d] generate_plans: LLM 调用 prompt=%s platform=%s floors=%s", task_id, _prompt_label, platform, n_floors)
 
     user_blocks = [
         f"商品反推信息(JSON):\n{info_text}",
@@ -865,7 +885,9 @@ async def generate_plans(task_id: int, user_requirements: str = "") -> dict:
     result = await qwen_chat.chat_json(messages, temperature=0.8, max_tokens=3500)
     plans = result.get("plans") if isinstance(result, dict) else None
     if not plans or len(plans) < 2:
+        logger.error("[agent:T%d] generate_plans: 方案生成失败: %s", task_id, str(result)[:200])
         raise RuntimeError(f"方案生成失败: {result}")
+    logger.info("[agent:T%d] generate_plans: 生成成功 → %s", task_id, [p.get("id") for p in plans])
 
     suggestions = await _generate_dynamic_suggestions(
         task,
@@ -1006,6 +1028,7 @@ async def adjust_plans(task_id: int, base_plan_id: str, feedback: str) -> dict:
 
 
 def confirm_plan(task_id: int, plan_id: str) -> Task:
+    logger.info("[agent:T%d] confirm_plan: 选择方案 %s", task_id, plan_id.upper())
     with get_session() as s:
         t = s.get(Task, task_id)
         if not t:
