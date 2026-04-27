@@ -284,6 +284,38 @@ def _build_flatlay_image_prompt_en(floor_name: str, info: dict, preserve: str, r
                 "Camera overhead. Natural soft light. Full garment visible."
             )
 
+    is_set = any(k in subcategory for k in ("套装", "套", "两件"))
+    is_top = any(k in subcategory for k in ("T恤", "衬衫", "上衣", "外套", "卫衣", "Polo", "polo"))
+    is_dress = any(k in subcategory for k in ("连衣裙", "裙"))
+    is_pants = any(k in subcategory for k in ("裤", "短裤", "长裤"))
+    arrangement_lines = [
+        "Garment fills approximately 70% of the frame; keep even negative space on all four sides.",
+        "All fabric panels must lie completely flat — no visible folds, creases, or bunching.",
+    ]
+    if is_set:
+        arrangement_lines.append(
+            "Set layout: place the top garment in the upper-center area and the bottom garment directly below "
+            "with a small gap or very slight overlap to show the complete outfit proportions. "
+            "Both pieces must be fully visible."
+        )
+    elif is_top or is_dress:
+        arrangement_lines.append(
+            "Collar/neckline opened flat and fully visible. "
+            "Both sleeves spread symmetrically left and right at a natural relaxed angle. "
+            "Hem lies flat and straight."
+        )
+    elif is_pants:
+        arrangement_lines.append(
+            "Both legs laid parallel and symmetrically. Waistband flat at the top, "
+            "pant legs straight and even. No twisting or overlapping legs."
+        )
+    else:
+        arrangement_lines.append(
+            "All parts of the garment arranged neatly and symmetrically. "
+            "Any collar or neckline lying flat. Hemline straight."
+        )
+    arrangement_block = "ARRANGEMENT:\n" + "\n".join(f"- {line}" for line in arrangement_lines)
+
     constraints = (
         "CONSTRAINTS:\n"
         "- NO HUMAN FIGURES, no person, NO body parts, NO hands, NO face anywhere in the frame\n"
@@ -298,6 +330,7 @@ def _build_flatlay_image_prompt_en(floor_name: str, info: dict, preserve: str, r
         f"E-commerce product photography for a {subcategory} kidswear garment. "
         f"Generate a clean, commercial product image based on the REFERENCE garment in the uploaded image(s).\n\n"
         f"{preserve_block}\n\n"
+        f"{arrangement_block}\n\n"
         f"CHANGE (only these elements):\n"
         f"{scene_en}\n\n"
         f"{constraints}"

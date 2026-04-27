@@ -54,7 +54,7 @@ HERO_FLOORS = [
 # 平铺楼层模板（plan A，全部无人物无衣架）— 每张场景差异化
 _FLATLAY_FLOORS = [
     {"name": "平铺主图", "preserve": "strict", "aspect_ratio": "1:1",
-     "prompt_cn_tpl": "{subcategory}整件正面平铺居中，纯白或奶油白背景，正上方俯拍，商品完整可见，廓形/版型/印花/面料纹理全部清晰，无人体无手部无衣架，柔和均匀散射光，无硬阴影，电商白底产品主图"},
+     "prompt_cn_tpl": "{subcategory}整件正面平铺居中，纯白或奶油白背景，正上方俯拍，商品占画面70%左右四周留白均匀，商品完整可见，廓形/版型/印花/面料纹理全部清晰，领口平展衣身顺直无褶皱堆叠，无人体无手部无衣架，柔和均匀散射光，无硬阴影，电商白底产品主图"},
     {"name": "平铺细节", "preserve": "strict", "aspect_ratio": "1:1",
      "prompt_cn_tpl": "{subcategory}局部平铺特写，铺在天然米白亚麻布上，微距聚焦最具辨识度的一处细节（领口/印花图案/袖口/面料纹理任选一），大幅留白，无人体无衣架，侧方柔光营造轻微立体感"},
     {"name": "平铺场景", "preserve": "strict", "aspect_ratio": "1:1",
@@ -88,6 +88,8 @@ _FLATLAY_SCENE_EN = {
     "平铺主图": (
         "SHOT: Overhead Flat-lay hero shot. Garment laid completely flat, face-up, centered on a pure white or cream-white seamless background. "
         "Camera directly above (90°). Full garment visible — entire silhouette, hem, collar, and print. "
+        "Garment fills approximately 70% of the frame width; keep even negative space on all four sides. "
+        "Collar/neckline lying flat and fully open. Sleeves spread symmetrically left and right at a natural relaxed angle. "
         "Soft, even, diffused studio light. No hard shadows. Clean minimal presentation."
     ),
     "平铺细节": (

@@ -558,3 +558,64 @@ def test_image_prompt_en_normal_floor_not_affected_by_floor_name_param():
     out = pb.build_image_prompt_en("FLOOR_BRIEF_XYZ", info, preserve="outfit", floor_name="主图 1 · 首图")
     assert "NO HUMAN FIGURES" not in out
     assert "FLOOR_BRIEF_XYZ" in out
+
+
+# ---------- 平铺主图 Prompt 质量强化 ----------
+
+def test_image_prompt_en_flatlay_main_has_frame_fill_hint():
+    """平铺主图英文 prompt 必须包含商品占画面比例指引（防止 AI 生成过小商品）。"""
+    out = pb.build_image_prompt_en("layout brief", {**FLATLAY_INFO}, preserve="strict", floor_name="平铺主图")
+    assert "70%" in out or "fills approximately" in out
+
+
+def test_image_prompt_en_flatlay_main_has_sleeve_symmetry():
+    """平铺主图英文 prompt 必须包含袖子对称指引。"""
+    out = pb.build_image_prompt_en("layout brief", {**FLATLAY_INFO}, preserve="strict", floor_name="平铺主图")
+    assert "symmetr" in out.lower()
+
+
+def test_image_prompt_en_flatlay_main_has_collar_instruction():
+    """平铺主图英文 prompt 必须包含领口/领部平展指引。"""
+    out = pb.build_image_prompt_en("layout brief", {**FLATLAY_INFO}, preserve="strict", floor_name="平铺主图")
+    assert "collar" in out.lower() and "flat" in out.lower()
+
+
+def test_image_prompt_en_flatlay_has_arrangement_section():
+    """平铺楼层英文 prompt 必须包含 ARRANGEMENT 区块。"""
+    out = pb.build_image_prompt_en("layout brief", {**FLATLAY_INFO}, preserve="strict", floor_name="平铺主图")
+    assert "ARRANGEMENT" in out
+
+
+def test_image_prompt_en_flatlay_set_has_outfit_arrangement():
+    """套装平铺 prompt 必须包含上下装分别排布的指引。"""
+    info = {**FLATLAY_INFO, "subcategory": "短袖套装"}
+    out = pb.build_image_prompt_en("layout brief", info, preserve="strict", floor_name="平铺主图")
+    assert "ARRANGEMENT" in out
+    assert "top" in out.lower() and "bottom" in out.lower()
+
+
+def test_image_prompt_en_flatlay_top_has_sleeve_collar_instruction():
+    """T恤/上衣平铺 prompt 必须包含领口平展和袖子对称指引。"""
+    info = {**FLATLAY_INFO, "subcategory": "短袖T恤"}
+    out = pb.build_image_prompt_en("layout brief", info, preserve="strict", floor_name="平铺主图")
+    assert "sleeves" in out.lower() or "sleeve" in out.lower()
+    assert "collar" in out.lower()
+
+
+def test_image_prompt_en_flatlay_pants_has_legs_instruction():
+    """裤子平铺 prompt 必须包含裤腿平行对称指引。"""
+    info = {**FLATLAY_INFO, "subcategory": "长裤"}
+    out = pb.build_image_prompt_en("layout brief", info, preserve="strict", floor_name="平铺主图")
+    assert "leg" in out.lower() or "legs" in out.lower()
+
+
+def test_build_floor_prompts_flatlay_cn_has_frame_fill():
+    """平铺主图中文楼层模板必须包含商品占画面比例约束。"""
+    floors = pb.build_floor_prompts("hero", {**FLATLAY_INFO, "hero_flatlay_mode": "only"}, {}, floors_count=1)
+    assert "70%" in floors[0]["prompt_cn"] or "占画面" in floors[0]["prompt_cn"]
+
+
+def test_build_floor_prompts_flatlay_cn_no_wrinkle():
+    """平铺主图中文楼层模板必须包含无褶皱约束。"""
+    floors = pb.build_floor_prompts("hero", {**FLATLAY_INFO, "hero_flatlay_mode": "only"}, {}, floors_count=1)
+    assert "褶皱" in floors[0]["prompt_cn"] or "堆叠" in floors[0]["prompt_cn"]
