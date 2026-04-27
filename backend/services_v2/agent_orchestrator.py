@@ -658,21 +658,15 @@ async def kickoff_intro(task_id: int) -> str:
     info = task.product_info or "{}"
     settings = json.loads(task.settings or "{}")
 
-    # 平铺模式：直接给出简洁引导，不问面料/尺码
+    # 平铺模式：用户已在表单选定平铺/挂拍，直接自动确认，无需再选 A/B
     if task.type == "hero" and settings.get("hero_flatlay_mode") == "only":
         info_obj = json.loads(info or "{}")
-        subcategory = info_obj.get("subcategory") or info_obj.get("category") or "童装商品"
-        lines = [
-            f"我看完商品图了，这是一款**{subcategory}**。",
-            "",
-            "平铺图模式下不需要模特，AI 会生成两种风格供选择：",
-            "- **方案A「全平铺图」** — 俯拍铺陈，展示廓形/印花/面料，适合淘宝/抖店主图",
-            "- **方案B「全挂拍图」** — 衣架悬挂，展示版型垂坠感",
-            "",
-            "点击「生成方案」，选 A 或 B 即可开始出图，无需填写更多信息。",
-        ]
-        text = "\n".join(lines)
+        subcategory = info_obj.get("subcategory") or info_obj.get("category") or "商品"
+        plan_id = settings.get("hero_flatlay_plan", "A").upper()
+        mode_label = "全挂拍图" if plan_id == "B" else "全平铺图"
+        text = f"商品图已看完，这是一款**{subcategory}**。已选择**{mode_label}**模式，无需模特，正在自动确认方案…"
         _save_message(task_id, "assistant", text)
+        await generate_plans(task_id)
         return text
 
     ref_analysis = settings.get("reference_analysis") or {}
@@ -848,10 +842,12 @@ async def generate_plans(task_id: int, user_requirements: str = "") -> dict:
         plans_obj = json.loads(task.plans_json or "{}")
         return {"ready": True, "plans": plans_obj.get("plans", [])}
 
-    # === 平铺模式：直接返回两个硬编码方案，无需 LLM ===
+    # === 平铺模式：根据表单已选的 hero_flatlay_plan 直接自动确认，跳过 A/B 选择 ===
     settings_tmp = json.loads(task.settings or "{}")
     if task.type == "hero" and settings_tmp.get("hero_flatlay_mode") == "only":
-        logger.info("[agent:T%d] generate_plans: 平铺模式 → 返回硬编码 A/B 方案", task_id)
+        plan_id = settings_tmp.get("hero_flatlay_plan", "A").upper()
+        mode_label = "全挂拍图" if plan_id == "B" else "全平铺图"
+        logger.info("[agent:T%d] generate_plans: 平铺模式 → 自动确认方案%s", task_id, plan_id)
         flatlay_plans = {
             "plans": [
                 {
@@ -861,7 +857,7 @@ async def generate_plans(task_id: int, user_requirements: str = "") -> dict:
                     "style_desc": "商品整件平铺在浅色桌面，俯拍展示廓形、印花与面料，搭配细节和场景氛围图",
                     "floor_logic": "平铺主图 → 平铺细节特写 → 平铺场景氛围 → 平铺叠搭配色 → 平铺卖点",
                     "memory_point": "平整干净，一眼看全",
-                    "recommended": True,
+                    "recommended": plan_id == "A",
                 },
                 {
                     "id": "B",
@@ -870,24 +866,17 @@ async def generate_plans(task_id: int, user_requirements: str = "") -> dict:
                     "style_desc": "商品挂在衣架上，正面+侧面展示版型垂坠感，搭配细节特写和居家氛围图",
                     "floor_logic": "挂拍正面 → 挂拍侧面 → 挂拍细节特写 → 挂拍全身 → 挂拍场景氛围",
                     "memory_point": "垂坠自然，还原真实穿感",
-                    "recommended": False,
+                    "recommended": plan_id == "B",
                 },
             ]
         }
-        msg_lines = [
-            "好的！平铺模式下二选一：",
-            "",
-            "**方案A「全平铺图」** ⭐推荐 — 俯拍铺陈，展示廓形/印花/面料细节，适合淘宝/抖店商品主图",
-            "**方案B「全挂拍图」** — 衣架悬挂，展示版型垂坠感，适合想突出版型比例的场景",
-            "",
-            "选 A 或 B 即可开始生成。",
-        ]
-        _save_message(task_id, "assistant", "\n".join(msg_lines))
         with get_session() as s:
             t = s.get(Task, task_id)
             t.plans_json = json.dumps(flatlay_plans, ensure_ascii=False)
-            t.status = "planning"
+            t.plan_selected = plan_id
+            t.status = "confirmed"
             s.add(t); s.commit()
+        _save_message(task_id, "assistant", f"已自动确认**{mode_label}**，点击「开始生成」马上出图！")
         return {"ready": True, "plans": flatlay_plans["plans"]}
 
     # === 充分性 gate ===
