@@ -1,4 +1,4 @@
-import type { Task, TaskSettings, TaskType, Plan, UserAccount, LoginResponse, ModelProfile, DanceTemplate, VideoTask } from "@/types";
+import type { Task, TaskSettings, TaskType, Plan, UserAccount, LoginResponse, ModelProfile, FlatlayTemplate, DanceTemplate, VideoTask } from "@/types";
 
 const API_BASE_RAW =
   process.env.NEXT_PUBLIC_API_URL ||
@@ -141,6 +141,27 @@ export async function deleteModelProfile(id: number): Promise<void> {
   await fetchJson(`/api/model-profiles/${id}`, { method: "DELETE" });
 }
 
+export async function listFlatlayTemplates(): Promise<{ templates: FlatlayTemplate[] }> {
+  return fetchJson("/api/flatlay-templates");
+}
+
+export async function createFlatlayTemplate(payload: {
+  name: string;
+  reference_image_ids: string[];
+  description?: string;
+  is_default?: boolean;
+}): Promise<FlatlayTemplate> {
+  return fetchJson("/api/flatlay-templates", { method: "POST", body: JSON.stringify(payload) });
+}
+
+export async function updateFlatlayTemplate(id: number, patch: Partial<FlatlayTemplate>): Promise<FlatlayTemplate> {
+  return fetchJson(`/api/flatlay-templates/${id}`, { method: "PATCH", body: JSON.stringify(patch) });
+}
+
+export async function deleteFlatlayTemplate(id: number): Promise<void> {
+  await fetchJson(`/api/flatlay-templates/${id}`, { method: "DELETE" });
+}
+
 export async function listTasks(q?: string): Promise<{ tasks: Task[] }> {
   const qs = q ? `?q=${encodeURIComponent(q)}` : "";
   return fetchJson(`/api/tasks${qs}`);
@@ -153,6 +174,8 @@ export async function createTask(payload: {
   settings?: TaskSettings;
   model_profile_id?: number | null;
   model_mode?: "auto" | "none";
+  flatlay_template_id?: number | null;
+  flatlay_mode?: "auto" | "none";
 }): Promise<Task> {
   return fetchJson("/api/tasks", { method: "POST", body: JSON.stringify(payload) });
 }

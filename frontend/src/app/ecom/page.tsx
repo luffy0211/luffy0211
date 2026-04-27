@@ -7,6 +7,7 @@ import { TaskForm } from "@/components/task/TaskForm";
 import { AgentChat } from "@/components/agent/AgentChat";
 import { FloorGallery } from "@/components/gallery/FloorGallery";
 import { ModelLibrary } from "@/components/model/ModelLibrary";
+import { FlatlayLibrary } from "@/components/flatlay/FlatlayLibrary";
 import * as api from "@/lib/api";
 import { toast } from "sonner";
 import { useAppStore } from "@/lib/store";
@@ -21,6 +22,7 @@ export default function Home() {
   // 这样用户在任务生成中也能点"新建",不会干扰后台正在跑的任务
   const [showNewForm, setShowNewForm] = useState(false);
   const [showModelLibrary, setShowModelLibrary] = useState(false);
+  const [showFlatlayLibrary, setShowFlatlayLibrary] = useState(false);
   const [authChecked, setAuthChecked] = useState(false);
   const [user, setUser] = useState<UserAccount | null>(null);
   const [loginUsername, setLoginUsername] = useState("");
@@ -49,6 +51,7 @@ export default function Home() {
     try {
       const t = await api.getTask(currentTaskId);
       setCurrentTask(t);
+      upsertTask(t);
     } catch (e) {
       if (e instanceof api.ApiError && (e.status === 404 || e.status === 403)) {
         setCurrentTaskId(null);
@@ -218,7 +221,10 @@ export default function Home() {
 
   return (
     <div className="h-full flex flex-col overflow-hidden">
-      <TopBar onOpenModelLibrary={() => { setShowNewForm(false); setShowModelLibrary(true); }} />
+      <TopBar
+        onOpenModelLibrary={() => { setShowNewForm(false); setShowModelLibrary(true); setShowFlatlayLibrary(false); }}
+        onOpenFlatlayLibrary={() => { setShowNewForm(false); setShowFlatlayLibrary(true); setShowModelLibrary(false); }}
+      />
       <div className="h-8 px-4 border-b border-[rgba(199,210,254,0.5)] bg-white/60 flex items-center justify-end gap-3 text-xs text-neutral-500">
         <span>当前账号：{user.display_name || user.username}</span>
         <button onClick={handleLogout} className="text-[#756aff] hover:underline">退出</button>
@@ -230,6 +236,7 @@ export default function Home() {
           onSelect={(id) => {
             if (id < 0) return; // 草稿占位，忽略点击
             setShowModelLibrary(false);
+            setShowFlatlayLibrary(false);
             setShowNewForm(false);
             setCurrentTaskId(id);
             if (draftTaskId !== null) { removeTask(draftTaskId); setDraftTaskId(null); }
@@ -237,6 +244,7 @@ export default function Home() {
           onRefresh={refreshTasks}
           onNewTask={(t) => {
             setShowModelLibrary(false);
+            setShowFlatlayLibrary(false);
             setPendingType(t);
             setShowNewForm(true);
             // 先清除所有残留草稿（负 ID），避免多次点击堆积
@@ -265,6 +273,8 @@ export default function Home() {
         <main className="flex-1 flex overflow-hidden">
           {showModelLibrary ? (
             <ModelLibrary onBack={() => setShowModelLibrary(false)} />
+          ) : showFlatlayLibrary ? (
+            <FlatlayLibrary onBack={() => setShowFlatlayLibrary(false)} />
           ) : (
             <>
               {/* 中间栏 */}

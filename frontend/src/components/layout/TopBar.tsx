@@ -1,12 +1,13 @@
 "use client";
 
-import { HelpCircle, MessageSquare, UserRound } from "lucide-react";
+import { HelpCircle, LayoutGrid, MessageSquare, UserRound } from "lucide-react";
 
 interface EcomSubHeaderProps {
   onOpenModelLibrary?: () => void;
+  onOpenFlatlayLibrary?: () => void;
 }
 
-export function TopBar({ onOpenModelLibrary }: EcomSubHeaderProps) {
+export function TopBar({ onOpenModelLibrary, onOpenFlatlayLibrary }: EcomSubHeaderProps) {
   return (
     <header className="h-[48px] shrink-0 flex items-center gap-3 px-4 bg-white/85 backdrop-blur-sm border-b border-[rgba(199,210,254,0.5)]">
       <button
@@ -15,6 +16,13 @@ export function TopBar({ onOpenModelLibrary }: EcomSubHeaderProps) {
       >
         <UserRound className="w-3.5 h-3.5" />
         我的模特库
+      </button>
+      <button
+        onClick={onOpenFlatlayLibrary}
+        className="dd-button gap-2 !h-8 !min-h-8 !px-3 !text-xs"
+      >
+        <LayoutGrid className="w-3.5 h-3.5" />
+        平铺模板库
       </button>
 
       <div className="flex-1" />

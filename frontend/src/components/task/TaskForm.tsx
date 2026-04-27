@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as api from "@/lib/api";
-import type { ModelProfile, TaskType } from "@/types";
+import type { FlatlayTemplate, ModelProfile, TaskType } from "@/types";
 import { Upload, Loader2, Image as ImageIcon, Bot } from "lucide-react";
 
 import { toast } from "sonner";
@@ -34,6 +34,8 @@ export function TaskForm({ defaultType = "detail", onCreated }: Props) {
   const [refFiles, setRefFiles] = useState<File[]>([]);
   const [modelProfiles, setModelProfiles] = useState<ModelProfile[]>([]);
   const [modelMode, setModelMode] = useState("auto");
+  const [flatlayTemplates, setFlatlayTemplates] = useState<FlatlayTemplate[]>([]);
+  const [flatlayTemplateMode, setFlatlayTemplateMode] = useState("auto"); // "auto" | "none" | String(id)
   const selectedModel = modelProfiles.find((profile) => String(profile.id) === modelMode);
   const [loading, setLoading] = useState(false);
   const submittingRef = useRef(false);
@@ -57,6 +59,9 @@ export function TaskForm({ defaultType = "detail", onCreated }: Props) {
   useEffect(() => {
     api.listModelProfiles()
       .then((r) => setModelProfiles(r.profiles))
+      .catch((e) => console.error(e));
+    api.listFlatlayTemplates()
+      .then((r) => setFlatlayTemplates(r.templates))
       .catch((e) => console.error(e));
   }, []);
 
@@ -93,6 +98,10 @@ export function TaskForm({ defaultType = "detail", onCreated }: Props) {
         refUploads.push(r.url.replace(/^\/?uploads\//, ""));
       }
       const selectedModelId: number | null | undefined = modelMode === "none" ? null : modelMode === "auto" ? undefined : Number(modelMode);
+      const selectedFlatlayTemplateId: number | null | undefined =
+        flatlayTemplateMode === "none" ? null :
+        flatlayTemplateMode === "auto" ? undefined :
+        Number(flatlayTemplateMode);
       const heroSettings = type === "hero" ? {
         hero_mode: "template_reference",
         ...(heroFlatlayMode !== "none" ? {
@@ -106,6 +115,8 @@ export function TaskForm({ defaultType = "detail", onCreated }: Props) {
         upload_ids: uploads,
         model_profile_id: selectedModelId,
         model_mode: selectedModelId === null ? "none" : "auto",
+        flatlay_template_id: selectedFlatlayTemplateId,
+        flatlay_mode: selectedFlatlayTemplateId === null ? "none" : "auto",
         settings: {
           floors_count: floorsCount,
           aspect_ratio: aspect === "智能规划" ? "" : aspect,
@@ -186,6 +197,48 @@ export function TaskForm({ defaultType = "detail", onCreated }: Props) {
                   </>
                 )}
               </div>
+
+              {heroFlatlayMode !== "none" && (
+                <div className="space-y-2 pt-1">
+                  <div className="text-[11px] font-semibold text-neutral-600">风格模板</div>
+                  {flatlayTemplates.length > 0 ? (
+                    <div className="grid grid-cols-2 gap-2">
+                      {flatlayTemplates.map((tmpl) => {
+                        const active = flatlayTemplateMode === String(tmpl.id);
+                        return (
+                          <button
+                            key={tmpl.id}
+                            type="button"
+                            onClick={() => setFlatlayTemplateMode(String(tmpl.id))}
+                            className={`flex items-center gap-2 rounded-xl border p-2 text-left transition ${active ? "border-[#756aff] bg-white shadow-sm" : "border-[rgba(65,88,208,0.14)] bg-white/60 hover:bg-white"}`}
+                          >
+                            <div className="flex -space-x-2">
+                              {tmpl.reference_image_ids.slice(0, 2).map((id) => (
+                                <img key={id} src={api.apiUrl(`/uploads/${id}`)} className="h-10 w-10 rounded-lg border border-white object-cover" alt={tmpl.name} />
+                              ))}
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <div className="truncate text-xs font-semibold text-neutral-800">{tmpl.name}</div>
+                              <div className="mt-0.5 text-[10px] text-neutral-500">{tmpl.is_default ? "默认模板" : `${tmpl.reference_image_ids.length} 张参考图`}</div>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <div className="rounded-lg bg-white/70 px-3 py-2 text-xs text-neutral-500">
+                      还没有模板。请先到顶部「平铺模板库」上传风格参考图。
+                    </div>
+                  )}
+                  <div className="text-[11px] text-neutral-500">
+                    {flatlayTemplateMode === "auto"
+                      ? "自动使用默认模板"
+                      : flatlayTemplateMode === "none"
+                      ? "不使用模板"
+                      : `已选：${flatlayTemplates.find((t) => String(t.id) === flatlayTemplateMode)?.name || "指定模板"}`}
+                  </div>
+                </div>
+              )}
 
               {heroFlatlayMode === "none" && (
                 <>

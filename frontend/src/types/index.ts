@@ -176,6 +176,18 @@ export interface ModelProfile {
   updated_at: string;
 }
 
+export interface FlatlayTemplate {
+  id: number;
+  owner_user_id: number;
+  name: string;
+  reference_image_ids: string[];
+  description?: string | null;
+  is_default: boolean;
+  status: "active" | "inactive";
+  created_at: string;
+  updated_at: string;
+}
+
 export interface LoginResponse {
   token: string;
   user: UserAccount;
@@ -214,6 +226,8 @@ export interface Task {
   owner_user_id?: number;
   model_profile_id?: number | null;
   model_profile_snapshot?: ModelProfileSnapshot | null;
+  flatlay_template_id?: number | null;
+  flatlay_template_snapshot?: FlatlayTemplate | null;
   type: TaskType;
   title: string;
   status: TaskStatus;

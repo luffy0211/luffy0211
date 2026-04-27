@@ -394,11 +394,18 @@ def _build_flatlay_image_prompt_en(floor_name: str, info: dict, preserve: str, r
         f"in the uploaded image(s)."
     )
 
+    style_ref_note = (
+        "- STYLE REFERENCE: The last uploaded reference image shows the target photography style. "
+        "Replicate its surface texture, camera angle, lighting direction, and prop placement as closely as possible.\n"
+        if info.get("flatlay_has_template") else ""
+    )
+
     return (
         f"{intro}\n\n"
         f"{preserve_block}\n\n"
         f"{arrangement_block}\n\n"
-        f"SHOT SETUP:\n{scene_en}\n\n"
+        f"SHOT SETUP:\n{scene_en}\n"
+        f"{style_ref_note}\n"
         f"{constraints}"
         f"{feedback}\n\n"
         f"{_CLARITY_INSTRUCTION} "

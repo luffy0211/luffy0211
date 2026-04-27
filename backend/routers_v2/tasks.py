@@ -10,8 +10,9 @@ from sqlmodel import select
 
 from services_v2 import qwen_vision
 from services_v2.auth_service import get_current_user
-from services_v2.db import Floor, Message, ModelProfile, Task, UserAccount, Variant, get_session
+from services_v2.db import Floor, FlatlayTemplate, Message, ModelProfile, Task, UserAccount, Variant, get_session
 from routers_v2.model_profiles import model_profile_snapshot
+from routers_v2.flatlay_templates import flatlay_template_snapshot
 
 router = APIRouter(prefix="/api/tasks", tags=["tasks"])
 
@@ -23,6 +24,8 @@ class TaskCreateReq(BaseModel):
     settings: dict = {}
     model_profile_id: Optional[int] = None
     model_mode: str = "auto"  # auto | none
+    flatlay_template_id: Optional[int] = None
+    flatlay_mode: str = "auto"  # auto | none
 
 
 class TaskUpdateReq(BaseModel):
@@ -47,6 +50,8 @@ def _task_to_dict(t: Task, floors: list[Floor] = None, variants_map: dict = None
         "owner_user_id": t.owner_user_id,
         "model_profile_id": t.model_profile_id,
         "model_profile_snapshot": _loads_json(t.model_profile_snapshot),
+        "flatlay_template_id": getattr(t, "flatlay_template_id", None),
+        "flatlay_template_snapshot": _loads_json(getattr(t, "flatlay_template_snapshot", None)),
         "type": t.type,
         "title": t.title,
         "status": t.status,
@@ -97,6 +102,23 @@ def _require_owned_task(s, task_id: int, user: UserAccount) -> Task:
     return t
 
 
+def _resolve_flatlay_template(s, req: TaskCreateReq, user: UserAccount) -> Optional[FlatlayTemplate]:
+    if req.flatlay_mode == "none":
+        return None
+    if req.flatlay_template_id:
+        tmpl = s.get(FlatlayTemplate, req.flatlay_template_id)
+        if not tmpl or tmpl.owner_user_id != user.id or tmpl.status != "active":
+            raise HTTPException(404, "平铺模板不存在")
+        return tmpl
+    return s.exec(
+        select(FlatlayTemplate).where(
+            FlatlayTemplate.owner_user_id == user.id,
+            FlatlayTemplate.status == "active",
+            FlatlayTemplate.is_default == True,
+        )
+    ).first()
+
+
 def _resolve_model_profile(s, req: TaskCreateReq, user: UserAccount) -> Optional[ModelProfile]:
     if req.model_mode == "none":
         return None
@@ -128,6 +150,7 @@ async def list_tasks(q: Optional[str] = None, user: UserAccount = Depends(get_cu
 async def create_task(req: TaskCreateReq, user: UserAccount = Depends(get_current_user)):
     with get_session() as s:
         profile = _resolve_model_profile(s, req, user)
+        flat_tmpl = _resolve_flatlay_template(s, req, user)
         settings = dict(req.settings or {})
         if profile:
             snapshot = model_profile_snapshot(profile)
@@ -136,10 +159,17 @@ async def create_task(req: TaskCreateReq, user: UserAccount = Depends(get_curren
                 settings["persona_prompt"] = snapshot["persona_prompt"]
         else:
             snapshot = None
+        if flat_tmpl:
+            ft_snapshot = flatlay_template_snapshot(flat_tmpl)
+            settings["flatlay_reference_ids"] = ft_snapshot.get("reference_image_ids") or []
+        else:
+            ft_snapshot = None
         t = Task(
             owner_user_id=user.id,
             model_profile_id=profile.id if profile else None,
             model_profile_snapshot=json.dumps(snapshot, ensure_ascii=False) if snapshot else None,
+            flatlay_template_id=flat_tmpl.id if flat_tmpl else None,
+            flatlay_template_snapshot=json.dumps(ft_snapshot, ensure_ascii=False) if ft_snapshot else None,
             type=req.type,
             title=req.title,
             status="collecting",

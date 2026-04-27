@@ -73,11 +73,25 @@ class ModelProfile(SQLModel, table=True):
     updated_at: datetime = Field(default_factory=datetime.utcnow)
 
 
+class FlatlayTemplate(SQLModel, table=True):
+    id: Optional[int] = Field(default=None, primary_key=True)
+    owner_user_id: int = Field(foreign_key="useraccount.id", index=True)
+    name: str
+    reference_image_ids: str = "[]"
+    description: Optional[str] = None
+    is_default: bool = False
+    status: str = "active"
+    created_at: datetime = Field(default_factory=datetime.utcnow)
+    updated_at: datetime = Field(default_factory=datetime.utcnow)
+
+
 class Task(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     owner_user_id: Optional[int] = Field(default=None, foreign_key="useraccount.id", index=True)
     model_profile_id: Optional[int] = Field(default=None, foreign_key="modelprofile.id", index=True)
     model_profile_snapshot: Optional[str] = None
+    flatlay_template_id: Optional[int] = Field(default=None, foreign_key="flatlaytemplate.id", index=True)
+    flatlay_template_snapshot: Optional[str] = None
     type: str  # hero | detail | replica | video
     title: str
     status: str = "collecting"  # collecting | planning | confirmed | generating | done | failed
@@ -151,6 +165,8 @@ def _migrate_task_columns() -> None:
         _add_column_if_missing("task", "owner_user_id", "owner_user_id INTEGER")
         _add_column_if_missing("task", "model_profile_id", "model_profile_id INTEGER")
         _add_column_if_missing("task", "model_profile_snapshot", "model_profile_snapshot TEXT")
+        _add_column_if_missing("task", "flatlay_template_id", "flatlay_template_id INTEGER")
+        _add_column_if_missing("task", "flatlay_template_snapshot", "flatlay_template_snapshot TEXT")
     if "floor" in tables:
         _add_column_if_missing("floor", "media_type", "media_type TEXT DEFAULT 'image'")
         _add_column_if_missing("floor", "duration_sec", "duration_sec REAL")

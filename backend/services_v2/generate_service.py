@@ -646,6 +646,19 @@ async def generate_all_floors(task_id: int, model: Optional[str] = None) -> dict
         for key in ("hero_selling_points", "hero_first_image_style", "hero_model_requirement", "hero_text_level", "hero_visual_taboo", "hero_flatlay_mode"):
             if settings.get(key):
                 info[key] = settings.get(key)
+        # 平铺模板风格参考图
+        try:
+            ft_snapshot = json.loads(getattr(task, "flatlay_template_snapshot", None) or "{}")
+        except Exception:
+            ft_snapshot = {}
+        flatlay_template_ids = ft_snapshot.get("reference_image_ids") or []
+        flatlay_template_images = [p for p in (safe_upload_path(uid) for uid in flatlay_template_ids) if p]
+        if flatlay_template_images:
+            info["flatlay_has_template"] = True
+
+    def _flatlay_refs(sku_imgs, tmpl_imgs):
+        # SKU 图在前（保真），模板风格图追加（提供风格参考）
+        return (sku_imgs[:3] + tmpl_imgs[:1]) if tmpl_imgs else sku_imgs[:5]
 
     results = await asyncio.gather(
         *[
@@ -653,7 +666,7 @@ async def generate_all_floors(task_id: int, model: Optional[str] = None) -> dict
                 f,
                 info,
                 ref_images=(
-                    sku_images[:5]
+                    _flatlay_refs(sku_images, flatlay_template_images)
                     if ("平铺" in f.name or "挂拍" in f.name)
                     else _safe_refs_for_floor(f, sku_images, style_images)
                 ),
