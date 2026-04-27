@@ -82,12 +82,13 @@ def _do_tts(text: str, output_path: str) -> list[dict]:
             except Exception as e:
                 logger.debug("[tts] on_event 解析失败: %s", e)
 
+    # 通过 additional_params 传时间戳开关（dashscope >= 1.20 的正确方式）
     syn = SpeechSynthesizer(
         model="cosyvoice-v2",
         voice=_VOICE,
         format=AudioFormat.MP3_22050HZ_MONO_256KBPS,
         callback=_CB(),
-        word_timestamp_enabled=True,
+        additional_params={"word_timestamp_enabled": True},
     )
     syn.streaming_call(text)
     syn.streaming_complete()
