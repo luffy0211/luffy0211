@@ -11,10 +11,19 @@ interface Props {
   onBack: () => void;
 }
 
+const CATEGORIES: { shoot_type: "flatlay" | "hanger"; sku_type: "single" | "multi"; label: string }[] = [
+  { shoot_type: "flatlay", sku_type: "single", label: "平铺 · 单SKU" },
+  { shoot_type: "flatlay", sku_type: "multi",  label: "平铺 · 多SKU" },
+  { shoot_type: "hanger",  sku_type: "single", label: "挂拍 · 单SKU" },
+  { shoot_type: "hanger",  sku_type: "multi",  label: "挂拍 · 多SKU" },
+];
+
 export function FlatlayLibrary({ onBack }: Props) {
   const [templates, setTemplates] = useState<FlatlayTemplate[]>([]);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
+  const [shootType, setShootType] = useState<"flatlay" | "hanger">("flatlay");
+  const [skuType, setSkuType] = useState<"single" | "multi">("single");
   const [isDefault, setIsDefault] = useState(true);
   const [files, setFiles] = useState<File[]>([]);
   const [loading, setLoading] = useState(false);
@@ -52,11 +61,14 @@ export function FlatlayLibrary({ onBack }: Props) {
         const r = await api.uploadImage(f, "flatlays");
         ids.push(r.url.replace(/^\/?uploads\//, ""));
       }
+      const catTemplates = templates.filter((t) => t.shoot_type === shootType && t.sku_type === skuType);
       await api.createFlatlayTemplate({
         name: name.trim(),
         reference_image_ids: ids,
         description: description.trim() || undefined,
-        is_default: isDefault || templates.length === 0,
+        shoot_type: shootType,
+        sku_type: skuType,
+        is_default: isDefault || catTemplates.length === 0,
       });
       setName("");
       setDescription("");
@@ -98,7 +110,7 @@ export function FlatlayLibrary({ onBack }: Props) {
         <div className="flex items-center justify-between">
           <div>
             <div className="text-xl font-bold dd-gradient-text">平铺模板库</div>
-            <div className="text-xs text-neutral-500 mt-1">每个账号独立管理平铺风格参考图，创建平铺/挂拍任务时自动应用。</div>
+            <div className="text-xs text-neutral-500 mt-1">每个账号独立管理平铺风格参考图，创建任务时自动按分类匹配。</div>
           </div>
           <button onClick={onBack} className="h-9 px-4 rounded-lg bg-white border border-[rgba(65,88,208,0.25)] text-sm text-neutral-600 hover:bg-[#f7f8ff]">
             返回任务
@@ -106,6 +118,7 @@ export function FlatlayLibrary({ onBack }: Props) {
         </div>
 
         <div className="grid grid-cols-[360px_1fr] gap-5">
+          {/* 新增表单 */}
           <div className="dd-card p-4 space-y-3 bg-white/75">
             <div className="font-semibold text-sm text-neutral-700">新增模板</div>
             <input
@@ -121,6 +134,41 @@ export function FlatlayLibrary({ onBack }: Props) {
               className="w-full rounded-lg border border-[rgba(65,88,208,0.3)] bg-[#f0f2ff] p-2.5 text-sm focus:outline-none focus:border-[#756aff] focus:bg-white"
               placeholder="风格说明（选填）：如 深色亚光木桌+斜俯拍+书+陶瓷杯"
             />
+
+            {/* 拍摄方式 */}
+            <div>
+              <div className="text-xs text-neutral-600 mb-1.5 font-medium">拍摄方式</div>
+              <div className="grid grid-cols-2 gap-2">
+                {(["flatlay", "hanger"] as const).map((st) => (
+                  <button
+                    key={st}
+                    type="button"
+                    onClick={() => setShootType(st)}
+                    className={`rounded-lg border py-2 text-xs font-medium transition ${shootType === st ? "border-[#756aff] bg-[#f0f2ff] text-[#756aff]" : "border-[rgba(65,88,208,0.18)] bg-white text-neutral-600 hover:bg-[#f7f8ff]"}`}
+                  >
+                    {st === "flatlay" ? "平铺" : "挂拍"}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* SKU 数量 */}
+            <div>
+              <div className="text-xs text-neutral-600 mb-1.5 font-medium">SKU 数量</div>
+              <div className="grid grid-cols-2 gap-2">
+                {(["single", "multi"] as const).map((st) => (
+                  <button
+                    key={st}
+                    type="button"
+                    onClick={() => setSkuType(st)}
+                    className={`rounded-lg border py-2 text-xs font-medium transition ${skuType === st ? "border-[#756aff] bg-[#f0f2ff] text-[#756aff]" : "border-[rgba(65,88,208,0.18)] bg-white text-neutral-600 hover:bg-[#f7f8ff]"}`}
+                  >
+                    {st === "single" ? "单SKU" : "多SKU"}
+                  </button>
+                ))}
+              </div>
+            </div>
+
             <div
               onClick={() => fileRef.current?.click()}
               onDragOver={(e) => e.preventDefault()}
@@ -163,7 +211,7 @@ export function FlatlayLibrary({ onBack }: Props) {
             )}
             <label className="flex items-center gap-2 text-xs text-neutral-600">
               <input type="checkbox" checked={isDefault} onChange={(e) => setIsDefault(e.target.checked)} />
-              设为默认模板
+              设为该分类默认模板
             </label>
             <button
               onClick={createTemplate}
@@ -175,59 +223,71 @@ export function FlatlayLibrary({ onBack }: Props) {
             </button>
           </div>
 
-          <div className="space-y-3">
-            {templates.length === 0 ? (
-              <div className="dd-card p-10 text-center text-neutral-400 bg-white/60">
-                <ImageIcon className="w-10 h-10 mx-auto mb-2 text-[#756aff]" />
-                <div className="text-sm font-semibold">还没有平铺模板</div>
-                <div className="text-xs mt-1">先在左侧上传你的平铺风格参考图。</div>
-              </div>
-            ) : (
-              templates.map((tmpl) => (
-                <div key={tmpl.id} className="dd-card p-4 bg-white/75 flex gap-4">
-                  <div className="flex gap-2">
-                    {tmpl.reference_image_ids.slice(0, 3).map((id) => (
-                      <img
-                        key={id}
-                        src={api.apiUrl(`/uploads/${id}`)}
-                        className="w-24 h-24 object-cover rounded-xl border border-[rgba(65,88,208,0.18)]"
-                        alt={tmpl.name}
-                      />
-                    ))}
+          {/* 分类列表 */}
+          <div className="space-y-5">
+            {CATEGORIES.map((cat) => {
+              const catTemplates = templates.filter((t) => t.shoot_type === cat.shoot_type && t.sku_type === cat.sku_type);
+              return (
+                <div key={cat.label}>
+                  <div className="text-xs font-semibold text-neutral-500 mb-2 flex items-center gap-2">
+                    <span>{cat.label}</span>
+                    <span className="text-[10px] font-normal text-neutral-400">{catTemplates.length} 个模板</span>
                   </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2">
-                      <div className="font-semibold text-neutral-800 truncate">{tmpl.name}</div>
-                      {tmpl.is_default && (
-                        <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#f0f2ff] text-[#756aff]">默认</span>
-                      )}
+                  {catTemplates.length === 0 ? (
+                    <div className="dd-card p-4 text-center text-neutral-400 bg-white/60 text-xs">
+                      暂无，点左侧新增
                     </div>
-                    <div className="text-xs text-neutral-500 mt-1">参考图 {tmpl.reference_image_ids.length} 张</div>
-                    {tmpl.description && (
-                      <div className="text-xs text-neutral-600 mt-2 line-clamp-2">{tmpl.description}</div>
-                    )}
-                  </div>
-                  <div className="flex flex-col gap-2">
-                    {!tmpl.is_default && (
-                      <button
-                        onClick={() => setDefault(tmpl)}
-                        className="h-8 px-3 rounded-lg bg-[#f0f2ff] text-xs text-[#756aff] flex items-center gap-1"
-                      >
-                        <Star className="w-3.5 h-3.5" />
-                        设默认
-                      </button>
-                    )}
-                    <button
-                      onClick={() => remove(tmpl)}
-                      className="h-8 px-3 rounded-lg bg-red-50 text-xs text-red-500 flex items-center gap-1"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                      删除
-                    </button>
-                  </div>
+                  ) : (
+                    <div className="space-y-2">
+                      {catTemplates.map((tmpl) => (
+                        <div key={tmpl.id} className="dd-card p-4 bg-white/75 flex gap-4">
+                          <div className="flex gap-2">
+                            {tmpl.reference_image_ids.slice(0, 3).map((id) => (
+                              <img
+                                key={id}
+                                src={api.apiUrl(`/uploads/${id}`)}
+                                className="w-20 h-20 object-cover rounded-xl border border-[rgba(65,88,208,0.18)]"
+                                alt={tmpl.name}
+                              />
+                            ))}
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center gap-2">
+                              <div className="font-semibold text-neutral-800 truncate">{tmpl.name}</div>
+                              {tmpl.is_default && (
+                                <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#f0f2ff] text-[#756aff]">默认</span>
+                              )}
+                            </div>
+                            <div className="text-xs text-neutral-500 mt-1">参考图 {tmpl.reference_image_ids.length} 张</div>
+                            {tmpl.description && (
+                              <div className="text-xs text-neutral-600 mt-2 line-clamp-2">{tmpl.description}</div>
+                            )}
+                          </div>
+                          <div className="flex flex-col gap-2">
+                            {!tmpl.is_default && (
+                              <button
+                                onClick={() => setDefault(tmpl)}
+                                className="h-8 px-3 rounded-lg bg-[#f0f2ff] text-xs text-[#756aff] flex items-center gap-1"
+                              >
+                                <Star className="w-3.5 h-3.5" />
+                                设默认
+                              </button>
+                            )}
+                            <button
+                              onClick={() => remove(tmpl)}
+                              className="h-8 px-3 rounded-lg bg-red-50 text-xs text-red-500 flex items-center gap-1"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              删除
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
-              ))
-            )}
+              );
+            })}
           </div>
         </div>
       </div>

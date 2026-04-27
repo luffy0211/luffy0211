@@ -149,6 +149,8 @@ export async function createFlatlayTemplate(payload: {
   name: string;
   reference_image_ids: string[];
   description?: string;
+  shoot_type?: "flatlay" | "hanger";
+  sku_type?: "single" | "multi";
   is_default?: boolean;
 }): Promise<FlatlayTemplate> {
   return fetchJson("/api/flatlay-templates", { method: "POST", body: JSON.stringify(payload) });

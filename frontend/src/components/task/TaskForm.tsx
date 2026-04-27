@@ -65,6 +65,18 @@ export function TaskForm({ defaultType = "detail", onCreated }: Props) {
       .catch((e) => console.error(e));
   }, []);
 
+  // 上传图数量或拍摄方式变化时，如果已选模板与新分类不匹配则重置为 auto
+  useEffect(() => {
+    if (flatlayTemplateMode === "auto" || flatlayTemplateMode === "none") return;
+    const tmpl = flatlayTemplates.find((t) => String(t.id) === flatlayTemplateMode);
+    if (!tmpl) { setFlatlayTemplateMode("auto"); return; }
+    const detectedSkuType = files.length >= 2 ? "multi" : "single";
+    if (tmpl.shoot_type !== heroFlatlayMode || tmpl.sku_type !== detectedSkuType) {
+      setFlatlayTemplateMode("auto");
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [files.length, heroFlatlayMode]);
+
   // 带去重 + 上限 10 张的 setFiles
   function appendFiles(incoming: File[]) {
     setFiles((prev) => {
@@ -201,42 +213,79 @@ export function TaskForm({ defaultType = "detail", onCreated }: Props) {
               {heroFlatlayMode !== "none" && (
                 <div className="space-y-2 pt-1">
                   <div className="text-[11px] font-semibold text-neutral-600">风格模板</div>
-                  {flatlayTemplates.length > 0 ? (
-                    <div className="grid grid-cols-2 gap-2">
-                      {flatlayTemplates.map((tmpl) => {
-                        const active = flatlayTemplateMode === String(tmpl.id);
-                        return (
-                          <button
-                            key={tmpl.id}
-                            type="button"
-                            onClick={() => setFlatlayTemplateMode(String(tmpl.id))}
-                            className={`flex items-center gap-2 rounded-xl border p-2 text-left transition ${active ? "border-[#756aff] bg-white shadow-sm" : "border-[rgba(65,88,208,0.14)] bg-white/60 hover:bg-white"}`}
-                          >
-                            <div className="flex -space-x-2">
-                              {tmpl.reference_image_ids.slice(0, 2).map((id) => (
-                                <img key={id} src={api.apiUrl(`/uploads/${id}`)} className="h-10 w-10 rounded-lg border border-white object-cover" alt={tmpl.name} />
-                              ))}
-                            </div>
-                            <div className="min-w-0 flex-1">
-                              <div className="truncate text-xs font-semibold text-neutral-800">{tmpl.name}</div>
-                              <div className="mt-0.5 text-[10px] text-neutral-500">{tmpl.is_default ? "默认模板" : `${tmpl.reference_image_ids.length} 张参考图`}</div>
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  ) : (
+                  {files.length === 0 ? (
                     <div className="rounded-lg bg-white/70 px-3 py-2 text-xs text-neutral-500">
-                      还没有模板。请先到顶部「平铺模板库」上传风格参考图。
+                      请先上传商品图，系统会自动匹配{heroFlatlayMode === "hanger" ? "挂拍" : "平铺"}模板
                     </div>
-                  )}
-                  <div className="text-[11px] text-neutral-500">
-                    {flatlayTemplateMode === "auto"
-                      ? "自动使用默认模板"
-                      : flatlayTemplateMode === "none"
-                      ? "不使用模板"
-                      : `已选：${flatlayTemplates.find((t) => String(t.id) === flatlayTemplateMode)?.name || "指定模板"}`}
-                  </div>
+                  ) : (() => {
+                    const detectedSkuType = files.length >= 2 ? "multi" : "single";
+                    const shootMatched = flatlayTemplates.filter((t) => t.shoot_type === heroFlatlayMode);
+                    const primaryTemplates = shootMatched.filter((t) => t.sku_type === detectedSkuType);
+                    const secondaryTemplates = shootMatched.filter((t) => t.sku_type !== detectedSkuType);
+                    const skuLabel = detectedSkuType === "multi" ? "多SKU" : "单SKU";
+                    const otherLabel = detectedSkuType === "multi" ? "单SKU" : "多SKU";
+
+                    function TemplateCard({ tmpl }: { tmpl: (typeof flatlayTemplates)[0] }) {
+                      const active = flatlayTemplateMode === String(tmpl.id);
+                      return (
+                        <button
+                          type="button"
+                          onClick={() => setFlatlayTemplateMode(String(tmpl.id))}
+                          className={`flex items-center gap-2 rounded-xl border p-2 text-left transition ${active ? "border-[#756aff] bg-white shadow-sm" : "border-[rgba(65,88,208,0.14)] bg-white/60 hover:bg-white"}`}
+                        >
+                          <div className="flex -space-x-2">
+                            {tmpl.reference_image_ids.slice(0, 2).map((id) => (
+                              <img key={id} src={api.apiUrl(`/uploads/${id}`)} className="h-10 w-10 rounded-lg border border-white object-cover" alt={tmpl.name} />
+                            ))}
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="truncate text-xs font-semibold text-neutral-800">{tmpl.name}</div>
+                            <div className="mt-0.5 text-[10px] text-neutral-500">{tmpl.is_default ? "默认" : `${tmpl.reference_image_ids.length} 张参考图`}</div>
+                          </div>
+                        </button>
+                      );
+                    }
+
+                    return (
+                      <>
+                        {shootMatched.length === 0 ? (
+                          <div className="rounded-lg bg-white/70 px-3 py-2 text-xs text-neutral-500">
+                            还没有{heroFlatlayMode === "hanger" ? "挂拍" : "平铺"}模板。请先到顶部「平铺模板库」上传风格参考图。
+                          </div>
+                        ) : (
+                          <>
+                            {primaryTemplates.length > 0 && (
+                              <div>
+                                <div className="text-[10px] text-neutral-400 mb-1.5">
+                                  检测到 {files.length} 张图 · {skuLabel}模板（推荐）
+                                </div>
+                                <div className="grid grid-cols-2 gap-2">
+                                  {primaryTemplates.map((tmpl) => <TemplateCard key={tmpl.id} tmpl={tmpl} />)}
+                                </div>
+                              </div>
+                            )}
+                            {secondaryTemplates.length > 0 && (
+                              <details className="mt-0.5">
+                                <summary className="text-[10px] text-neutral-400 cursor-pointer select-none">
+                                  {otherLabel}模板（{secondaryTemplates.length}）
+                                </summary>
+                                <div className="grid grid-cols-2 gap-2 mt-1.5">
+                                  {secondaryTemplates.map((tmpl) => <TemplateCard key={tmpl.id} tmpl={tmpl} />)}
+                                </div>
+                              </details>
+                            )}
+                          </>
+                        )}
+                        <div className="text-[11px] text-neutral-500">
+                          {flatlayTemplateMode === "auto"
+                            ? "自动使用对应分类默认模板"
+                            : flatlayTemplateMode === "none"
+                            ? "不使用模板"
+                            : `已选：${flatlayTemplates.find((t) => String(t.id) === flatlayTemplateMode)?.name || "指定模板"}`}
+                        </div>
+                      </>
+                    );
+                  })()}
                 </div>
               )}
 

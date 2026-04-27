@@ -182,6 +182,8 @@ export interface FlatlayTemplate {
   name: string;
   reference_image_ids: string[];
   description?: string | null;
+  shoot_type: "flatlay" | "hanger";
+  sku_type: "single" | "multi";
   is_default: boolean;
   status: "active" | "inactive";
   created_at: string;

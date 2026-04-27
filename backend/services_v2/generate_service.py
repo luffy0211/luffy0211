@@ -646,15 +646,22 @@ async def generate_all_floors(task_id: int, model: Optional[str] = None) -> dict
         for key in ("hero_selling_points", "hero_first_image_style", "hero_model_requirement", "hero_text_level", "hero_visual_taboo", "hero_flatlay_mode"):
             if settings.get(key):
                 info[key] = settings.get(key)
-        # 平铺模板风格参考图
-        try:
-            ft_snapshot = json.loads(getattr(task, "flatlay_template_snapshot", None) or "{}")
-        except Exception:
-            ft_snapshot = {}
-        flatlay_template_ids = ft_snapshot.get("reference_image_ids") or []
-        flatlay_template_images = [p for p in (safe_upload_path(uid) for uid in flatlay_template_ids) if p]
-        if flatlay_template_images:
-            info["flatlay_has_template"] = True
+        # 平铺模板风格参考图 — 动态按 shoot_type + sku_type 查库
+        flatlay_template_images = []
+        flatlay_mode = settings.get("flatlay_mode", "auto")
+        if flatlay_mode != "none":
+            shoot_type = "hanger" if settings.get("hero_flatlay_plan") == "B" else "flatlay"
+            sku_type = "multi" if info.get("sku_count", 1) >= 2 else "single"
+            override_id = settings.get("flatlay_template_id_override")
+            from routers_v2.flatlay_templates import get_auto_template
+            from services_v2.db import FlatlayTemplate as _FT
+            with get_session() as ft_s:
+                ft = ft_s.get(_FT, int(override_id)) if override_id else get_auto_template(task.owner_user_id, shoot_type, sku_type, ft_s)
+            if ft and ft.status == "active":
+                ft_ids = json.loads(ft.reference_image_ids or "[]")
+                flatlay_template_images = [p for p in (safe_upload_path(uid) for uid in ft_ids) if p]
+                if flatlay_template_images:
+                    info["flatlay_has_template"] = True
 
     def _flatlay_refs(sku_imgs, tmpl_imgs):
         # SKU 图在前（保真），模板风格图追加（提供风格参考）

@@ -79,6 +79,8 @@ class FlatlayTemplate(SQLModel, table=True):
     name: str
     reference_image_ids: str = "[]"
     description: Optional[str] = None
+    shoot_type: str = "flatlay"   # "flatlay" | "hanger"
+    sku_type: str = "single"      # "single" | "multi"
     is_default: bool = False
     status: str = "active"
     created_at: datetime = Field(default_factory=datetime.utcnow)
@@ -167,6 +169,9 @@ def _migrate_task_columns() -> None:
         _add_column_if_missing("task", "model_profile_snapshot", "model_profile_snapshot TEXT")
         _add_column_if_missing("task", "flatlay_template_id", "flatlay_template_id INTEGER")
         _add_column_if_missing("task", "flatlay_template_snapshot", "flatlay_template_snapshot TEXT")
+    if "flatlaytemplate" in tables:
+        _add_column_if_missing("flatlaytemplate", "shoot_type", "shoot_type TEXT DEFAULT 'flatlay'")
+        _add_column_if_missing("flatlaytemplate", "sku_type", "sku_type TEXT DEFAULT 'single'")
     if "floor" in tables:
         _add_column_if_missing("floor", "media_type", "media_type TEXT DEFAULT 'image'")
         _add_column_if_missing("floor", "duration_sec", "duration_sec REAL")
