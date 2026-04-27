@@ -53,6 +53,10 @@ function finalFailedVariant(floor: Floor) {
   return floor.variants.find((v) => !v.image_url && v.quality?.fatal);
 }
 
+function stageVariant(floor: Floor) {
+  return floor.variants.find((v) => !v.image_url && v.quality?.stage && !v.quality?.fatal) ?? null;
+}
+
 function isFloorGenerating(floor: Floor, taskStatus?: string) {
   return taskStatus === "generating" && visibleVariants(floor).length === 0 && !finalFailedVariant(floor);
 }
@@ -199,7 +203,7 @@ export function FloorGallery({ task, onRefresh }: Props) {
 
             {/* 生成中进度条 */}
             {task.status === "generating" && (
-              <GeneratingProgress floors={floors} />
+              <GeneratingProgress floors={floors} taskStatus={task.status} />
             )}
 
             <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
@@ -257,27 +261,79 @@ function GeneratingBadge({ floors }: { floors: Floor[] }) {
   );
 }
 
-function GeneratingProgress({ floors }: { floors: Floor[] }) {
+function GeneratingProgress({ floors, taskStatus }: { floors: Floor[]; taskStatus?: string }) {
   const done = doneFloorCount(floors);
   const total = floors.length;
   const pct = total > 0 ? Math.round((done / total) * 100) : 0;
+  const failed = floors.filter((f) => Boolean(finalFailedVariant(f))).length;
+  const inProgress = floors.filter((f) => isFloorGenerating(f, taskStatus ?? "generating")).length;
+
   return (
-    <div className="mb-4 p-3 dd-card">
-      <div className="flex items-center justify-between text-xs mb-2">
+    <div className="mb-4 p-3 dd-card space-y-2.5">
+      {/* 顶部：标题 + 计数 */}
+      <div className="flex items-center justify-between text-xs">
         <div className="flex items-center gap-2">
           <Loader2 className="w-3.5 h-3.5 animate-spin text-[#756aff]" />
-          <span className="font-semibold text-[#4158d0]">AI 正在保留您的衣服样式并生成图片</span>
+          <span className="font-semibold text-[#4158d0]">AI 生成中</span>
         </div>
-        <span className="text-neutral-500">{done} / {total} 层 · {pct}%</span>
+        <span className="text-neutral-500 tabular-nums">
+          {done} 完成 · {inProgress} 进行中 · {failed > 0 ? `${failed} 失败 · ` : ""}{total} 总计
+        </span>
       </div>
-      <div className="h-2 rounded-full bg-[#eef0ff] overflow-hidden">
+
+      {/* 进度条 */}
+      <div className="h-1.5 rounded-full bg-[#eef0ff] overflow-hidden">
         <div
           className="h-full bg-gradient-to-r from-[#4158d0] to-[#c850c0] transition-all duration-500"
           style={{ width: `${pct}%` }}
         />
       </div>
-      <div className="mt-2 text-[11px] text-neutral-400">
-        单张约需 1-3 分钟(巨浪 V1 保留原衣),并发 3 张,请耐心等待…
+
+      {/* 逐楼层状态列表 */}
+      <div className="grid grid-cols-1 gap-1">
+        {floors.map((floor) => {
+          const sv = stageVariant(floor);
+          const isGen = isFloorGenerating(floor, taskStatus ?? "generating");
+          const isFailed = Boolean(finalFailedVariant(floor));
+          const isDone = visibleVariants(floor).length > 0;
+          const stageLabel: string = sv?.quality?.stage_label ?? (isGen ? "生成中…" : "等待中");
+          const stage: string = sv?.quality?.stage ?? "";
+          return (
+            <div key={floor.id} className="flex items-center gap-2 text-[11px]">
+              {isDone ? (
+                <span className="w-3.5 h-3.5 flex-shrink-0 rounded-full bg-green-500 flex items-center justify-center">
+                  <Check className="w-2 h-2 text-white" />
+                </span>
+              ) : isFailed ? (
+                <span className="w-3.5 h-3.5 flex-shrink-0 rounded-full bg-red-400 flex items-center justify-center text-white font-bold leading-none" style={{ fontSize: 9 }}>✕</span>
+              ) : (sv || isGen) ? (
+                <Loader2 className="w-3.5 h-3.5 flex-shrink-0 animate-spin text-[#756aff]" />
+              ) : (
+                <span className="w-3.5 h-3.5 flex-shrink-0 rounded-full border border-neutral-300" />
+              )}
+              <span className={isDone ? "text-neutral-600" : isFailed ? "text-red-500" : (sv || isGen) ? "text-[#4158d0] font-medium" : "text-neutral-400"}>
+                {floor.name}
+              </span>
+              <span className="ml-auto text-neutral-400 tabular-nums">
+                {isDone
+                  ? `✓ ${visibleVariants(floor).length} 张`
+                  : isFailed
+                  ? "失败"
+                  : stage === "building_prompt"
+                  ? "⚙ 制作提示词"
+                  : stage === "calling"
+                  ? "⚡ 调用模型中"
+                  : isGen
+                  ? "🔄 生成中…"
+                  : "⏳ 等待中"}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="text-[10px] text-neutral-400 pt-0.5 border-t border-[rgba(65,88,208,0.08)]">
+        并发生成 · 单张约 1-3 分钟 · 完成后自动刷新
       </div>
     </div>
   );

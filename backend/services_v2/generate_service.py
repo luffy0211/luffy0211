@@ -13,6 +13,29 @@ from services_v2.prompt_builder import build_floor_prompts, build_image_prompt_e
 UPLOAD_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "uploads")
 OUTPUT_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "outputs")
 
+
+def _write_stage_marker(floor_id: int, stage: str, label: str) -> None:
+    """向楼层写入阶段进度标记（无 image_url，quality.stage 标识当前阶段）。"""
+    try:
+        with get_session() as s:
+            for v in s.exec(__import__("sqlmodel").select(Variant).where(Variant.floor_id == floor_id)).all():
+                try:
+                    meta = json.loads(v.quality_json or "{}")
+                    if "stage" in meta and not meta.get("preview") and not meta.get("fatal") and not v.image_url:
+                        s.delete(v)
+                except Exception:
+                    pass
+            s.add(Variant(
+                floor_id=floor_id,
+                image_url="",
+                is_current=False,
+                quality_score=None,
+                quality_json=json.dumps({"stage": stage, "stage_label": label}, ensure_ascii=False),
+            ))
+            s.commit()
+    except Exception as e:
+        print(f"[floor {floor_id}] stage marker write failed: {e}")
+
 PROMPT_MODE_ORDER = ["normal", "compressed", "textless_safe", "ultra_safe"]
 
 
@@ -303,10 +326,13 @@ async def _generate_one_floor(
     sku_refs_safe = list(ref_images or [])
     model_refs_risky = list(model_ref_images or [])
 
+    _write_stage_marker(floor_id, "building_prompt", "制作提示词")
+
     for attempt in range(max_retries + 1):
         effective_refs = _effective_refs(prompt_mode, sku_refs_safe, model_refs_risky)
         risk_mode = "safety_softened" if (attempt > 0 and failure_class == "safety_rejection" and info.get("_task") and getattr(info.get("_task"), "type", None) == "hero" and _is_hero_layout_floor(floor)) else "normal"
         prompt_en = build_image_prompt_en(prompt_cn, info, preserve=preserve, retry_feedback=retry_feedback, risk_mode=risk_mode, prompt_mode=prompt_mode, floor_name=getattr(floor, "name", "") or "")
+        _write_stage_marker(floor_id, "calling", "调用模型中")
 
         def _on_partial(partial_url: str, idx: int):
             try:
@@ -416,7 +442,7 @@ async def _generate_one_floor(
             for ev in existing:
                 try:
                     old_meta = json.loads(ev.quality_json or "{}")
-                    if old_meta.get("preview"):
+                    if old_meta.get("preview") or ("stage" in old_meta and not ev.image_url and not old_meta.get("fatal")):
                         s.delete(ev)
                         continue
                 except Exception:
@@ -550,11 +576,11 @@ async def _generate_one_floor_safe(
     # Write an error-marker Variant so the floor isn't silently empty
     try:
         with get_session() as s:
-            # 清理本轮 preview
+            # 清理本轮 preview 和 stage 标记
             for ev in s.exec(__import__("sqlmodel").select(Variant).where(Variant.floor_id == floor_id)).all():
                 try:
                     meta = json.loads(ev.quality_json or "{}")
-                    if meta.get("preview"):
+                    if meta.get("preview") or ("stage" in meta and not ev.image_url and not meta.get("fatal")):
                         s.delete(ev)
                 except Exception:
                     pass
