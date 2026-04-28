@@ -201,7 +201,7 @@ function TaskCard({
         <div className="flex-1 min-w-0">
           <div className="text-sm font-medium truncate">{task.title}</div>
           <div className="text-[11px] text-neutral-400 mt-0.5">
-            {new Date(task.created_at).toLocaleString("zh-CN", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" })}
+            {new Date(task.created_at.endsWith("Z") ? task.created_at : task.created_at + "Z").toLocaleString("zh-CN", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" })}
           </div>
           <div className="mt-1.5 flex items-center gap-1.5">
             <span className="inline-flex items-center gap-1 h-5 px-2 rounded-full text-[10px] font-semibold" style={{ background: statusBg.bg, color: statusBg.fg }}>

@@ -72,6 +72,13 @@ async def lifespan(app: FastAPI):
                 # 直接标 failed,前端会展示失败状态,用户可重新创建任务。
                 if t.type == "video":
                     t.status = "failed"
+                    try:
+                        import json as _json
+                        _s = _json.loads(t.settings or "{}")
+                        _s["error"] = "服务重启，任务中断，请重新提交"
+                        t.settings = _json.dumps(_s, ensure_ascii=False)
+                    except Exception:
+                        pass
                     print(f"[startup] 回滚僵尸视频任务 #{t.id} ({t.title}): generating -> failed")
                 else:
                     t.status = "confirmed"
@@ -116,6 +123,13 @@ async def lifespan(app: FastAPI):
     yield
 
     print("[shutdown] cleaning up")
+    for _svc in ("seedance_service", "animate_anyone_service"):
+        try:
+            import importlib
+            svc = importlib.import_module(f"services_v2.{_svc}")
+            await svc.close()
+        except Exception:
+            pass
 
 
 def _cleanup_old_files(directory: str, max_age_days: int = 7):
