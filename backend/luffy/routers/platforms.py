@@ -1,29 +1,28 @@
-import os
-import sys
+"""
+平台管理路由。
+- list_platforms: 如果 agent 已连接，从 agent 获取真实登录状态；否则全部显示离线。
+- trigger_login:  委派给 agent 执行登录（fire-and-forget），立即返回前端。
+"""
+from __future__ import annotations
+
 import asyncio
-import threading
-import importlib
+import logging
 from datetime import datetime
+from typing import Optional
+
 from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from pydantic import BaseModel
-from typing import Optional
+
+from luffy.agent_registry import agent_registry, AgentNotConnected
 from luffy.database import get_db
 from luffy.models import Platform
-from luffy.config import STATE_DIR
 
+logger = logging.getLogger("luffy.platforms")
 router = APIRouter()
 
-STATE_FILE_MAP = {
-    "taobao": "taobao_state.json",
-    "weixin": "weixin_state.json",
-    "shipinhao": "weixin_state.json",
-    "xhs": "xiaohongshu_state.json",
-    "doudian": "doudian_state.json",
-    "qianniu": "qianniu_state.json",
-    "3e3e": "3e3e_state.json",
-}
+DEFAULT_AGENT_ID = "default"
 
 
 class PlatformOut(BaseModel):
@@ -36,32 +35,23 @@ class PlatformOut(BaseModel):
     model_config = {"from_attributes": True}
 
 
-def _run_login_in_thread(module_path: str):
-    """在新线程中用 ProactorEventLoop 运行登录（Windows 需要子进程支持）"""
-    def _target():
-        if sys.platform.startswith("win"):
-            loop = asyncio.ProactorEventLoop()
-        else:
-            loop = asyncio.new_event_loop()
-        asyncio.set_event_loop(loop)
-        try:
-            module = importlib.import_module(module_path)
-            loop.run_until_complete(module.login_and_save_state())
-        finally:
-            loop.close()
-
-    t = threading.Thread(target=_target, daemon=True)
-    t.start()
-
-
 @router.get("", response_model=list[PlatformOut])
 async def list_platforms(db: AsyncSession = Depends(get_db)):
     result = await db.execute(select(Platform))
     platforms = result.scalars().all()
 
+    # 向 agent 查各平台登录状态；agent 离线时全部显示未登录
+    status_map: dict[str, bool] = {}
+    if agent_registry.is_connected(DEFAULT_AGENT_ID):
+        try:
+            status_map = await agent_registry.call(
+                DEFAULT_AGENT_ID, "get_login_status", {}, timeout=5.0
+            )
+        except Exception:
+            logger.warning("get_login_status from agent failed, showing all offline")
+
     for p in platforms:
-        state_file = os.path.join(STATE_DIR, STATE_FILE_MAP.get(p.code, ""))
-        p.login_active = os.path.exists(state_file) and os.path.getsize(state_file) > 10
+        p.login_active = bool(status_map.get(p.code, False))
 
     await db.commit()
     return platforms
@@ -74,21 +64,13 @@ async def trigger_login(code: str, db: AsyncSession = Depends(get_db)):
     if not platform:
         raise HTTPException(404, "平台不存在")
 
-    login_map = {
-        "taobao": "luffy.login.taobao_login",
-        "weixin": "luffy.login.weixin_login",
-        "shipinhao": "luffy.login.weixin_login",
-        "xhs": "luffy.login.xiaohongshu_login",
-        "doudian": "luffy.login.doudian_login",
-        "qianniu": "luffy.login.qianniu_login",
-        "3e3e": "luffy.login.e3e3_login",
-    }
+    if not agent_registry.is_connected(DEFAULT_AGENT_ID):
+        raise HTTPException(503, "本地代理未连接，请先下载并运行 luffy-agent.exe")
 
-    module_path = login_map.get(code)
-    if not module_path:
-        raise HTTPException(400, f"暂不支持 {code} 登录")
-
-    _run_login_in_thread(module_path)
+    # fire-and-forget：启动登录协程但不等待完成（登录需要用户扫码，可能等 120s）
+    asyncio.create_task(
+        agent_registry.call(DEFAULT_AGENT_ID, "login", {"platform": code}, timeout=180.0)
+    )
 
     platform.last_login = datetime.now()
     await db.commit()

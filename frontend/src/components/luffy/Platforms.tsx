@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
-import { CheckCircle2, XCircle, RefreshCw, QrCode, Loader2, MessageCircle, BookHeart, ShoppingBag, X, Download, WifiOff, Wifi } from 'lucide-react';
-import { getPlatforms, triggerLogin, type Platform } from '@/lib/luffy-api';
+import { useEffect, useRef, useState } from 'react';
+import { CheckCircle2, XCircle, RefreshCw, QrCode, Loader2, MessageCircle, BookHeart, ShoppingBag, X, Download, WifiOff, Wifi, Monitor, Trash2 } from 'lucide-react';
+import { getPlatforms, triggerLogin, getDevices, claimDevice, deleteDevice, type Platform, type Device } from '@/lib/luffy-api';
 import { apiUrl } from '@/lib/api';
 
 const PLATFORM_ICONS: Record<string, typeof MessageCircle> = {
@@ -27,23 +27,77 @@ export default function Platforms() {
   const [loading, setLoading] = useState<string | null>(null);
   const [qrModal, setQrModal] = useState<Platform | null>(null);
   const [agentStatus, setAgentStatus] = useState<'checking' | 'online' | 'offline'>('checking');
+  const [pollingCode, setPollingCode] = useState<string | null>(null);
+  // 设备绑定
+  const [devices, setDevices] = useState<Device[]>([]);
+  const [pairCode, setPairCode] = useState('');
+  const [claiming, setClaiming] = useState(false);
+  const [claimMsg, setClaimMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const pairInputRef = useRef<HTMLInputElement>(null);
 
   const load = async () => {
     try {
       const res = await getPlatforms();
       setPlatforms(res.data);
-    } catch { /* */ }
+      return res.data as Platform[];
+    } catch { return []; }
   };
 
   const checkAgent = () => {
-    fetch(apiUrl('/api/health'), { signal: AbortSignal.timeout(3000) })
-      .then(r => setAgentStatus(r.ok ? 'online' : 'offline'))
+    fetch(apiUrl('/api/luffy/agent/status'), { signal: AbortSignal.timeout(5000) })
+      .then(r => r.json())
+      .then((d: { connected: boolean }) => setAgentStatus(d.connected ? 'online' : 'offline'))
       .catch(() => setAgentStatus('offline'));
+  };
+
+  // 登录后轮询：每 4 秒刷一次，直到目标平台变成 login_active 或超时（2分钟）
+  useEffect(() => {
+    if (!pollingCode) return;
+    let attempts = 0;
+    const MAX = 30; // 30 × 4s = 120s
+    const timer = setInterval(async () => {
+      attempts++;
+      const list = await load();
+      const target = list.find((p: Platform) => p.code === pollingCode);
+      if (target?.login_active || attempts >= MAX) {
+        setPollingCode(null);
+        setQrModal(null);
+        clearInterval(timer);
+      }
+    }, 4000);
+    return () => clearInterval(timer);
+  }, [pollingCode]);
+
+  const loadDevices = async () => {
+    try { setDevices((await getDevices()).data); } catch { /* */ }
+  };
+
+  const handleClaim = async () => {
+    const code = pairCode.trim().toUpperCase();
+    if (code.length < 4) return;
+    setClaiming(true); setClaimMsg(null);
+    try {
+      const res = await claimDevice(code);
+      setClaimMsg({ ok: true, text: `已绑定「${res.data.machine_name || res.data.agent_id}」` });
+      setPairCode('');
+      await loadDevices();
+      checkAgent();
+    } catch {
+      setClaimMsg({ ok: false, text: '配对码无效或已过期，请重试' });
+    }
+    setClaiming(false);
+  };
+
+  const handleDeleteDevice = async (agentId: string) => {
+    await deleteDevice(agentId);
+    await loadDevices();
+    checkAgent();
   };
 
   useEffect(() => {
     load();
     checkAgent();
+    loadDevices();
   }, []);
 
   const handleLogin = async (p: Platform) => {
@@ -53,53 +107,85 @@ export default function Platforms() {
       await triggerLogin(p.code);
     } catch { /* */ }
     setLoading(null);
-    setTimeout(() => { load(); }, 8000);
+    // 开始轮询等待扫码完成
+    setPollingCode(p.code);
   };
 
   return (
     <div className="space-y-6">
 
-      {/* 本地代理状态横幅 */}
-      {agentStatus === 'offline' && (
-        <div className="rounded-2xl border border-amber-200 bg-gradient-to-r from-amber-50 to-orange-50 p-5">
-          <div className="flex flex-col sm:flex-row sm:items-center gap-4">
-            <div className="flex items-center gap-3 flex-1">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-100">
-                <WifiOff size={20} className="text-amber-600" />
-              </div>
-              <div>
-                <div className="font-bold text-amber-800">本地代理未运行</div>
-                <div className="text-sm text-amber-600 mt-0.5">
-                  首次使用请下载并安装本地代理，安装后开机自动运行，无需手动操作
+      {/* 代理状态 + 设备管理 */}
+      <div className="rounded-2xl border border-[rgba(199,210,254,0.6)] bg-white p-5 space-y-4">
+        {/* 状态行 */}
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            {agentStatus === 'online'
+              ? <><Wifi size={16} className="text-green-500" /><span className="text-sm font-bold text-green-700">本地代理已连接</span></>
+              : agentStatus === 'offline'
+              ? <><WifiOff size={16} className="text-amber-500" /><span className="text-sm font-bold text-amber-700">本地代理未连接</span></>
+              : <><Loader2 size={16} className="animate-spin text-gray-400" /><span className="text-sm text-gray-400">检测中...</span></>}
+          </div>
+          <div className="flex items-center gap-2">
+            <a href="/downloads/luffy-agent.exe" download
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[rgba(199,210,254,0.8)] px-3 py-1.5 text-xs font-bold text-[#4158d0] hover:bg-[rgba(65,88,208,0.06)] transition">
+              <Download size={13} /> 下载代理
+            </a>
+            <button onClick={() => { checkAgent(); loadDevices(); }}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[rgba(199,210,254,0.8)] px-3 py-1.5 text-xs text-gray-500 hover:bg-gray-50 transition">
+              <RefreshCw size={13} /> 刷新
+            </button>
+          </div>
+        </div>
+
+        {/* 已绑定设备列表 */}
+        {devices.length > 0 && (
+          <div className="space-y-2">
+            <div className="text-xs font-bold text-gray-400 uppercase tracking-wide">已绑定设备</div>
+            {devices.map(d => (
+              <div key={d.agent_id} className="flex items-center justify-between rounded-xl bg-[rgba(65,88,208,0.04)] px-4 py-2.5">
+                <div className="flex items-center gap-2">
+                  <Monitor size={15} className="text-[#4158d0]" />
+                  <span className="text-sm font-medium">{d.machine_name || d.agent_id}</span>
+                  <span className="text-[10px] text-gray-400">{d.agent_id.slice(0, 8)}...</span>
                 </div>
+                <button onClick={() => handleDeleteDevice(d.agent_id)}
+                  className="rounded-lg p-1.5 text-gray-400 hover:bg-red-50 hover:text-red-500 transition">
+                  <Trash2 size={14} />
+                </button>
               </div>
-            </div>
-            <div className="flex items-center gap-3 shrink-0">
-              <a
-                href="/downloads/luffy-agent.zip"
-                download
-                className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 px-4 py-2.5 text-sm font-bold text-white shadow-[0_4px_12px_rgba(245,158,11,0.35)] hover:opacity-90 transition"
-              >
-                <Download size={16} /> 下载本地代理
-              </a>
-              <button
-                onClick={checkAgent}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-amber-200 bg-white px-3 py-2.5 text-sm text-amber-700 hover:bg-amber-50 transition"
-              >
-                <RefreshCw size={14} /> 重新检测
-              </button>
-            </div>
+            ))}
           </div>
-          <div className="mt-3 ml-13 text-xs text-amber-500">
-            安装步骤：解压 ZIP → 双击 install_windows.bat → 刷新此页面
+        )}
+
+        {/* 绑定新设备 */}
+        <div className="border-t border-[rgba(199,210,254,0.4)] pt-4">
+          <div className="text-xs font-bold text-gray-400 uppercase tracking-wide mb-2">绑定新设备</div>
+          <div className="text-xs text-gray-400 mb-3">
+            新电脑下载代理并运行后，会显示 6 位配对码，在此输入完成绑定
           </div>
+          <div className="flex gap-2">
+            <input
+              ref={pairInputRef}
+              value={pairCode}
+              onChange={e => { setPairCode(e.target.value.toUpperCase()); setClaimMsg(null); }}
+              onKeyDown={e => e.key === 'Enter' && handleClaim()}
+              placeholder="输入配对码（如 A3X9K2）"
+              maxLength={8}
+              className="flex-1 rounded-xl border border-[rgba(199,210,254,0.8)] bg-white px-3 py-2 text-sm font-mono tracking-widest focus:outline-none focus:ring-2 focus:ring-[rgba(65,88,208,0.3)]"
+            />
+            <button onClick={handleClaim} disabled={claiming || pairCode.length < 4}
+              className="dd-button px-4 gap-1.5 disabled:opacity-50">
+              {claiming ? <Loader2 size={15} className="animate-spin" /> : <CheckCircle2 size={15} />}
+              绑定
+            </button>
+          </div>
+          {claimMsg && (
+            <div className={`mt-2 text-xs font-medium ${claimMsg.ok ? 'text-green-600' : 'text-red-500'}`}>
+              {claimMsg.ok ? '✓ ' : '✗ '}{claimMsg.text}
+            </div>
+          )}
         </div>
-      )}
-      {agentStatus === 'online' && (
-        <div className="flex items-center gap-2 rounded-xl border border-green-200 bg-green-50 px-4 py-2.5 text-sm text-green-700 w-fit">
-          <Wifi size={15} className="text-green-500" /> 本地代理运行中
-        </div>
-      )}
+      </div>
 
       <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-4 gap-6">
         {platforms.map((p) => {
@@ -193,7 +279,9 @@ export default function Platforms() {
 
               <div className="dd-badge dd-badge-info flex items-center gap-2 px-4 py-2 text-sm">
                 {loading === qrModal.code ? (
-                  <><Loader2 size={16} className="animate-spin" /> 等待扫码确认...</>
+                  <><Loader2 size={16} className="animate-spin" /> 正在启动登录...</>
+                ) : pollingCode === qrModal.code ? (
+                  <><Loader2 size={16} className="animate-spin" /> 等待扫码，完成后自动关闭...</>
                 ) : (
                   <><CheckCircle2 size={16} /> 登录流程已启动</>
                 )}

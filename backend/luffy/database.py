@@ -14,7 +14,7 @@ class Base(DeclarativeBase):
 
 
 async def init_db():
-    from luffy.models import Product, Task, TaskItem, Platform
+    from luffy.models import Product, Task, TaskItem, Platform, DevicePair  # noqa: F401
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
 

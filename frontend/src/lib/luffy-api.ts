@@ -120,3 +120,15 @@ export const getRecentActivities = () => req<RecentTask[]>("GET", "/dashboard/re
 
 export const getPlatforms = () => req<Platform[]>("GET", "/platforms");
 export const triggerLogin = (code: string) => req("POST", `/platforms/${code}/login`);
+
+export interface Device {
+  agent_id: string;
+  machine_name: string;
+  bound: boolean;
+  bound_at: string | null;
+  created_at: string;
+}
+
+export const getDevices = () => req<Device[]>("GET", "/devices");
+export const claimDevice = (code: string) => req<{ agent_id: string; machine_name: string }>("POST", "/devices/claim", { code });
+export const deleteDevice = (agent_id: string) => req("DELETE", `/devices/${agent_id}`);

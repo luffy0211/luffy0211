@@ -88,6 +88,10 @@ def _build_item_dict(product) -> dict:
         "season": product.season or "",
         "sizes": product.height or "",
         "color_image_paths": sku_folder,
+        # 供跨机器时重新下载图片
+        "source_url": product.url or "",
+        "main_image_urls": product.main_images or "",
+        "sku_image_urls": product.sku_images or "",
     }
 
 

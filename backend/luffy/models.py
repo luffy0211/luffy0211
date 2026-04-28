@@ -5,6 +5,20 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from luffy.database import Base
 
 
+class DevicePair(Base):
+    """配对码 + 设备 token 记录。agent 注册后等待用户在前端 claim。"""
+    __tablename__ = "device_pairs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    code: Mapped[str] = mapped_column(String(8), unique=True, index=True)
+    agent_id: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    agent_token: Mapped[Optional[str]] = mapped_column(String(64), nullable=True, unique=True)
+    machine_name: Mapped[str] = mapped_column(String(200), default="")
+    bound: Mapped[bool] = mapped_column(Boolean, default=False)
+    bound_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+
 class Product(Base):
     __tablename__ = "products"
 

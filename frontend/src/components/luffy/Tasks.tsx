@@ -28,12 +28,26 @@ export default function Tasks() {
 
   useEffect(() => { load(); }, [load]);
 
+  // 有任务进行中时 5 秒轮询
   useEffect(() => {
     const hasRunning = items.some((t) => t.status === 'running' || t.status === 'pending');
     if (!hasRunning) return;
     const timer = setInterval(load, 5000);
     return () => clearInterval(timer);
   }, [items, load]);
+
+  // SSE：agent 推进度事件时立即刷新
+  useEffect(() => {
+    const BASE = (typeof window !== 'undefined' ? window.location.origin : '') + '/api/luffy/agent/events';
+    const es = new EventSource(BASE);
+    es.onmessage = (e) => {
+      try {
+        const payload = JSON.parse(e.data);
+        if (payload.event === 'task_progress') load();
+      } catch { /* */ }
+    };
+    return () => es.close();
+  }, [load]);
 
   const handleCreate = async () => {
     let urls: string[] = [];
