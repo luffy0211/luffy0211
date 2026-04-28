@@ -1,6 +1,7 @@
 """任务 CRUD。"""
 from __future__ import annotations
 
+import asyncio
 import json
 from typing import Optional
 
@@ -155,20 +156,30 @@ async def create_task(req: TaskCreateReq, user: UserAccount = Depends(get_curren
         )
         s.add(t); s.commit(); s.refresh(t)
 
-    # 异步反推(阻塞等待,让前端拿到 product_info)
+    # 异步反推 + SKU 套装分析(并行,阻塞等待让前端拿到结果)
     if req.upload_ids:
         from utils.path_safety import safe_upload_path
         paths = [p for p in (safe_upload_path(uid) for uid in req.upload_ids) if p]
         if paths:
-            try:
-                info = await qwen_vision.describe_product(paths)
-                with get_session() as s:
-                    tt = s.get(Task, t.id)
-                    tt.product_info = json.dumps(info, ensure_ascii=False)
-                    s.add(tt); s.commit(); s.refresh(tt)
-                    t = tt
-            except Exception as e:
-                print(f"[tasks] 反推失败: {e}")
+            describe_res, sku_set_res = await asyncio.gather(
+                qwen_vision.describe_product(paths),
+                qwen_vision.analyze_sku_set(paths),
+                return_exceptions=True,
+            )
+            with get_session() as s:
+                tt = s.get(Task, t.id)
+                if isinstance(describe_res, dict):
+                    tt.product_info = json.dumps(describe_res, ensure_ascii=False)
+                else:
+                    print(f"[tasks] 反推失败: {describe_res}")
+                if isinstance(sku_set_res, dict):
+                    cur_settings = json.loads(tt.settings or "{}")
+                    cur_settings["set_analysis"] = sku_set_res
+                    tt.settings = json.dumps(cur_settings, ensure_ascii=False)
+                else:
+                    print(f"[tasks] SKU 套装分析失败: {sku_set_res}")
+                s.add(tt); s.commit(); s.refresh(tt)
+                t = tt
 
     # 参考图结构拆解(hero/detail 场景,提供"高还原复刻版"依据)
     ref_ids = (settings or {}).get("reference_ids") or []

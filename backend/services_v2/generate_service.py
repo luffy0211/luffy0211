@@ -278,14 +278,22 @@ def _is_hero_layout_floor(floor: Floor) -> bool:
     return name in {"主图 1 · 首图", "主图 3 · 核心卖点"}
 
 
-def _effective_refs(prompt_mode: str, sku_refs: list[str], model_refs: list[str]) -> list[str]:
+def _effective_refs(prompt_mode: str, sku_refs: list[str], model_refs: list[str], flatlay_tmpl: Optional[str] = None) -> list[str]:
     """根据安全模式分级决定本次 attempt 用哪些参考图。
 
     textless_safe / ultra_safe → 仅 SKU 商品图（无人脸，避免儿童脸触发儿童安全分类器）
     normal / compressed → SKU + 模特图，全保真
+    flatlay_tmpl → 平铺模板风格图，放在首位（作为 base image 被编辑），任何安全模式均保留
     """
     sku_refs = sku_refs or []
     model_refs = model_refs or []
+    if flatlay_tmpl:
+        # Template-first: 模板图作为第一张（edit base），SKU 商品图作为后续 reference
+        remaining_sku = [x for x in sku_refs if x != flatlay_tmpl]
+        if prompt_mode in ("textless_safe", "ultra_safe"):
+            return [flatlay_tmpl] + remaining_sku[:2]
+        return [flatlay_tmpl] + remaining_sku[:3]
+    # 普通非平铺楼层（不涉及模板）
     if prompt_mode in ("textless_safe", "ultra_safe"):
         return sku_refs[:2]
     return (sku_refs + model_refs)[:4]
@@ -296,13 +304,15 @@ async def _generate_one_floor(
     info: dict,
     ref_images: Optional[list[str]] = None,
     model: Optional[str] = None,
-    max_retries: int = 1,
+    max_retries: int = 0,
     model_ref_images: Optional[list[str]] = None,
+    flatlay_tmpl: Optional[str] = None,
 ) -> Variant:
     """为一个楼层生成 1 张变体。QC 不过则把问题回灌进下轮 prompt,最多 max_retries 次。
 
     ref_images = SKU 商品参考图（永远使用）
     model_ref_images = 品牌模特参考图（仅 normal/compressed 模式使用，避免被儿童安全分类器拦截）
+    flatlay_tmpl = 平铺模板风格参考图路径（单张，任何安全模式下都保留）
     """
     floor_id = floor.id
     prompt_cn = _base_prompt_for_floor(floor)
@@ -330,9 +340,9 @@ async def _generate_one_floor(
     _write_stage_marker(floor_id, "building_prompt", "制作提示词")
 
     for attempt in range(max_retries + 1):
-        effective_refs = _effective_refs(prompt_mode, sku_refs_safe, model_refs_risky)
+        effective_refs = _effective_refs(prompt_mode, sku_refs_safe, model_refs_risky, flatlay_tmpl=flatlay_tmpl)
         risk_mode = "safety_softened" if (attempt > 0 and failure_class == "safety_rejection" and info.get("_task") and getattr(info.get("_task"), "type", None) == "hero" and _is_hero_layout_floor(floor)) else "normal"
-        prompt_en = build_image_prompt_en(prompt_cn, info, preserve=preserve, retry_feedback=retry_feedback, risk_mode=risk_mode, prompt_mode=prompt_mode, floor_name=getattr(floor, "name", "") or "")
+        prompt_en = build_image_prompt_en(prompt_cn, info, preserve=preserve, retry_feedback=retry_feedback, risk_mode=risk_mode, prompt_mode=prompt_mode, floor_name=getattr(floor, "name", "") or "", floor_idx=getattr(floor, "order", 0))
         _write_stage_marker(floor_id, "calling", "调用模型中")
 
         def _on_partial(partial_url: str, idx: int):
@@ -369,7 +379,11 @@ async def _generate_one_floor(
         _review_kwargs: dict = {}
         is_final_attempt = (attempt >= max_retries)
         try:
-            quality_arg = "high" if (info.get("_task") and getattr(info.get("_task"), "type", None) == "hero") else None
+            # 平铺用 medium(镜像上游对 high edit 经常 Cloudflare 524 超时),普通 hero 用 high
+            is_flatlay_floor = "平铺" in (getattr(floor, "name", "") or "") or "挂拍" in (getattr(floor, "name", "") or "")
+            quality_arg = "medium" if is_flatlay_floor else (
+                "high" if (info.get("_task") and getattr(info.get("_task"), "type", None) == "hero") else None
+            )
             print(f"[floor {floor_id}] attempt {attempt+1}/{max_retries+1} mode={prompt_mode} refs={len(effective_refs)} quality={quality_arg or 'default'} final={is_final_attempt}")
             urls = await image_service.generate(
                 prompt_en, size=size, n=1, model=model, reference_images=effective_refs,
@@ -377,9 +391,18 @@ async def _generate_one_floor(
             )
             image_url = urls[0] if urls else ""
             local_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), image_url.lstrip("/"))
-            qc_ref = sku_refs_safe[:1] if sku_refs_safe else None
+            # flatlay 模板换衣模式：QC 参考图用 SKU 图（不用模板图），且跳过主体一致性检查
+            # 因为模板图里的衣服本来就和最终商品不同，Qwen 拿模板做参考会误判"商品错位"
+            has_flatlay_tmpl = bool(flatlay_tmpl) or info.get("flatlay_has_template")
+            if has_flatlay_tmpl:
+                # template 在 sku_refs_safe[0]，跳过它，用 [1:] 的 SKU 图做 QC 参考
+                sku_only_refs = [p for p in sku_refs_safe if p != flatlay_tmpl] if flatlay_tmpl else sku_refs_safe[1:]
+                qc_ref = sku_only_refs[:1] if sku_only_refs else None
+            else:
+                qc_ref = sku_refs_safe[:1] if sku_refs_safe else None
 
-            if not is_final_attempt:
+            if not is_final_attempt and not has_flatlay_tmpl:
+                # flatlay 模板换衣场景跳过 QC 重试，直接接受生成结果（避免 Qwen 误判商品错位）
                 # 非最终次：同步跑 QC + review，用于决策是否重试
                 if preserve == "loose":
                     qc, ocr = await asyncio.gather(
@@ -473,11 +496,7 @@ async def _generate_one_floor(
                 best_score = score
 
         if attempt >= max_retries:
-            # 最终次：后台异步跑 review，不阻塞信号量释放
-            if image_url and not qc.get("review"):
-                asyncio.create_task(_background_review(
-                    floor_id, v.id, local_path, **_review_kwargs
-                ))
+            # Qwen review 已关闭，直接结束
             break
 
         need_retry = False
@@ -565,6 +584,7 @@ async def _generate_one_floor_safe(
     model: Optional[str] = None,
     per_floor_timeout: float = 900.0,
     model_ref_images: Optional[list[str]] = None,
+    flatlay_tmpl: Optional[str] = None,
 ) -> Variant:
     """Wrap _generate_one_floor with a hard per-floor timeout.
     On timeout / unhandled exception, write a marker Variant so the
@@ -573,7 +593,7 @@ async def _generate_one_floor_safe(
     floor_id = floor.id
     try:
         return await asyncio.wait_for(
-            _generate_one_floor(floor, info, ref_images=ref_images, model=model, model_ref_images=model_ref_images),
+            _generate_one_floor(floor, info, ref_images=ref_images, model=model, model_ref_images=model_ref_images, flatlay_tmpl=flatlay_tmpl),
             timeout=per_floor_timeout,
         )
     except asyncio.TimeoutError:
@@ -663,25 +683,70 @@ async def generate_all_floors(task_id: int, model: Optional[str] = None) -> dict
                 if flatlay_template_images:
                     info["flatlay_has_template"] = True
 
-    def _flatlay_refs(sku_imgs, tmpl_imgs):
-        # SKU 图在前（保真），模板风格图追加（提供风格参考）
-        return (sku_imgs[:3] + tmpl_imgs[:1]) if tmpl_imgs else sku_imgs[:5]
+    def _flatlay_refs_for_floor(sku_imgs, tmpl_imgs, floor_idx, sku_count):
+        """Per-floor reference image selection.
+        Floor 0/1: big scene (2 SKUs together or single); Floor 2/3/4: individual SKU detail.
+        Multi-SKU pairs rotate across floors for variety.
+        """
+        N = int(sku_count or 1)
 
-    results = await asyncio.gather(
-        *[
-            _generate_one_floor_safe(
+        def _sku_pair():
+            if N <= 1:
+                return sku_imgs[:1]
+            if N >= 5:
+                return sku_imgs[:2]
+            # 2-4 SKUs: rotate pairs by floor index
+            pair_start = (floor_idx * 2) % N
+            pair = sku_imgs[pair_start:pair_start + 2]
+            if len(pair) < 2:
+                pair = sku_imgs[:2]
+            return pair
+
+        if tmpl_imgs:
+            tmpl = tmpl_imgs[:1]
+            if floor_idx in (0, 1):
+                return (tmpl + _sku_pair())[:3]       # scene: template + up to 2 SKUs
+            elif floor_idx == 2:
+                return tmpl + sku_imgs[:1]             # detail 1: SKU#1
+            elif floor_idx == 3:
+                return tmpl + (sku_imgs[1:2] if N >= 2 else sku_imgs[:1])  # detail 2: SKU#2
+            else:
+                return tmpl + sku_imgs[:1]             # silhouette: SKU#1
+
+        # No template
+        if N <= 1:
+            return sku_imgs[:5]
+        if floor_idx in (0, 1):
+            return _sku_pair()
+        elif floor_idx == 2:
+            return sku_imgs[:1]
+        elif floor_idx == 3:
+            return sku_imgs[1:2] if N >= 2 else sku_imgs[:1]
+        else:
+            return sku_imgs[:1]
+
+    _sem = asyncio.Semaphore(5)
+
+    async def _run_floor(f):
+        async with _sem:
+            return await _generate_one_floor_safe(
                 f,
                 info,
                 ref_images=(
-                    _flatlay_refs(sku_images, flatlay_template_images)
+                    _flatlay_refs_for_floor(
+                        sku_images, flatlay_template_images,
+                        floor_idx=f.order, sku_count=info.get("sku_count", 1)
+                    )
                     if ("平铺" in f.name or "挂拍" in f.name)
                     else _safe_refs_for_floor(f, sku_images, style_images)
                 ),
                 model_ref_images=_model_refs_for_floor(f, model_images),
                 model=model,
+                flatlay_tmpl=(flatlay_template_images[0] if ("平铺" in f.name or "挂拍" in f.name) and flatlay_template_images else None),
             )
-            for f in floors
-        ],
+
+    results = await asyncio.gather(
+        *[_run_floor(f) for f in floors],
         return_exceptions=True,
     )
 
@@ -741,6 +806,8 @@ async def plan_floors(task_id: int, floors_count: int = 6) -> list[Floor]:
         info["user_extra"] = settings.get("extra", "") or ""
         info["platform"] = settings.get("platform", "") or ""
         info["language"] = language
+        if settings.get("set_analysis"):
+            info["set_analysis"] = settings.get("set_analysis")
         ref_analysis = settings.get("reference_analysis") or {}
         if ref_analysis and settings.get("hero_flatlay_mode") != "only":
             info["reference_analysis"] = ref_analysis

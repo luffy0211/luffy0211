@@ -338,6 +338,11 @@ export function TaskForm({ defaultType = "detail", onCreated }: Props) {
           </Field>
 
           <Field label="商品图(支持拖拽或点击上传)" required>
+            {heroFlatlayMode !== "none" && (
+              <div className="mb-2 rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-[11px] text-amber-700 leading-relaxed">
+                <span className="font-medium">拍摄建议：</span>将衣服平铺在白色或浅灰色背景上（白纸/白板均可），从正上方或斜45°拍摄，确保印花和正面设计细节清晰可见。背景越干净，换图效果越好。
+              </div>
+            )}
             <div
               onClick={() => fileRef.current?.click()}
               onDragOver={(e) => e.preventDefault()}

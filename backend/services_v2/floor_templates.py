@@ -51,18 +51,23 @@ HERO_FLOORS = [
 ]
 
 
-# 平铺楼层模板（plan A，全部无人物无衣架）— 每张场景差异化
+# 平铺楼层模板（plan A，全部无人物无衣架）— 2大场景 + 3细节特写
+# floor 0: 大场景主图（深色木桌，精确跟随模板）
+# floor 1: 大场景变体（浅色桌面，换道具组合，同样大场景）
+# floor 2: 细节一（微距局部，聚焦1处工艺/印花，不露完整商品）
+# floor 3: 细节二（面料质感，亚麻布衬底，侧光纹理感）
+# floor 4: 廓形白底（纯白背景，完整廓形居中，无道具）
 _FLATLAY_FLOORS = [
     {"name": "平铺主图", "preserve": "strict", "aspect_ratio": "1:1",
-     "prompt_cn_tpl": "{subcategory}平铺生活氛围图，深色亚光木桌面（深炭灰/近黑木纹，非白底），50-60度斜上方拍摄（非正俯拍，有轻微透视感），商品占画面65%左右居中，衣身顺直领口平展无褶皱堆叠，旁边点缀2个小道具（翻开的书刊/陶瓷杯/小玩偶任选，道具放画面边缘不遮挡商品），温暖左侧窗边自然光，无人体无手部无衣架，无文字水印，商品廓形/版型/印花/面料纹理全部清晰"},
-    {"name": "平铺细节", "preserve": "strict", "aspect_ratio": "1:1",
-     "prompt_cn_tpl": "{subcategory}局部平铺特写，铺在天然米白亚麻布上，微距聚焦最具辨识度的一处细节（领口/印花图案/袖口/面料纹理任选一），大幅留白，无人体无衣架，侧方柔光营造轻微立体感"},
-    {"name": "平铺场景", "preserve": "strict", "aspect_ratio": "1:1",
-     "prompt_cn_tpl": "{subcategory}平铺生活氛围图，铺在浅色原木桌面上，旁边点缀2-3个小道具（干花束/小绿植盆栽/素色陶瓷杯任选其一），道具尺寸明显小于服装不遮挡细节，斜线构图增加动感，俯视角，无人体无衣架，温暖窗边自然光"},
-    {"name": "平铺叠搭", "preserve": "strict", "aspect_ratio": "1:1",
-     "prompt_cn_tpl": "{subcategory}套装完整平铺展示，上衣与下装平行摆放展示整套配色与比例关系，浅灰或浅蓝棉布背景，45度斜角构图，商品完整居中，无人体无衣架，均匀柔光，展示套装整体协调感"},
-    {"name": "平铺卖点", "preserve": "strict", "aspect_ratio": "1:1",
-     "prompt_cn_tpl": "{subcategory}设计亮点平铺特写，纯白背景，明亮均匀影棚光，聚焦最有特色的设计元素（印花分布/版型廓形/领型/袖型），商品正面居中，无人体无衣架，高清细节全部清晰呈现"},
+     "prompt_cn_tpl": "{subcategory}平铺生活氛围主图，深色亚光木桌面（深炭灰/近黑木纹，非白底），50-60度斜上方拍摄（非正俯拍，有轻微透视感），商品占画面65%左右居中，衣身顺直领口平展无褶皱堆叠，旁边点缀2个小道具（翻开的书刊/陶瓷杯/小玩偶任选，道具放画面边缘不遮挡商品），温暖左侧窗边自然光，无人体无手部无衣架，无文字水印，商品廓形/版型/印花/面料纹理全部清晰"},
+    {"name": "平铺场景变体", "preserve": "strict", "aspect_ratio": "1:1",
+     "prompt_cn_tpl": "{subcategory}平铺生活氛围图第二视角，铺在浅色原木桌面（浅桦木/白蜡木色调，非深色），斜线构图增加动感，俯视角，旁边点缀2-3个小道具（干花束/小绿植盆栽/素色陶瓷杯任选，与第一张道具组合不同），道具尺寸明显小于服装不遮挡细节，商品完整可见占画面60%以上，温暖窗边自然光，无人体无衣架"},
+    {"name": "平铺细节一", "preserve": "strict", "aspect_ratio": "1:1",
+     "prompt_cn_tpl": "{subcategory}局部平铺微距特写，聚焦最具辨识度的一处细节（领口工艺/印花图案/袖口设计/面料纹理任选一），铺在天然米白亚麻布或浅色棉布上，该细节占画面75-85%，不需要露出商品全貌，大幅留白，无人体无衣架，侧方柔光营造轻微立体感"},
+    {"name": "平铺细节二", "preserve": "strict", "aspect_ratio": "1:1",
+     "prompt_cn_tpl": "{subcategory}面料质感平铺特写，商品局部铺在天然亚麻布或粗纹棉布表面，聚焦面料编织纹理/布料手感质感/材质特色（与细节一聚焦点不同），侧方单向柔光强调材质立体感，占画面75-80%，无人体无衣架，高清质感呈现"},
+    {"name": "平铺廓形", "preserve": "strict", "aspect_ratio": "1:1",
+     "prompt_cn_tpl": "{subcategory}平铺廓形全貌，纯白背景，明亮均匀影棚光，商品正面完整居中占画面70%，展示整体廓形/版型/下摆长度/领型，衣身顺直无褶皱，无人体无衣架，无道具，商品所有设计细节全部清晰可见"},
 ]
 
 # 挂拍楼层模板（plan B，全部无人物）— 每张场景差异化
@@ -79,7 +84,25 @@ _HANGER_FLOORS = [
      "prompt_cn_tpl": "{subcategory}挂拍居家氛围图，悬挂在木质衣帽钩或原木衣架杆上，背景为浅色木墙或白色砖墙，旁边点缀少量生活道具（绿植/藤编篮筐/木质托盘），自然光，温馨居家感，无人体"},
 ]
 
-# 向后兼容别名（旧代码引用保留）
+# 单色套装版:把第 4 张"面料质感"替换为"套装组成图",
+# 强调"几件凑一整套"的决策力(多色版灵魂图是色版矩阵,单色版靠组成感)。
+# 其余 4 张沿用 _FLATLAY_FLOORS,共享同一引用避免漂移。
+_FLATLAY_FLOORS_SINGLE = [
+    _FLATLAY_FLOORS[0],  # 平铺主图
+    _FLATLAY_FLOORS[1],  # 平铺场景变体
+    _FLATLAY_FLOORS[2],  # 平铺细节一
+    {"name": "平铺套装组成", "preserve": "strict", "aspect_ratio": "1:1",
+     "prompt_cn_tpl": "{subcategory}套装全件构成图,套装所有件并排平铺在浅米色亚麻布或纯棉布背景上,以网格或柔和斜线方式排列让每件独立成块,每件旁边或上方加一行简短中文标签(如'上衣'/'裤子'/'外套',字号中等清晰可读),垂直俯拍,商品占总画面 70% 以上,所有件配色完全一致,均匀柔和影棚光,无人体无衣架无道具,强调'几件凑一整套'的整体性"},
+    _FLATLAY_FLOORS[4],  # 平铺廓形
+]
+
+# 按颜色变体维度查表:set_analysis.color_variant 来自 qwen_vision.analyze_sku_set
+FLATLAY_FLOORS_BY_VARIANT = {
+    "multi": _FLATLAY_FLOORS,
+    "single": _FLATLAY_FLOORS_SINGLE,
+}
+
+# 向后兼容别名（旧代码引用保留），默认指向多色版（用户最常见场景）
 FLATLAY_ONLY_FLOORS = _FLATLAY_FLOORS
 
 
@@ -99,6 +122,56 @@ _FLATLAY_SCENE_EN = {
         "Lighting: warm natural daylight entering from upper-left; "
         "gentle soft directional shadows; no harsh flash or blown highlights."
     ),
+    "平铺场景变体": (
+        "SHOT: Lifestyle flat-lay on a light natural wood surface (pale birch or ash — NOT dark or gray). "
+        "Camera angle: 90° overhead (strict top-down bird's eye view). "
+        "Garment arranged diagonally across the frame for visual dynamism. "
+        "Garment fills approximately 60-65% of the frame. "
+        "Place 2-3 small props in the negative space around the garment — "
+        "choose a DIFFERENT prop set from the main shot: "
+        "(a) small dried flower bouquet + linen ribbon, "
+        "(b) miniature potted succulent + pebble, or "
+        "(c) sprig of eucalyptus + small ceramic dish. "
+        "Props clearly smaller than the garment; none covering any part of it. "
+        "Warm soft window light from one side."
+    ),
+    "平铺细节一": (
+        "SHOT: Macro flat-lay close-up. ONE distinctive garment detail section laid on a natural off-white linen or cotton fabric surface. "
+        "Camera directly above. TIGHT CROP — the full garment is NOT visible; only this detail area fills the frame. "
+        "Focus on: print pattern, collar stitching, cuff construction, or fabric weave — choose the most distinctive one. "
+        "This detail fills 75-85% of the frame. Generous negative space around it. "
+        "Soft side light from one direction for gentle texture depth and shadow definition. No hard shadows."
+    ),
+    "平铺细节二": (
+        "SHOT: Fabric texture macro flat-lay. Garment section laid on a natural linen or coarse-weave cotton surface. "
+        "Camera directly above, slightly angled. Focus on the fabric's weave structure, material texture, and tactile quality. "
+        "Choose a DIFFERENT detail area from shot floor 2 (e.g., if floor 2 showed collar, show fabric body or sleeve material here). "
+        "Single directional side lighting to emphasize material depth and tactile feel. "
+        "Fills 75-80% of the frame. Clean negative space."
+    ),
+    "平铺廓形": (
+        "SHOT: Full-silhouette flat-lay on a pure white background. "
+        "Camera directly overhead (90°). Bright, even studio lighting — no shadows, no harsh flash. "
+        "Garment centered, filling approximately 70% of the frame. "
+        "The complete garment is fully visible: collar, sleeves, body, hem — every edge razor-sharp. "
+        "NO props. NO surface texture visible. Pure white seamless background. "
+        "This is the clean, catalog-grade silhouette shot."
+    ),
+    "平铺套装组成": (
+        "SHOT: Set-composition flat-lay showing every piece of the matching outfit. "
+        "All pieces (top, bottom, and any additional layers) laid out side-by-side "
+        "in a clean grid or gentle diagonal arrangement on a natural off-white linen "
+        "or cotton background. Camera directly overhead (90°). "
+        "Each piece occupies its own balanced section of the frame. "
+        "Place a small minimal Chinese text label beside or above each piece naming it "
+        "(e.g., '上衣' next to the top, '裤子' next to the pants, '外套' next to outerwear). "
+        "All pieces share IDENTICAL colorway. "
+        "Garments fill approximately 70% of the frame. "
+        "Even soft studio lighting, no harsh shadows. "
+        "NO props, NO model, NO hanger — focus purely on set completeness "
+        "and the visible piece count."
+    ),
+    # 旧名称保留向后兼容（会被 floor_idx 逻辑覆盖）
     "平铺细节": (
         "SHOT: Macro flat-lay close-up. Garment section laid on a natural off-white linen or cotton fabric surface. "
         "Camera above, slightly angled. Tight crop on the most distinctive detail: print pattern, collar stitching, cuff, or fabric weave. "

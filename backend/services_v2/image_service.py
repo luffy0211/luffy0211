@@ -143,12 +143,15 @@ def _build_edit_mime(model: str, prompt: str, image_paths: list[str], size: str,
 
 
 def _call_edit_sync(model: str, prompt: str, image_paths: list[str], size: str, n: int, timeout: int, quality: Optional[str] = None) -> list[str]:
-    """调用 images/edits — 以参考图为基底生成,保 SKU 样式。内置 1 次重试,DMX 偶发 timeout 常见。"""
+    """调用 images/edits — 以参考图为基底生成,保 SKU 样式。内置重试,DMX 偶发 timeout/429 常见。"""
+    import time as _time
     url = f"{_BASE_URL}/images/edits"
     headers = {"Authorization": f"Bearer {_API_KEY}"}
     last_err: Optional[Exception] = None
-    for attempt in range(2):
-        # 按官方文档构造 multipart (files + data form fields)
+    max_attempts = 3
+    for attempt in range(max_attempts):
+        if attempt > 0:
+            _time.sleep(min(10 * attempt, 30))  # 退避: 10s, 20s
         fhs = []
         try:
             files_list = []
@@ -165,15 +168,16 @@ def _call_edit_sync(model: str, prompt: str, image_paths: list[str], size: str, 
                 r, mp = _post_files(url, headers=headers, data=data, files=files_list, timeout=timeout)
             except Exception as e:
                 last_err = e
-                print(f"[image.edit] 尝试 {attempt+1}/2 异常: {type(e).__name__}: {str(e)[:150]}")
+                print(f"[image.edit] 尝试 {attempt+1}/{max_attempts} 异常: {type(e).__name__}: {str(e)[:150]}")
                 continue
             finally:
                 try:
                     if 'mp' in dir() and mp is not None: mp.close()
                 except Exception: pass
-            if r.status_code >= 500:
+            # 408 timeout / 429 overload → 退避重试
+            if r.status_code in (408, 429) or r.status_code >= 500:
                 last_err = RuntimeError(f"DMX edit {r.status_code}: {r.text[:200]}")
-                print(f"[image.edit] 尝试 {attempt+1}/2 服务端 {r.status_code},重试")
+                print(f"[image.edit] 尝试 {attempt+1}/{max_attempts} {r.status_code},退避重试")
                 continue
             if r.status_code >= 400:
                 raise RuntimeError(f"DMX edit {r.status_code}: {r.text[:500]}")
@@ -183,8 +187,7 @@ def _call_edit_sync(model: str, prompt: str, image_paths: list[str], size: str, 
             for fh in fhs:
                 try: fh.close()
                 except Exception: pass
-    # 两次都失败
-    raise last_err or RuntimeError("DMX edit 两次尝试均失败")
+    raise last_err or RuntimeError("DMX edit 多次重试均失败")
 
 
 async def generate(

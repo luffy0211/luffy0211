@@ -159,6 +159,129 @@ async def describe_product(image_paths: list[str]) -> dict:
     return _parse_json(text)
 
 
+SKU_SET_ANALYSIS_PROMPT = """你是童装电商视觉分析师。用户上传了 N 张图片,描述同一个商品 listing。
+这些图可能是:同一个款的多角度、套装的不同件、同一件的多色变体、套装的多个配色组合。
+
+请分析 SKU 构成,严格返回 JSON(不要 markdown 包裹):
+{
+  "is_set": true/false,
+  "garments": [
+    {
+      "type": "上衣 | 下装 | 外套 | 连衣裙 | 配饰",
+      "category": "如 短袖T恤 / 短裤 / 卫衣 / 喇叭裤",
+      "colors": ["颜色1", "颜色2"]
+    }
+  ],
+  "color_variant": "single | multi",
+  "confidence": 0.0-1.0,
+  "notes": "简短补充判断依据,不超过 30 字"
+}
+
+判断规则:
+
+1. is_set(是不是套装)
+   - 图里能看到 ≥2 个不同款式的衣服(如 上衣+下装、衣服+外套) → true
+   - 仅 1 个款(多角度/多色都是同一款) → false
+   - 童装最常见的套装是「上衣+下装」两件套
+
+2. garments(不同款的列表)
+   - 同一个款的不同颜色 → 算 1 个 garment,colors 里列出多色
+   - 同一个款的不同角度 → 算 1 个 garment
+   - 不同款式(如 T 恤 vs 短裤) → 拆成 2 个 garment
+
+3. color_variant(整体配色复杂度)
+   - 整个 listing 只有 1 种配色(套装就这一种颜色卖) → "single"
+   - 整个 listing 有 ≥2 种配色(同款多色 / 套装多配色) → "multi"
+
+4. confidence
+   - 图清晰、能看清款式与配色 → 0.8+
+   - 图模糊或款式不明确 → 0.5 以下
+
+只输出 JSON。"""
+
+
+def _default_sku_set() -> dict:
+    """无图/失败时的兜底:默认套装多色(用户最常见场景)。"""
+    return {
+        "is_set": True,
+        "garments": [],
+        "color_variant": "multi",
+        "confidence": 0.0,
+        "notes": "未提供图片或解析失败,使用默认值",
+    }
+
+
+def _normalize_sku_set(raw: dict) -> dict:
+    """把 LLM 输出 normalize 成固定 schema,缺字段用兜底值补。"""
+    out = _default_sku_set()
+    if not isinstance(raw, dict):
+        return out
+    out["confidence"] = 0.5
+
+    is_set = raw.get("is_set")
+    if isinstance(is_set, bool):
+        out["is_set"] = is_set
+
+    garments = raw.get("garments")
+    if isinstance(garments, list):
+        clean: list[dict] = []
+        for g in garments:
+            if not isinstance(g, dict):
+                continue
+            clean.append({
+                "type": str(g.get("type") or "").strip(),
+                "category": str(g.get("category") or "").strip(),
+                "colors": [str(c).strip() for c in (g.get("colors") or []) if str(c).strip()],
+            })
+        out["garments"] = clean
+
+    cv = raw.get("color_variant")
+    if cv in ("single", "multi"):
+        out["color_variant"] = cv
+
+    conf = raw.get("confidence")
+    if isinstance(conf, (int, float)):
+        out["confidence"] = max(0.0, min(1.0, float(conf)))
+
+    notes = raw.get("notes")
+    if isinstance(notes, str):
+        out["notes"] = notes.strip()[:200]
+
+    if "_err" in raw:
+        out["_err"] = raw["_err"]
+
+    return out
+
+
+async def analyze_sku_set(image_paths: list[str]) -> dict:
+    """分析 listing 的 SKU 构成(套装/单品 + 颜色变体)。
+
+    输出固定 schema(失败也保证可用):
+    {
+      "is_set": bool,
+      "garments": [{"type": str, "category": str, "colors": list[str]}],
+      "color_variant": "single" | "multi",
+      "confidence": float,
+      "notes": str
+    }
+    """
+    if not image_paths:
+        return _default_sku_set()
+
+    urls = await _encode_many(image_paths[:6])
+    content: list[dict] = [{"type": "text", "text": SKU_SET_ANALYSIS_PROMPT}]
+    for u in urls:
+        content.append({"type": "image_url", "image_url": {"url": u}})
+
+    try:
+        text = await _call([{"role": "user", "content": content}], temperature=0.2, max_tokens=900)
+        result = _parse_json(text) or {}
+    except Exception as e:
+        result = {"_err": str(e)[:200]}
+
+    return _normalize_sku_set(result)
+
+
 MERGE_TRUTH_PROMPT = """你是童装电商信息整合员。请整合以下 3 个信息源,输出**最终权威版本**的商品 JSON。
 
 # 整合优先级(高 → 低):

@@ -16,8 +16,10 @@ from services_v2.floor_templates import (  # noqa: F401
     DETAIL_FLOORS,
     HERO_FLOORS,
     _FLATLAY_FLOORS,
+    _FLATLAY_FLOORS_SINGLE,
     _HANGER_FLOORS,
     FLATLAY_ONLY_FLOORS,
+    FLATLAY_FLOORS_BY_VARIANT,
     _FLATLAY_SCENE_EN,
     _PLATFORM_HERO_STYLE,
 )
@@ -72,9 +74,16 @@ def _parse_size_range(user_text: str) -> tuple[str, int]:
 # ── 平铺/挂拍专用楼层构造 ─────────────────────────────────────────────────────
 
 def _build_flatlay_only_floors(info: dict, floors_count: int, plan_id: str = "A") -> list[dict]:
-    """平铺模式：plan_id='A' 全平铺，plan_id='B' 全挂拍。"""
+    """平铺模式：plan_id='A' 全平铺，plan_id='B' 全挂拍。
+    平铺时按 set_analysis.color_variant 选 multi/single 模板;读不到默认走 multi。
+    """
     subcategory = info.get("subcategory") or info.get("name") or "商品"
-    pool = _HANGER_FLOORS if (plan_id or "A").upper() == "B" else _FLATLAY_FLOORS
+    if (plan_id or "A").upper() == "B":
+        pool = _HANGER_FLOORS
+    else:
+        analysis = info.get("set_analysis") or {}
+        variant = analysis.get("color_variant") or info.get("color_variant") or "multi"
+        pool = FLATLAY_FLOORS_BY_VARIANT.get(variant, FLATLAY_FLOORS_BY_VARIANT["multi"])
     templates = pool[:floors_count]
     results = []
     for i, t in enumerate(templates):
@@ -239,14 +248,24 @@ def _hero_prompt_slot(floor_prompt_cn: str) -> str:
     return ""
 
 
-def _build_flatlay_image_prompt_en(floor_name: str, info: dict, preserve: str, retry_feedback: str) -> str:
+def _build_flatlay_image_prompt_en(floor_name: str, info: dict, preserve: str, retry_feedback: str, floor_idx: int = 0) -> str:
     """平铺/挂拍楼层专用 English prompt — 完全无人物，纯商品展示。
-    单 SKU：深色木桌 + 生活道具 lifestyle 风格。
-    多 SKU：所有色版扇形铺开对比展示。
+    Floor 0/1: 大场景（单 SKU 65% fill；多 SKU 2 个并排）
+    Floor 2/3: 细节特写微距（仅 1 个 SKU）
+    Floor 4: 廓形白底（仅 1 个 SKU）
     """
     feedback = f"\n\nIMPORTANT FIX FROM PREVIOUS ATTEMPT: {retry_feedback}" if retry_feedback else ""
     subcategory = info.get("subcategory") or info.get("name") or "garment"
-    sku_count = int(info.get("sku_count") or 1)
+    raw_sku_count = int(info.get("sku_count") or 1)
+
+    # 按楼层 index 决定有效 sku_count：细节楼层（2/3/4）只聚焦 1 个 SKU
+    if raw_sku_count >= 2:
+        if floor_idx in (0, 1):
+            sku_count = min(2, raw_sku_count)  # 大场景：最多展示 2 个 SKU 并排
+        else:
+            sku_count = 1  # 细节楼层：单 SKU 聚焦
+    else:
+        sku_count = raw_sku_count
     is_multi = sku_count >= 2
 
     # ── PRESERVE block ─────────────────────────────────────────────────────────
@@ -294,21 +313,51 @@ def _build_flatlay_image_prompt_en(floor_name: str, info: dict, preserve: str, r
             "The garment in the output must be IDENTICAL to the reference — only the surface, background, props, and lighting change."
         )
 
-    # ── ARRANGEMENT block ──────────────────────────────────────────────────────
+    # ── ARRANGEMENT block — varies by floor_idx ───────────────────────────────
     is_set = any(k in subcategory for k in ("套装", "套", "两件"))
     is_top = any(k in subcategory for k in ("T恤", "衬衫", "上衣", "外套", "卫衣", "Polo", "polo"))
     is_dress = any(k in subcategory for k in ("连衣裙", "裙"))
     is_pants = any(k in subcategory for k in ("裤", "短裤", "长裤"))
 
-    if is_multi:
+    if floor_idx == 2:
+        # 细节一：微距特写，不露完整商品
+        arrangement_block = (
+            "ARRANGEMENT:\n"
+            "- TIGHT MACRO CROP: do NOT show the full garment — only one detail section is visible\n"
+            "- Focus on ONE distinctive feature: print pattern, collar stitching, cuff, or fabric weave\n"
+            "- This single detail fills 75-85% of the frame with generous negative space around it\n"
+            "- All visible fabric must lie completely flat with no folds or bunching"
+        )
+    elif floor_idx == 3:
+        # 细节二：面料质感特写，不露完整商品
+        arrangement_block = (
+            "ARRANGEMENT:\n"
+            "- FABRIC TEXTURE CLOSE-UP: only the main fabric body section is visible — NOT the full garment, NOT collar, NOT decorative trim\n"
+            "- Focus on the chest/torso panel or largest fabric area to show material weave and texture quality\n"
+            "- The fabric texture/weave fills 75-80% of the frame\n"
+            "- Single side lighting angle to emphasize tactile texture depth"
+        )
+    elif floor_idx == 4:
+        # 廓形白底：完整商品居中，无道具
+        arrangement_block = (
+            "ARRANGEMENT:\n"
+            "- FULL SILHOUETTE: complete garment centered on pure white background\n"
+            "- Garment fills approximately 70% of the frame; even negative space on all sides\n"
+            "- All fabric panels completely flat — no folds, creases, or bunching\n"
+            "- Every edge of the silhouette (collar, sleeves, hem) clearly visible against white"
+        )
+    elif is_multi:
+        # 大场景，2 SKU 并排
         arrangement_lines = [
-            f"Arrange all {sku_count} color variants in a natural fan/spread layout across the frame.",
-            "Tops of the garments slightly overlap at the upper corner to show color relationships.",
-            "Every variant must be clearly and fully visible — no variant hidden behind another.",
-            f"All {sku_count} garments together fill approximately 70-80% of the frame.",
+            f"Arrange both {subcategory} color variants side by side in a natural parallel layout.",
+            "Place them with a small natural gap between them to show each garment clearly.",
+            "Both garments fully visible — no variant hidden behind the other.",
+            "Together they fill approximately 70-75% of the frame.",
             "All fabric panels lie completely flat — no visible folds, creases, or bunching.",
         ]
+        arrangement_block = "ARRANGEMENT:\n" + "\n".join(f"- {line}" for line in arrangement_lines)
     else:
+        # 大场景，单 SKU
         arrangement_lines = [
             "Garment fills approximately 65% of the frame; keep even negative space on all sides.",
             "All fabric panels must lie completely flat — no visible folds, creases, or bunching.",
@@ -328,14 +377,15 @@ def _build_flatlay_image_prompt_en(floor_name: str, info: dict, preserve: str, r
         elif is_pants:
             arrangement_lines.append(
                 "Both legs laid parallel and symmetrically. Waistband flat at the top, "
-                "pant legs straight and even. No twisting or overlapping legs."
+                "pant legs straight and even, FULL leg length visible from waistband to hem — do NOT crop or truncate the legs. "
+                "No twisting or overlapping legs."
             )
         else:
             arrangement_lines.append(
                 "All parts of the garment arranged neatly and symmetrically. "
                 "Any collar or neckline lying flat. Hemline straight."
             )
-    arrangement_block = "ARRANGEMENT:\n" + "\n".join(f"- {line}" for line in arrangement_lines)
+        arrangement_block = "ARRANGEMENT:\n" + "\n".join(f"- {line}" for line in arrangement_lines)
 
     # ── Scene / Shot setup ──────────────────────────────────────────────────────
     scene_en = _FLATLAY_SCENE_EN.get(floor_name, "")
@@ -360,19 +410,37 @@ def _build_flatlay_image_prompt_en(floor_name: str, info: dict, preserve: str, r
                 "2 small props at frame edges. Warm natural daylight from upper-left."
             )
 
-    # For 平铺主图 with multi SKU, override the scene description to mention all variants
-    if is_multi and floor_name == "平铺主图":
+    # For 平铺主图 with multi SKU (floor 0), describe side-by-side pair arrangement
+    if is_multi and floor_idx == 0:
         scene_en = (
-            f"SHOT: Lifestyle flat-lay showing all {sku_count} color variants of a {subcategory} on a dark charcoal "
+            f"SHOT: Lifestyle flat-lay showing both {subcategory} color variants side by side on a dark charcoal "
             "matte wood surface (deep gray-black wood grain — NOT white or light surface). "
             "Camera angle approximately 50-60° overhead with gentle downward perspective "
             "(NOT strict 90° top-down). "
-            f"All {sku_count} garments spread in a natural fan arrangement, "
-            "tops slightly overlapping at upper corner to show color relationships. "
+            "Both garments laid parallel with a small natural gap between them — fully visible, nothing hidden. "
             "2 small lifestyle props at the outer corners of the frame — "
             "open fashion magazine or hardcover art book + small ceramic coffee cup — "
             "NOT touching or covering any garment. "
             "Lighting: warm natural daylight from upper-left; gentle soft shadows; no harsh flash."
+        )
+
+    # floor 1: 场景变体 — explicitly call for a lighter surface to differ from floor 0
+    if floor_idx == 1 and "平铺" in floor_name:
+        scene_en += (
+            " SCENE VARIATION: This must look DIFFERENT from the main scene shot. "
+            "Use a LIGHTER surface — pale birch wood, ash wood, or light stone — NOT the dark charcoal surface. "
+            "Use a different prop combination from the main shot "
+            "(e.g., if main shot used a book + cup, use dried flowers + a pebble here). "
+            "Keep the same flat-lay overhead angle and neat garment arrangement."
+        )
+
+    # floor 4: white background — override any scene description
+    if floor_idx == 4 and "平铺" in floor_name:
+        scene_en = (
+            "SHOT: Pure white seamless background. "
+            "Bright, even studio lighting — no shadows, no colored surface, no props. "
+            "Camera directly overhead (90° top-down). "
+            "Garment centered, all edges sharp against white."
         )
 
     constraints = (
@@ -386,6 +454,79 @@ def _build_flatlay_image_prompt_en(floor_name: str, info: dict, preserve: str, r
         "- Garment must be clean, wrinkle-free, and neatly arranged"
     )
 
+    if info.get("flatlay_has_template"):
+        # ── Template 模式：按楼层 index 给出差异化的换衣指令 ─────────────────────
+        # Image #1 = 模板（场景参考），Image #2+ = 商品图（要换的衣服）
+        garment_preserve = (
+            "The replacement garment's colors, print patterns, design details, fabric texture, and silhouette "
+            "MUST be reproduced exactly as shown in the reference image — do not simplify, alter, recolor, or invent any detail. "
+            "Reproduce the garment at its FULL, COMPLETE length — do NOT shorten, crop, or distort the garment; "
+            "the entire hem edge and all garment edges must be faithful to the reference proportions. "
+        )
+        if floor_idx == 0:
+            return (
+                "Replace the clothing/garment in the first image with the garment shown in the second image. "
+                + garment_preserve
+                + "Use the first image as the scene reference: EXACTLY match its surface material, camera angle, "
+                "lighting direction, prop positions, and overall composition. "
+                "The output should look like the same scene photo but with different clothing. "
+                "Flat-lay only — no people, no mannequins, no hangers, no visible text or labels."
+                f"{feedback}"
+            )
+        elif floor_idx == 1:
+            return (
+                "Replace the clothing/garment in the first image with the garment shown in the second image. "
+                + garment_preserve
+                + "Use the first image as the scene reference for surface texture, camera angle, and lighting mood. "
+                "MAKE THIS SHOT VISUALLY DIFFERENT from the main scene by doing BOTH of the following: "
+                "(1) SWAP THE PROPS — replace all props with a completely different set "
+                "(e.g., if the original had shoes + scrunchie, use a small open book + ceramic cup + dried flowers instead); "
+                "(2) CHANGE THE GARMENT LAYOUT — rearrange how the garment is laid out "
+                "(e.g., if original had top above pants vertically, offset them diagonally, or fan out the pants legs differently). "
+                "Keep the same surface material and overall lighting direction from the template. "
+                "The garment must remain fully visible and fill approximately 65% of the frame. "
+                "Flat-lay only — no people, no mannequins, no hangers, no visible text or labels."
+                f"{feedback}"
+            )
+        elif floor_idx == 2:
+            return (
+                "Create a tight macro flat-lay close-up product photo. "
+                "Use the SECOND image as the garment reference — reproduce its design details exactly. "
+                + garment_preserve
+                + "COMPOSITION: show only ONE distinctive detail section of the garment (do NOT show the full garment). "
+                "Choose the most visually distinctive feature: print pattern, collar stitching, cuff construction, or fabric weave. "
+                "This detail fills 75-85% of the frame with generous negative space around it. "
+                "Lay the garment section on a surface matching the first image's texture. "
+                "Use soft side lighting for gentle depth. "
+                "Flat-lay only — no people, no mannequins, no text, no full-garment view."
+                f"{feedback}"
+            )
+        elif floor_idx == 3:
+            return (
+                "Create a fabric texture macro flat-lay product photo. "
+                "Use the SECOND image as the garment reference — reproduce its fabric color and texture exactly. "
+                + garment_preserve
+                + "COMPOSITION: show a close-up of the MAIN FABRIC BODY of the garment — "
+                "specifically the chest/torso panel or largest fabric area (NOT collar, NOT decorative trim, NOT buttons). "
+                "The fabric texture fills 70-80% of the frame; full garment NOT visible. "
+                "Lay the fabric section on a natural linen or cotton cloth surface. "
+                "Single soft side light to reveal the fabric weave depth and material quality. "
+                "Flat-lay only — no people, no mannequins, no text."
+                f"{feedback}"
+            )
+        else:  # floor_idx == 4
+            return (
+                "Replace the clothing/garment in the first image with the garment shown in the second image. "
+                + garment_preserve
+                + "Place the replaced garment on a PURE WHITE seamless background — "
+                "completely disregard the template scene, surface, and props. "
+                "Use bright, even studio lighting. Garment centered and fully visible. "
+                "This is a clean catalog-grade silhouette shot. "
+                "Flat-lay only — no people, no mannequins, no hangers, no visible text."
+                f"{feedback}"
+            )
+
+    # ── 无模板：走原有 scene_en 文字描述场景 ─────────────────────────────────
     intro = (
         f"Photorealistic e-commerce lifestyle flat-lay product photography "
         f"of {'all ' + str(sku_count) + ' color variants of ' if is_multi else 'a '}"
@@ -393,19 +534,13 @@ def _build_flatlay_image_prompt_en(floor_name: str, info: dict, preserve: str, r
         f"Generate a commercial product image based on the REFERENCE garment{'s' if is_multi else ''} "
         f"in the uploaded image(s)."
     )
-
-    style_ref_note = (
-        "- STYLE REFERENCE: The last uploaded reference image shows the target photography style. "
-        "Replicate its surface texture, camera angle, lighting direction, and prop placement as closely as possible.\n"
-        if info.get("flatlay_has_template") else ""
-    )
+    scene_block = f"SHOT SETUP:\n{scene_en}\n"
 
     return (
         f"{intro}\n\n"
         f"{preserve_block}\n\n"
         f"{arrangement_block}\n\n"
-        f"SHOT SETUP:\n{scene_en}\n"
-        f"{style_ref_note}\n"
+        f"{scene_block}"
         f"{constraints}"
         f"{feedback}\n\n"
         f"{_CLARITY_INSTRUCTION} "
@@ -424,9 +559,10 @@ def build_image_prompt_en(
     risk_mode: str = "normal",
     prompt_mode: str = "normal",
     floor_name: str = "",
+    floor_idx: int = 0,
 ) -> str:
     if "平铺" in floor_name or "挂拍" in floor_name:
-        return _build_flatlay_image_prompt_en(floor_name, info, preserve, retry_feedback)
+        return _build_flatlay_image_prompt_en(floor_name, info, preserve, retry_feedback, floor_idx=floor_idx)
 
     base = info.get("prompt_en") or "cute east-asian child kidswear product photo"
     age = info.get("age_range", "")

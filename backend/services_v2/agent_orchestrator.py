@@ -1106,10 +1106,23 @@ async def narrate_floor_plan(task_id: int) -> str:
     with get_session() as s:
         floors = s.exec(select(Floor).where(Floor.task_id == task_id).order_by(Floor.order)).all()
 
+    is_flatlay = settings.get("hero_flatlay_mode") == "only"
     if task.type == "hero" and settings.get("hero_mode") == "template_reference":
         platform = settings.get("platform", "淘宝")
         count = len(floors) or int(settings.get("floors_count", 3) or 3)
-        intro = f"基于「方案{selected}·{plan.get('title','')}」,为{platform}平台规划的 {count} 张主图:\n\n"
+
+        # 平铺模式：输出简洁的楼层列表，不展示完整 prompt 文字
+        if is_flatlay:
+            plan_label = "全挂拍图" if selected == "B" else "全平铺图"
+            lines = [f"已为{platform}平台规划 **{count}** 张{plan_label}，正在生成中…\n"]
+            for f in floors:
+                lines.append(f"- **{f.name}**（{f.aspect_ratio}）")
+            full = "\n".join(lines)
+            _save_message(task_id, "assistant", full)
+            return full
+
+        goal = "主图"
+        intro = f"基于「方案{selected}·{plan.get('title','')}」,为{platform}平台规划的 {count} 张{goal}:\n\n"
         lines = []
         for f in floors:
             prompt = (f.prompt or "").split("\n[META]", 1)[0].strip()
@@ -1153,6 +1166,17 @@ async def narrate_generation_summary(task_id: int) -> str:
         floors = s.exec(select(Floor).where(Floor.task_id == task_id).order_by(Floor.order)).all()
         floor_ids = [f.id for f in floors]
         variants = s.exec(select(Variant).where(Variant.floor_id.in_(floor_ids))).all() if floor_ids else []
+
+    # 平铺/挂拍模式：直接输出固定完成消息，不调 Qwen，避免幻觉内容
+    is_flatlay = task.type == "hero" and settings.get("hero_flatlay_mode") == "only"
+    if is_flatlay:
+        subcategory = info.get("subcategory") or info.get("category") or "商品"
+        plan_id = settings.get("hero_flatlay_plan", "A").upper()
+        mode_label = "挂拍图" if plan_id == "B" else "平铺图"
+        ok_count = sum(1 for v in variants if v.is_current and v.image_url)
+        text = f"✅ **{subcategory}**的 {ok_count} 张{mode_label}已全部生成完成！\n\n点击各张图片可查看大图，也可以对单张点「重新生成」。"
+        _save_message(task_id, "assistant", text)
+        return text
 
     floors_info_lines = []
     for f in floors:

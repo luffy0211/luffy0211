@@ -99,6 +99,37 @@ def _reference_images(task: Task, floor: Floor) -> list[str]:
     return generate_service._reference_images_for_floor(floor, sku, model_imgs, style)
 
 
+def _flatlay_tmpl_images(task: Task) -> list[str]:
+    """查库取平铺模板参考图，供 regenerate/edit 单楼层场景使用。无模板返回 []。"""
+    from utils.path_safety import safe_upload_path
+    try:
+        settings = json.loads(task.settings or "{}")
+    except Exception:
+        settings = {}
+    flatlay_mode = settings.get("flatlay_mode", "auto")
+    if flatlay_mode == "none":
+        return []
+    shoot_type = "hanger" if settings.get("hero_flatlay_plan") == "B" else "flatlay"
+    try:
+        product_info = json.loads(task.product_info or "{}")
+    except Exception:
+        product_info = {}
+    sku_count = product_info.get("sku_count", 1)
+    sku_type = "multi" if sku_count >= 2 else "single"
+    override_id = settings.get("flatlay_template_id_override")
+    try:
+        from routers_v2.flatlay_templates import get_auto_template
+        from services_v2.db import FlatlayTemplate as _FT
+        with get_session() as s:
+            ft = s.get(_FT, int(override_id)) if override_id else get_auto_template(task.owner_user_id, shoot_type, sku_type, s)
+        if ft and ft.status == "active":
+            ids = json.loads(ft.reference_image_ids or "[]")
+            return [p for p in (safe_upload_path(uid) for uid in ids) if p]
+    except Exception:
+        pass
+    return []
+
+
 def _split_reference_images(task: Task):
     """返回 (sku_images, model_images, style_images) — 上层按 prompt_mode 决定怎么用。"""
     from utils.path_safety import safe_upload_path
@@ -209,9 +240,19 @@ async def regenerate(req: RegenerateReq, user: UserAccount = Depends(get_current
             floor_copy.prompt = (floor_copy.prompt or "") + f" 追加要求:{req.extra_prompt}"
 
     sku_imgs, model_imgs, style_imgs = _split_reference_images(task)
-    safe_refs = generate_service._safe_refs_for_floor(floor_copy, sku_imgs, style_imgs)
+    is_flatlay_floor = "平铺" in (floor_copy.name or "") or "挂拍" in (floor_copy.name or "")
+    if is_flatlay_floor:
+        ft_imgs = _flatlay_tmpl_images(task)
+        # Template-first: 模板图在前（base），SKU 商品图在后（product reference）
+        ref_imgs = (ft_imgs[:1] + sku_imgs[:3]) if ft_imgs else sku_imgs[:5]
+        ft_tmpl = ft_imgs[0] if ft_imgs else None
+        if ft_imgs:
+            info["flatlay_has_template"] = True
+    else:
+        ref_imgs = generate_service._safe_refs_for_floor(floor_copy, sku_imgs, style_imgs)
+        ft_tmpl = None
     risky_model_refs = generate_service._model_refs_for_floor(floor_copy, model_imgs)
-    v = await generate_service._generate_one_floor(floor_copy, info, ref_images=safe_refs, model_ref_images=risky_model_refs, model=req.model)
+    v = await generate_service._generate_one_floor(floor_copy, info, ref_images=ref_imgs, model_ref_images=risky_model_refs, model=req.model, flatlay_tmpl=ft_tmpl)
     return {"ok": True, "variant": {"id": v.id, "image_url": v.image_url, "quality_score": v.quality_score, "quality": json.loads(v.quality_json) if v.quality_json else None}}
 
 
@@ -229,9 +270,19 @@ async def edit_variant(req: EditReq, user: UserAccount = Depends(get_current_use
         floor_copy.prompt = (floor_copy.prompt or "") + f" 修改要求:{req.instruction}"
 
     sku_imgs, model_imgs, style_imgs = _split_reference_images(task)
-    safe_refs = generate_service._safe_refs_for_floor(floor_copy, sku_imgs, style_imgs)
+    is_flatlay_floor = "平铺" in (floor_copy.name or "") or "挂拍" in (floor_copy.name or "")
+    if is_flatlay_floor:
+        ft_imgs = _flatlay_tmpl_images(task)
+        # Template-first: 模板图在前（base），SKU 商品图在后（product reference）
+        ref_imgs = (ft_imgs[:1] + sku_imgs[:3]) if ft_imgs else sku_imgs[:5]
+        ft_tmpl = ft_imgs[0] if ft_imgs else None
+        if ft_imgs:
+            info["flatlay_has_template"] = True
+    else:
+        ref_imgs = generate_service._safe_refs_for_floor(floor_copy, sku_imgs, style_imgs)
+        ft_tmpl = None
     risky_model_refs = generate_service._model_refs_for_floor(floor_copy, model_imgs)
-    new_v = await generate_service._generate_one_floor(floor_copy, info, ref_images=safe_refs, model_ref_images=risky_model_refs)
+    new_v = await generate_service._generate_one_floor(floor_copy, info, ref_images=ref_imgs, model_ref_images=risky_model_refs, flatlay_tmpl=ft_tmpl)
     return {"ok": True, "variant": {"id": new_v.id, "image_url": new_v.image_url, "quality_score": new_v.quality_score}}
 
 
