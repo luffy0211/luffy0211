@@ -6,12 +6,19 @@ Query task:   GET  {endpoint}/{task_id}
 Auth:         Authorization: Bearer <VOLC_API_KEY>
 """
 
+import asyncio
 import os
 import logging
 
 import httpx
 
 logger = logging.getLogger(__name__)
+
+# 模块级复用连接池，避免每次轮询都创建新的 AsyncClient
+_client = httpx.AsyncClient(timeout=httpx.Timeout(30.0, read=30.0))
+
+_SUBMIT_RETRIES = 3  # 提交失败最多重试 3 次
+_RETRY_DELAYS = [1.0, 2.0, 4.0]  # 指数退避（秒）
 
 
 def _api_key() -> str:
@@ -50,6 +57,7 @@ async def submit_image_to_video(
     """Submit an I2V (first-frame) task to Seedance 2.0 via Volcengine Ark.
 
     Returns the raw JSON response which includes ``id`` (task id).
+    5xx 和网络超时会自动重试最多 3 次；4xx 直接失败。
     """
     if not is_configured():
         raise RuntimeError("VOLC_API_KEY 未配置")
@@ -68,12 +76,28 @@ async def submit_image_to_video(
     if prompt and prompt.strip():
         payload["content"].insert(0, {"type": "text", "text": prompt})
 
-    async with httpx.AsyncClient(timeout=30) as client:
-        r = await client.post(_endpoint(), json=payload, headers=_headers())
-        r.raise_for_status()
-        data = r.json()
-        logger.info("[seedance] submitted I2V, task_id=%s", data.get("id"))
-        return data
+    last_err: Exception = RuntimeError("未知错误")
+    for attempt in range(_SUBMIT_RETRIES):
+        try:
+            r = await _client.post(_endpoint(), json=payload, headers=_headers())
+            if r.status_code >= 500:
+                raise httpx.HTTPStatusError(
+                    f"Seedance 服务端错误 {r.status_code}", request=r.request, response=r
+                )
+            r.raise_for_status()
+            data = r.json()
+            logger.info("[seedance] submitted I2V, task_id=%s (attempt %d)", data.get("id"), attempt + 1)
+            return data
+        except (httpx.TimeoutException, httpx.HTTPStatusError) as e:
+            last_err = e
+            if isinstance(e, httpx.HTTPStatusError) and e.response.status_code < 500:
+                raise  # 4xx 不重试
+            if attempt < _SUBMIT_RETRIES - 1:
+                delay = _RETRY_DELAYS[attempt]
+                logger.warning("[seedance] 提交失败 (attempt %d/%d): %s，%.0fs 后重试", attempt + 1, _SUBMIT_RETRIES, e, delay)
+                await asyncio.sleep(delay)
+
+    raise last_err
 
 
 async def get_status(task_id: str) -> dict:
@@ -86,9 +110,11 @@ async def get_status(task_id: str) -> dict:
         raise RuntimeError("VOLC_API_KEY 未配置")
 
     url = f"{_endpoint()}/{task_id}"
+    r = await _client.get(url, headers=_headers())
+    r.raise_for_status()
+    return r.json()
 
-    async with httpx.AsyncClient(timeout=15) as client:
-        r = await client.get(url, headers=_headers())
-        r.raise_for_status()
-        data = r.json()
-        return data
+
+async def close() -> None:
+    """应用关闭时释放连接池。"""
+    await _client.aclose()

@@ -1,10 +1,14 @@
-"""视频任务编排服务 — Seedance 单片段 + 分镜脚本两种模式。
+"""视频任务编排服务 — Seedance 单片段 + 分镜脚本 + AnimateAnyone 动作驱动三种模式。
 
 Phase 1: 单片段 (video_mode='simple')
   每个 task 对应一个 Floor，跑一次 Seedance。
 
 Phase 2: 分镜脚本 (video_mode='storyboard')
   LLM 生成多个分镜 → 每个分镜 TTS + Seedance 并发 → FFmpeg concat 成完整 mp4。
+
+Phase 3: 动作驱动 (video_mode='animate')
+  人物图片 + 舞蹈动作模板 → AnimateAnyone → 跳舞视频。
+  适用于儿童服装电商展示，参考视频只提取骨架，不涉及人物内容审查。
 """
 from __future__ import annotations
 
@@ -15,7 +19,9 @@ import os
 from datetime import datetime
 from typing import Optional
 
-from services_v2 import seedance_service, script_generator, tts_service, video_compose
+import httpx
+
+from services_v2 import animate_anyone_service, seedance_service, script_generator, tts_service, video_compose
 from services_v2.db import Floor, Task, Variant, get_session
 
 # 生成音频的输出目录
@@ -401,9 +407,11 @@ async def _do_storyboard(
 
     # 检查是否有分镜失败（不中断，有多少用多少）
     scene_assets: list[dict] = []
+    failed_count = 0
     for i, (result, (floor_id, scene)) in enumerate(zip(results, pairs)):
         if isinstance(result, Exception):
             logger.error("[storyboard] task=%s scene %d 失败: %s", task_id, i, result)
+            failed_count += 1
         elif isinstance(result, dict):
             scene_assets.append(result)
 
@@ -413,7 +421,7 @@ async def _do_storyboard(
     # 4. FFmpeg compose
     if not video_compose.is_ffmpeg_available():
         logger.warning("[storyboard] task=%s ffmpeg 不可用，跳过合成，仅保存分镜资产", task_id)
-        _mark_storyboard_done_no_compose(task_id)
+        _mark_storyboard_done_no_compose(task_id, failed_count=failed_count)
         return
 
     logger.info("[storyboard] task=%s FFmpeg 合成 %d 段", task_id, len(scene_assets))
@@ -426,7 +434,7 @@ async def _do_storyboard(
 
     # 相对路径（供前端 /outputs/... 访问）
     rel_url = f"/outputs/videos/{task_id}/final.mp4"
-    _mark_storyboard_done(task_id, rel_url)
+    _mark_storyboard_done(task_id, rel_url, failed_count=failed_count)
 
 
 async def _run_scene(
@@ -514,33 +522,37 @@ async def _run_scene(
     }
 
 
-def _mark_storyboard_done(task_id: int, final_video_url: str) -> None:
+def _mark_storyboard_done(task_id: int, final_video_url: str, *, failed_count: int = 0) -> None:
     with get_session() as s:
         task = s.get(Task, task_id)
         if task:
             settings = json.loads(task.settings or "{}")
             settings["final_video_url"] = final_video_url
+            if failed_count:
+                settings["partial_failures"] = failed_count
             task.settings = json.dumps(settings, ensure_ascii=False)
             task.status = "done"
             task.updated_at = datetime.utcnow()
             s.add(task)
             s.commit()
-    logger.info("[storyboard] task=%s 全部完成: %s", task_id, final_video_url)
+    logger.info("[storyboard] task=%s 全部完成: %s (失败分镜: %d)", task_id, final_video_url, failed_count)
 
 
-def _mark_storyboard_done_no_compose(task_id: int) -> None:
+def _mark_storyboard_done_no_compose(task_id: int, *, failed_count: int = 0) -> None:
     """ffmpeg 不可用时，仍标记 done，前端通过各 Floor Variant 单独播放。"""
     with get_session() as s:
         task = s.get(Task, task_id)
         if task:
             settings = json.loads(task.settings or "{}")
             settings["compose_skipped"] = True
+            if failed_count:
+                settings["partial_failures"] = failed_count
             task.settings = json.dumps(settings, ensure_ascii=False)
             task.status = "done"
             task.updated_at = datetime.utcnow()
             s.add(task)
             s.commit()
-    logger.info("[storyboard] task=%s 分镜已完成（跳过合成）", task_id)
+    logger.info("[storyboard] task=%s 分镜已完成（跳过合成，失败分镜: %d）", task_id, failed_count)
 
 
 def _mark_storyboard_failed(task_id: int, err_msg: str) -> None:
@@ -557,3 +569,135 @@ def _mark_storyboard_failed(task_id: int, err_msg: str) -> None:
                 s.commit()
     except Exception as e:
         logger.error("[storyboard] _mark_storyboard_failed 失败 task=%s: %s", task_id, e)
+
+
+# ── Phase 3: 动作驱动模式（AnimateAnyone）─────────────────────────────
+
+
+async def create_animate_task(
+    *,
+    owner_user_id: int,
+    image_url: str,
+    template_id: str,
+    video_ratio: str = "9:16",
+    title: Optional[str] = None,
+) -> Task:
+    """创建动作驱动视频任务（AnimateAnyone），立即返回 Task，后台执行生成。"""
+    task_title = title or "动作驱动视频"
+    settings = {
+        "video_mode": "animate",
+        "video_image_url": image_url,
+        "template_id": template_id,
+        "video_ratio": video_ratio,
+    }
+
+    with get_session() as s:
+        task = Task(
+            owner_user_id=owner_user_id,
+            type="video",
+            title=task_title,
+            status="generating",
+            settings=json.dumps(settings, ensure_ascii=False),
+            upload_ids=json.dumps([image_url], ensure_ascii=False),
+        )
+        s.add(task)
+        s.commit()
+        s.refresh(task)
+
+        floor = Floor(
+            task_id=task.id,
+            order=0,
+            name="动作驱动视频",
+            prompt=f"template_id={template_id}",
+            aspect_ratio=video_ratio,
+            resolution="720p",
+            preserve="outfit",
+            media_type="video",
+        )
+        s.add(floor)
+        s.commit()
+        s.refresh(floor)
+        floor_id = floor.id
+        task_id = task.id
+
+    asyncio.create_task(
+        _run_animate(
+            task_id=task_id,
+            floor_id=floor_id,
+            image_url=image_url,
+            template_id=template_id,
+            video_ratio=video_ratio,
+        )
+    )
+
+    with get_session() as s:
+        return s.get(Task, task_id)
+
+
+async def _run_animate(
+    *,
+    task_id: int,
+    floor_id: int,
+    image_url: str,
+    template_id: str,
+    video_ratio: str,
+) -> None:
+    """后台：AnimateAnyone 视频合成 → 下载视频到本地 → 写 Variant + 改 Task.status。"""
+    try:
+        await asyncio.wait_for(
+            _do_animate(
+                task_id=task_id,
+                floor_id=floor_id,
+                image_url=image_url,
+                template_id=template_id,
+                video_ratio=video_ratio,
+            ),
+            timeout=animate_anyone_service.VIDEO_TIMEOUT + 60,
+        )
+    except asyncio.TimeoutError:
+        _mark_failed(task_id, floor_id, f"动作驱动视频超时(>{int(animate_anyone_service.VIDEO_TIMEOUT)}s)")
+    except Exception as e:
+        msg = f"{type(e).__name__}: {str(e)[:300]}"
+        logger.exception("[animate] task=%s 失败: %s", task_id, msg)
+        _mark_failed(task_id, floor_id, msg)
+
+
+async def _do_animate(
+    *,
+    task_id: int,
+    floor_id: int,
+    image_url: str,
+    template_id: str,
+    video_ratio: str,
+) -> None:
+    # 提交视频合成
+    dashscope_task_id = await animate_anyone_service.create_video(
+        image_url=image_url,
+        template_id=template_id,
+        video_ratio=video_ratio,
+    )
+
+    # 轮询，返回临时 video_url（24h 有效）
+    remote_url = await animate_anyone_service.poll_video(dashscope_task_id)
+
+    # 下载到本地（避免 24h 后 URL 过期）
+    local_url = await _download_video(remote_url, task_id)
+
+    _mark_done(task_id, floor_id, local_url, duration_sec=0.0)
+
+
+async def _download_video(remote_url: str, task_id: int) -> str:
+    """把临时 remote_url 下载到 outputs/videos/{task_id}/final.mp4，返回本地相对路径。"""
+    out_dir = os.path.join(_VIDEO_DIR, str(task_id))
+    os.makedirs(out_dir, exist_ok=True)
+    out_path = os.path.join(out_dir, "final.mp4")
+
+    async with httpx.AsyncClient(timeout=httpx.Timeout(120.0)) as c:
+        r = await c.get(remote_url)
+        r.raise_for_status()
+        with open(out_path, "wb") as f:
+            f.write(r.content)
+
+    rel_url = f"/outputs/videos/{task_id}/final.mp4"
+    logger.info("[animate] task=%s 视频已下载: %s", task_id, rel_url)
+    return rel_url

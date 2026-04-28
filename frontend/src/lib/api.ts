@@ -378,3 +378,32 @@ export async function submitStoryboard(payload: {
     body: JSON.stringify(payload),
   });
 }
+
+/** 列出预存舞蹈动作模板（AnimateAnyone template_id） */
+export async function listAnimateDanceTemplates(): Promise<DanceTemplate[]> {
+  return fetchJson("/api/video/dance-templates");
+}
+
+/** 从参考视频提取骨架模板，返回 template_id */
+export async function extractDanceTemplate(payload: {
+  video_url: string;
+  name?: string;
+}): Promise<{ template_id: string }> {
+  return fetchJson("/api/video/extract-template", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+/** 提交动作驱动视频任务（AnimateAnyone） */
+export async function submitAnimate(payload: {
+  image_url: string;
+  template_id: string;
+  video_ratio?: string;
+  title?: string;
+}): Promise<{ task_id: number; status: string }> {
+  return fetchJson("/api/video/animate", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}

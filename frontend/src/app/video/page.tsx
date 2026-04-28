@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { VideoPanel } from "@/components/gallery/VideoPanel";
 import * as api from "@/lib/api";
 import { toast } from "sonner";
@@ -14,6 +14,7 @@ export default function VideoPage() {
   const [showNewForm, setShowNewForm] = useState(false);
   const [authChecked, setAuthChecked] = useState(false);
   const [user, setUser] = useState<any>(null);
+  const pollSeqRef = useRef(0);
 
   const videoTasks = tasks.filter((t) => t.type === "video");
 
@@ -26,10 +27,13 @@ export default function VideoPage() {
 
   const refreshCurrentTask = useCallback(async () => {
     if (!currentTaskId || currentTaskId < 0) { setCurrentTaskId(null); setCurrentTask(null); return; }
+    const seq = ++pollSeqRef.current;
     try {
       const t = await api.getTask(currentTaskId);
+      if (seq !== pollSeqRef.current) return; // 旧响应丢弃
       setCurrentTask(t);
     } catch (e) {
+      if (seq !== pollSeqRef.current) return;
       if (e instanceof api.ApiError && (e.status === 404 || e.status === 403)) {
         setCurrentTaskId(null);
         setCurrentTask(null);

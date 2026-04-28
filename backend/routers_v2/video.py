@@ -1,9 +1,11 @@
-"""Video generation routes — Seedance 2.0 via Volcengine Ark.
+"""Video generation routes — Seedance 2.0 via Volcengine Ark + AnimateAnyone via DashScope.
 
-- POST /generate: 单片段视频 (video_mode='simple')
-- POST /storyboard: 分镜脚本视频 (video_mode='storyboard')，含 LLM+TTS+FFmpeg 合成
-- GET /status/{task_id}: 查项目 Task 状态
-- /templates: 保留(Phase 3 的多模态参考视频用)
+- POST /generate:          单片段视频 (video_mode='simple')
+- POST /storyboard:        分镜脚本视频 (video_mode='storyboard')，含 LLM+TTS+FFmpeg 合成
+- POST /animate:           动作驱动视频 (video_mode='animate')，AnimateAnyone 骨架驱动
+- POST /extract-template:  从舞蹈参考视频提取骨架模板，返回 template_id
+- GET  /dance-templates:   列出预存舞蹈动作模板
+- GET  /status/{task_id}:  查询 Task 状态
 """
 
 import os
@@ -15,7 +17,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlmodel import select
 
-from services_v2 import seedance_service, video_service
+from services_v2 import animate_anyone_service, seedance_service, video_service
 from services_v2.auth_service import get_current_user
 from services_v2.db import Floor, Task, UserAccount, Variant, get_session
 
@@ -24,6 +26,7 @@ router = APIRouter(prefix="/api/video", tags=["video"])
 
 ASSETS_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "assets")
 DANCES_DIR = os.path.join(ASSETS_DIR, "dances")
+DANCE_TEMPLATES_FILE = os.path.join(ASSETS_DIR, "dance_templates.json")
 
 
 # ── Request / Response schemas ──────────────────────────────────────
@@ -67,6 +70,22 @@ class DanceTemplate(BaseModel):
     id: str
     name: str
     preview_url: str
+
+
+class AnimateRequest(BaseModel):
+    image_url: str
+    template_id: str
+    video_ratio: str = "9:16"
+    title: Optional[str] = None
+
+
+class ExtractTemplateRequest(BaseModel):
+    video_url: str
+    name: Optional[str] = None  # 可选，保存到 dance_templates.json 时使用
+
+
+class ExtractTemplateResponse(BaseModel):
+    template_id: str
 
 
 # ── Endpoints ───────────────────────────────────────────────────────
@@ -195,3 +214,73 @@ async def list_templates():
             preview_url=f"/assets/dances/{fname}",
         ))
     return templates
+
+
+# ── AnimateAnyone 动作驱动 ───────────────────────────────────────────
+
+@router.get("/dance-templates", response_model=list[DanceTemplate])
+async def list_dance_templates():
+    """列出预存的舞蹈动作模板（管理员通过 /extract-template 生成后保存到 dance_templates.json）。"""
+    if not os.path.isfile(DANCE_TEMPLATES_FILE):
+        return []
+    try:
+        with open(DANCE_TEMPLATES_FILE, encoding="utf-8") as f:
+            data = json.load(f)
+        return [DanceTemplate(**item) for item in data if item.get("id")]
+    except Exception as e:
+        logger.error("[video] 读取 dance_templates.json 失败: %s", e)
+        return []
+
+
+@router.post("/extract-template", response_model=ExtractTemplateResponse)
+async def extract_template(req: ExtractTemplateRequest, user: UserAccount = Depends(get_current_user)):
+    """从舞蹈参考视频提取骨架动作模板。
+
+    提取完成后可保存 template_id 供多次复用，
+    参考视频只提取骨架，不涉及小孩内容审查问题。
+    """
+    if not animate_anyone_service.is_configured():
+        raise HTTPException(status_code=503, detail="AnimateAnyone 未配置 (DASHSCOPE_API_KEY)")
+    try:
+        template_id = await animate_anyone_service.extract_template(req.video_url)
+    except Exception as e:
+        logger.exception("[video] extract_template failed: %s", e)
+        raise HTTPException(status_code=502, detail=f"模板提取失败: {e}")
+
+    # 如果传了名称，自动追加到 dance_templates.json
+    if req.name and template_id:
+        try:
+            existing: list = []
+            if os.path.isfile(DANCE_TEMPLATES_FILE):
+                with open(DANCE_TEMPLATES_FILE, encoding="utf-8") as f:
+                    existing = json.load(f)
+            existing.append({"id": template_id, "name": req.name, "preview_url": ""})
+            os.makedirs(ASSETS_DIR, exist_ok=True)
+            with open(DANCE_TEMPLATES_FILE, "w", encoding="utf-8") as f:
+                json.dump(existing, f, ensure_ascii=False, indent=2)
+        except Exception as e:
+            logger.warning("[video] 保存 dance_templates.json 失败: %s", e)
+
+    return ExtractTemplateResponse(template_id=template_id)
+
+
+@router.post("/animate", response_model=VideoGenerateResponse)
+async def animate_video(req: AnimateRequest, user: UserAccount = Depends(get_current_user)):
+    """动作驱动视频：人物图片 + 舞蹈动作模板 → AnimateAnyone → 跳舞视频。
+
+    适用于儿童服装电商展示，骨架驱动方式规避未成年人内容限制。
+    """
+    if not animate_anyone_service.is_configured():
+        raise HTTPException(status_code=503, detail="AnimateAnyone 未配置 (DASHSCOPE_API_KEY)")
+    try:
+        task = await video_service.create_animate_task(
+            owner_user_id=user.id,
+            image_url=req.image_url,
+            template_id=req.template_id,
+            video_ratio=req.video_ratio,
+            title=req.title,
+        )
+        return VideoGenerateResponse(task_id=task.id, status=task.status)
+    except Exception as e:
+        logger.exception("[video] create_animate_task failed: %s", e)
+        raise HTTPException(status_code=502, detail=f"动作驱动任务创建失败: {e}")

@@ -27,7 +27,7 @@ export function VideoPanel({ mode, task, onCreated, onNew }: VideoPanelProps) {
 // ── 新建模式:表单 ──────────────────────────────────────────────────
 
 function VideoNewForm({ onCreated }: { onCreated?: (taskId: number) => void }) {
-  const [mode, setMode] = useState<"simple" | "storyboard">("simple");
+  const [mode, setMode] = useState<"simple" | "storyboard" | "animate">("simple");
   const [file, setFile] = useState<File | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -46,6 +46,22 @@ function VideoNewForm({ onCreated }: { onCreated?: (taskId: number) => void }) {
   const [nScenes, setNScenes] = useState(3);
   const [totalDuration, setTotalDuration] = useState(15);
 
+  // 动作驱动模式字段
+  const [selectedTemplateId, setSelectedTemplateId] = useState("");
+  const [customVideoUrl, setCustomVideoUrl] = useState("");
+  const [danceTemplates, setDanceTemplates] = useState<Array<{id: string; name: string; preview_url: string}>>([]);
+  const [loadingTemplates, setLoadingTemplates] = useState(false);
+
+  // 加载舞蹈模板列表
+  useEffect(() => {
+    if (mode !== "animate" || danceTemplates.length > 0) return;
+    setLoadingTemplates(true);
+    api.listAnimateDanceTemplates()
+      .then(ts => setDanceTemplates(ts))
+      .catch(() => {})
+      .finally(() => setLoadingTemplates(false));
+  }, [mode]);
+
   const previewUrl = useMemo(
     () => (file ? URL.createObjectURL(file) : null),
     [file]
@@ -58,6 +74,15 @@ function VideoNewForm({ onCreated }: { onCreated?: (taskId: number) => void }) {
 
   async function handleSubmit() {
     if (!file) return toast.warning("请先上传一张图片");
+    if (mode === "storyboard") {
+      if (!productInfo.trim()) return toast.warning("请填写商品描述");
+      if (!sellingPoints.trim()) return toast.warning("请填写卖点描述");
+    } else if (mode === "animate") {
+      const tid = selectedTemplateId || customVideoUrl.trim();
+      if (!tid) return toast.warning("请选择舞蹈模板或填写参考视频 URL");
+    } else {
+      if (!prompt.trim()) return toast.warning("请填写视频描述");
+    }
     setSubmitting(true);
     try {
       const upload = await api.uploadImage(file, "skus");
@@ -65,8 +90,6 @@ function VideoNewForm({ onCreated }: { onCreated?: (taskId: number) => void }) {
 
       let res: { task_id: number; status: string };
       if (mode === "storyboard") {
-        if (!productInfo.trim()) { toast.warning("请填写商品描述"); return; }
-        if (!sellingPoints.trim()) { toast.warning("请填写卖点描述"); return; }
         res = await api.submitStoryboard({
           image_url: fullUrl,
           product_info: productInfo,
@@ -76,8 +99,21 @@ function VideoNewForm({ onCreated }: { onCreated?: (taskId: number) => void }) {
           title: productInfo.slice(0, 20) + " 分镜视频",
         });
         toast.success("分镜视频任务已提交，预计 3-5 分钟");
+      } else if (mode === "animate") {
+        let templateId = selectedTemplateId;
+        if (!templateId && customVideoUrl.trim()) {
+          toast.info("正在从参考视频提取骨架模板，请稍候…");
+          const r = await api.extractDanceTemplate({ video_url: customVideoUrl.trim() });
+          templateId = r.template_id;
+        }
+        res = await api.submitAnimate({
+          image_url: fullUrl,
+          template_id: templateId,
+          video_ratio: aspectRatio,
+          title: "动作驱动视频",
+        });
+        toast.success("动作驱动视频已提交，预计 1-3 分钟");
       } else {
-        if (!prompt.trim()) { toast.warning("请填写视频描述"); return; }
         res = await api.submitVideo({
           image_url: fullUrl,
           prompt,
@@ -115,8 +151,8 @@ function VideoNewForm({ onCreated }: { onCreated?: (taskId: number) => void }) {
         </div>
 
         {/* 模式切换 */}
-        <div className="px-4 pt-3 pb-0 flex gap-1">
-          {([["simple", "单片段", Video], ["storyboard", "分镜脚本", Film]] as const).map(([m, label, Icon]) => (
+        <div className="px-4 pt-3 pb-0 flex gap-1 flex-wrap">
+          {([["simple", "单片段", Video], ["storyboard", "分镜脚本", Film], ["animate", "动作驱动", Bot]] as const).map(([m, label, Icon]) => (
             <button
               key={m}
               onClick={() => setMode(m)}
@@ -133,6 +169,11 @@ function VideoNewForm({ onCreated }: { onCreated?: (taskId: number) => void }) {
           {mode === "storyboard" && (
             <span className="ml-auto text-[10px] px-1.5 py-0.5 rounded bg-[rgba(200,80,192,0.1)] text-[#c850c0] font-semibold self-center">
               LLM+TTS+合成
+            </span>
+          )}
+          {mode === "animate" && (
+            <span className="ml-auto text-[10px] px-1.5 py-0.5 rounded bg-[rgba(65,88,208,0.1)] text-[#4158d0] font-semibold self-center">
+              骨架驱动·童装友好
             </span>
           )}
         </div>
@@ -232,6 +273,56 @@ function VideoNewForm({ onCreated }: { onCreated?: (taskId: number) => void }) {
               </div>
             </>)}
 
+            {/* 动作驱动模式字段 */}
+            {mode === "animate" && (<>
+              <div>
+                <div className={labelCls}>舞蹈动作模板<span className="text-red-500 ml-0.5">*</span></div>
+                {loadingTemplates ? (
+                  <div className="flex items-center gap-2 text-xs text-neutral-400 py-2"><Loader2 className="w-3 h-3 animate-spin" />加载模板中…</div>
+                ) : danceTemplates.length > 0 ? (
+                  <div className="grid grid-cols-2 gap-2">
+                    {danceTemplates.map(t => (
+                      <button
+                        key={t.id}
+                        onClick={() => { setSelectedTemplateId(t.id); setCustomVideoUrl(""); }}
+                        className={`rounded-lg border p-2 text-left text-xs transition ${
+                          selectedTemplateId === t.id
+                            ? "border-[#756aff] bg-[#edeefe] text-[#4158d0] font-semibold"
+                            : "border-[rgba(199,210,254,0.5)] bg-white/60 hover:border-[#756aff]"
+                        }`}
+                      >
+                        <div className="font-medium truncate">{t.name}</div>
+                        {t.preview_url && <div className="text-[10px] text-neutral-400 mt-0.5 truncate">有预览</div>}
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="text-[11px] text-neutral-400 py-1">暂无预设模板，请在下方填写参考视频 URL</div>
+                )}
+              </div>
+              <div>
+                <div className={labelCls}>或自定义参考视频 URL</div>
+                <input
+                  type="url"
+                  value={customVideoUrl}
+                  onChange={(e) => { setCustomVideoUrl(e.target.value); setSelectedTemplateId(""); }}
+                  placeholder="https://... （成人舞蹈视频，只提取骨架）"
+                  className="w-full h-10 rounded-lg border border-[rgba(65,88,208,0.3)] bg-[#f0f2ff] px-3 text-sm focus:outline-none focus:border-[#756aff]"
+                />
+              </div>
+              <div>
+                <div className={labelCls}>视频比例</div>
+                <select value={aspectRatio} onChange={(e) => setAspectRatio(e.target.value)} className={selectCls}>
+                  <option value="9:16">竖屏 9:16（推荐）</option>
+                  <option value="1:1">方形 1:1</option>
+                  <option value="16:9">横屏 16:9</option>
+                </select>
+              </div>
+              <div className="rounded-lg bg-[#edfdf5] border border-[rgba(5,150,105,0.2)] px-3 py-2 text-[11px] text-[#059669]">
+                💡 骨架驱动方式：参考视频只提取姿态骨架，不涉及人物内容，适合童装展示且无内容审核限制。
+              </div>
+            </>)}
+
             {/* 分镜脚本模式字段 */}
             {mode === "storyboard" && (<>
               <div>
@@ -289,7 +380,7 @@ function VideoNewForm({ onCreated }: { onCreated?: (taskId: number) => void }) {
             生成视频
           </button>
           <div className="text-center text-[11px] text-neutral-400 mt-1.5">
-            视频生成通常需要 30-90 秒
+            {mode === "storyboard" ? "分镜模式约需 3-5 分钟" : mode === "animate" ? "动作驱动约需 1-3 分钟" : "单片段约需 30-90 秒"}
           </div>
         </div>
       </div>
@@ -406,6 +497,7 @@ function StoryboardTaskView({ task, settings, onNew }: { task: Task; settings: R
   const floors = task.floors || [];
   const finalVideoUrl: string | undefined = settings.final_video_url;
   const composeSkipped = !!settings.compose_skipped;
+  const partialFailures: number = settings.partial_failures || 0;
   const isDone = task.status === "done";
   const isGenerating = task.status === "generating";
   const isFailed = task.status === "failed";
@@ -422,6 +514,11 @@ function StoryboardTaskView({ task, settings, onNew }: { task: Task; settings: R
             <StatusBadge task={task} />
             <span className="text-[10px] text-neutral-400">{floors.length} 个分镜</span>
           </div>
+          {isDone && partialFailures > 0 && (
+            <div className="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+              ⚠ {partialFailures} 个分镜生成失败，最终视频可能不完整
+            </div>
+          )}
 
           {floors.map((floor, i) => {
             const variant = floor.variants?.find((v) => v.is_current);
