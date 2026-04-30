@@ -4,6 +4,26 @@
 > 最新在顶部。用于下次启动时快速知道"上次做到哪"。
 
 
+## 2026-04-30 20:52
+
+**最后一条 commit**: c5b79d6 migrate: switch remote to playwright- repo (10 minutes ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+```
+
+---
+
+## 2026-04-30 20:51
+
+**最后一条 commit**: c5b79d6 migrate: switch remote to playwright- repo (9 minutes ago)
+
+---
+
 ## 2026-04-30 20:40
 
 **最后一条 commit**: 3116100 docs: COLLAB 增加避免冲突三招 — 分目录、开分支、高频提交 (49 minutes ago)
@@ -2978,23 +2998,3 @@
 **未提交改动**:
 ```
    M CLAUDE.md
-   M JOURNAL.md
-   M README.md
-   M backend/main.py
-   M backend/requirements.prod.txt
-   M backend/routers_v2/auth.py
-   M backend/routers_v2/generate.py
-   M backend/routers_v2/tasks.py
-```
-
----
-
-## 2026-04-27 02:05
-
-**最后一条 commit**: 704e88f feat: 更新图片优化工作流和前端体验 (28 hours ago)
-
-**本次会话改动的文件**:
-  - PROJECT_OVERVIEW.md
-
-**未提交改动**:
-```
