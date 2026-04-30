@@ -1,7 +1,7 @@
 import { useEffect, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { CloudDownload, CloudUpload, ChevronDown, CheckCircle2, XCircle, Loader2, Check, X } from 'lucide-react';
-import { apiUrl, getTasks, createCrawlTask, cancelTask, type Task } from '@/lib/luffy-api';
+import { apiUrl, getTasks, createCrawlTask, cancelTask, exportTracking, type Task } from '@/lib/luffy-api';
 import { toast } from '@/lib/toast';
 
 type FilterType = 'all' | 'crawl' | 'upload';
@@ -97,6 +97,18 @@ export default function Tasks() {
     load();
   };
 
+  const [exporting, setExporting] = useState(false);
+  const handleExportTracking = async () => {
+    setExporting(true);
+    try {
+      const { data } = await exportTracking();
+      toast.success(data.message || '物流单号导出成功');
+    } catch (err: unknown) {
+      toast.error((err as Error).message || '导出失败');
+    }
+    setExporting(false);
+  };
+
   const tabs: { key: FilterType; label: string }[] = [
     { key: 'all', label: '全部任务' },
     { key: 'crawl', label: '采集任务' },
@@ -127,6 +139,18 @@ export default function Tasks() {
           </button>
           <button onClick={() => router.push('/luffy/products')} className="dd-button gap-2">
             <CloudUpload size={16} /> 新建上架任务
+          </button>
+          <button
+            onClick={handleExportTracking}
+            disabled={exporting}
+            className="dd-button-soft gap-2 disabled:opacity-50"
+          >
+            {exporting ? (
+              <Loader2 size={16} className="animate-spin" />
+            ) : (
+              <CloudDownload size={16} />
+            )}
+            导出物流单号
           </button>
         </div>
       </div>
