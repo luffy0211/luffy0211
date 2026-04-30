@@ -69,7 +69,7 @@ async def register_device(body: RegisterRequest, db: AsyncSession = Depends(get_
 
 
 @router.post("/claim")
-async def claim_device(body: ClaimRequest, db: AsyncSession = Depends(get_db)):
+async def claim_device(body: ClaimRequest, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
     """用户在前端输入码，认领设备，签发长期 token。"""
     result = await db.execute(select(DevicePair).where(DevicePair.code == body.code))
     pair = result.scalars().first()
@@ -81,6 +81,7 @@ async def claim_device(body: ClaimRequest, db: AsyncSession = Depends(get_db)):
     pair.agent_token = secrets.token_hex(24)
     pair.bound = True
     pair.bound_at = datetime.now()
+    pair.user_id = user.id
     await db.commit()
     return {"ok": True, "agent_id": pair.agent_id, "machine_name": pair.machine_name}
 
@@ -101,15 +102,16 @@ async def pair_status(code: str, db: AsyncSession = Depends(get_db)):
 
 @router.get("", response_model=list[DeviceOut])
 async def list_devices(db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
-    """前端：列出所有已绑定设备。"""
-    result = await db.execute(select(DevicePair).where(DevicePair.bound == True))  # noqa: E712
+    result = await db.execute(
+        select(DevicePair).where(DevicePair.bound == True, DevicePair.user_id == user.id)
+    )
     return result.scalars().all()
 
 
 @router.delete("/{agent_id}", status_code=204)
 async def delete_device(agent_id: str, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
     """前端：解绑设备。"""
-    result = await db.execute(select(DevicePair).where(DevicePair.agent_id == agent_id))
+    result = await db.execute(select(DevicePair).where(DevicePair.agent_id == agent_id, DevicePair.user_id == user.id))
     pair = result.scalars().first()
     if not pair:
         raise HTTPException(404, "设备不存在")
