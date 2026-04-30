@@ -69,33 +69,53 @@ scp -i C:/Users/Administrator/.ssh/ZS.pem /tmp/ecom-deploy.tar.gz root@47.118.16
 
 ## 4. ECS 上部署
 
+> SSH 多行命令容易因引号嵌套导致 exit code 7。建议分步执行：
+
+### 4a. 解压 + 改权限
+
 ```bash
-ssh -i C:/Users/Administrator/.ssh/ZS.pem root@47.118.16.115 "
-cd /opt/ecom-image-optimizer
-tar -xzf /tmp/ecom-deploy.tar.gz --overwrite
-chown -R ecom:ecom /opt/ecom-image-optimizer/
-cd backend
-.venv/bin/python -c '
+ssh -i C:/Users/Administrator/.ssh/ZS.pem root@47.118.16.115 "cd /opt/ecom-image-optimizer && tar -xzf /tmp/ecom-deploy.tar.gz --overwrite && chown -R ecom:ecom /opt/ecom-image-optimizer/"
+```
+
+### 4b. 安装新依赖
+
+```bash
+ssh -i C:/Users/Administrator/.ssh/ZS.pem root@47.118.16.115 "cd /opt/ecom-image-optimizer/backend && .venv/bin/pip install -r requirements.prod.txt 2>&1"
+```
+
+### 4c. 数据库迁移
+
+```bash
+ssh -i C:/Users/Administrator/.ssh/ZS.pem root@47.118.16.115 'cd /opt/ecom-image-optimizer/backend && .venv/bin/python -c "
 import asyncio
 from luffy.database import engine, Base
-async def main():
+async def m():
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
-asyncio.run(main())
-'
-systemctl restart ecom-backend
-sleep 2
-curl -s http://127.0.0.1:8001/api/health
-"
+asyncio.run(m())
+"'
+```
+
+### 4d. 重启 + 健康检查
+
+```bash
+ssh -i C:/Users/Administrator/.ssh/ZS.pem root@47.118.16.115 "systemctl restart ecom-backend && sleep 2 && curl -s http://127.0.0.1:8001/api/health"
 ```
 
 期望输出：`{"status":"ok","uptime_seconds":...}`
 
-如果返回空或错误，检查：
+如果返回空或 502，检查日志：
 
 ```bash
 ssh -i C:/Users/Administrator/.ssh/ZS.pem root@47.118.16.115 "systemctl status ecom-backend --no-pager -l"
 ```
+
+常见启动失败：
+| 错误 | 修复 |
+|------|------|
+| `ModuleNotFoundError: No module named 'slowapi'` | 重新执行 4b 装依赖 |
+| `ModuleNotFoundError: No module named 'resend'` | 同上 |
+| `can't open file 'main.py'` | 检查 ECS 上 `/opt/ecom-image-optimizer/backend/` 是否存在 |
 
 ## 5. 公网验证
 
