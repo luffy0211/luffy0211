@@ -33,6 +33,7 @@ python-dotenv>=1.0.0
 # Auth
 pyjwt>=2.8.0
 passlib[bcrypt]>=1.7.4
+bcrypt>=4.0.1,<4.1
 resend>=2.0.0
 zxcvbn-rs-py>=0.3.0
 slowapi>=0.1.9
