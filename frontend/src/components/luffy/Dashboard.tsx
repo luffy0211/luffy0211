@@ -7,6 +7,7 @@ export default function Dashboard() {
   const [platforms, setPlatforms] = useState<Platform[]>([]);
   const [activities, setActivities] = useState<RecentTask[]>([]);
   const [expandedId, setExpandedId] = useState<number | null>(null);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     (async () => {
@@ -25,6 +26,7 @@ export default function Dashboard() {
         setPlatforms(plRes.data);
         setActivities(actRes.data);
       } catch { /* API not ready */ }
+      setLoading(false);
     })();
   }, []);
 
@@ -48,6 +50,14 @@ export default function Dashboard() {
   const allErrors = activities.flatMap((a) =>
     a.errors.map((msg) => ({ taskId: a.id, type: a.type, time: a.created_at, msg }))
   );
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center py-20">
+        <div className="h-8 w-8 animate-spin rounded-full border-2 border-[#4158d0] border-t-transparent" />
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">

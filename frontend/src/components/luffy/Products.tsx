@@ -1,8 +1,7 @@
 import { useEffect, useState, useCallback } from 'react';
-import { Search, Send, Image, ChevronLeft, ChevronRight, ImageIcon, Tag, Ruler, Palette, ShieldCheck, Shirt, Sparkles, Sun } from 'lucide-react';
-import { getProducts, createUploadTask, getPlatforms, type Product, type Platform } from '@/lib/luffy-api';
-
-const SOURCES = ['', 'tmall', '3e3e', 'taobao'];
+import { Search, Send, Trash2, Image, ChevronLeft, ChevronRight, ImageIcon, Tag, Ruler, Palette, ShieldCheck, Shirt, Sparkles, Sun } from 'lucide-react';
+import { getProducts, createUploadTask, getPlatforms, batchDeleteProducts, type Product, type Platform } from '@/lib/luffy-api';
+import { toast } from '@/lib/toast';
 
 export default function Products() {
   const [items, setItems] = useState<Product[]>([]);
@@ -17,6 +16,8 @@ export default function Products() {
   const [selectedPlatforms, setSelectedPlatforms] = useState<Set<string>>(new Set());
   const [scheduleMode, setScheduleMode] = useState('immediate');
   const [scheduledAt, setScheduledAt] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [allSources, setAllSources] = useState<string[]>([]);
 
   const pageSize = 20;
 
@@ -26,9 +27,18 @@ export default function Products() {
       setItems(res.data.items);
       setTotal(res.data.total);
     } catch { /* */ }
+    setLoading(false);
   }, [page, search, source]);
 
   useEffect(() => { load(); }, [load]);
+
+  // 动态获取所有来源
+  useEffect(() => {
+    getProducts({ page_size: 1, search: '' }).then((r) => {
+      const seen = new Set(r.data.items.map((i) => i.source).filter(Boolean));
+      setAllSources(Array.from(seen));
+    }).catch(() => {});
+  }, [items.length === 0]);
 
   useEffect(() => {
     getPlatforms().then((r) => setPlatforms(r.data)).catch(() => {});
@@ -52,10 +62,31 @@ export default function Products() {
     setShowPublish(false);
     setSelected(new Set());
     setSelectedPlatforms(new Set());
-    alert('上架任务已创建！');
+    toast.success('上架任务已创建！');
+  };
+
+  const handleBatchDelete = async () => {
+    if (selected.size === 0) return;
+    if (!confirm(`确认删除 ${selected.size} 件商品？`)) return;
+    try {
+      await batchDeleteProducts(Array.from(selected));
+      toast.success(`已删除 ${selected.size} 件商品`);
+      setSelected(new Set());
+      load();
+    } catch {
+      toast.error('批量删除失败');
+    }
   };
 
   const totalPages = Math.ceil(total / pageSize);
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center py-20">
+        <div className="h-8 w-8 animate-spin rounded-full border-2 border-[#4158d0] border-t-transparent" />
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-4 relative">
@@ -71,7 +102,13 @@ export default function Products() {
           onClick={() => setShowPublish(true)}
           className="dd-button gap-1 transition-colors"
         >
-          <Send size={14} /> 批量上架到...
+          <Send size={14} /> 批量上架
+        </button>
+        <button
+          onClick={handleBatchDelete}
+          className="dd-button-soft gap-1 !text-red-500 hover:!bg-red-50 transition-colors"
+        >
+          <Trash2 size={14} /> 批量删除
         </button>
       </div>
 
@@ -92,7 +129,8 @@ export default function Products() {
             onChange={(e) => { setSource(e.target.value); setPage(1); }}
             className="dd-select px-4 text-sm"
           >
-            {SOURCES.map((s) => <option key={s} value={s}>{s || '全部来源平台'}</option>)}
+            <option value="">全部来源平台</option>
+            {allSources.map((s) => <option key={s} value={s}>{s}</option>)}
           </select>
         </div>
       </div>

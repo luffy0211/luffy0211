@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, XCircle, RefreshCw, QrCode, Loader2, MessageCircle, BookHeart, ShoppingBag, X, Download, WifiOff, Wifi, Monitor, Trash2 } from 'lucide-react';
-import { getPlatforms, triggerLogin, getDevices, claimDevice, deleteDevice, apiUrl, type Platform, type Device } from '@/lib/luffy-api';
+import { API_BASE, getPlatforms, triggerLogin, getDevices, claimDevice, deleteDevice, apiUrl, type Platform, type Device } from '@/lib/luffy-api';
+import { toast } from '@/lib/toast';
 
 const PLATFORM_ICONS: Record<string, typeof MessageCircle> = {
   weixin: MessageCircle,
@@ -88,9 +89,14 @@ export default function Platforms() {
   };
 
   const handleDeleteDevice = async (agentId: string) => {
-    await deleteDevice(agentId);
-    await loadDevices();
-    checkAgent();
+    try {
+      await deleteDevice(agentId);
+      toast.success('设备已解绑');
+      await loadDevices();
+      checkAgent();
+    } catch {
+      toast.error('解绑失败，请重试');
+    }
   };
 
   useEffect(() => {
@@ -104,7 +110,10 @@ export default function Platforms() {
     setLoading(p.code);
     try {
       await triggerLogin(p.code);
-    } catch { /* */ }
+    } catch {
+      toast.error('代理未连接，请先下载并运行 luffy-agent.exe');
+      setQrModal(null);
+    }
     setLoading(null);
     // 开始轮询等待扫码完成
     setPollingCode(p.code);
@@ -125,7 +134,7 @@ export default function Platforms() {
               : <><Loader2 size={16} className="animate-spin text-gray-400" /><span className="text-sm text-gray-400">检测中...</span></>}
           </div>
           <div className="flex items-center gap-2">
-            <a href="/downloads/luffy-agent.exe" download
+            <a href={`${API_BASE}/downloads/luffy-agent.exe`} download
               className="inline-flex items-center gap-1.5 rounded-lg border border-[rgba(199,210,254,0.8)] px-3 py-1.5 text-xs font-bold text-[#4158d0] hover:bg-[rgba(65,88,208,0.06)] transition">
               <Download size={13} /> 下载代理
             </a>

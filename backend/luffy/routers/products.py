@@ -5,9 +5,14 @@ from sqlalchemy import select, func, desc
 from sqlalchemy.ext.asyncio import AsyncSession
 from pydantic import BaseModel
 from luffy.database import get_db
-from luffy.models import Product
+from luffy.models import Product, User
+from luffy.routers.auth import get_current_user
 
-router = APIRouter()
+
+class BatchDeleteBody(BaseModel):
+    ids: list[int]
+
+router = APIRouter(dependencies=[Depends(get_current_user)])
 
 
 class ProductOut(BaseModel):
@@ -92,12 +97,12 @@ async def delete_product(product_id: int, db: AsyncSession = Depends(get_db)):
 
 @router.delete("")
 async def batch_delete_products(
-    ids: list[int],
+    body: BatchDeleteBody,
     db: AsyncSession = Depends(get_db),
 ):
-    for pid in ids:
+    for pid in body.ids:
         product = await db.get(Product, pid)
         if product:
             await db.delete(product)
     await db.commit()
-    return {"message": f"已删除 {len(ids)} 条"}
+    return {"message": f"已删除 {len(body.ids)} 条"}

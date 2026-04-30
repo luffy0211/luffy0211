@@ -17,10 +17,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from luffy.agent_registry import agent_registry, AgentNotConnected
 from luffy.database import get_db
-from luffy.models import Platform
+from luffy.models import Platform, User
+from luffy.routers.auth import get_current_user
 
 logger = logging.getLogger("luffy.platforms")
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(get_current_user)])
 
 DEFAULT_AGENT_ID = "default"
 

@@ -1,7 +1,7 @@
 const API_BASE_RAW =
   process.env.NEXT_PUBLIC_API_URL ||
   (typeof window !== "undefined" ? window.location.origin : "http://localhost:8000");
-const API_BASE = API_BASE_RAW.replace(/\/+$/, "");
+export const API_BASE = API_BASE_RAW.replace(/\/+$/, "");
 
 export function apiUrl(path: string): string {
   if (!path) return API_BASE;
@@ -134,6 +134,8 @@ export const getProducts = (params?: Record<string, unknown>) =>
   req<{ total: number; items: Product[] }>("GET", `/products${toQuery(params)}`);
 
 export const deleteProduct = (id: number) => req("DELETE", `/products/${id}`);
+
+export const batchDeleteProducts = (ids: number[]) => req<{ message: string }>("DELETE", "/products", { ids });
 
 export const getTasks = (params?: Record<string, unknown>) =>
   req<{ total: number; items: Task[] }>("GET", `/tasks${toQuery(params)}`);

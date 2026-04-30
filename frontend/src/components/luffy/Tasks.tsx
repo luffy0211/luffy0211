@@ -1,10 +1,13 @@
 import { useEffect, useState, useCallback } from 'react';
+import { useRouter } from 'next/navigation';
 import { CloudDownload, CloudUpload, ChevronDown, CheckCircle2, XCircle, Loader2, Check, X } from 'lucide-react';
 import { apiUrl, getTasks, createCrawlTask, cancelTask, type Task } from '@/lib/luffy-api';
+import { toast } from '@/lib/toast';
 
 type FilterType = 'all' | 'crawl' | 'upload';
 
 export default function Tasks() {
+  const router = useRouter();
   const [items, setItems] = useState<Task[]>([]);
   const [filter, setFilter] = useState<FilterType>('all');
   const [expandedId, setExpandedId] = useState<number | null>(null);
@@ -36,16 +39,35 @@ export default function Tasks() {
     return () => clearInterval(timer);
   }, [items, load]);
 
-  // SSE：agent 推进度事件时立即刷新
+  // SSE：agent 推进度事件时立即刷新（带自动重连）
   useEffect(() => {
-    const es = new EventSource(apiUrl('/api/luffy/agent/events'));
-    es.onmessage = (e) => {
-      try {
-        const payload = JSON.parse(e.data);
-        if (payload.event === 'task_progress') load();
-      } catch { /* */ }
+    let es: EventSource | null = null;
+    let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+    let retries = 0;
+
+    const connect = () => {
+      es = new EventSource(apiUrl('/api/luffy/agent/events'));
+      es.onmessage = (e) => {
+        try {
+          const payload = JSON.parse(e.data);
+          if (payload.event === 'task_progress') load();
+        } catch { /* */ }
+      };
+      es.onerror = () => {
+        es?.close();
+        es = null;
+        retries++;
+        const delay = Math.min(1000 * Math.pow(2, retries), 30000);
+        reconnectTimer = setTimeout(connect, delay);
+      };
     };
-    return () => es.close();
+
+    connect();
+
+    return () => {
+      es?.close();
+      if (reconnectTimer) clearTimeout(reconnectTimer);
+    };
   }, [load]);
 
   const handleCreate = async () => {
@@ -55,7 +77,7 @@ export default function Tasks() {
     } else {
       urls = [feishuUrl.trim()].filter(Boolean);
     }
-    if (urls.length === 0) return alert('请输入至少一个有效 URL');
+    if (urls.length === 0) { toast.warning('请输入至少一个有效 URL'); return; }
 
     await createCrawlTask({
       urls,
@@ -103,7 +125,7 @@ export default function Tasks() {
           >
             <CloudDownload size={16} /> 新建采集任务
           </button>
-          <button className="dd-button gap-2">
+          <button onClick={() => router.push('/luffy/products')} className="dd-button gap-2">
             <CloudUpload size={16} /> 新建上架任务
           </button>
         </div>

@@ -89,6 +89,12 @@ async def health():
 
 app.include_router(luffy_router, prefix="/api", tags=["luffy"])
 
+# Downloads（luffy-agent.exe 等）
+DOWNLOADS_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "dist")
+if os.path.isdir(DOWNLOADS_DIR):
+    app.mount("/downloads", StaticFiles(directory=DOWNLOADS_DIR), name="downloads")
+    print(f"[startup] Downloads served from: {DOWNLOADS_DIR}")
+
 
 FRONTEND_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "frontend", "out")
 if os.path.isdir(FRONTEND_DIR):
@@ -99,7 +105,7 @@ if os.path.isdir(FRONTEND_DIR):
 
     @app.api_route("/{full_path:path}", methods=["GET", "HEAD"], include_in_schema=False)
     async def serve_frontend(full_path: str):
-        if full_path.startswith(("api/", "_next/", "fonts/")):
+        if full_path.startswith(("api/", "_next/", "fonts/", "downloads/")):
             return JSONResponse(status_code=404, content={"detail": "Not found"})
 
         file_path = os.path.join(FRONTEND_DIR, full_path)

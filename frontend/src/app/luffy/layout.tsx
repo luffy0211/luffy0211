@@ -4,7 +4,7 @@ import { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { LayoutDashboard, ListTodo, Package, Settings, Download, Users, LogOut } from "lucide-react";
-import { luffyMe, luffyRefresh, setToken, clearToken, type UserInfo } from "@/lib/luffy-api";
+import { API_BASE, luffyMe, luffyRefresh, setToken, clearToken, type UserInfo } from "@/lib/luffy-api";
 import { LoginForm } from "@/components/luffy/LoginForm";
 
 const luffyNavs = [
@@ -130,7 +130,7 @@ export default function LuffyLayout({ children }: { children: React.ReactNode })
 
           <span className="mx-1 text-neutral-300">|</span>
           <a
-            href="/downloads/luffy-agent.exe"
+            href={`${API_BASE}/downloads/luffy-agent.exe`}
             download
             className="flex items-center gap-1 h-7 rounded-xl px-2 text-xs font-bold text-[#4158d0] hover:bg-[rgba(65,88,208,0.08)] transition-colors"
           >

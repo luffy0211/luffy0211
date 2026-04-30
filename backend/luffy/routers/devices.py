@@ -105,11 +105,13 @@ async def list_devices(db: AsyncSession = Depends(get_db)):
     return result.scalars().all()
 
 
-@router.delete("/{agent_id}", status_code=204)
+@router.delete("/{agent_id}")
 async def delete_device(agent_id: str, db: AsyncSession = Depends(get_db)):
     """前端：解绑设备。"""
     result = await db.execute(select(DevicePair).where(DevicePair.agent_id == agent_id))
     pair = result.scalars().first()
-    if pair:
-        await db.delete(pair)
-        await db.commit()
+    if not pair:
+        raise HTTPException(404, "设备不存在")
+    await db.delete(pair)
+    await db.commit()
+    return {"message": "已解绑"}

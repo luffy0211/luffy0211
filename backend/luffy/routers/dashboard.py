@@ -6,9 +6,10 @@ from sqlalchemy.orm import selectinload
 from sqlalchemy.ext.asyncio import AsyncSession
 from pydantic import BaseModel
 from luffy.database import get_db
-from luffy.models import Product, Task, TaskItem
+from luffy.models import Product, Task, TaskItem, User
+from luffy.routers.auth import get_current_user
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(get_current_user)])
 
 
 class DashboardStats(BaseModel):
