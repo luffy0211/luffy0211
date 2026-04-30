@@ -68,7 +68,60 @@ git push origin master
 
 **如果不想自己解决，把冲突文件发给我，我帮你合并。**
 
-## 目录结构（记住什么东西在哪）
+## 怎么避免冲突
+
+### 第一招：各改各的目录（最管用）
+
+这个项目的目录本来就是按功能分的，一人一块地：
+
+| 你改这里 | 他改这里 | 互不影响 |
+|----------|----------|----------|
+| `backend/luffy/crawler/` | `backend/luffy/uploader/` | 爬虫和上架互不相关 |
+| `backend/luffy/routers/` | `frontend/src/` | 后端和前端的文件根本不在一起 |
+| `backend/luffy/login/weixin*` | `backend/luffy/login/taobao*` | 不同平台登录各自独立 |
+
+**开工前在群里说一句"我改 xxx 模块"，另一个人就不碰那里。**
+
+### 第二招：开分支（标准做法）
+
+不要直接在 master 上改。每次做新功能开一个分支：
+
+```bash
+# 开工
+git pull origin master            # 拉最新
+git checkout -b feat/my-change    # 开分支，分支名用英文
+
+# 在分支上随便改、随便提交，不影响别人
+git add -A
+git commit -m "feat: 做了xxx"
+
+# 做完了，合并回 master
+git checkout master
+git pull origin master
+git merge feat/my-change
+git push origin master
+git branch -d feat/my-change      # 删掉用完的分支
+```
+
+分支的好处：**你的代码没写完之前，你的改动对 master 完全不可见。** 他部署公网、他继续开发，都不受你影响。只有你主动合并了，代码才进入 master。
+
+### 第三招：高频小步提交
+
+一天之内多次 `pull → commit → push`，不要攒三天不改然后一次提交 50 个文件。改得越少、冲突越小。
+
+### 那冲突到底什么时候会发生
+
+只有一种情况：**两人同时改了同一个文件，且改的位置很近。** 如果是不同目录/不同文件/同一文件但完全不同的函数，git 会自动合并，不会有冲突。
+
+### 工作流总结
+
+```
+每天开工 → git pull origin master
+         → 切分支 git checkout -b feat/xxx
+         → 改代码、提交
+         → 做完了 → 合并回 master → push
+         → 通知另一个人 "我推了，你拉一下"
+```
 
 ```
 ecom-image-optimizer/
