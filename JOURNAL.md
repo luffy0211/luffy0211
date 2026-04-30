@@ -4,6 +4,30 @@
 > 最新在顶部。用于下次启动时快速知道"上次做到哪"。
 
 
+## 2026-04-30 21:03
+
+**最后一条 commit**: 0f24899 chore: sync JOURNAL.md (10 minutes ago)
+
+**本次会话改动的文件**:
+  - README.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M README.md
+```
+
+---
+
+## 2026-04-30 20:53
+
+**最后一条 commit**: 0f24899 chore: sync JOURNAL.md (10 seconds ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+---
+
 ## 2026-04-30 20:52
 
 **最后一条 commit**: c5b79d6 migrate: switch remote to playwright- repo (10 minutes ago)
@@ -2970,30 +2994,6 @@
 **本次会话改动的文件**:
   - frontend/src/app/ecom/page.tsx
   - frontend/src/components/layout/Sidebar.tsx
-
-**未提交改动**:
-```
-   M CLAUDE.md
-   M JOURNAL.md
-   M README.md
-   M backend/main.py
-   M backend/requirements.prod.txt
-   M backend/routers_v2/auth.py
-   M backend/routers_v2/generate.py
-   M backend/routers_v2/tasks.py
-```
-
----
-
-## 2026-04-27 02:06
-
-**最后一条 commit**: 704e88f feat: 更新图片优化工作流和前端体验 (28 hours ago)
-
-**本次会话改动的文件**:
-  - CLAUDE.md
-  - JOURNAL.md
-  - PROJECT_OVERVIEW.md
-  - README.md
 
 **未提交改动**:
 ```
