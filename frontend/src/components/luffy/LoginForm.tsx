@@ -2,8 +2,19 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { LogIn, UserPlus } from "lucide-react";
-import { luffyLogin, luffyRegister, setToken, type UserInfo } from "@/lib/luffy-api";
+import { LogIn, UserPlus, Mail, ArrowLeft } from "lucide-react";
+import {
+  luffyLogin,
+  luffyRegister,
+  luffyVerifyEmail,
+  luffyResendCode,
+  luffyForgotPassword,
+  luffyResetPassword,
+  setToken,
+  type UserInfo,
+} from "@/lib/luffy-api";
+
+type Mode = "login" | "register" | "verify" | "forgot" | "reset";
 
 interface Props {
   onSuccess?: (user: UserInfo) => void;
@@ -12,33 +23,317 @@ interface Props {
 
 export function LoginForm({ onSuccess, redirectTo = "/luffy" }: Props) {
   const router = useRouter();
-  const [mode, setMode] = useState<"login" | "register">("login");
+  const [mode, setMode] = useState<Mode>("login");
   const [username, setUsername] = useState("");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [code, setCode] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [codeSent, setCodeSent] = useState(false);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const clearError = () => setError("");
+
+  const switchMode = (m: Mode) => {
+    setMode(m);
+    setError("");
+    setCode("");
+    setCodeSent(false);
+  };
+
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
-
-    if (username.length < 3) { setError("用户名至少3个字符"); return; }
-    if (password.length < 6) { setError("密码至少6个字符"); return; }
+    if (!username.trim()) { setError("请输入用户名或邮箱"); return; }
+    if (password.length < 8) { setError("密码至少8个字符"); return; }
 
     setLoading(true);
     try {
-      const fn = mode === "login" ? luffyLogin : luffyRegister;
-      const { data } = await fn(username, password);
+      const { data } = await luffyLogin(username.trim(), password);
       setToken(data.access_token);
       localStorage.setItem("luffy_refresh_token", data.refresh_token);
       if (onSuccess) onSuccess(data.user);
       else router.push(redirectTo);
     } catch (err: unknown) {
-      setError((err as Error).message || "操作失败");
+      setError((err as Error).message || "登录失败");
     } finally {
       setLoading(false);
     }
   };
+
+  const handleRegister = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError("");
+    if (username.trim().length < 3) { setError("用户名至少3个字符"); return; }
+    if (!email.trim()) { setError("请输入邮箱"); return; }
+    if (password.length < 8) { setError("密码至少8个字符"); return; }
+    if (password !== confirmPassword) { setError("两次密码不一致"); return; }
+
+    setLoading(true);
+    try {
+      await luffyRegister(username.trim(), email.trim(), password);
+      setCodeSent(true);
+      switchMode("verify");
+    } catch (err: unknown) {
+      setError((err as Error).message || "注册失败");
+      setLoading(false);
+    }
+  };
+
+  const handleVerify = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError("");
+    if (code.length !== 6) { setError("请输入6位验证码"); return; }
+
+    setLoading(true);
+    try {
+      const { data } = await luffyVerifyEmail(email.trim(), code);
+      setToken(data.access_token);
+      localStorage.setItem("luffy_refresh_token", data.refresh_token);
+      if (onSuccess) onSuccess(data.user);
+      else router.push(redirectTo);
+    } catch (err: unknown) {
+      setError((err as Error).message || "验证失败");
+      setLoading(false);
+    }
+  };
+
+  const handleResendCode = async () => {
+    setLoading(true);
+    try {
+      await luffyResendCode(email.trim());
+      setError("");
+    } catch (err: unknown) {
+      setError((err as Error).message || "发送失败");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleForgot = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError("");
+    if (!email.trim()) { setError("请输入邮箱"); return; }
+
+    setLoading(true);
+    try {
+      await luffyForgotPassword(email.trim());
+      switchMode("reset");
+    } catch (err: unknown) {
+      setError((err as Error).message || "发送失败");
+      setLoading(false);
+    }
+  };
+
+  const handleReset = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError("");
+    if (password.length < 8) { setError("密码至少8个字符"); return; }
+    if (password !== confirmPassword) { setError("两次密码不一致"); return; }
+    if (code.length !== 6) { setError("请输入6位验证码"); return; }
+
+    setLoading(true);
+    try {
+      await luffyResetPassword(email.trim(), code, password);
+      switchMode("login");
+    } catch (err: unknown) {
+      setError((err as Error).message || "重置失败");
+      setLoading(false);
+    }
+  };
+
+  const renderStep = () => {
+    if (mode === "verify") {
+      return (
+        <form onSubmit={handleVerify} className="space-y-3">
+          <p className="text-xs text-neutral-500 text-center">
+            验证码已发送至 <span className="font-medium text-neutral-700">{email}</span>
+          </p>
+          <input
+            type="text"
+            inputMode="numeric"
+            maxLength={6}
+            value={code}
+            onChange={(e) => { setCode(e.target.value.replace(/\D/g, "")); clearError(); }}
+            className="dd-input w-full px-3 text-sm text-center tracking-[0.5em] text-lg"
+            placeholder="000000"
+            autoFocus
+          />
+          {error && (
+            <div className="text-xs text-red-500 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{error}</div>
+          )}
+          <button type="submit" disabled={loading} className="dd-button w-full gap-2 disabled:opacity-50">
+            {loading ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" /> : null}
+            验证并登录
+          </button>
+          <div className="flex justify-between text-xs">
+            <button type="button" onClick={() => switchMode("register")} className="text-neutral-400 hover:text-neutral-600">
+              <ArrowLeft className="w-3 h-3 inline mr-1" />返回
+            </button>
+            <button type="button" onClick={handleResendCode} disabled={loading} className="text-[#4158d0] hover:underline">
+              重新发送
+            </button>
+          </div>
+        </form>
+      );
+    }
+
+    if (mode === "reset") {
+      return (
+        <form onSubmit={handleReset} className="space-y-3">
+          <p className="text-xs text-neutral-500 text-center">
+            重置验证码已发送至 <span className="font-medium text-neutral-700">{email}</span>
+          </p>
+          <input
+            type="text"
+            inputMode="numeric"
+            maxLength={6}
+            value={code}
+            onChange={(e) => { setCode(e.target.value.replace(/\D/g, "")); clearError(); }}
+            className="dd-input w-full px-3 text-sm text-center tracking-[0.5em] text-lg"
+            placeholder="验证码"
+            autoFocus
+          />
+          <input
+            type="password"
+            value={password}
+            onChange={(e) => { setPassword(e.target.value); clearError(); }}
+            className="dd-input w-full px-3 text-sm"
+            placeholder="新密码（至少8位）"
+            autoComplete="new-password"
+          />
+          <input
+            type="password"
+            value={confirmPassword}
+            onChange={(e) => { setConfirmPassword(e.target.value); clearError(); }}
+            className="dd-input w-full px-3 text-sm"
+            placeholder="确认新密码"
+            autoComplete="new-password"
+          />
+          {error && (
+            <div className="text-xs text-red-500 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{error}</div>
+          )}
+          <button type="submit" disabled={loading} className="dd-button w-full gap-2 disabled:opacity-50">
+            {loading ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" /> : null}
+            重置密码
+          </button>
+          <button type="button" onClick={() => switchMode("login")} className="w-full text-xs text-neutral-400 hover:text-neutral-600">
+            <ArrowLeft className="w-3 h-3 inline mr-1" />返回登录
+          </button>
+        </form>
+      );
+    }
+
+    if (mode === "forgot") {
+      return (
+        <form onSubmit={handleForgot} className="space-y-3">
+          <p className="text-xs text-neutral-500 text-center">输入注册邮箱，我们将发送密码重置验证码</p>
+          <input
+            type="email"
+            value={email}
+            onChange={(e) => { setEmail(e.target.value); clearError(); }}
+            className="dd-input w-full px-3 text-sm"
+            placeholder="注册邮箱"
+            autoComplete="email"
+            autoFocus
+          />
+          {error && (
+            <div className="text-xs text-red-500 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{error}</div>
+          )}
+          <button type="submit" disabled={loading} className="dd-button w-full gap-2 disabled:opacity-50">
+            {loading ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" /> : <Mail className="w-4 h-4" />}
+            发送验证码
+          </button>
+          <button type="button" onClick={() => switchMode("login")} className="w-full text-xs text-neutral-400 hover:text-neutral-600">
+            <ArrowLeft className="w-3 h-3 inline mr-1" />返回登录
+          </button>
+        </form>
+      );
+    }
+
+    if (mode === "register") {
+      return (
+        <form onSubmit={handleRegister} className="space-y-3">
+          <input
+            type="text"
+            value={username}
+            onChange={(e) => { setUsername(e.target.value); clearError(); }}
+            className="dd-input w-full px-3 text-sm"
+            placeholder="用户名（至少3位）"
+            autoComplete="username"
+            autoFocus
+          />
+          <input
+            type="email"
+            value={email}
+            onChange={(e) => { setEmail(e.target.value); clearError(); }}
+            className="dd-input w-full px-3 text-sm"
+            placeholder="邮箱"
+            autoComplete="email"
+          />
+          <input
+            type="password"
+            value={password}
+            onChange={(e) => { setPassword(e.target.value); clearError(); }}
+            className="dd-input w-full px-3 text-sm"
+            placeholder="密码（至少8位）"
+            autoComplete="new-password"
+          />
+          <input
+            type="password"
+            value={confirmPassword}
+            onChange={(e) => { setConfirmPassword(e.target.value); clearError(); }}
+            className="dd-input w-full px-3 text-sm"
+            placeholder="确认密码"
+            autoComplete="new-password"
+          />
+          {error && (
+            <div className="text-xs text-red-500 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{error}</div>
+          )}
+          <button type="submit" disabled={loading} className="dd-button w-full gap-2 disabled:opacity-50">
+            {loading ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" /> : <UserPlus className="w-4 h-4" />}
+            注册
+          </button>
+        </form>
+      );
+    }
+
+    // login mode
+    return (
+      <form onSubmit={handleLogin} className="space-y-3">
+        <input
+          type="text"
+          value={username}
+          onChange={(e) => { setUsername(e.target.value); clearError(); }}
+          className="dd-input w-full px-3 text-sm"
+          placeholder="用户名或邮箱"
+          autoComplete="username"
+          autoFocus
+        />
+        <input
+          type="password"
+          value={password}
+          onChange={(e) => { setPassword(e.target.value); clearError(); }}
+          className="dd-input w-full px-3 text-sm"
+          placeholder="密码"
+          autoComplete="current-password"
+        />
+        {error && (
+          <div className="text-xs text-red-500 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{error}</div>
+        )}
+        <button type="submit" disabled={loading} className="dd-button w-full gap-2 disabled:opacity-50">
+          {loading ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" /> : <LogIn className="w-4 h-4" />}
+          登录
+        </button>
+        <button type="button" onClick={() => switchMode("forgot")} className="w-full text-xs text-neutral-400 hover:text-neutral-600">
+          忘记密码？
+        </button>
+      </form>
+    );
+  };
+
+  const showTabs = mode === "login" || mode === "register";
 
   return (
     <div className="flex items-center justify-center min-h-[60vh]">
@@ -52,70 +347,42 @@ export function LoginForm({ onSuccess, redirectTo = "/luffy" }: Props) {
         </div>
 
         <div className="dd-panel p-6">
-          <div className="flex mb-4 border-b border-[rgba(199,210,254,0.6)]">
-            <button
-              type="button"
-              onClick={() => { setMode("login"); setError(""); }}
-              className={`flex-1 pb-2 text-sm font-bold border-b-2 transition ${
-                mode === "login"
-                  ? "border-[#4158d0] text-[#4158d0]"
-                  : "border-transparent text-neutral-400 hover:text-neutral-600"
-              }`}
-            >
-              登录
-            </button>
-            <button
-              type="button"
-              onClick={() => { setMode("register"); setError(""); }}
-              className={`flex-1 pb-2 text-sm font-bold border-b-2 transition ${
-                mode === "register"
-                  ? "border-[#c850c0] text-[#c850c0]"
-                  : "border-transparent text-neutral-400 hover:text-neutral-600"
-              }`}
-            >
-              注册
-            </button>
-          </div>
+          {showTabs && (
+            <div className="flex mb-4 border-b border-[rgba(199,210,254,0.6)]">
+              <button
+                type="button"
+                onClick={() => switchMode("login")}
+                className={`flex-1 pb-2 text-sm font-bold border-b-2 transition ${
+                  mode === "login"
+                    ? "border-[#4158d0] text-[#4158d0]"
+                    : "border-transparent text-neutral-400 hover:text-neutral-600"
+                }`}
+              >
+                登录
+              </button>
+              <button
+                type="button"
+                onClick={() => switchMode("register")}
+                className={`flex-1 pb-2 text-sm font-bold border-b-2 transition ${
+                  mode === "register"
+                    ? "border-[#c850c0] text-[#c850c0]"
+                    : "border-transparent text-neutral-400 hover:text-neutral-600"
+                }`}
+              >
+                注册
+              </button>
+            </div>
+          )}
 
-          <form onSubmit={handleSubmit} className="space-y-3">
-            <input
-              type="text"
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              className="dd-input w-full px-3 text-sm"
-              placeholder="用户名"
-              autoComplete="username"
-            />
-            <input
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="dd-input w-full px-3 text-sm"
-              placeholder="密码"
-              autoComplete={mode === "login" ? "current-password" : "new-password"}
-            />
+          {!showTabs && (
+            <div className="mb-4 text-center text-sm font-bold text-neutral-600">
+              {mode === "verify" && "验证邮箱"}
+              {mode === "forgot" && "找回密码"}
+              {mode === "reset" && "重置密码"}
+            </div>
+          )}
 
-            {error && (
-              <div className="text-xs text-red-500 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
-                {error}
-              </div>
-            )}
-
-            <button
-              type="submit"
-              disabled={loading}
-              className="dd-button w-full gap-2 disabled:opacity-50"
-            >
-              {loading ? (
-                <span className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
-              ) : mode === "login" ? (
-                <LogIn className="w-4 h-4" />
-              ) : (
-                <UserPlus className="w-4 h-4" />
-              )}
-              {mode === "login" ? "登录" : "注册"}
-            </button>
-          </form>
+          {renderStep()}
         </div>
       </div>
     </div>

@@ -13,10 +13,52 @@ class Base(DeclarativeBase):
     pass
 
 
+async def _migrate_db():
+    """Add missing columns to existing tables and backfill orphaned rows."""
+    from sqlalchemy import text, select, update
+    from luffy.models import Product, Task, DevicePair, User
+
+    async with engine.begin() as conn:
+        # user_id columns
+        for table in ["products", "tasks", "device_pairs"]:
+            result = await conn.execute(text(f"PRAGMA table_info({table})"))
+            columns = [row[1] for row in result.fetchall()]
+            if "user_id" not in columns:
+                await conn.execute(text(f"ALTER TABLE {table} ADD COLUMN user_id INTEGER REFERENCES luffy_users(id)"))
+
+        # User table new columns for email + lockout
+        result = await conn.execute(text("PRAGMA table_info(luffy_users)"))
+        user_cols = [row[1] for row in result.fetchall()]
+        user_new_cols = [
+            ("email", "TEXT"),
+            ("email_verified", "INTEGER DEFAULT 0"),
+            ("verification_code", "TEXT"),
+            ("verification_code_expires", "TIMESTAMP"),
+            ("failed_login_attempts", "INTEGER DEFAULT 0"),
+            ("locked_until", "TIMESTAMP"),
+            ("last_failed_attempt", "TIMESTAMP"),
+        ]
+        for col_name, col_type in user_new_cols:
+            if col_name not in user_cols:
+                await conn.execute(text(f"ALTER TABLE luffy_users ADD COLUMN {col_name} {col_type}"))
+
+    async with async_session() as session:
+        r = await session.execute(select(User).where(User.role == "admin").order_by(User.id).limit(1))
+        admin = r.scalars().first()
+        if admin:
+            for model in [Product, Task, DevicePair]:
+                await session.execute(
+                    update(model).where(model.user_id == None).values(user_id=admin.id)
+                )
+            await session.commit()
+
+
 async def init_db():
     from luffy.models import Product, Task, TaskItem, Platform, DevicePair, User  # noqa: F401
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+
+    await _migrate_db()
 
     async with async_session() as session:
         from sqlalchemy import select

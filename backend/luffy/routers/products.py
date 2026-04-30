@@ -51,9 +51,10 @@ async def list_products(
     source: str = Query("", description="来源筛选"),
     status: str = Query("", description="状态筛选"),
     db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
 ):
-    query = select(Product)
-    count_query = select(func.count(Product.id))
+    query = select(Product).where(Product.user_id == user.id)
+    count_query = select(func.count(Product.id)).where(Product.user_id == user.id)
 
     if search:
         query = query.where(Product.title.contains(search))
@@ -78,17 +79,17 @@ async def list_products(
 
 
 @router.get("/{product_id}", response_model=ProductOut)
-async def get_product(product_id: int, db: AsyncSession = Depends(get_db)):
+async def get_product(product_id: int, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
     product = await db.get(Product, product_id)
-    if not product:
+    if not product or product.user_id != user.id:
         raise HTTPException(404, "商品不存在")
     return product
 
 
 @router.delete("/{product_id}")
-async def delete_product(product_id: int, db: AsyncSession = Depends(get_db)):
+async def delete_product(product_id: int, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
     product = await db.get(Product, product_id)
-    if not product:
+    if not product or product.user_id != user.id:
         raise HTTPException(404, "商品不存在")
     await db.delete(product)
     await db.commit()
@@ -99,10 +100,11 @@ async def delete_product(product_id: int, db: AsyncSession = Depends(get_db)):
 async def batch_delete_products(
     body: BatchDeleteBody,
     db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
 ):
     for pid in body.ids:
         product = await db.get(Product, pid)
-        if product:
+        if product and product.user_id == user.id:
             await db.delete(product)
     await db.commit()
     return {"message": f"已删除 {len(body.ids)} 条"}

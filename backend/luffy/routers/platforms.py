@@ -37,7 +37,7 @@ class PlatformOut(BaseModel):
 
 
 @router.get("", response_model=list[PlatformOut])
-async def list_platforms(db: AsyncSession = Depends(get_db)):
+async def list_platforms(db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
     result = await db.execute(select(Platform))
     platforms = result.scalars().all()
 
@@ -59,7 +59,7 @@ async def list_platforms(db: AsyncSession = Depends(get_db)):
 
 
 @router.post("/{code}/login")
-async def trigger_login(code: str, db: AsyncSession = Depends(get_db)):
+async def trigger_login(code: str, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
     result = await db.execute(select(Platform).where(Platform.code == code))
     platform = result.scalars().first()
     if not platform:

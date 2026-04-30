@@ -1,7 +1,7 @@
 from datetime import datetime, time
 from typing import Optional
 from fastapi import APIRouter, Depends
-from sqlalchemy import select, func, and_, desc, or_
+from sqlalchemy import select, func, desc
 from sqlalchemy.orm import selectinload
 from sqlalchemy.ext.asyncio import AsyncSession
 from pydantic import BaseModel
@@ -35,29 +35,29 @@ class RecentTaskOut(BaseModel):
 
 
 @router.get("/stats", response_model=DashboardStats)
-async def get_stats(db: AsyncSession = Depends(get_db)):
+async def get_stats(db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
     today_start = datetime.combine(datetime.now().date(), time.min)
 
     total_products = (
-        await db.execute(select(func.count(Product.id)))
+        await db.execute(select(func.count(Product.id)).where(Product.user_id == user.id))
     ).scalar() or 0
 
     today_crawl = (
         await db.execute(
             select(func.count(Product.id)).where(
-                Product.crawled_at >= today_start
+                Product.user_id == user.id,
+                Product.crawled_at >= today_start,
             )
         )
     ).scalar() or 0
 
     today_upload = (
         await db.execute(
-            select(func.count(TaskItem.id)).where(
-                and_(
-                    TaskItem.status == "success",
-                    TaskItem.platform != "",
-                    TaskItem.platform.is_not(None),
-                )
+            select(func.count(TaskItem.id)).join(Task, TaskItem.task_id == Task.id).where(
+                Task.user_id == user.id,
+                TaskItem.status == "success",
+                TaskItem.platform != "",
+                TaskItem.platform.is_not(None),
             )
         )
     ).scalar() or 0
@@ -65,7 +65,8 @@ async def get_stats(db: AsyncSession = Depends(get_db)):
     pending_tasks = (
         await db.execute(
             select(func.count(Task.id)).where(
-                Task.status.in_(["pending", "running"])
+                Task.user_id == user.id,
+                Task.status.in_(["pending", "running"]),
             )
         )
     ).scalar() or 0
@@ -79,10 +80,11 @@ async def get_stats(db: AsyncSession = Depends(get_db)):
 
 
 @router.get("/recent-activities", response_model=list[RecentTaskOut])
-async def get_recent_activities(db: AsyncSession = Depends(get_db)):
+async def get_recent_activities(db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
     result = await db.execute(
         select(Task)
         .options(selectinload(Task.items))
+        .where(Task.user_id == user.id)
         .order_by(desc(Task.created_at))
         .limit(10)
     )

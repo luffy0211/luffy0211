@@ -7,7 +7,7 @@ from sqlalchemy.orm import selectinload
 from sqlalchemy.ext.asyncio import AsyncSession
 from pydantic import BaseModel
 from luffy.database import get_db
-from luffy.models import Task, TaskItem, User
+from luffy.models import Task, TaskItem, Product, User
 from luffy.routers.auth import get_current_user
 
 router = APIRouter(dependencies=[Depends(get_current_user)])
@@ -69,9 +69,10 @@ async def list_tasks(
     type: str = Query("", description="任务类型: crawl/upload"),
     status: str = Query("", description="状态筛选"),
     db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
 ):
-    query = select(Task).options(selectinload(Task.items))
-    count_query = select(func.count(Task.id))
+    query = select(Task).options(selectinload(Task.items)).where(Task.user_id == user.id)
+    count_query = select(func.count(Task.id)).where(Task.user_id == user.id)
 
     if type:
         query = query.where(Task.type == type)
@@ -111,19 +112,20 @@ async def tracking_export():
 
 
 @router.get("/{task_id}", response_model=TaskOut)
-async def get_task(task_id: int, db: AsyncSession = Depends(get_db)):
+async def get_task(task_id: int, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
     result = await db.execute(
         select(Task).options(selectinload(Task.items)).where(Task.id == task_id)
     )
     task = result.scalars().first()
-    if not task:
+    if not task or task.user_id != user.id:
         raise HTTPException(404, "任务不存在")
     return task
 
 
 @router.post("/crawl", response_model=TaskOut)
-async def create_crawl_task(body: CrawlTaskCreate, db: AsyncSession = Depends(get_db)):
+async def create_crawl_task(body: CrawlTaskCreate, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
     task = Task(
+        user_id=user.id,
         type="crawl",
         status="pending",
         schedule_type=body.schedule_type,
@@ -155,8 +157,19 @@ async def create_crawl_task(body: CrawlTaskCreate, db: AsyncSession = Depends(ge
 
 
 @router.post("/upload", response_model=TaskOut)
-async def create_upload_task(body: UploadTaskCreate, db: AsyncSession = Depends(get_db)):
+async def create_upload_task(body: UploadTaskCreate, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
+    # Validate all product_ids belong to the current user
+    if body.product_ids:
+        result = await db.execute(
+            select(Product.id).where(Product.id.in_(body.product_ids), Product.user_id == user.id)
+        )
+        owned_ids = {row[0] for row in result.fetchall()}
+        missing = set(body.product_ids) - owned_ids
+        if missing:
+            raise HTTPException(403, f"商品不存在或无权操作: {missing}")
+
     task = Task(
+        user_id=user.id,
         type="upload",
         status="pending",
         schedule_type=body.schedule_type,
@@ -189,9 +202,9 @@ async def create_upload_task(body: UploadTaskCreate, db: AsyncSession = Depends(
 
 
 @router.put("/{task_id}/cancel")
-async def cancel_task(task_id: int, db: AsyncSession = Depends(get_db)):
+async def cancel_task(task_id: int, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
     task = await db.get(Task, task_id)
-    if not task:
+    if not task or task.user_id != user.id:
         raise HTTPException(404, "任务不存在")
     if task.status in ("done", "failed"):
         raise HTTPException(400, "任务已结束，无法取消")

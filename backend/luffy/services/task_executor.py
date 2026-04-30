@@ -96,6 +96,7 @@ async def _run_crawl(db, task):
             )
 
             product = Product(
+                user_id=task.user_id,
                 title=product_data.get("title", ""),
                 price=product_data.get("price", ""),
                 url=item.url,

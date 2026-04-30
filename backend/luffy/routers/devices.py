@@ -19,7 +19,8 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from luffy.database import get_db
-from luffy.models import DevicePair
+from luffy.models import DevicePair, User
+from luffy.routers.auth import get_current_user
 
 router = APIRouter()
 
@@ -99,14 +100,14 @@ async def pair_status(code: str, db: AsyncSession = Depends(get_db)):
 
 
 @router.get("", response_model=list[DeviceOut])
-async def list_devices(db: AsyncSession = Depends(get_db)):
+async def list_devices(db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
     """前端：列出所有已绑定设备。"""
     result = await db.execute(select(DevicePair).where(DevicePair.bound == True))  # noqa: E712
     return result.scalars().all()
 
 
-@router.delete("/{agent_id}")
-async def delete_device(agent_id: str, db: AsyncSession = Depends(get_db)):
+@router.delete("/{agent_id}", status_code=204)
+async def delete_device(agent_id: str, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
     """前端：解绑设备。"""
     result = await db.execute(select(DevicePair).where(DevicePair.agent_id == agent_id))
     pair = result.scalars().first()

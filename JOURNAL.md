@@ -4,6 +4,18 @@
 > 最新在顶部。用于下次启动时快速知道"上次做到哪"。
 
 
+## 2026-04-30 21:05
+
+**最后一条 commit**: 2dd270b docs: rewrite README with full project overview (6 seconds ago)
+
+**本次会话改动的文件**:
+  - frontend/package-lock.json
+  - frontend/src/components/luffy/Tasks.tsx
+  - JOURNAL.md
+  - README.md
+
+---
+
 ## 2026-04-30 21:03
 
 **最后一条 commit**: 0f24899 chore: sync JOURNAL.md (10 minutes ago)
@@ -2986,15 +2998,3 @@
 ```
 
 ---
-
-## 2026-04-27 02:36
-
-**最后一条 commit**: 704e88f feat: 更新图片优化工作流和前端体验 (29 hours ago)
-
-**本次会话改动的文件**:
-  - frontend/src/app/ecom/page.tsx
-  - frontend/src/components/layout/Sidebar.tsx
-
-**未提交改动**:
-```
-   M CLAUDE.md

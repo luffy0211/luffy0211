@@ -14,6 +14,7 @@ class DevicePair(Base):
     agent_id: Mapped[str] = mapped_column(String(64), unique=True, index=True)
     agent_token: Mapped[Optional[str]] = mapped_column(String(64), nullable=True, unique=True)
     machine_name: Mapped[str] = mapped_column(String(200), default="")
+    user_id: Mapped[Optional[int]] = mapped_column(ForeignKey("luffy_users.id"), nullable=True, index=True)
     bound: Mapped[bool] = mapped_column(Boolean, default=False)
     bound_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
@@ -23,6 +24,7 @@ class Product(Base):
     __tablename__ = "products"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[Optional[int]] = mapped_column(ForeignKey("luffy_users.id"), nullable=True, index=True)
     title: Mapped[str] = mapped_column(String(500), default="")
     price: Mapped[str] = mapped_column(String(50), default="")
     url: Mapped[str] = mapped_column(String(2000), default="")
@@ -48,6 +50,7 @@ class Task(Base):
     __tablename__ = "tasks"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[Optional[int]] = mapped_column(ForeignKey("luffy_users.id"), nullable=True, index=True)
     type: Mapped[str] = mapped_column(String(20))  # crawl / upload
     status: Mapped[str] = mapped_column(String(20), default="pending")
     schedule_type: Mapped[str] = mapped_column(String(20), default="immediate")
@@ -93,6 +96,13 @@ class User(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     username: Mapped[str] = mapped_column(String(100), unique=True, index=True)
     password_hash: Mapped[str] = mapped_column(String(200))
+    email: Mapped[Optional[str]] = mapped_column(String(200), nullable=True, unique=True, index=True)
+    email_verified: Mapped[bool] = mapped_column(Boolean, default=False)
+    verification_code: Mapped[Optional[str]] = mapped_column(String(10), nullable=True)
+    verification_code_expires: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    failed_login_attempts: Mapped[int] = mapped_column(Integer, default=0)
+    locked_until: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    last_failed_attempt: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
     role: Mapped[str] = mapped_column(String(20), default="user")  # admin / user
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())

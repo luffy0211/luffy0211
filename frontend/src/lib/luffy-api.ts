@@ -183,6 +183,8 @@ export const deleteDevice = (agent_id: string) => req("DELETE", `/devices/${agen
 export interface UserInfo {
   id: number;
   username: string;
+  email?: string | null;
+  email_verified?: boolean;
   role: string;
   is_active: boolean;
   created_at: string;
@@ -191,8 +193,20 @@ export interface UserInfo {
 export const luffyLogin = (username: string, password: string) =>
   req<{ access_token: string; refresh_token: string; user: UserInfo }>("POST", "/auth/login", { username, password });
 
-export const luffyRegister = (username: string, password: string) =>
-  req<{ access_token: string; refresh_token: string; user: UserInfo }>("POST", "/auth/register", { username, password });
+export const luffyRegister = (username: string, email: string, password: string) =>
+  req<{ message: string }>("POST", "/auth/register", { username, email, password });
+
+export const luffyVerifyEmail = (email: string, code: string) =>
+  req<{ access_token: string; refresh_token: string; user: UserInfo }>("POST", "/auth/verify-email", { email, code });
+
+export const luffyResendCode = (email: string) =>
+  req<{ message: string }>("POST", "/auth/resend-code", { email });
+
+export const luffyForgotPassword = (email: string) =>
+  req<{ message: string }>("POST", "/auth/forgot-password", { email });
+
+export const luffyResetPassword = (email: string, code: string, newPassword: string) =>
+  req<{ message: string }>("POST", "/auth/reset-password", { email, code, new_password: newPassword });
 
 export const luffyRefresh = (refreshToken: string) =>
   req<{ access_token: string }>("POST", "/auth/refresh", { refresh_token: refreshToken });
