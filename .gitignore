@@ -57,6 +57,9 @@ _agent_tmp/
 # ── Claude ──
 .claude/
 
+# ── Playwright ──
+.playwright-mcp/
+
 # ── OS ──
 .DS_Store
 Thumbs.db

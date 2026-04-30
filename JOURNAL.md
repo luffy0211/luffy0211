@@ -4,6 +4,102 @@
 > 最新在顶部。用于下次启动时快速知道"上次做到哪"。
 
 
+## 2026-04-30 20:40
+
+**最后一条 commit**: 3116100 docs: COLLAB 增加避免冲突三招 — 分目录、开分支、高频提交 (49 minutes ago)
+
+**本次会话改动的文件**:
+  - .claude/settings.local.json
+  - AGENTS.md
+  - frontend/next-env.d.ts
+  - JOURNAL.md
+  - skills/ecom-debug/SKILL.md
+  - skills/ecom-deploy/SKILL.md
+  - skills/ecom-status/SKILL.md
+  - skills/ecom-tunnel/SKILL.md
+
+**未提交改动**:
+```
+   M AGENTS.md
+   M JOURNAL.md
+  ?? .playwright-mcp/
+  ?? skills/
+```
+
+---
+
+## 2026-04-30 20:36
+
+**最后一条 commit**: 3116100 docs: COLLAB 增加避免冲突三招 — 分目录、开分支、高频提交 (46 minutes ago)
+
+**本次会话改动的文件**:
+  - .claude/settings.local.json
+  - AGENTS.md
+  - frontend/next-env.d.ts
+  - JOURNAL.md
+  - skills/ecom-debug/SKILL.md
+  - skills/ecom-deploy/SKILL.md
+  - skills/ecom-status/SKILL.md
+  - skills/ecom-tunnel/SKILL.md
+
+**未提交改动**:
+```
+   M AGENTS.md
+   M JOURNAL.md
+  ?? skills/
+```
+
+---
+
+## 2026-04-30 20:26
+
+**最后一条 commit**: 3116100 docs: COLLAB 增加避免冲突三招 — 分目录、开分支、高频提交 (36 minutes ago)
+
+**未提交改动**:
+```
+   M JOURNAL.md
+```
+
+---
+
+## 2026-04-30 20:01
+
+**最后一条 commit**: 3116100 docs: COLLAB 增加避免冲突三招 — 分目录、开分支、高频提交 (11 minutes ago)
+
+**未提交改动**:
+```
+   M JOURNAL.md
+```
+
+---
+
+## 2026-04-30 19:50
+
+**最后一条 commit**: 3116100 docs: COLLAB 增加避免冲突三招 — 分目录、开分支、高频提交 (8 seconds ago)
+
+**本次会话改动的文件**:
+  - backend/luffy/router.py
+  - COLLAB.md
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+```
+
+---
+
+## 2026-04-30 19:49
+
+**最后一条 commit**: d44fb2e docs: COLLAB 补充真实冲突示例和解决步骤 (12 seconds ago)
+
+**本次会话改动的文件**:
+  - backend/luffy/router.py
+  - COLLAB.md
+  - JOURNAL.md
+
+---
+
 ## 2026-04-30 18:52
 
 **最后一条 commit**: e4a9af0 fix(lifecycle): mark zombie video tasks on startup, graceful service cleanup on shutdown (2 days ago)
@@ -2902,99 +2998,3 @@
 
 **未提交改动**:
 ```
-   M JOURNAL.md
-   M backend/main.py
-   M backend/requirements.prod.txt
-   M backend/routers_v2/auth.py
-   M backend/routers_v2/generate.py
-   M backend/routers_v2/tasks.py
-   M backend/routers_v2/video.py
-   M backend/services_v2/agent_orchestrator.py
-```
-
----
-
-## 2026-04-27 01:50
-
-**最后一条 commit**: 704e88f feat: 更新图片优化工作流和前端体验 (28 hours ago)
-
-**本次会话改动的文件**:
-  - backend/main.py
-  - backend/routers_v2/tasks.py
-  - backend/routers_v2/video.py
-  - backend/services_v2/video_service.py
-  - frontend/src/app/ecom/page.tsx
-  - frontend/src/components/gallery/VideoPanel.tsx
-  - frontend/src/lib/api.ts
-  - frontend/src/types/index.ts
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M backend/main.py
-   M backend/requirements.prod.txt
-   M backend/routers_v2/auth.py
-   M backend/routers_v2/generate.py
-   M backend/routers_v2/tasks.py
-   M backend/routers_v2/video.py
-   M backend/services_v2/agent_orchestrator.py
-```
-
----
-
-## 2026-04-27 01:29
-
-**最后一条 commit**: 704e88f feat: 更新图片优化工作流和前端体验 (28 hours ago)
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M backend/main.py
-   M backend/requirements.prod.txt
-   M backend/routers_v2/auth.py
-   M backend/routers_v2/generate.py
-   M backend/routers_v2/tasks.py
-   M backend/services_v2/agent_orchestrator.py
-   M backend/services_v2/auth_service.py
-```
-
----
-
-## 2026-04-27 01:09
-
-**最后一条 commit**: 704e88f feat: 更新图片优化工作流和前端体验 (27 hours ago)
-
-**本次会话改动的文件**:
-  - frontend/src/app/ecom/page.tsx
-  - frontend/src/components/gallery/FloorGallery.tsx
-  - frontend/src/components/layout/GlobalSidebar.tsx
-  - frontend/src/components/layout/TopBar.tsx
-  - frontend/src/lib/store.ts
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M backend/main.py
-   M backend/requirements.prod.txt
-   M backend/routers_v2/auth.py
-   M backend/routers_v2/generate.py
-   M backend/routers_v2/tasks.py
-   M backend/services_v2/agent_orchestrator.py
-   M backend/services_v2/auth_service.py
-```
-
----
-
-## 2026-04-27 01:06
-
-**最后一条 commit**: 704e88f feat: 更新图片优化工作流和前端体验 (27 hours ago)
-
-**本次会话改动的文件**:
-  - frontend/src/app/ecom/page.tsx
-  - frontend/src/components/gallery/FloorGallery.tsx
-  - frontend/src/components/layout/GlobalSidebar.tsx
-  - frontend/src/components/layout/TopBar.tsx
-  - frontend/src/lib/store.ts
-  - JOURNAL.md
-
