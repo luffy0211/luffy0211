@@ -77,7 +77,7 @@ export default function Tasks() {
     } else {
       urls = [feishuUrl.trim()].filter(Boolean);
     }
-    if (urls.length === 0) { toast.warning('请输入至少一个有效 URL'); return; }
+    if (urls.length === 0) { toast.error('请输入至少一个有效 URL'); return; }
 
     await createCrawlTask({
       urls,
