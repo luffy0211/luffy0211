@@ -1,12 +1,11 @@
 import type { Metadata } from "next";
 import { Toaster } from "sonner";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
-import { GlobalSidebar } from "@/components/layout/GlobalSidebar";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "巨浪童装 AI",
-  description: "AI 图片生产 · 商品采集 · 多平台分发",
+  title: "巨浪商品分发",
+  description: "商品采集 · 多平台分发",
 };
 
 export default function RootLayout({
@@ -17,14 +16,9 @@ export default function RootLayout({
   return (
     <html lang="zh" className="h-full" style={{ colorScheme: "light" }}>
       <body className="h-full antialiased overflow-hidden">
-        <div className="flex h-screen overflow-hidden">
-          <GlobalSidebar />
-          <div className="flex-1 overflow-hidden min-w-0">
-            <ErrorBoundary>
-              {children}
-            </ErrorBoundary>
-          </div>
-        </div>
+        <ErrorBoundary>
+          {children}
+        </ErrorBoundary>
         <Toaster position="top-right" richColors closeButton toastOptions={{ style: { fontSize: "14px" } }} />
       </body>
     </html>

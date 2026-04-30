@@ -1,77 +1,62 @@
-# Environment
-.env
-.env.local
-.env.*.local
+# ── 登录状态（含敏感 cookie）──
+state/
+*.json
+!package.json
+!tsconfig.json
+!tsconfig.app.json
+!tsconfig.node.json
+!eslint.config.js
+!components.json
 
-# Python
+# ── 旧版文件归档 ──
+archive/
+
+# ── 日志 ──
+logs/
+
+# ── 数据文件 ──
+*.xlsx
+*.png
+txt.html
+
+# ── 数据库 ──
+*.db
+
+# ── Python ──
 __pycache__/
-*.pyc
-*.pyo
+*.py[cod]
 *.egg-info/
-.venv/
+.env
+backend/.env
 venv/
+.venv/
 
-# Node
+# ── Node ──
 node_modules/
+dist/
 
-# Next.js
-.next/
+# ── Next.js ──
+frontend/.next/
 frontend/out/
 
-# Runtime data
-backend/uploads/*
-backend/outputs/*
-!backend/uploads/.gitkeep
-!backend/outputs/.gitkeep
+# ── 运行时 ──
+backend/uploads/
+backend/outputs/
+backend/data/
 
-# AI models (large binaries)
-backend/models/
+# ── IDE ──
+.vscode/
+.idea/
+*.swp
+*.swo
 
-# Logs
-*.log
+# ── 临时文件 ──
+.luffy_token.json.bak
+_agent_tmp/
 
-# Local debug artifacts
-*.tgz
-*.tar.gz
-*.html
-*.db
-*.sqlite3
-
-# Test / coverage artifacts
-.pytest_cache/
-coverage/
-
-# Production env
-.env.production
-
-# Test files (keep test_dance_api.py as example)
-backend/test_*.py
-!backend/test_dance_api.py
-backend/test_*.txt
-backend/test_*.jpg
-
-# Temp scripts
-backend/generate_*.py
-backend/remove_template_backgrounds.py
-backend/process_template_library.py
-
-# Internal docs (not needed in repo)
-backend/IMPLEMENTATION_SUMMARY.md
-backend/TEXT_TEMPLATE_FEATURE.md
-
-# Factory / Claude
-.factory/
+# ── Claude ──
 .claude/
 
-# OS
+# ── OS ──
 .DS_Store
 Thumbs.db
-
-# v2 SQLite
-backend/data/
-# Stray plan file
-frontend/UsersAdministrator.claudeplansasync-singing-hinton.md
-# Ad-hoc root test/debug scripts
-/test_*.py
-/check_status.py
-/monitor_dance.py

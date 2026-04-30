@@ -1,14 +1,55 @@
-const BASE =
-  (process.env.NEXT_PUBLIC_API_URL || (typeof window !== "undefined" ? window.location.origin : "")) +
-  "/api/luffy";
+const API_BASE_RAW =
+  process.env.NEXT_PUBLIC_API_URL ||
+  (typeof window !== "undefined" ? window.location.origin : "http://localhost:8000");
+const API_BASE = API_BASE_RAW.replace(/\/+$/, "");
+
+export function apiUrl(path: string): string {
+  if (!path) return API_BASE;
+  if (/^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?/.test(path)) {
+    try {
+      const u = new URL(path);
+      return `${API_BASE}${u.pathname}${u.search}`;
+    } catch { /* fall through */ }
+  }
+  return `${API_BASE}${path.startsWith("/") ? "" : "/"}${path}`;
+}
+
+const BASE = `${API_BASE}/api/luffy`;
+
+const TOKEN_KEY = "luffy_auth_token";
+
+function getToken(): string | null {
+  if (typeof window === "undefined") return null;
+  return localStorage.getItem(TOKEN_KEY);
+}
+
+export function setToken(token: string | null) {
+  if (typeof window === "undefined") return;
+  if (token) localStorage.setItem(TOKEN_KEY, token);
+  else localStorage.removeItem(TOKEN_KEY);
+}
+
+export function clearToken() { setToken(null); }
+
+function authHeaders(): Record<string, string> {
+  const token = getToken();
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
 
 async function req<T>(method: string, path: string, body?: unknown): Promise<{ data: T }> {
+  const headers: Record<string, string> = { ...authHeaders() };
+  if (body) headers["Content-Type"] = "application/json";
   const r = await fetch(`${BASE}${path}`, {
     method,
-    headers: body ? { "Content-Type": "application/json" } : {},
+    headers,
     body: body ? JSON.stringify(body) : undefined,
   });
-  if (!r.ok) throw new Error(`${r.status}`);
+  if (!r.ok) {
+    const text = await r.text();
+    let detail = text;
+    try { detail = JSON.parse(text).detail || text; } catch {}
+    throw new Error(detail || `HTTP ${r.status}`);
+  }
   const data = await r.json();
   return { data };
 }
@@ -132,3 +173,28 @@ export interface Device {
 export const getDevices = () => req<Device[]>("GET", "/devices");
 export const claimDevice = (code: string) => req<{ agent_id: string; machine_name: string }>("POST", "/devices/claim", { code });
 export const deleteDevice = (agent_id: string) => req("DELETE", `/devices/${agent_id}`);
+
+// ── Auth ──
+
+export interface UserInfo {
+  id: number;
+  username: string;
+  role: string;
+  is_active: boolean;
+  created_at: string;
+}
+
+export const luffyLogin = (username: string, password: string) =>
+  req<{ access_token: string; refresh_token: string; user: UserInfo }>("POST", "/auth/login", { username, password });
+
+export const luffyRegister = (username: string, password: string) =>
+  req<{ access_token: string; refresh_token: string; user: UserInfo }>("POST", "/auth/register", { username, password });
+
+export const luffyRefresh = (refreshToken: string) =>
+  req<{ access_token: string }>("POST", "/auth/refresh", { refresh_token: refreshToken });
+
+export const luffyMe = () => req<UserInfo>("GET", "/auth/me");
+
+export const getUsers = () => req<UserInfo[]>("GET", "/users");
+
+export const deleteUser = (userId: number) => req("DELETE", `/users/${userId}`);

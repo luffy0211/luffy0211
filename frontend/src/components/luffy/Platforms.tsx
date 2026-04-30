@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, XCircle, RefreshCw, QrCode, Loader2, MessageCircle, BookHeart, ShoppingBag, X, Download, WifiOff, Wifi, Monitor, Trash2 } from 'lucide-react';
-import { getPlatforms, triggerLogin, getDevices, claimDevice, deleteDevice, type Platform, type Device } from '@/lib/luffy-api';
-import { apiUrl } from '@/lib/api';
+import { getPlatforms, triggerLogin, getDevices, claimDevice, deleteDevice, apiUrl, type Platform, type Device } from '@/lib/luffy-api';
 
 const PLATFORM_ICONS: Record<string, typeof MessageCircle> = {
   weixin: MessageCircle,

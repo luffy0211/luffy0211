@@ -91,6 +91,24 @@ async def list_tasks(
     return TaskListOut(total=total, items=items)
 
 
+@router.post("/tracking-export")
+async def tracking_export():
+    """导出抖店物流单号 — 委派给本地 Agent 执行 Playwright 采集"""
+    from luffy.agent_registry import agent_registry, AgentNotConnected, AgentCallError
+
+    try:
+        conn = agent_registry.get_any()
+    except AgentNotConnected:
+        raise HTTPException(503, "本地代理未连接，请先启动 luffy-agent.exe")
+
+    try:
+        result = await conn.call("tracking_export", {}, timeout=600.0)
+    except AgentCallError as e:
+        raise HTTPException(500, f"物流单号导出失败: {e}")
+
+    return result
+
+
 @router.get("/{task_id}", response_model=TaskOut)
 async def get_task(task_id: int, db: AsyncSession = Depends(get_db)):
     result = await db.execute(

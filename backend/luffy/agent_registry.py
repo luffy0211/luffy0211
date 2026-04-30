@@ -4,8 +4,6 @@
 云端 FastAPI 进程内单例,维护 agent_id → 已连接 WebSocket 的映射。
 业务路由通过 `agent_registry.call(agent_id, method, params)` 把调用推给本地代理,
 本地代理执行 Playwright 后回响应,通过 asyncio.Future 唤醒等待的协程。
-
-Phase 1: 不做鉴权,agent_id 固定为 "default"。
 """
 from __future__ import annotations
 
@@ -127,6 +125,15 @@ class AgentRegistry:
 
     def is_connected(self, agent_id: str) -> bool:
         return agent_id in self._agents
+
+    def any_connected(self) -> bool:
+        return len(self._agents) > 0
+
+    def get_any(self) -> AgentConnection:
+        """取任意一个已连接的 agent（单设备场景用）"""
+        if not self._agents:
+            raise AgentNotConnected('no agent connected')
+        return next(iter(self._agents.values()))
 
 
 agent_registry = AgentRegistry()

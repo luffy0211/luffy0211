@@ -1,8 +1,11 @@
 "use client";
 
+import { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { LayoutDashboard, ListTodo, Package, Settings, Download } from "lucide-react";
+import { usePathname, useRouter } from "next/navigation";
+import { LayoutDashboard, ListTodo, Package, Settings, Download, Users, LogOut } from "lucide-react";
+import { luffyMe, luffyRefresh, setToken, clearToken, type UserInfo } from "@/lib/luffy-api";
+import { LoginForm } from "@/components/luffy/LoginForm";
 
 const luffyNavs = [
   { href: "/luffy", label: "任务管理", icon: ListTodo },
@@ -13,10 +16,70 @@ const luffyNavs = [
 
 export default function LuffyLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
+  const [user, setUser] = useState<UserInfo | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  const checkAuth = useCallback(async () => {
+    try {
+      const { data } = await luffyMe();
+      setUser(data);
+    } catch {
+      const refresh = localStorage.getItem("luffy_refresh_token");
+      if (refresh) {
+        try {
+          const { data: r } = await luffyRefresh(refresh);
+          setToken(r.access_token);
+          const { data: me } = await luffyMe();
+          setUser(me);
+          return;
+        } catch { /* refresh failed */ }
+      }
+      clearToken();
+      localStorage.removeItem("luffy_refresh_token");
+      setUser(null);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const token = localStorage.getItem("luffy_auth_token");
+    if (token) checkAuth();
+    else setLoading(false);
+  }, [checkAuth]);
+
+  const handleLoginSuccess = useCallback((u: UserInfo) => {
+    setUser(u);
+    router.push("/luffy");
+  }, [router]);
+
+  const handleLogout = () => {
+    clearToken();
+    localStorage.removeItem("luffy_refresh_token");
+    setUser(null);
+  };
+
+  if (loading) {
+    return (
+      <div className="h-full flex items-center justify-center">
+        <div className="h-8 w-8 animate-spin rounded-full border-2 border-[#4158d0] border-t-transparent" />
+      </div>
+    );
+  }
+
+  if (!user) {
+    return (
+      <div className="h-full overflow-y-auto">
+        <div className="max-w-7xl mx-auto px-5 py-6">
+          <LoginForm onSuccess={handleLoginSuccess} />
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="h-full flex flex-col overflow-hidden">
-      {/* 页内 tab 导航 */}
       <div className="shrink-0 border-b border-[rgba(199,210,254,0.5)] bg-white/70 backdrop-blur-sm px-5 flex items-center gap-1 h-[52px]">
         {luffyNavs.map(({ href, label, icon: Icon }) => {
           const active = pathname === href;
@@ -35,17 +98,47 @@ export default function LuffyLayout({ children }: { children: React.ReactNode })
             </Link>
           );
         })}
-        {/* 下载代理 — 始终可见 */}
-        <a
-          href="/downloads/luffy-agent.exe"
-          download
-          className="ml-auto flex items-center gap-1.5 h-8 rounded-xl px-3 text-sm font-bold text-[#4158d0] hover:bg-[rgba(65,88,208,0.08)] transition-colors"
-        >
-          <Download className="w-4 h-4 shrink-0" />
-          下载代理
-        </a>
+        {user.role === "admin" && (
+          <Link
+            href="/luffy/users"
+            className={`flex items-center gap-2 h-8 rounded-xl px-3 text-sm font-bold transition-colors ${
+              pathname === "/luffy/users"
+                ? "dd-nav-button-active"
+                : "text-neutral-500 hover:bg-[rgba(65,88,208,0.06)]"
+            }`}
+          >
+            <Users className="w-4 h-4 shrink-0" />
+            用户管理
+          </Link>
+        )}
+
+        <div className="ml-auto flex items-center gap-2 text-xs text-neutral-500">
+          <span className="font-medium text-neutral-600">{user.username}</span>
+          <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${
+            user.role === "admin"
+              ? "bg-[rgba(200,80,192,0.12)] text-[#c850c0]"
+              : "bg-[rgba(65,88,208,0.1)] text-[#4158d0]"
+          }`}>
+            {user.role === "admin" ? "管理员" : "用户"}
+          </span>
+          <button
+            onClick={handleLogout}
+            className="inline-flex items-center gap-1 px-1.5 py-1 rounded text-neutral-400 hover:text-red-500 hover:bg-red-50 transition"
+          >
+            <LogOut className="w-3 h-3" />
+          </button>
+
+          <span className="mx-1 text-neutral-300">|</span>
+          <a
+            href="/downloads/luffy-agent.exe"
+            download
+            className="flex items-center gap-1 h-7 rounded-xl px-2 text-xs font-bold text-[#4158d0] hover:bg-[rgba(65,88,208,0.08)] transition-colors"
+          >
+            <Download className="w-3.5 h-3.5 shrink-0" />
+            下载代理
+          </a>
+        </div>
       </div>
-      {/* 页面内容 */}
       <div className="flex-1 overflow-hidden">
         {children}
       </div>

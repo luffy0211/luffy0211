@@ -17,7 +17,7 @@ logging.basicConfig(
 logger = logging.getLogger("xhs_login")
 
 
-async def login_xiaohongshu():
+async def login_and_save_state():
     """小红书商家后台登录并保存状态"""
     
     state_dir = "state"
@@ -74,7 +74,10 @@ async def login_xiaohongshu():
         await browser.close()
 
 
+# 保留旧名作为别名，兼容可能的外部引用
+login_xiaohongshu = login_and_save_state
+
 if __name__ == "__main__":
     print("\n小红书登录工具")
     print("=" * 60)
-    asyncio.run(login_xiaohongshu())
+    asyncio.run(login_and_save_state())

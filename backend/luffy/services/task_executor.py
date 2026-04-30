@@ -1,22 +1,33 @@
 """
 任务执行器 — 在后台线程中运行采集/上架任务，
-桥接 FastAPI 与现有 Playwright 模块。
+通过 Agent RPC 委派给本地代理执行 Playwright 操作。
 """
 import asyncio
 import json
 import sys
 import threading
 import logging
+from collections import defaultdict
 from datetime import datetime
 
 logger = logging.getLogger("task_executor")
 
 
+def _detect_source(url: str) -> str:
+    url_lower = url.lower()
+    if "3e3e" in url_lower:
+        return "3e3e"
+    elif "tmall.com" in url_lower:
+        return "tmall"
+    elif "taobao.com" in url_lower:
+        return "taobao"
+    elif "1688.com" in url_lower:
+        return "1688"
+    return "tmall"
+
+
 def execute_task_background(task_id: int):
-    """在新线程中启动一个事件循环来执行任务（避免阻塞主 uvicorn 循环）"""
     def _target():
-        # Windows 必须显式设置 ProactorEventLoop 策略，
-        # 否则 Playwright 无法 create_subprocess_exec
         if sys.platform.startswith("win"):
             asyncio.set_event_loop_policy(asyncio.WindowsProactorEventLoopPolicy())
         loop = asyncio.new_event_loop()
@@ -65,8 +76,6 @@ async def run_task(task_id: int):
 
 
 async def _run_crawl(db, task):
-    """执行采集任务：逐个 URL 委派给已连接的本地 Agent 跑 Playwright"""
-    from luffy.services.crawler_service import detect_source
     from luffy.agent_registry import agent_registry, AgentNotConnected, AgentCallError
     from luffy.models import Product
 
@@ -81,16 +90,10 @@ async def _run_crawl(db, task):
             item.status = "running"
             await db.commit()
 
-            # 优先用全局指定的 source，否则按 URL 自动识别
-            source = global_source or detect_source(item.url)
-            try:
-                product_data = await agent_registry.call(
-                    agent_id, "crawl_url", {"url": item.url, "source": source}
-                )
-            except AgentNotConnected:
-                raise RuntimeError(f"本地代理 {agent_id} 未连接,无法采集")
-            except AgentCallError as e:
-                raise RuntimeError(f"本地代理执行失败: {e}")
+            source = global_source or _detect_source(item.url)
+            product_data = await agent_registry.call(
+                agent_id, "crawl_url", {"url": item.url, "source": source}, timeout=120.0
+            )
 
             product = Product(
                 title=product_data.get("title", ""),
@@ -114,6 +117,10 @@ async def _run_crawl(db, task):
             await db.flush()
             item.product_id = product.id
             item.status = "success"
+        except (AgentNotConnected, AgentCallError) as e:
+            logger.error(f"Agent 调用失败 [{item.url}]: {e}")
+            item.status = "failed"
+            item.error_msg = str(e)
         except Exception as e:
             logger.error(f"采集失败 [{item.url}]: {e}")
             item.status = "failed"
@@ -123,8 +130,6 @@ async def _run_crawl(db, task):
 
 
 async def _run_upload(db, task):
-    """执行上架任务：委派给本地 Agent 按平台逐条上架。"""
-    from collections import defaultdict
     from luffy.agent_registry import agent_registry, AgentNotConnected, AgentCallError
     from luffy.models import Product, TaskItem
     from luffy.services.uploader_service import _build_item_dict
