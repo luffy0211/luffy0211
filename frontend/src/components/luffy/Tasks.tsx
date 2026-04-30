@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback } from 'react';
 import { CloudDownload, CloudUpload, ChevronDown, CheckCircle2, XCircle, Loader2, Check, X } from 'lucide-react';
-import { getTasks, createCrawlTask, cancelTask, type Task } from '@/lib/luffy-api';
+import { apiUrl, getTasks, createCrawlTask, cancelTask, type Task } from '@/lib/luffy-api';
 
 type FilterType = 'all' | 'crawl' | 'upload';
 
@@ -38,8 +38,7 @@ export default function Tasks() {
 
   // SSE：agent 推进度事件时立即刷新
   useEffect(() => {
-    const BASE = (typeof window !== 'undefined' ? window.location.origin : '') + '/api/luffy/agent/events';
-    const es = new EventSource(BASE);
+    const es = new EventSource(apiUrl('/api/luffy/agent/events'));
     es.onmessage = (e) => {
       try {
         const payload = JSON.parse(e.data);
