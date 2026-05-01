@@ -54,7 +54,6 @@ async def list_platforms(db: AsyncSession = Depends(get_db), user: User = Depend
     for p in platforms:
         p.login_active = bool(status_map.get(p.code, False))
 
-    await db.commit()
     return platforms
 
 
@@ -69,9 +68,13 @@ async def trigger_login(code: str, db: AsyncSession = Depends(get_db), user: Use
         raise HTTPException(503, "本地代理未连接，请先下载并运行 luffy-agent.exe")
 
     # fire-and-forget：启动登录协程但不等待完成（登录需要用户扫码，可能等 120s）
-    asyncio.create_task(
-        agent_registry.call(DEFAULT_AGENT_ID, "login", {"platform": code}, timeout=180.0)
-    )
+    async def _do_login():
+        try:
+            await agent_registry.call(DEFAULT_AGENT_ID, "login", {"platform": code}, timeout=180.0)
+        except Exception:
+            logger.exception("agent login failed for platform=%s", code)
+
+    asyncio.create_task(_do_login())
 
     platform.last_login = datetime.now()
     await db.commit()

@@ -57,12 +57,12 @@ async def _resolve_agent_id(token: str) -> str | None:
 @router.get("/status")
 async def agent_status():
     """前端轮询：是否有任意已连接的 agent（多设备时返回数量）。"""
-    count = len(agent_registry._agents)
+    count = agent_registry.count()
     connected = count > 0
     return JSONResponse({
         "connected": connected,
         "count": count,
-        "agent_ids": list(agent_registry._agents.keys()),
+        "agent_ids": agent_registry.agent_ids(),
     })
 
 

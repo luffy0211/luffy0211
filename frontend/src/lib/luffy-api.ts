@@ -36,7 +36,36 @@ function authHeaders(): Record<string, string> {
   return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
-async function req<T>(method: string, path: string, body?: unknown): Promise<{ data: T }> {
+let _refreshPromise: Promise<boolean> | null = null;
+
+async function _refreshToken(): Promise<boolean> {
+  if (_refreshPromise) return _refreshPromise;
+
+  const refreshTokenStr = typeof window !== "undefined" ? localStorage.getItem("luffy_refresh_token") : null;
+  if (!refreshTokenStr) { _refreshPromise = null; return false; }
+
+  _refreshPromise = (async () => {
+    try {
+      const r = await fetch(`${BASE}/auth/refresh`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ refresh_token: refreshTokenStr }),
+      });
+      if (!r.ok) return false;
+      const data = await r.json();
+      setToken(data.access_token);
+      return true;
+    } catch {
+      return false;
+    } finally {
+      _refreshPromise = null;
+    }
+  })();
+
+  return _refreshPromise;
+}
+
+async function req<T>(method: string, path: string, body?: unknown, retryOn401 = true): Promise<{ data: T }> {
   const headers: Record<string, string> = { ...authHeaders() };
   if (body) headers["Content-Type"] = "application/json";
   const r = await fetch(`${BASE}${path}`, {
@@ -44,6 +73,32 @@ async function req<T>(method: string, path: string, body?: unknown): Promise<{ d
     headers,
     body: body ? JSON.stringify(body) : undefined,
   });
+
+  if (r.status === 401 && retryOn401 && !path.startsWith("/auth/refresh")) {
+    const refreshed = await _refreshToken();
+    if (refreshed) {
+      const retryHeaders: Record<string, string> = { ...authHeaders() };
+      if (body) retryHeaders["Content-Type"] = "application/json";
+      const r2 = await fetch(`${BASE}${path}`, {
+        method,
+        headers: retryHeaders,
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      if (r2.ok) {
+        const data = await r2.json();
+        return { data };
+      }
+      const text2 = await r2.text();
+      let detail2 = text2;
+      try { detail2 = JSON.parse(text2).detail || text2; } catch {}
+      throw new Error(detail2 || `HTTP ${r2.status}`);
+    }
+    clearToken();
+    localStorage.removeItem("luffy_refresh_token");
+    if (typeof window !== "undefined") window.location.href = "/luffy";
+    throw new Error("登录已过期，请重新登录");
+  }
+
   if (!r.ok) {
     const text = await r.text();
     let detail = text;

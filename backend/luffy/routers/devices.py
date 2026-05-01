@@ -13,12 +13,13 @@ import secrets
 from datetime import datetime
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from luffy.database import get_db
+from luffy.limiter import limiter
 from luffy.models import DevicePair, User
 from luffy.routers.auth import get_current_user
 
@@ -46,7 +47,8 @@ class DeviceOut(BaseModel):
 
 
 @router.post("/register", status_code=201)
-async def register_device(body: RegisterRequest, db: AsyncSession = Depends(get_db)):
+@limiter.limit("10/minute")
+async def register_device(request: Request, body: RegisterRequest, db: AsyncSession = Depends(get_db)):
     """Agent 调用：登记配对码，等待用户 claim。"""
     # 同一 agent_id 再次注册：更新 code（重启时重新配对）
     result = await db.execute(select(DevicePair).where(DevicePair.agent_id == body.agent_id))
@@ -87,7 +89,8 @@ async def claim_device(body: ClaimRequest, db: AsyncSession = Depends(get_db), u
 
 
 @router.get("/pair-status")
-async def pair_status(code: str, db: AsyncSession = Depends(get_db)):
+@limiter.limit("30/minute")
+async def pair_status(request: Request, code: str, db: AsyncSession = Depends(get_db)):
     """Agent 轮询：是否已被用户 claim，以及获取 agent_token。"""
     result = await db.execute(select(DevicePair).where(DevicePair.code == code))
     pair = result.scalars().first()
@@ -108,7 +111,7 @@ async def list_devices(db: AsyncSession = Depends(get_db), user: User = Depends(
     return result.scalars().all()
 
 
-@router.delete("/{agent_id}", status_code=204)
+@router.delete("/{agent_id}")
 async def delete_device(agent_id: str, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
     """前端：解绑设备。"""
     result = await db.execute(select(DevicePair).where(DevicePair.agent_id == agent_id, DevicePair.user_id == user.id))

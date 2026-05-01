@@ -21,7 +21,11 @@ export default function Users() {
     }
   };
 
-  useEffect(() => { fetchUsers(); }, []);
+  useEffect(() => {
+    let mounted = true;
+    fetchUsers().finally(() => { if (!mounted) return; });
+    return () => { mounted = false; };
+  }, []);
 
   const handleDelete = async (id: number, username: string) => {
     if (!window.confirm(`确定要删除用户 "${username}" 吗？`)) return;

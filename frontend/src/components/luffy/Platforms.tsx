@@ -100,9 +100,16 @@ export default function Platforms() {
   };
 
   useEffect(() => {
-    load();
-    checkAgent();
-    loadDevices();
+    let mounted = true;
+    const run = async () => {
+      await load();
+      if (!mounted) return;
+      await checkAgent();
+      if (!mounted) return;
+      await loadDevices();
+    };
+    run();
+    return () => { mounted = false; };
   }, []);
 
   const handleLogin = async (p: Platform) => {

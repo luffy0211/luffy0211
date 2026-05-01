@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useRef, useState, useCallback } from 'react';
 import { Search, Send, Trash2, Image, ChevronLeft, ChevronRight, ImageIcon, Tag, Ruler, Palette, ShieldCheck, Shirt, Sparkles, Sun } from 'lucide-react';
 import { getProducts, createUploadTask, getPlatforms, batchDeleteProducts, type Product, type Platform } from '@/lib/luffy-api';
 import { toast } from '@/lib/toast';
@@ -18,19 +18,22 @@ export default function Products() {
   const [scheduledAt, setScheduledAt] = useState('');
   const [loading, setLoading] = useState(true);
   const [allSources, setAllSources] = useState<string[]>([]);
+  const mountedRef = useRef(true);
 
   const pageSize = 20;
 
   const load = useCallback(async () => {
     try {
       const res = await getProducts({ page, page_size: pageSize, search, source });
+      if (!mountedRef.current) return;
       setItems(res.data.items);
       setTotal(res.data.total);
     } catch { /* */ }
-    setLoading(false);
+    if (mountedRef.current) setLoading(false);
   }, [page, search, source]);
 
   useEffect(() => { load(); }, [load]);
+  useEffect(() => { return () => { mountedRef.current = false; }; }, []);
 
   // 动态获取所有来源
   useEffect(() => {

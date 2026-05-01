@@ -1,10 +1,10 @@
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from pydantic import BaseModel
 from datetime import datetime
 from luffy.database import get_db
-from luffy.models import User
+from luffy.models import User, Product, Task, DevicePair
 from luffy.routers.auth import get_current_admin, UserOut
 
 router = APIRouter()
@@ -24,6 +24,9 @@ async def delete_user(user_id: int, user: User = Depends(get_current_admin), db:
     target = await db.get(User, user_id)
     if not target:
         raise HTTPException(404, "用户不存在")
+    await db.execute(delete(Product).where(Product.user_id == user_id))
+    await db.execute(delete(Task).where(Task.user_id == user_id))
+    await db.execute(delete(DevicePair).where(DevicePair.user_id == user_id))
     await db.delete(target)
     await db.commit()
     return {"message": "已删除"}

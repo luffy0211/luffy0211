@@ -102,9 +102,11 @@ async def batch_delete_products(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
+    deleted = 0
     for pid in body.ids:
         product = await db.get(Product, pid)
         if product and product.user_id == user.id:
             await db.delete(product)
+            deleted += 1
     await db.commit()
-    return {"message": f"已删除 {len(body.ids)} 条"}
+    return {"message": f"已删除 {deleted} 条"}

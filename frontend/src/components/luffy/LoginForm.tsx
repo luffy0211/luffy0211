@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { LogIn, UserPlus, Mail, ArrowLeft } from "lucide-react";
 import {
@@ -32,8 +32,49 @@ export function LoginForm({ onSuccess, redirectTo = "/luffy" }: Props) {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [codeSent, setCodeSent] = useState(false);
+  const [rememberPwd, setRememberPwd] = useState(false);
+  const [autoLogin, setAutoLogin] = useState(false);
+  const autoLoginTried = useRef(false);
 
   const clearError = () => setError("");
+
+  // 页面加载时恢复已保存的账号密码
+  useEffect(() => {
+    const savedUser = localStorage.getItem("luffy_saved_user");
+    const savedPwd = localStorage.getItem("luffy_saved_pwd");
+    const savedAuto = localStorage.getItem("luffy_auto_login");
+    if (savedUser && savedPwd) {
+      setUsername(savedUser);
+      try { setPassword(atob(savedPwd)); } catch { /* corrupt data */ }
+      setRememberPwd(true);
+      if (savedAuto === "1") setAutoLogin(true);
+    }
+  }, []);
+
+  // 自动登录
+  useEffect(() => {
+    if (!autoLogin || autoLoginTried.current || loading) return;
+    const savedUser = localStorage.getItem("luffy_saved_user");
+    const savedPwd = localStorage.getItem("luffy_saved_pwd");
+    if (!savedUser || !savedPwd) return;
+    let pwd = "";
+    try { pwd = atob(savedPwd); } catch { return; }
+    autoLoginTried.current = true;
+    const doAutoLogin = async () => {
+      setLoading(true);
+      try {
+        const { data } = await luffyLogin(savedUser, pwd);
+        setToken(data.access_token);
+        localStorage.setItem("luffy_refresh_token", data.refresh_token);
+        if (onSuccess) onSuccess(data.user);
+        else router.push(redirectTo);
+      } catch {
+        setLoading(false);
+        setError("自动登录失败，请手动登录");
+      }
+    };
+    doAutoLogin();
+  }, [autoLogin, loading, onSuccess, redirectTo, router]);
 
   const switchMode = (m: Mode) => {
     setMode(m);
@@ -53,6 +94,16 @@ export function LoginForm({ onSuccess, redirectTo = "/luffy" }: Props) {
       const { data } = await luffyLogin(username.trim(), password);
       setToken(data.access_token);
       localStorage.setItem("luffy_refresh_token", data.refresh_token);
+      if (rememberPwd) {
+        localStorage.setItem("luffy_saved_user", username.trim());
+        localStorage.setItem("luffy_saved_pwd", btoa(password));
+        if (autoLogin) localStorage.setItem("luffy_auto_login", "1");
+        else localStorage.removeItem("luffy_auto_login");
+      } else {
+        localStorage.removeItem("luffy_saved_user");
+        localStorage.removeItem("luffy_saved_pwd");
+        localStorage.removeItem("luffy_auto_login");
+      }
       if (onSuccess) onSuccess(data.user);
       else router.push(redirectTo);
     } catch (err: unknown) {
@@ -74,6 +125,7 @@ export function LoginForm({ onSuccess, redirectTo = "/luffy" }: Props) {
     try {
       await luffyRegister(username.trim(), email.trim(), password);
       setCodeSent(true);
+      setLoading(false);
       switchMode("verify");
     } catch (err: unknown) {
       setError((err as Error).message || "注册失败");
@@ -89,6 +141,7 @@ export function LoginForm({ onSuccess, redirectTo = "/luffy" }: Props) {
     setLoading(true);
     try {
       const { data } = await luffyVerifyEmail(email.trim(), code);
+      setLoading(false);
       setToken(data.access_token);
       localStorage.setItem("luffy_refresh_token", data.refresh_token);
       if (onSuccess) onSuccess(data.user);
@@ -136,6 +189,7 @@ export function LoginForm({ onSuccess, redirectTo = "/luffy" }: Props) {
     setLoading(true);
     try {
       await luffyResetPassword(email.trim(), code, password);
+      setLoading(false);
       switchMode("login");
     } catch (err: unknown) {
       setError((err as Error).message || "重置失败");
@@ -322,6 +376,31 @@ export function LoginForm({ onSuccess, redirectTo = "/luffy" }: Props) {
         {error && (
           <div className="text-xs text-red-500 bg-red-50 border border-red-200 rounded-lg px-3 py-2">{error}</div>
         )}
+        <div className="flex items-center justify-between text-xs">
+          <label className="flex items-center gap-1.5 text-neutral-500 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={rememberPwd}
+              onChange={(e) => {
+                setRememberPwd(e.target.checked);
+                if (!e.target.checked) setAutoLogin(false);
+              }}
+              className="w-3.5 h-3.5 rounded accent-[#4158d0]"
+            />
+            记住密码
+          </label>
+          {rememberPwd && (
+            <label className="flex items-center gap-1.5 text-neutral-500 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={autoLogin}
+                onChange={(e) => setAutoLogin(e.target.checked)}
+                className="w-3.5 h-3.5 rounded accent-[#4158d0]"
+              />
+              自动登录
+            </label>
+          )}
+        </div>
         <button type="submit" disabled={loading} className="dd-button w-full gap-2 disabled:opacity-50">
           {loading ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" /> : <LogIn className="w-4 h-4" />}
           登录

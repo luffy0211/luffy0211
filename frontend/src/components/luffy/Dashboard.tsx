@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Package, CloudDownload, CloudUpload, Clock, Activity, ShieldCheck, CheckCircle2, XCircle, Loader2, MessageCircle, BookHeart, ShoppingBag, AlertTriangle, X as XIcon } from 'lucide-react';
 import { getPlatforms, getDashboardStats, getRecentActivities, type Platform, type RecentTask } from '@/lib/luffy-api';
 
@@ -8,8 +8,10 @@ export default function Dashboard() {
   const [activities, setActivities] = useState<RecentTask[]>([]);
   const [expandedId, setExpandedId] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
+  const mountedRef = useRef(true);
 
   useEffect(() => {
+    mountedRef.current = true;
     (async () => {
       try {
         const [statsRes, plRes, actRes] = await Promise.all([
@@ -17,6 +19,7 @@ export default function Dashboard() {
           getPlatforms(),
           getRecentActivities(),
         ]);
+        if (!mountedRef.current) return;
         setStats({
           totalProducts: statsRes.data.total_products,
           todayCrawl: statsRes.data.today_crawl,
@@ -26,8 +29,9 @@ export default function Dashboard() {
         setPlatforms(plRes.data);
         setActivities(actRes.data);
       } catch { /* API not ready */ }
-      setLoading(false);
+      if (mountedRef.current) setLoading(false);
     })();
+    return () => { mountedRef.current = false; };
   }, []);
 
   const cards = [
@@ -48,7 +52,7 @@ export default function Dashboard() {
   };
 
   const allErrors = activities.flatMap((a) =>
-    a.errors.map((msg) => ({ taskId: a.id, type: a.type, time: a.created_at, msg }))
+    (a.errors || []).map((msg) => ({ taskId: a.id, type: a.type, time: a.created_at, msg }))
   );
 
   if (loading) {
@@ -103,7 +107,7 @@ export default function Dashboard() {
               const color = isRunning ? 'bg-blue-500' : isFailed ? 'bg-red-500' : a.failed_items > 0 ? 'bg-yellow-500' : 'bg-green-500';
               const typeLabel = a.type === 'crawl' ? '数据采集' : '批量上架';
               const timeStr = formatTime(a.finished_at || a.started_at || a.created_at);
-              const hasErrors = a.errors.length > 0;
+              const hasErrors = (a.errors || []).length > 0;
               const isExpanded = expandedId === a.id;
 
               return (
@@ -130,11 +134,11 @@ export default function Dashboard() {
                     <span className="dd-badge dd-badge-muted ml-1 px-2 py-0.5 text-[11px]">已取消</span>
                   )}
                   {hasErrors && !isExpanded && (
-                    <span className="ml-1 text-red-500 text-xs cursor-pointer hover:underline">({a.errors.length} 条错误，点击查看)</span>
+                    <span className="ml-1 text-red-500 text-xs cursor-pointer hover:underline">({(a.errors || []).length} 条错误，点击查看)</span>
                   )}
                   {hasErrors && isExpanded && (
                     <div className="mt-1.5 space-y-1">
-                      {a.errors.map((err, i) => (
+                      {(a.errors || []).map((err, i) => (
                         <div key={i} className="text-xs text-red-500 bg-red-50 border border-red-100 rounded px-2 py-1 flex items-start gap-1.5">
                           <XCircle size={12} className="shrink-0 mt-0.5" /> <span className="break-all">{err}</span>
                         </div>

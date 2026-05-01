@@ -10,20 +10,9 @@ import logging
 from collections import defaultdict
 from datetime import datetime
 
+from luffy.services.crawler_service import detect_source
+
 logger = logging.getLogger("task_executor")
-
-
-def _detect_source(url: str) -> str:
-    url_lower = url.lower()
-    if "3e3e" in url_lower:
-        return "3e3e"
-    elif "tmall.com" in url_lower:
-        return "tmall"
-    elif "taobao.com" in url_lower:
-        return "taobao"
-    elif "1688.com" in url_lower:
-        return "1688"
-    return "tmall"
 
 
 def execute_task_background(task_id: int):
@@ -90,7 +79,7 @@ async def _run_crawl(db, task):
             item.status = "running"
             await db.commit()
 
-            source = global_source or _detect_source(item.url)
+            source = global_source or detect_source(item.url)
             product_data = await agent_registry.call(
                 agent_id, "crawl_url", {"url": item.url, "source": source}, timeout=120.0
             )

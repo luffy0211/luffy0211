@@ -129,6 +129,12 @@ class AgentRegistry:
     def any_connected(self) -> bool:
         return len(self._agents) > 0
 
+    def count(self) -> int:
+        return len(self._agents)
+
+    def agent_ids(self) -> list[str]:
+        return list(self._agents.keys())
+
     def get_any(self) -> AgentConnection:
         """取任意一个已连接的 agent（单设备场景用）"""
         if not self._agents:

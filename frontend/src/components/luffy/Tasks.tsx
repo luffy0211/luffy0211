@@ -171,8 +171,8 @@ export default function Tasks() {
           <tbody>
             {items.map((task) => {
               const expanded = expandedId === task.id;
-              const successCount = task.items.filter((i) => i.status === 'success').length;
-              const totalCount = task.items.length;
+              const successCount = (task.items || []).filter((i) => i.status === 'success').length;
+              const totalCount = (task.items || []).length;
               const progress = totalCount > 0 ? Math.round((successCount / totalCount) * 100) : 0;
 
               return (

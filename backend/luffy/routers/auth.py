@@ -22,7 +22,23 @@ from luffy.models import User
 
 router = APIRouter()
 
-SECRET_KEY = os.environ.get("LUFFY_SECRET_KEY", secrets.token_hex(32))
+_SECRET_KEY_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), ".secret_key")
+_SECRET_KEY = os.environ.get("LUFFY_SECRET_KEY")
+
+if not _SECRET_KEY:
+    try:
+        with open(_SECRET_KEY_FILE) as f:
+            _SECRET_KEY = f.read().strip()
+    except FileNotFoundError:
+        pass
+
+if not _SECRET_KEY:
+    _SECRET_KEY = secrets.token_hex(32)
+    with open(_SECRET_KEY_FILE, "w") as f:
+        f.write(_SECRET_KEY)
+    print(f"[auth] 已生成持久化 SECRET_KEY → {_SECRET_KEY_FILE}")
+
+SECRET_KEY = _SECRET_KEY
 JWT_ALGORITHM = "HS256"
 TOKEN_TTL = 3600
 REFRESH_TTL = 86400 * 7
@@ -381,10 +397,13 @@ async def reset_password(request: Request, body: ResetPasswordBody, db: AsyncSes
 
 
 @router.post("/refresh")
-async def refresh(body: RefreshBody):
+async def refresh(body: RefreshBody, db: AsyncSession = Depends(get_db)):
     payload = _verify_token(body.refresh_token)
     if not payload or payload.get("type") != "refresh":
         raise HTTPException(401, "refresh token 无效或已过期")
+    user = await db.get(User, payload["sub"])
+    if not user or not user.is_active:
+        raise HTTPException(401, "用户不存在或已禁用")
     now = time.time()
     access_token = _sign_token({"sub": payload["sub"], "exp": now + TOKEN_TTL, "type": "access"})
     return {"access_token": access_token}
