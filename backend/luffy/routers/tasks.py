@@ -93,42 +93,41 @@ async def list_tasks(
     return TaskListOut(total=total, items=items)
 
 
-@router.post("/tracking-export", response_model=TaskOut)
-async def tracking_export(db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
-    """导出抖店物流单号 — 创建任务记录，委派给本地 Agent 执行 Playwright 采集"""
-    from luffy.agent_registry import agent_registry, AgentNotConnected, AgentCallError
+class TrackingExportCreate(BaseModel):
+    schedule_type: str = "immediate"
+    cron_expr: str = ""
+    scheduled_at: Optional[datetime] = None
 
+
+@router.post("/tracking-export", response_model=TaskOut)
+async def tracking_export(
+    body: TrackingExportCreate,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """导出抖店物流单号 — 支持立即/定时/周期执行"""
     task = Task(
         user_id=user.id,
         type="tracking-export",
-        status="running",
-        schedule_type="immediate",
+        status="pending",
+        schedule_type=body.schedule_type,
+        cron_expr=body.cron_expr,
+        scheduled_at=body.scheduled_at,
         config_json="{}",
     )
     db.add(task)
     await db.commit()
+    await db.refresh(task)
 
-    try:
-        conn = agent_registry.get_any()
-    except AgentNotConnected:
-        task.status = "failed"
-        task.result_json = json.dumps({"error": "本地代理未连接"}, ensure_ascii=False)
-        await db.commit()
-        raise HTTPException(503, "本地代理未连接，请先启动 luffy-agent.exe")
-
-    try:
-        result = await conn.call("tracking_export", {}, timeout=600.0)
-    except AgentCallError as e:
-        task.status = "failed"
-        task.result_json = json.dumps({"error": str(e)}, ensure_ascii=False)
-        task.finished_at = datetime.now()
-        await db.commit()
-        raise HTTPException(500, f"物流单号导出失败: {e}")
-
-    task.status = "done"
-    task.finished_at = datetime.now()
-    task.result_json = json.dumps(result, ensure_ascii=False)
-    await db.commit()
+    if body.schedule_type == "immediate":
+        from luffy.services.task_executor import execute_task_background
+        execute_task_background(task.id)
+    elif body.schedule_type == "once" and body.scheduled_at:
+        from luffy.services.scheduler_service import schedule_once
+        schedule_once(task.id, body.scheduled_at)
+    elif body.schedule_type == "cron" and body.cron_expr:
+        from luffy.services.scheduler_service import schedule_cron
+        schedule_cron(task.id, body.cron_expr)
 
     result_obj = await db.execute(
         select(Task).options(selectinload(Task.items)).where(Task.id == task.id)

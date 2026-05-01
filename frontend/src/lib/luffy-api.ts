@@ -213,7 +213,11 @@ export const createUploadTask = (data: {
 
 export const cancelTask = (id: number) => req("PUT", `/tasks/${id}/cancel`);
 
-export const exportTracking = () => req<{ message: string }>("POST", "/tasks/tracking-export");
+export const exportTracking = (data?: {
+  schedule_type?: string;
+  scheduled_at?: string;
+  cron_expr?: string;
+}) => req<Task>("POST", "/tasks/tracking-export", data || {});
 
 export const getDashboardStats = () => req<DashboardStats>("GET", "/dashboard/stats");
 export const getRecentActivities = () => req<RecentTask[]>("GET", "/dashboard/recent-activities");

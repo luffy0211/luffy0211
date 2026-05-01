@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
-import { CloudDownload, CloudUpload, ChevronDown, CheckCircle2, XCircle, Loader2, Check, X, FileDown } from 'lucide-react';
+import { CloudDownload, CloudUpload, ChevronDown, CheckCircle2, XCircle, Loader2, Check, X, FileDown, Copy } from 'lucide-react';
 import { apiUrl, getTasks, createCrawlTask, cancelTask, exportTracking, type Task } from '@/lib/luffy-api';
 import { toast } from '@/lib/toast';
 
@@ -98,11 +98,22 @@ export default function Tasks() {
   };
 
   const [exporting, setExporting] = useState(false);
+  const [showExport, setShowExport] = useState(false);
+  const [exportScheduleType, setExportScheduleType] = useState('immediate');
+  const [exportScheduledAt, setExportScheduledAt] = useState('');
+  const [exportCronExpr, setExportCronExpr] = useState('');
+
   const handleExportTracking = async () => {
     setExporting(true);
     try {
-      const { data } = await exportTracking();
-      toast.success(data.message || '物流单号导出成功');
+      await exportTracking({
+        schedule_type: exportScheduleType,
+        ...(exportScheduleType === 'once' && exportScheduledAt ? { scheduled_at: exportScheduledAt } : {}),
+        ...(exportScheduleType === 'cron' ? { cron_expr: exportCronExpr } : {}),
+      });
+      toast.success('物流导出任务已创建');
+      setShowExport(false);
+      load();
     } catch (err: unknown) {
       toast.error((err as Error).message || '导出失败');
     }
@@ -142,16 +153,10 @@ export default function Tasks() {
             <CloudUpload size={16} /> 新建上架任务
           </button>
           <button
-            onClick={handleExportTracking}
-            disabled={exporting}
-            className="dd-button-soft gap-2 disabled:opacity-50"
+            onClick={() => { setShowExport(true); setExportScheduleType('immediate'); setExportScheduledAt(''); setExportCronExpr(''); }}
+            className="dd-button-soft gap-2"
           >
-            {exporting ? (
-              <Loader2 size={16} className="animate-spin" />
-            ) : (
-              <CloudDownload size={16} />
-            )}
-            导出物流单号
+            <CloudDownload size={16} /> 导出物流单号
           </button>
         </div>
       </div>
@@ -274,6 +279,44 @@ export default function Tasks() {
           </div>
         </div>
       )}
+
+      {/* Export Tracking Modal */}
+      {showExport && (
+        <div className="dd-overlay fixed inset-0 z-50 flex items-center justify-center">
+          <div className="dd-modal w-[460px] overflow-hidden">
+            <div className="flex items-center justify-between border-b border-[rgba(199,210,254,0.55)] bg-gradient-to-r from-[rgba(65,88,208,0.07)] to-[rgba(200,80,192,0.06)] px-6 py-4">
+              <h3 className="font-bold text-lg flex items-center gap-2">
+                <CloudDownload size={20} className="text-blue-500" /> 导出物流单号
+              </h3>
+              <button onClick={() => setShowExport(false)} className="dd-close-button">✕</button>
+            </div>
+            <div className="p-6 space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">执行方式</label>
+                <div className="flex gap-3">
+                  <select value={exportScheduleType} onChange={(e) => setExportScheduleType(e.target.value)} className="dd-select w-full px-4 text-sm">
+                    <option value="immediate">立即执行</option>
+                    <option value="once">定时执行</option>
+                    <option value="cron">周期执行</option>
+                  </select>
+                </div>
+              </div>
+              {exportScheduleType === 'once' && (
+                <input type="datetime-local" value={exportScheduledAt} onChange={(e) => setExportScheduledAt(e.target.value)} className="dd-input w-full px-4 text-sm" />
+              )}
+              {exportScheduleType === 'cron' && (
+                <input value={exportCronExpr} onChange={(e) => setExportCronExpr(e.target.value)} placeholder="0 10 * * *  （每天10:00）" className="dd-input w-full px-4 text-sm" />
+              )}
+            </div>
+            <div className="flex justify-end gap-3 border-t border-[rgba(199,210,254,0.55)] bg-white/70 px-6 py-4">
+              <button onClick={() => setShowExport(false)} className="dd-button-soft">取消</button>
+              <button onClick={handleExportTracking} disabled={exporting} className="dd-button disabled:opacity-50">
+                {exporting ? <Loader2 size={16} className="animate-spin" /> : '创建任务'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -365,20 +408,23 @@ function TrackingDetail({ task }: { task: Task }) {
     totalNew = data.total_new || 0;
   } catch { /* */ }
 
+  const trackingText = [...numbers, '揽收'].join('\n');
+
   const handleDownload = () => {
-    const content = [
-      `物流单号导出 — ${new Date(task.created_at).toLocaleString('zh-CN')}`,
-      `共 ${numbers.length} 条（本次新增 ${totalNew} 条）`,
-      '='.repeat(40),
-      ...numbers,
-    ].join('\n');
-    const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+    const blob = new Blob([trackingText], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
     a.download = `物流单号_${task.id}_${new Date(task.created_at).toISOString().slice(0, 10)}.txt`;
     a.click();
     URL.revokeObjectURL(url);
+  };
+
+  const [copied, setCopied] = useState(false);
+  const handleCopy = async () => {
+    await navigator.clipboard.writeText(trackingText);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
   };
 
   return (
@@ -391,9 +437,15 @@ function TrackingDetail({ task }: { task: Task }) {
               <span className="ml-3 text-xs text-neutral-400">共 {numbers.length} 条，本次新增 {totalNew} 条</span>
             </div>
             {numbers.length > 0 && (
-              <button onClick={handleDownload} className="dd-button gap-1.5 !h-8 !min-h-8 !text-xs !px-3">
-                <FileDown size={14} /> 下载 TXT
-              </button>
+              <div className="flex gap-2">
+                <button onClick={handleCopy} className="dd-button-soft gap-1.5 !h-8 !min-h-8 !text-xs !px-3">
+                  {copied ? <Check size={14} /> : <Copy size={14} />}
+                  {copied ? '已复制' : '复制'}
+                </button>
+                <button onClick={handleDownload} className="dd-button gap-1.5 !h-8 !min-h-8 !text-xs !px-3">
+                  <FileDown size={14} /> 下载 TXT
+                </button>
+              </div>
             )}
           </div>
           {errorMsg && (

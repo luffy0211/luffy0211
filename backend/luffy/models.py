@@ -1,6 +1,6 @@
 from datetime import datetime
 from typing import Optional
-from sqlalchemy import String, Integer, Boolean, DateTime, Text, ForeignKey, func
+from sqlalchemy import String, Integer, Boolean, DateTime, Text, ForeignKey
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from luffy.database import Base
 
@@ -17,7 +17,7 @@ class DevicePair(Base):
     user_id: Mapped[Optional[int]] = mapped_column(ForeignKey("luffy_users.id"), nullable=True, index=True)
     bound: Mapped[bool] = mapped_column(Boolean, default=False)
     bound_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
 
 
 class Product(Base):
@@ -41,7 +41,7 @@ class Product(Base):
     source: Mapped[str] = mapped_column(String(50), default="tmall")
     status: Mapped[str] = mapped_column(String(20), default="pending")
     crawled_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
 
     task_items: Mapped[list["TaskItem"]] = relationship(back_populates="product")
 
@@ -60,7 +60,7 @@ class Task(Base):
     finished_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
     config_json: Mapped[str] = mapped_column(Text, default="{}")
     result_json: Mapped[str] = mapped_column(Text, default="{}")
-    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
 
     items: Mapped[list["TaskItem"]] = relationship(back_populates="task", cascade="all, delete-orphan")
 
@@ -105,4 +105,4 @@ class User(Base):
     last_failed_attempt: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
     role: Mapped[str] = mapped_column(String(20), default="user")  # admin / user
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)

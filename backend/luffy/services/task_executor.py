@@ -53,8 +53,11 @@ async def run_task(task_id: int):
                 await _run_crawl(db, task)
             elif task.type == "upload":
                 await _run_upload(db, task)
+            elif task.type == "tracking-export":
+                await _run_tracking_export(db, task)
 
-            task.status = "done"
+            if task.status != "failed":
+                task.status = "done"
         except Exception as e:
             logger.exception(f"任务 {task_id} 执行失败")
             task.status = "failed"
@@ -80,7 +83,7 @@ async def _run_crawl(db, task):
             await db.commit()
 
             source = global_source or detect_source(item.url)
-            product_data = await conn.call("crawl_url", {"url": item.url, "source": source}, timeout=120.0)
+            product_data = await agent_registry.call(conn.agent_id, "crawl_url", {"url": item.url, "source": source}, timeout=120.0)
 
             product = Product(
                 user_id=task.user_id,
@@ -150,8 +153,8 @@ async def _run_upload(db, task):
             continue
 
         try:
-            result = await conn.call(
-                "upload_batch",
+            result = await agent_registry.call(
+                conn.agent_id, "upload_batch",
                 {"platform": platform, "items": item_dicts},
                 timeout=600.0,
             )
@@ -177,3 +180,28 @@ async def _run_upload(db, task):
                 item.error_msg = str(e)[:300]
         finally:
             await db.commit()
+
+
+async def _run_tracking_export(db, task):
+    from luffy.agent_registry import agent_registry, AgentNotConnected, AgentCallError
+
+    if task.status == "cancelled":
+        return
+
+    try:
+        conn = agent_registry.get_any()
+        result = await agent_registry.call(conn.agent_id, "tracking_export", {}, timeout=600.0)
+        if task.status != "cancelled":
+            task.status = "done"
+            task.result_json = json.dumps(result, ensure_ascii=False)
+    except AgentNotConnected:
+        task.status = "failed"
+        task.result_json = json.dumps({"error": "本地代理未连接"}, ensure_ascii=False)
+    except AgentCallError as e:
+        task.status = "failed"
+        task.result_json = json.dumps({"error": str(e)}, ensure_ascii=False)
+    except Exception as e:
+        task.status = "failed"
+        task.result_json = json.dumps({"error": str(e)[:500]}, ensure_ascii=False)
+    task.finished_at = datetime.now()
+    await db.commit()
