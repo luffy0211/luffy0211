@@ -93,22 +93,47 @@ async def list_tasks(
     return TaskListOut(total=total, items=items)
 
 
-@router.post("/tracking-export")
-async def tracking_export():
-    """导出抖店物流单号 — 委派给本地 Agent 执行 Playwright 采集"""
+@router.post("/tracking-export", response_model=TaskOut)
+async def tracking_export(db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
+    """导出抖店物流单号 — 创建任务记录，委派给本地 Agent 执行 Playwright 采集"""
     from luffy.agent_registry import agent_registry, AgentNotConnected, AgentCallError
+
+    task = Task(
+        user_id=user.id,
+        type="tracking-export",
+        status="running",
+        schedule_type="immediate",
+        config_json="{}",
+    )
+    db.add(task)
+    await db.commit()
 
     try:
         conn = agent_registry.get_any()
     except AgentNotConnected:
+        task.status = "failed"
+        task.result_json = json.dumps({"error": "本地代理未连接"}, ensure_ascii=False)
+        await db.commit()
         raise HTTPException(503, "本地代理未连接，请先启动 luffy-agent.exe")
 
     try:
         result = await conn.call("tracking_export", {}, timeout=600.0)
     except AgentCallError as e:
+        task.status = "failed"
+        task.result_json = json.dumps({"error": str(e)}, ensure_ascii=False)
+        task.finished_at = datetime.now()
+        await db.commit()
         raise HTTPException(500, f"物流单号导出失败: {e}")
 
-    return result
+    task.status = "done"
+    task.finished_at = datetime.now()
+    task.result_json = json.dumps(result, ensure_ascii=False)
+    await db.commit()
+
+    result_obj = await db.execute(
+        select(Task).options(selectinload(Task.items)).where(Task.id == task.id)
+    )
+    return result_obj.scalars().first()
 
 
 @router.get("/{task_id}", response_model=TaskOut)

@@ -1,10 +1,10 @@
 import { useEffect, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
-import { CloudDownload, CloudUpload, ChevronDown, CheckCircle2, XCircle, Loader2, Check, X } from 'lucide-react';
+import { CloudDownload, CloudUpload, ChevronDown, CheckCircle2, XCircle, Loader2, Check, X, FileDown } from 'lucide-react';
 import { apiUrl, getTasks, createCrawlTask, cancelTask, exportTracking, type Task } from '@/lib/luffy-api';
 import { toast } from '@/lib/toast';
 
-type FilterType = 'all' | 'crawl' | 'upload';
+type FilterType = 'all' | 'crawl' | 'upload' | 'tracking-export';
 
 export default function Tasks() {
   const router = useRouter();
@@ -113,6 +113,7 @@ export default function Tasks() {
     { key: 'all', label: '全部任务' },
     { key: 'crawl', label: '采集任务' },
     { key: 'upload', label: '上架任务' },
+    { key: 'tracking-export', label: '物流导出' },
   ];
 
   return (
@@ -299,8 +300,8 @@ function TaskRow({ task, expanded, progress, successCount, totalCount, onToggle,
           <ChevronDown size={20} className={`text-[#756aff]/65 transition-transform duration-200 ${expanded ? 'rotate-180' : ''}`} />
         </td>
         <td className="p-4">
-          <span className={`dd-badge ${task.type === 'crawl' ? 'dd-badge-warning' : 'dd-badge-gradient'}`}>
-            {task.type === 'crawl' ? '数据采集' : '批量上架'}
+          <span className={`dd-badge ${task.type === 'crawl' ? 'dd-badge-warning' : task.type === 'tracking-export' ? 'dd-badge-info' : 'dd-badge-gradient'}`}>
+            {task.type === 'crawl' ? '数据采集' : task.type === 'tracking-export' ? '物流导出' : '批量上架'}
           </span>
         </td>
         <td className="p-4">
@@ -324,7 +325,7 @@ function TaskRow({ task, expanded, progress, successCount, totalCount, onToggle,
           )}
         </td>
       </tr>
-      {expanded && (
+      {expanded && task.type !== 'tracking-export' && (
         <tr className="bg-[rgba(246,244,255,0.72)]">
           <td colSpan={6} className="p-0">
             <div className="border-b border-[rgba(199,210,254,0.55)] px-14 py-4">
@@ -345,6 +346,72 @@ function TaskRow({ task, expanded, progress, successCount, totalCount, onToggle,
           </td>
         </tr>
       )}
+      {expanded && task.type === 'tracking-export' && (
+        <TrackingDetail task={task} />
+      )}
     </>
+  );
+}
+
+function TrackingDetail({ task }: { task: Task }) {
+  let numbers: string[] = [];
+  let totalNew = 0;
+  const errorMsg = (() => {
+    try { return JSON.parse(task.result_json || '{}').error || ''; } catch { return ''; }
+  })();
+  try {
+    const data = JSON.parse(task.result_json || '{}');
+    numbers = data.tracking_numbers || [];
+    totalNew = data.total_new || 0;
+  } catch { /* */ }
+
+  const handleDownload = () => {
+    const content = [
+      `物流单号导出 — ${new Date(task.created_at).toLocaleString('zh-CN')}`,
+      `共 ${numbers.length} 条（本次新增 ${totalNew} 条）`,
+      '='.repeat(40),
+      ...numbers,
+    ].join('\n');
+    const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `物流单号_${task.id}_${new Date(task.created_at).toISOString().slice(0, 10)}.txt`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  return (
+    <tr className="bg-[rgba(246,244,255,0.72)]">
+      <td colSpan={6} className="p-0">
+        <div className="border-b border-[rgba(199,210,254,0.55)] px-14 py-4">
+          <div className="flex items-center justify-between mb-3">
+            <div>
+              <span className="text-xs font-extrabold tracking-wider text-neutral-500">物流单号明细</span>
+              <span className="ml-3 text-xs text-neutral-400">共 {numbers.length} 条，本次新增 {totalNew} 条</span>
+            </div>
+            {numbers.length > 0 && (
+              <button onClick={handleDownload} className="dd-button gap-1.5 !h-8 !min-h-8 !text-xs !px-3">
+                <FileDown size={14} /> 下载 TXT
+              </button>
+            )}
+          </div>
+          {errorMsg && (
+            <div className="mb-2 text-xs text-red-500 bg-red-50 border border-red-100 rounded px-3 py-1.5">{errorMsg}</div>
+          )}
+          {numbers.length > 0 ? (
+            <div className="grid grid-cols-3 gap-2 text-sm">
+              {numbers.map((num, i) => (
+                <div key={i} className="rounded-lg border border-[rgba(199,210,254,0.5)] bg-white/80 px-3 py-1.5 font-mono text-xs text-neutral-700">
+                  {num}
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="text-gray-400 text-sm">{task.status === 'failed' ? '导出失败' : '暂无物流单号'}</div>
+          )}
+        </div>
+      </td>
+    </tr>
   );
 }

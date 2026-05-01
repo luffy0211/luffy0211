@@ -10,7 +10,9 @@ echo ============================================
 echo.
 
 set "PYTHONPATH=%LUFFY_DIR%"
+if not defined LUFFY_SERVER_URL set "LUFFY_SERVER_URL=http://localhost:8000"
 echo [信息] PYTHONPATH=%LUFFY_DIR%
+echo [信息] LUFFY_SERVER_URL=%LUFFY_SERVER_URL%
 
 cd /d "%LUFFY_DIR%"
 

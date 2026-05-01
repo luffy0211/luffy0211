@@ -70,7 +70,7 @@ async def _run_crawl(db, task):
 
     config = json.loads(task.config_json) if task.config_json else {}
     global_source = config.get("source", "")
-    agent_id = config.get("agent_id") or "default"
+    conn = agent_registry.get_any()
 
     for item in task.items:
         if task.status == "cancelled":
@@ -80,9 +80,7 @@ async def _run_crawl(db, task):
             await db.commit()
 
             source = global_source or detect_source(item.url)
-            product_data = await agent_registry.call(
-                agent_id, "crawl_url", {"url": item.url, "source": source}, timeout=120.0
-            )
+            product_data = await conn.call("crawl_url", {"url": item.url, "source": source}, timeout=120.0)
 
             product = Product(
                 user_id=task.user_id,
@@ -125,7 +123,7 @@ async def _run_upload(db, task):
     from luffy.services.uploader_service import _build_item_dict
 
     config = json.loads(task.config_json) if task.config_json else {}
-    agent_id = config.get("agent_id") or "default"
+    conn = agent_registry.get_any()
 
     # 按平台分组
     groups: dict[str, list] = defaultdict(list)
@@ -152,8 +150,8 @@ async def _run_upload(db, task):
             continue
 
         try:
-            result = await agent_registry.call(
-                agent_id, "upload_batch",
+            result = await conn.call(
+                "upload_batch",
                 {"platform": platform, "items": item_dicts},
                 timeout=600.0,
             )
