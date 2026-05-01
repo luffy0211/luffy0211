@@ -5,18 +5,6 @@ import { Loader2, QrCode, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { getPlatforms, getDevices, triggerLogin, type Platform } from "@/lib/luffy-api";
 
-const PLATFORM_ICONS: Record<string, string> = {
-  taobao: "🍑",
-  xhs: "📕",
-  xhs_note: "📕",
-  weixin: "💬",
-  shipinhao: "📹",
-  doudian: "🎵",
-  qianniu: "🐂",
-  e3e3: "3️⃣",
-  "3e3e": "3️⃣",
-};
-
 const PLATFORM_NAMES: Record<string, string> = {
   taobao: "淘宝/天猫",
   xhs: "小红书",
@@ -102,7 +90,6 @@ export default function PlatformLoginBar({ codes }: Props) {
 
         {platforms.map((p) => (
           <div key={p.code} className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-neutral-100 bg-white">
-            <span className="text-sm">{PLATFORM_ICONS[p.code] || "📦"}</span>
             <span className="text-xs font-medium text-neutral-600">{PLATFORM_NAMES[p.code] || p.name}</span>
             <span className={`w-1.5 h-1.5 rounded-full ${p.login_active ? "bg-green-500" : "bg-red-400"}`} />
             <button

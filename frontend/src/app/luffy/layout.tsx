@@ -3,7 +3,7 @@
 import { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { LayoutDashboard, ListTodo, Download, Users, LogOut } from "lucide-react";
+import { LayoutDashboard, ListTodo, Download, Users, LogOut, Monitor } from "lucide-react";
 import { API_BASE, luffyMe, luffyRefresh, setToken, clearToken, type UserInfo } from "@/lib/luffy-api";
 import { LoginForm } from "@/components/luffy/LoginForm";
 
@@ -96,6 +96,17 @@ export default function LuffyLayout({ children }: { children: React.ReactNode })
             </Link>
           );
         })}
+        <Link
+          href="/luffy/platforms"
+          className={`flex items-center gap-2 h-8 rounded-xl px-3 text-sm font-bold transition-colors ${
+            pathname === "/luffy/platforms"
+              ? "dd-nav-button-active"
+              : "text-neutral-500 hover:bg-[rgba(65,88,208,0.06)]"
+          }`}
+        >
+          <Monitor className="w-4 h-4 shrink-0" />
+          设备管理
+        </Link>
         {user.role === "admin" && (
           <Link
             href="/luffy/users"

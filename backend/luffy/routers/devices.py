@@ -7,8 +7,6 @@
   3. agent 每 3s 轮询 GET /devices/pair-status?code=xxx
      → 拿到 agent_token 后存本地、断开旧连接、用新 token 重连 WS
 """
-from __future__ import annotations
-
 import secrets
 from datetime import datetime
 from typing import Optional

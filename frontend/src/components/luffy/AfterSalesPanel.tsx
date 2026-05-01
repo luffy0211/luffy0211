@@ -13,7 +13,7 @@ export default function AfterSalesPanel() {
     setExporting(true);
     try {
       const { data } = await exportTracking();
-      toast.success(data.message || "导出成功");
+      toast.success("物流导出任务已创建");
     } catch (err: unknown) {
       toast.error((err as Error).message || "导出失败");
     } finally {
