@@ -27,13 +27,15 @@ export default function PlatformLoginBar({ codes }: Props) {
   const [loggingIn, setLoggingIn] = useState<string | null>(null);
   const [showQr, setShowQr] = useState<string | null>(null);
   const [polling, setPolling] = useState(false);
+  const codesKey = codes.join(",");
 
   const loadPlatforms = useCallback(async () => {
     try {
       const { data } = await getPlatforms();
       setPlatforms(data.filter((p) => codes.includes(p.code)));
     } catch { /* silent */ }
-  }, [codes]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [codesKey]);
 
   const checkAgent = useCallback(async () => {
     try {
