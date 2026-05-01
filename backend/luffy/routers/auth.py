@@ -229,18 +229,23 @@ async def register(request: Request, body: RegisterBody, db: AsyncSession = Depe
         password_hash=_hash_password(body.password),
         verification_code=code,
         verification_code_expires=code_expires,
+        email_verified=not bool(RESEND_API_KEY),
         role=role,
     )
     db.add(user)
     await db.commit()
 
-    _send_email(
-        body.email,
-        "验证码 - 巨浪商品分发",
-        f'<div style="font-family:sans-serif;max-width:400px;margin:0 auto;padding:24px;border:1px solid #e5e7eb;border-radius:12px"><h2 style="color:#4158d0">巨浪商品分发</h2><p>您的验证码是：</p><div style="font-size:32px;font-weight:bold;letter-spacing:8px;text-align:center;padding:16px;background:#f3f4f6;border-radius:8px;margin:16px 0">{code}</div><p style="color:#6b7280;font-size:14px">10分钟内有效。如非本人操作请忽略。</p></div>',
-    )
+    if RESEND_API_KEY:
+        _send_email(
+            body.email,
+            "验证码 - 巨浪商品分发",
+            f'<div style="font-family:sans-serif;max-width:400px;margin:0 auto;padding:24px;border:1px solid #e5e7eb;border-radius:12px"><h2 style="color:#4158d0">巨浪商品分发</h2><p>您的验证码是：</p><div style="font-size:32px;font-weight:bold;letter-spacing:8px;text-align:center;padding:16px;background:#f3f4f6;border-radius:8px;margin:16px 0">{code}</div><p style="color:#6b7280;font-size:14px">10分钟内有效。如非本人操作请忽略。</p></div>',
+        )
+        return MessageOut(message="验证码已发送到您的邮箱，请查收")
 
-    return MessageOut(message="验证码已发送到您的邮箱，请查收")
+    await db.refresh(user)
+    access_token, refresh_token = _make_tokens(user.id)
+    return AuthOut(access_token=access_token, refresh_token=refresh_token, user=UserOut.model_validate(user))
 
 
 @router.post("/verify-email", response_model=AuthOut)
@@ -326,7 +331,7 @@ async def login(request: Request, body: LoginBody, db: AsyncSession = Depends(ge
     if not user.is_active:
         raise HTTPException(403, "账号已被禁用")
 
-    if user.email and not user.email_verified:
+    if RESEND_API_KEY and user.email and not user.email_verified:
         raise HTTPException(403, "请先验证邮箱后再登录")
 
     # Re-hash legacy password

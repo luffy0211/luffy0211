@@ -1,9 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Loader2, QrCode, RefreshCw } from "lucide-react";
+import { Loader2, LogOut, QrCode, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
-import { getPlatforms, getDevices, triggerLogin, type Platform } from "@/lib/luffy-api";
+import { getPlatforms, getDevices, triggerLogin, triggerLogout, type Platform } from "@/lib/luffy-api";
 
 const PLATFORM_NAMES: Record<string, string> = {
   taobao: "淘宝/天猫",
@@ -25,6 +25,7 @@ export default function PlatformLoginBar({ codes }: Props) {
   const [platforms, setPlatforms] = useState<Platform[]>([]);
   const [agentOnline, setAgentOnline] = useState(false);
   const [loggingIn, setLoggingIn] = useState<string | null>(null);
+  const [loggingOut, setLoggingOut] = useState<string | null>(null);
   const [showQr, setShowQr] = useState<string | null>(null);
   const [polling, setPolling] = useState(false);
   const codesKey = codes.join(",");
@@ -80,6 +81,20 @@ export default function PlatformLoginBar({ codes }: Props) {
     }
   };
 
+  const handleLogout = async (code: string) => {
+    if (!agentOnline) { toast.error("代理未连接"); return; }
+    setLoggingOut(code);
+    try {
+      await triggerLogout(code);
+      toast.success(`${PLATFORM_NAMES[code] || code} 已退出登录`);
+      loadPlatforms();
+    } catch (err: unknown) {
+      toast.error((err as Error).message || "退出失败");
+    } finally {
+      setLoggingOut(null);
+    }
+  };
+
   return (
     <>
       <div className="flex items-center gap-3 flex-wrap">
@@ -98,6 +113,7 @@ export default function PlatformLoginBar({ codes }: Props) {
               onClick={() => handleLogin(p.code)}
               disabled={loggingIn === p.code || !agentOnline}
               className="text-[11px] text-[#4158d0] hover:underline disabled:text-neutral-300"
+              title={p.login_active ? "重新登录" : "扫码登录"}
             >
               {loggingIn === p.code ? (
                 <Loader2 className="w-3 h-3 animate-spin" />
@@ -107,6 +123,20 @@ export default function PlatformLoginBar({ codes }: Props) {
                 <QrCode className="w-3 h-3" />
               )}
             </button>
+            {p.login_active && (
+              <button
+                onClick={() => handleLogout(p.code)}
+                disabled={loggingOut === p.code || !agentOnline}
+                className="text-[11px] text-red-400 hover:text-red-600 disabled:text-neutral-300"
+                title="退出登录"
+              >
+                {loggingOut === p.code ? (
+                  <Loader2 className="w-3 h-3 animate-spin" />
+                ) : (
+                  <LogOut className="w-3 h-3" />
+                )}
+              </button>
+            )}
           </div>
         ))}
 

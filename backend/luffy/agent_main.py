@@ -335,6 +335,46 @@ async def rpc_get_login_status(params: dict) -> dict:
     return {code: os.path.exists(path) for code, path in state_map.items()}
 
 
+async def rpc_logout(params: dict) -> dict:
+    """删除指定平台的状态文件，实现退出登录"""
+    platform_code = params.get("platform", "")
+    from config import (
+        TAOBAO_STATE_FILE,
+        WEIXIN_STATE_FILE,
+        SHIPINHAO_STATE_FILE,
+        XHS_STATE_FILE,
+        XHS_NOTE_STATE_FILE,
+        DOUDIAN_STATE_FILE,
+        QIANNIU_STATE_FILE,
+        E3E3_STATE_FILE,
+    )
+
+    state_map = {
+        "taobao": TAOBAO_STATE_FILE,
+        "weixin": WEIXIN_STATE_FILE,
+        "shipinhao": SHIPINHAO_STATE_FILE,
+        "xhs": XHS_STATE_FILE,
+        "xhs_note": XHS_NOTE_STATE_FILE,
+        "doudian": DOUDIAN_STATE_FILE,
+        "qianniu": QIANNIU_STATE_FILE,
+        "3e3e": E3E3_STATE_FILE,
+    }
+    path = state_map.get(platform_code)
+    if not path:
+        return {"ok": False, "error": f"未知平台: {platform_code}"}
+
+    try:
+        if os.path.exists(path):
+            os.remove(path)
+            logger.info(f"[RPC] logout 已删除 state 文件: {path}")
+            return {"ok": True}
+        else:
+            return {"ok": True, "message": "状态文件不存在，无需删除"}
+    except Exception as e:
+        logger.error(f"[RPC] logout 删除失败: {path} — {e}")
+        return {"ok": False, "error": str(e)}
+
+
 async def rpc_tracking_export(params: dict) -> dict:
     """导出抖店物流单号（基于 txt1.py 逻辑），结果写入桌面历史文件"""
     from playwright.async_api import async_playwright, TimeoutError as PlaywrightTimeoutError
@@ -510,6 +550,7 @@ RPC_METHODS: dict[str, callable] = {
     "login": rpc_login,
     "get_login_status": rpc_get_login_status,
     "tracking_export": rpc_tracking_export,
+    "logout": rpc_logout,
 }
 
 

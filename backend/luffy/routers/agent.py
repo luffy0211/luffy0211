@@ -24,13 +24,13 @@ router = APIRouter()
 HARDCODED_TOKEN = os.environ.get("LUFFY_AGENT_TOKEN", "dev-luffy-agent-token")
 
 
-async def _resolve_agent_id(token: str) -> str | None:
+async def _resolve_agent(token: str) -> tuple[str | None, int | None]:
     """
-    返回 agent_id；无效 token 返回 None。
+    返回 (agent_id, user_id)；无效 token 返回 (None, None)。
     优先查 DevicePair DB，找不到时 fallback 到硬编码 token。
     """
     if not token:
-        return None
+        return None, None
 
     # Phase 2: DB lookup
     try:
@@ -43,15 +43,15 @@ async def _resolve_agent_id(token: str) -> str | None:
             )
             pair = result.scalars().first()
             if pair:
-                return pair.agent_id
+                return pair.agent_id, pair.user_id
     except Exception:
         logger.exception("DB token lookup failed")
 
     # Phase 1 fallback
     if token == HARDCODED_TOKEN:
-        return "default"
+        return "default", None
 
-    return None
+    return None, None
 
 
 @router.get("/status")
@@ -98,14 +98,14 @@ async def agent_ws(ws: WebSocket) -> None:
         if auth.lower().startswith("bearer "):
             token = auth[7:].strip()
 
-    agent_id = await _resolve_agent_id(token)
+    agent_id, user_id = await _resolve_agent(token)
     if not agent_id:
         await ws.close(code=status.WS_1008_POLICY_VIOLATION)
         logger.warning("agent ws rejected: bad token")
         return
 
     await ws.accept()
-    conn = agent_registry.register(agent_id, ws)
+    conn = agent_registry.register(agent_id, ws, user_id=user_id)
 
     try:
         while True:

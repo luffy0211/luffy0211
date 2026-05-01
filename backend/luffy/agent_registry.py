@@ -26,9 +26,10 @@ class AgentCallError(Exception):
 
 
 class AgentConnection:
-    def __init__(self, agent_id: str, ws: WebSocket) -> None:
+    def __init__(self, agent_id: str, ws: WebSocket, user_id: int | None = None) -> None:
         self.agent_id = agent_id
         self.ws = ws
+        self.user_id = user_id
         self._pending: dict[int, asyncio.Future] = {}
         self._req_id_iter = itertools.count(1)
         self._send_lock = asyncio.Lock()
@@ -85,13 +86,13 @@ class AgentRegistry:
     def __init__(self) -> None:
         self._agents: dict[str, AgentConnection] = {}
 
-    def register(self, agent_id: str, ws: WebSocket) -> AgentConnection:
+    def register(self, agent_id: str, ws: WebSocket, user_id: int | None = None) -> AgentConnection:
         old = self._agents.get(agent_id)
         if old is not None:
             old.fail_all(AgentCallError("agent reconnected, replacing previous connection"))
-        conn = AgentConnection(agent_id, ws)
+        conn = AgentConnection(agent_id, ws, user_id=user_id)
         self._agents[agent_id] = conn
-        logger.info("agent connected: %s", agent_id)
+        logger.info("agent connected: %s (user_id=%s)", agent_id, user_id)
         return conn
 
     def unregister(self, agent_id: str, conn: AgentConnection) -> None:
@@ -136,10 +137,17 @@ class AgentRegistry:
         return list(self._agents.keys())
 
     def get_any(self) -> AgentConnection:
-        """取任意一个已连接的 agent（单设备场景用）"""
+        """取任意一个已连接的 agent（无用户隔离，仅向后兼容）"""
         if not self._agents:
             raise AgentNotConnected('no agent connected')
         return next(iter(self._agents.values()))
+
+    def get_any_for_user(self, user_id: int) -> AgentConnection:
+        """取该用户任意一个已连接的 agent"""
+        for conn in self._agents.values():
+            if conn.user_id == user_id:
+                return conn
+        raise AgentNotConnected(f'no agent connected for user {user_id}')
 
 
 agent_registry = AgentRegistry()

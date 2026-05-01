@@ -3,7 +3,7 @@ import { Search, Send, Trash2, Image, ChevronLeft, ChevronRight, ImageIcon, Tag,
 import { getProducts, createUploadTask, getPlatforms, batchDeleteProducts, type Product, type Platform } from '@/lib/luffy-api';
 import { toast } from '@/lib/toast';
 
-export default function Products() {
+export default function Products({ onTaskCreated }: { onTaskCreated?: () => void }) {
   const [items, setItems] = useState<Product[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -66,6 +66,7 @@ export default function Products() {
     setSelected(new Set());
     setSelectedPlatforms(new Set());
     toast.success('上架任务已创建！');
+    onTaskCreated?.();
   };
 
   const handleBatchDelete = async () => {

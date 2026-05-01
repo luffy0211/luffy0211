@@ -224,6 +224,7 @@ export const getRecentActivities = () => req<RecentTask[]>("GET", "/dashboard/re
 
 export const getPlatforms = () => req<Platform[]>("GET", "/platforms");
 export const triggerLogin = (code: string) => req("POST", `/platforms/${code}/login`);
+export const triggerLogout = (code: string) => req("POST", `/platforms/${code}/logout`);
 
 export interface Device {
   agent_id: string;

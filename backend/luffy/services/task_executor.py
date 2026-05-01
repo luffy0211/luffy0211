@@ -73,7 +73,7 @@ async def _run_crawl(db, task):
 
     config = json.loads(task.config_json) if task.config_json else {}
     global_source = config.get("source", "")
-    conn = agent_registry.get_any()
+    conn = agent_registry.get_any_for_user(task.user_id) if task.user_id else agent_registry.get_any()
 
     for item in task.items:
         if task.status == "cancelled":
@@ -126,9 +126,7 @@ async def _run_upload(db, task):
     from luffy.services.uploader_service import _build_item_dict
 
     config = json.loads(task.config_json) if task.config_json else {}
-    conn = agent_registry.get_any()
-
-    # 按平台分组
+    conn = agent_registry.get_any_for_user(task.user_id) if task.user_id else agent_registry.get_any()
     groups: dict[str, list] = defaultdict(list)
     for item in task.items:
         if item.platform:
@@ -189,7 +187,7 @@ async def _run_tracking_export(db, task):
         return
 
     try:
-        conn = agent_registry.get_any()
+        conn = agent_registry.get_any_for_user(task.user_id) if task.user_id else agent_registry.get_any()
         result = await agent_registry.call(conn.agent_id, "tracking_export", {}, timeout=600.0)
         if task.status != "cancelled":
             task.status = "done"
