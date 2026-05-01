@@ -254,7 +254,7 @@ export const luffyLogin = (username: string, password: string) =>
   req<{ access_token: string; refresh_token: string; user: UserInfo }>("POST", "/auth/login", { username, password });
 
 export const luffyRegister = (username: string, email: string, password: string) =>
-  req<{ message: string }>("POST", "/auth/register", { username, email, password });
+  req<{ message?: string; access_token?: string; refresh_token?: string; user?: UserInfo }>("POST", "/auth/register", { username, email, password });
 
 export const luffyVerifyEmail = (email: string, code: string) =>
   req<{ access_token: string; refresh_token: string; user: UserInfo }>("POST", "/auth/verify-email", { email, code });

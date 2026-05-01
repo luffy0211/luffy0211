@@ -55,6 +55,9 @@ export default function LuffyLayout({ children }: { children: React.ReactNode })
   const handleLogout = () => {
     clearToken();
     localStorage.removeItem("luffy_refresh_token");
+    localStorage.removeItem("luffy_saved_user");
+    localStorage.removeItem("luffy_saved_pwd");
+    localStorage.removeItem("luffy_auto_login");
     setUser(null);
   };
 

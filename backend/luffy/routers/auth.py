@@ -57,16 +57,27 @@ def _generate_code() -> str:
     return "".join(random.choices(string.digits, k=6))
 
 
-def _send_email(to: str, subject: str, html: str) -> None:
-    if not RESEND_API_KEY:
-        print(f"[auth] RESEND_API_KEY not set, skipping email. Code would be: {html}")
-        return
+def _send_email(to: str, subject: str, html: str) -> bool:
+    if not DM_SMTP_USER:
+        print(f"[auth] DirectMail SMTP not configured, skipping email")
+        return False
     try:
-        import resend
-        resend.api_key = RESEND_API_KEY
-        resend.Emails.send({"from": EMAIL_FROM, "to": [to], "subject": subject, "html": html})
+        import smtplib
+        from email.mime.text import MIMEText
+
+        msg = MIMEText(html, "html", "utf-8")
+        msg["Subject"] = subject
+        msg["From"] = DM_SMTP_USER
+        msg["To"] = to
+
+        server = smtplib.SMTP_SSL(DM_SMTP_HOST, DM_SMTP_PORT, timeout=10)
+        server.login(DM_SMTP_USER, DM_SMTP_PASS)
+        server.sendmail(DM_SMTP_USER, [to], msg.as_string())
+        server.quit()
+        return True
     except Exception as e:
         print(f"[auth] Failed to send email to {to}: {e}")
+        return False
 
 
 def _hash_password(password: str) -> str:
@@ -229,23 +240,27 @@ async def register(request: Request, body: RegisterBody, db: AsyncSession = Depe
         password_hash=_hash_password(body.password),
         verification_code=code,
         verification_code_expires=code_expires,
-        email_verified=not bool(RESEND_API_KEY),
         role=role,
     )
     db.add(user)
     await db.commit()
 
-    if RESEND_API_KEY:
-        _send_email(
-            body.email,
-            "验证码 - 巨浪商品分发",
-            f'<div style="font-family:sans-serif;max-width:400px;margin:0 auto;padding:24px;border:1px solid #e5e7eb;border-radius:12px"><h2 style="color:#4158d0">巨浪商品分发</h2><p>您的验证码是：</p><div style="font-size:32px;font-weight:bold;letter-spacing:8px;text-align:center;padding:16px;background:#f3f4f6;border-radius:8px;margin:16px 0">{code}</div><p style="color:#6b7280;font-size:14px">10分钟内有效。如非本人操作请忽略。</p></div>',
-        )
-        return MessageOut(message="验证码已发送到您的邮箱，请查收")
+    email_html = (
+        '<div style="font-family:sans-serif;max-width:400px;margin:0 auto;padding:24px;'
+        'border:1px solid #e5e7eb;border-radius:12px">'
+        '<h2 style="color:#4158d0">' + "巨浪商品分发" + '</h2>'
+        '<p>' + "您的验证码是：" + '</p>'
+        '<div style="font-size:32px;font-weight:bold;letter-spacing:8px;text-align:center;'
+        'padding:16px;background:#f3f4f6;border-radius:8px;margin:16px 0">' + code + '</div>'
+        '<p style="color:#6b7280;font-size:14px">' + "10分钟内有效。如非本人操作请忽略。" + '</p>'
+        '</div>'
+    )
+    email_sent = _send_email(body.email, "验证码 - 巨浪商品分发", email_html)
 
-    await db.refresh(user)
-    access_token, refresh_token = _make_tokens(user.id)
-    return AuthOut(access_token=access_token, refresh_token=refresh_token, user=UserOut.model_validate(user))
+    if not email_sent:
+        raise HTTPException(500, "邮件发送失败，请稍后重试")
+
+    return MessageOut(message="验证码已发送到您的邮箱，请查收")
 
 
 @router.post("/verify-email", response_model=AuthOut)
@@ -287,11 +302,18 @@ async def resend_code(request: Request, body: ResendCodeBody, db: AsyncSession =
     user.verification_code_expires = datetime.utcnow() + timedelta(minutes=CODE_TTL_MINUTES)
     await db.commit()
 
-    _send_email(
-        body.email,
-        "验证码 - 巨浪商品分发（重发）",
-        f'<div style="font-family:sans-serif;max-width:400px;margin:0 auto;padding:24px;border:1px solid #e5e7eb;border-radius:12px"><h2 style="color:#4158d0">巨浪商品分发</h2><p>您的新验证码是：</p><div style="font-size:32px;font-weight:bold;letter-spacing:8px;text-align:center;padding:16px;background:#f3f4f6;border-radius:8px;margin:16px 0">{code}</div><p style="color:#6b7280;font-size:14px">10分钟内有效。</p></div>',
+    html = (
+        '<div style="font-family:sans-serif;max-width:400px;margin:0 auto;padding:24px;'
+        'border:1px solid #e5e7eb;border-radius:12px">'
+        '<h2 style="color:#4158d0">' + "巨浪商品分发" + '</h2>'
+        '<p>' + "您的新验证码是：" + '</p>'
+        '<div style="font-size:32px;font-weight:bold;letter-spacing:8px;text-align:center;'
+        'padding:16px;background:#f3f4f6;border-radius:8px;margin:16px 0">' + code + '</div>'
+        '<p style="color:#6b7280;font-size:14px">' + "10分钟内有效。" + '</p>'
+        '</div>'
     )
+    if not _send_email(body.email, "验证码 - 巨浪商品分发（重发）", html):
+        raise HTTPException(500, "邮件发送失败，请稍后重试")
 
     return MessageOut(message="新验证码已发送")
 
@@ -331,7 +353,7 @@ async def login(request: Request, body: LoginBody, db: AsyncSession = Depends(ge
     if not user.is_active:
         raise HTTPException(403, "账号已被禁用")
 
-    if RESEND_API_KEY and user.email and not user.email_verified:
+    if user.email and not user.email_verified:
         raise HTTPException(403, "请先验证邮箱后再登录")
 
     # Re-hash legacy password
@@ -361,11 +383,18 @@ async def forgot_password(request: Request, body: ForgotPasswordBody, db: AsyncS
     user.verification_code_expires = datetime.utcnow() + timedelta(minutes=CODE_TTL_MINUTES)
     await db.commit()
 
-    _send_email(
-        body.email,
-        "密码重置 - 巨浪商品分发",
-        f'<div style="font-family:sans-serif;max-width:400px;margin:0 auto;padding:24px;border:1px solid #e5e7eb;border-radius:12px"><h2 style="color:#4158d0">巨浪商品分发</h2><p>您的密码重置验证码是：</p><div style="font-size:32px;font-weight:bold;letter-spacing:8px;text-align:center;padding:16px;background:#f3f4f6;border-radius:8px;margin:16px 0">{code}</div><p style="color:#6b7280;font-size:14px">10分钟内有效。如非本人操作请忽略。</p></div>',
+    html = (
+        '<div style="font-family:sans-serif;max-width:400px;margin:0 auto;padding:24px;'
+        'border:1px solid #e5e7eb;border-radius:12px">'
+        '<h2 style="color:#4158d0">' + "巨浪商品分发" + '</h2>'
+        '<p>' + "您的密码重置验证码是：" + '</p>'
+        '<div style="font-size:32px;font-weight:bold;letter-spacing:8px;text-align:center;'
+        'padding:16px;background:#f3f4f6;border-radius:8px;margin:16px 0">' + code + '</div>'
+        '<p style="color:#6b7280;font-size:14px">' + "10分钟内有效。如非本人操作请忽略。" + '</p>'
+        '</div>'
     )
+    if not _send_email(body.email, "密码重置 - 巨浪商品分发", html):
+        raise HTTPException(500, "邮件发送失败，请稍后重试")
 
     return MessageOut(message="如果该邮箱已注册，验证码已发送")
 

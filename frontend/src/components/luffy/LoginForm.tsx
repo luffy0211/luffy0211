@@ -123,9 +123,9 @@ export function LoginForm({ onSuccess, redirectTo = "/luffy" }: Props) {
 
     setLoading(true);
     try {
-      await luffyRegister(username.trim(), email.trim(), password);
-      setCodeSent(true);
+      const { data } = await luffyRegister(username.trim(), email.trim(), password) as { data: { message?: string; code_sent?: boolean; debug_code?: string } };
       setLoading(false);
+      setCodeSent(true);
       switchMode("verify");
     } catch (err: unknown) {
       setError((err as Error).message || "注册失败");
