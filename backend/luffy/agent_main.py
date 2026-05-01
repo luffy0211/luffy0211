@@ -584,10 +584,9 @@ async def ws_loop(agent_token: str):
                     f"WebSocket 被服务器拒绝 (HTTP {e.status_code})，"
                     f"token 可能已失效 (连续第 {token_reject_count} 次)"
                 )
-                if token_reject_count >= 3:
-                    # 连续 3 次被拒，确认 token 失效
+                if token_reject_count >= 1:
                     raise TokenInvalidError(
-                        f"Token 连续 {token_reject_count} 次被服务器拒绝，需要重新配对"
+                        "Token 已被服务器拒绝（设备可能在前端被删除），需要重新配对"
                     )
             else:
                 logger.warning(f"WebSocket 连接失败 (HTTP {e.status_code}): {e}")
@@ -688,6 +687,14 @@ async def main():
 
 
 if __name__ == "__main__":
+    if "--reset" in sys.argv:
+        if os.path.exists(TOKEN_FILE):
+            os.remove(TOKEN_FILE)
+            print(f"已清除本地 token: {TOKEN_FILE}")
+        else:
+            print("本地无 token 文件，无需重置")
+        sys.exit(0)
+
     try:
         asyncio.run(main())
     except KeyboardInterrupt:
