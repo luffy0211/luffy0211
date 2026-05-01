@@ -80,6 +80,10 @@ async def init_db():
             if not existing.scalars().first():
                 session.add(Platform(name="3e3e", code="3e3e", login_active=False))
                 await session.commit()
+            existing = await session.execute(select(Platform).where(Platform.code == "xhs_note"))
+            if not existing.scalars().first():
+                session.add(Platform(name="小红书笔记", code="xhs_note", login_active=False))
+                await session.commit()
 
 
 async def get_db():

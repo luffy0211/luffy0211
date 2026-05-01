@@ -275,3 +275,39 @@ export const luffyMe = () => req<UserInfo>("GET", "/auth/me");
 export const getUsers = () => req<UserInfo[]>("GET", "/users");
 
 export const deleteUser = (userId: number) => req("DELETE", `/users/${userId}`);
+
+// ── Notes ──
+
+export interface NoteTaskStatus {
+  task_id: string;
+  status: string;
+  step: number;
+  total: number;
+  message: string;
+  updated_at: string;
+}
+
+export interface NoteHistoryItem {
+  task_id: string;
+  success: boolean;
+  title: string;
+  tags: string[];
+  images: string[];
+  url: string;
+  error: string;
+  published_at: string;
+}
+
+export const publishNote = (body: {
+  product_id?: number;
+  title?: string;
+  content?: string;
+  tags?: string[];
+  images?: string[];
+  product_name?: string;
+  dry_run?: boolean;
+}) => req<{ success: boolean; task_id: string; message: string }>("POST", "/notes/publish", body);
+
+export const getNoteStatus = (taskId: string) => req<NoteTaskStatus>("GET", `/notes/status/${taskId}`);
+
+export const getNoteHistory = () => req<{ items: NoteHistoryItem[]; total: number }>("GET", "/notes/history");

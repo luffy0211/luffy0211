@@ -294,6 +294,7 @@ async def rpc_login(params: dict) -> dict:
         "qianniu": "login.qianniu_login",
         "3e3e": "login.e3e3_login",
         "xhs": "login.xiaohongshu_login",
+        "xhs_note": "login.xhs_note_login",
     }
 
     module_path = login_map.get(platform_code)
@@ -315,6 +316,7 @@ async def rpc_get_login_status(params: dict) -> dict:
         WEIXIN_STATE_FILE,
         SHIPINHAO_STATE_FILE,
         XHS_STATE_FILE,
+        XHS_NOTE_STATE_FILE,
         DOUDIAN_STATE_FILE,
         QIANNIU_STATE_FILE,
         E3E3_STATE_FILE,
@@ -325,6 +327,7 @@ async def rpc_get_login_status(params: dict) -> dict:
         "weixin": WEIXIN_STATE_FILE,
         "shipinhao": SHIPINHAO_STATE_FILE,
         "xhs": XHS_STATE_FILE,
+        "xhs_note": XHS_NOTE_STATE_FILE,
         "doudian": DOUDIAN_STATE_FILE,
         "qianniu": QIANNIU_STATE_FILE,
         "3e3e": E3E3_STATE_FILE,

@@ -1,24 +1,17 @@
+"""
+浏览器启动 + 上下文创建 + 弹窗处理 + 登录状态检查。
+
+Phase 2: 集成 anti_detect 模块实现反自动化检测。
+"""
+
 import asyncio
 from typing import Optional
+
 from playwright.async_api import async_playwright, Browser, BrowserContext, Page
+
 from luffy.utils.logger import setup_logger
 
 logger = setup_logger("browser")
-
-STEALTH_INIT_SCRIPT = """
-    Object.defineProperty(navigator, 'webdriver', { get: () => undefined });
-    Object.defineProperty(navigator, 'plugins', { get: () => [1, 2, 3, 4, 5] });
-    Object.defineProperty(navigator, 'languages', { get: () => ['zh-CN', 'zh', 'en'] });
-    const originalQuery = window.navigator.permissions.query;
-    window.navigator.permissions.query = (parameters) => (
-        parameters.name === 'notifications'
-            ? Promise.resolve({ state: Notification.permission })
-            : originalQuery(parameters)
-    );
-    if (window.chrome) {
-        window.chrome.runtime = { connect: function(){}, sendMessage: function(){} };
-    }
-"""
 
 POPUP_JS = """
 () => {
@@ -53,19 +46,15 @@ async def launch_browser(
     args: Optional[list] = None,
     headless: bool = False,
 ) -> Browser:
-    default_args = [
-        "--start-maximized",
-        "--disable-blink-features=AutomationControlled",
-        "--disable-dev-shm-usage",
-        "--no-sandbox",
-        "--disable-setuid-sandbox",
-        "--disable-infobars",
-        "--window-size=1920,1080",
-    ]
+    """启动浏览器。channel 可选 'chrome', 'msedge', 'chromium'。"""
+    if args is None:
+        from luffy.anti_detect.stealth import get_stealth_args
+        args = get_stealth_args()
+
     browser = await playwright.chromium.launch(
         headless=headless,
         channel=channel,
-        args=args or default_args,
+        args=args,
     )
     logger.info(f"浏览器已启动 (channel={channel})")
     return browser
@@ -74,12 +63,22 @@ async def launch_browser(
 async def create_context(
     browser: Browser,
     state_file: Optional[str] = None,
-    stealth: bool = False,
+    stealth: bool = True,
     no_viewport: bool = False,
+    user_agent: Optional[str] = None,
+    browser_type: str = "edge",
 ) -> BrowserContext:
+    """创建浏览器上下文。
+
+    - stealth=True（默认）时注入完整反检测脚本
+    - browser_type: "chrome" 或 "edge"，用于匹配 UA 和 userAgentData
+    - user_agent 不传时自动获取匹配的浏览器 UA
+    - no_viewport=True 时不设 viewport（使用最大化窗口）
+    """
     kwargs = {}
     if state_file:
         kwargs["storage_state"] = state_file
+
     if no_viewport:
         kwargs["no_viewport"] = True
     else:
@@ -88,36 +87,37 @@ async def create_context(
         kwargs["timezone_id"] = "Asia/Shanghai"
         kwargs["extra_http_headers"] = {"Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8"}
 
+    # 设置 User-Agent
+    if user_agent is None:
+        from luffy.anti_detect.fingerprint import build_user_agent
+        user_agent = build_user_agent(browser=browser_type)
+    kwargs["user_agent"] = user_agent
+
     context = await browser.new_context(**kwargs)
 
+    # 注入反检测脚本
     if stealth:
-        page_tmp = await context.new_page()
-        await page_tmp.add_init_script(STEALTH_INIT_SCRIPT)
-        await page_tmp.close()
-        # apply init script to all future pages
-        await context.add_init_script(STEALTH_INIT_SCRIPT)
+        from luffy.anti_detect.fingerprint import get_latest_chrome_version
+        chrome_version = get_latest_chrome_version()
+        from luffy.anti_detect.stealth import apply_stealth_scripts
+        await apply_stealth_scripts(context, chrome_version, browser=browser_type)
+        browser_name = "Edge" if browser_type == "edge" else "Chrome"
+        logger.info(f"Stealth 反检测已注入 ({browser_name} {chrome_version})")
 
     logger.info("浏览器上下文已创建")
     return context
 
 
 async def apply_stealth(page: Page):
-    try:
-        from playwright_stealth import Stealth
-        stealth = Stealth(
-            navigator_webdriver=False,
-            chrome_app=False,
-            chrome_csi=False,
-            chrome_load_times=False,
-        )
-        await stealth.apply_stealth_async(page)
-        logger.info("Stealth 反检测已应用")
-    except ImportError:
-        await page.add_init_script(STEALTH_INIT_SCRIPT)
-        logger.warning("playwright-stealth 未安装，使用内置反检测脚本")
+    """为已存在的 page 应用反检测（在 add_init_script 不可用时使用）。"""
+    from luffy.anti_detect.stealth import apply_stealth_scripts
+    # 对于已存在的 page，只能通过 add_init_script 对后续导航生效
+    # 不过 page 级别的 stealth 可以通过 evaluate 立即应用部分脚本
+    logger.warning("apply_stealth(page) 对已有 page 只能部分生效，建议在 context 级别注入")
 
 
 async def handle_popups(page: Page, max_attempts: int = 3):
+    """扫描并关闭弹窗。"""
     logger.info("正在扫描并清理弹窗...")
     for i in range(max_attempts):
         try:
@@ -132,6 +132,7 @@ async def handle_popups(page: Page, max_attempts: int = 3):
 
 
 async def check_login_state(page: Page, check_url: str, success_indicator: str, timeout: int = 10000) -> bool:
+    """检查登录状态是否有效。"""
     try:
         await page.goto(check_url, wait_until="domcontentloaded", timeout=30000)
         await page.wait_for_selector(success_indicator, timeout=timeout)

@@ -3,15 +3,13 @@
 import { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { LayoutDashboard, ListTodo, Package, Settings, Download, Users, LogOut } from "lucide-react";
+import { LayoutDashboard, ListTodo, Download, Users, LogOut } from "lucide-react";
 import { API_BASE, luffyMe, luffyRefresh, setToken, clearToken, type UserInfo } from "@/lib/luffy-api";
 import { LoginForm } from "@/components/luffy/LoginForm";
 
 const luffyNavs = [
   { href: "/luffy", label: "任务管理", icon: ListTodo },
   { href: "/luffy/dashboard", label: "仪表盘", icon: LayoutDashboard },
-  { href: "/luffy/products", label: "商品管理", icon: Package },
-  { href: "/luffy/platforms", label: "平台管理", icon: Settings },
 ];
 
 export default function LuffyLayout({ children }: { children: React.ReactNode }) {
