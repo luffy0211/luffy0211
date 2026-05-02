@@ -4,6 +4,7 @@
 """
 import asyncio
 import json
+import os
 import sys
 import threading
 import logging
@@ -23,11 +24,32 @@ def execute_task_background(task_id: int):
         asyncio.set_event_loop(loop)
         try:
             loop.run_until_complete(run_task(task_id))
+        except Exception:
+            logger.exception(f"后台任务 {task_id} 线程崩溃")
+            _mark_task_failed_sync(task_id)
         finally:
             loop.close()
 
     t = threading.Thread(target=_target, daemon=True)
     t.start()
+
+
+def _mark_task_failed_sync(task_id: int):
+    """线程崩溃时的同步 fallback：直接用 sqlite3 写库，不依赖 asyncio/sqlalchemy session"""
+    import sqlite3
+    from datetime import datetime
+    try:
+        db_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data.db")
+        conn = sqlite3.connect(db_path)
+        conn.execute(
+            "UPDATE tasks SET status = 'failed', result_json = ?, finished_at = ? WHERE id = ?",
+            (json.dumps({"error": "任务执行器内部异常"}, ensure_ascii=False),
+             datetime.now().isoformat(), task_id),
+        )
+        conn.commit()
+        conn.close()
+    except Exception:
+        pass  # 最后的努力失败，放弃
 
 
 async def run_task(task_id: int):
@@ -56,7 +78,9 @@ async def run_task(task_id: int):
             elif task.type == "tracking-export":
                 await _run_tracking_export(db, task)
 
-            if task.status != "failed":
+            # 重新加载状态 — 子函数可能因 cancel 提前返回，或被其他 session 取消
+            await db.refresh(task)
+            if task.status not in ("failed", "cancelled"):
                 task.status = "done"
         except Exception as e:
             logger.exception(f"任务 {task_id} 执行失败")
@@ -71,11 +95,16 @@ async def _run_crawl(db, task):
     from luffy.agent_registry import agent_registry, AgentNotConnected, AgentCallError
     from luffy.models import Product
 
+    await db.refresh(task)
+    if task.status == "cancelled":
+        return
+
     config = json.loads(task.config_json) if task.config_json else {}
     global_source = config.get("source", "")
     conn = agent_registry.get_any_for_user(task.user_id) if task.user_id else agent_registry.get_any()
 
     for item in task.items:
+        await db.refresh(task)
         if task.status == "cancelled":
             break
         try:
@@ -125,6 +154,10 @@ async def _run_upload(db, task):
     from luffy.models import Product, TaskItem
     from luffy.services.uploader_service import _build_item_dict
 
+    await db.refresh(task)
+    if task.status == "cancelled":
+        return
+
     config = json.loads(task.config_json) if task.config_json else {}
     conn = agent_registry.get_any_for_user(task.user_id) if task.user_id else agent_registry.get_any()
     groups: dict[str, list] = defaultdict(list)
@@ -133,6 +166,7 @@ async def _run_upload(db, task):
             groups[item.platform].append(item)
 
     for platform, items in groups.items():
+        await db.refresh(task)
         if task.status == "cancelled":
             break
 
@@ -183,6 +217,7 @@ async def _run_upload(db, task):
 async def _run_tracking_export(db, task):
     from luffy.agent_registry import agent_registry, AgentNotConnected, AgentCallError
 
+    await db.refresh(task)
     if task.status == "cancelled":
         return
 

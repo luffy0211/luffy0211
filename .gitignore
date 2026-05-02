@@ -66,6 +66,9 @@ backend/.secret_key
 # ── 临时文件 ──
 .luffy_token.json.bak
 _agent_tmp/
+*.exe
+*_seen_tracking_numbers.txt
+web/
 
 # ── Claude ──
 .claude/

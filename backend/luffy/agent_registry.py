@@ -43,7 +43,11 @@ class AgentConnection:
         self._pending[req_id] = fut
 
         async with self._send_lock:
-            await self.ws.send_json({"req_id": req_id, "method": method, "params": params})
+            try:
+                await self.ws.send_json({"req_id": req_id, "method": method, "params": params})
+            except Exception as e:
+                self._pending.pop(req_id, None)
+                raise AgentCallError(f"agent send failed: {e}") from e
 
         try:
             return await asyncio.wait_for(fut, timeout=timeout)

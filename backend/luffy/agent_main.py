@@ -594,45 +594,52 @@ async def rpc_tracking_export(params: dict) -> dict:
 
     seen = load_seen()
     new_numbers: list[str] = []
+    total_new = 0
 
-    async with async_playwright() as p:
-        browser = await launch_browser(p, channel=BROWSER_CHANNEL)
-        context = await create_context(
-            browser, state_file=DOUDIAN_STATE_FILE, no_viewport=True
-        )
-        page = await context.new_page()
-        await page.goto(HOMEPAGE_URL, wait_until="domcontentloaded")
-        await asyncio.sleep(3)
-
-        order_link = page.locator('xpath=(//a[text()="订单管理"])[1]')
-        await order_link.wait_for(state="visible", timeout=15000)
-        await order_link.click()
-        await asyncio.sleep(3)
-
-        filter_btn = page.locator('xpath=//span[text()="24h需发货及揽收"]')
-        await filter_btn.wait_for(state="visible", timeout=15000)
-        await filter_btn.click()
-        await asyncio.sleep(3)
-
-        page_num = 1
-        total_new = 0
-        while True:
-            logger.info(f"[tracking] 第 {page_num} 页")
-            cnt = await process_page(page, seen, new_numbers)
-            total_new += cnt
-            logger.info(f"[tracking] 第 {page_num} 页新增 {cnt} 条")
-
-            next_btn = page.locator(
-                'xpath=//li[@title="下一页" and not(contains(@class,"disabled"))]/button'
+    try:
+        async with async_playwright() as p:
+            logger.info("[tracking] 正在启动浏览器...")
+            browser = await launch_browser(p, channel=BROWSER_CHANNEL)
+            logger.info("[tracking] 正在创建上下文...")
+            context = await create_context(
+                browser, state_file=DOUDIAN_STATE_FILE, no_viewport=True, stealth=False
             )
-            if await next_btn.count() > 0 and await next_btn.first.is_visible(timeout=3000):
-                await next_btn.first.click()
-                await asyncio.sleep(3)
-                page_num += 1
-            else:
-                break
+            logger.info("[tracking] 正在打开抖店首页...")
+            page = await context.new_page()
+            await page.goto(HOMEPAGE_URL, wait_until="domcontentloaded")
+            await asyncio.sleep(3)
 
-        await browser.close()
+            order_link = page.locator('xpath=(//a[text()="订单管理"])[1]')
+            await order_link.wait_for(state="visible", timeout=15000)
+            await order_link.click()
+            await asyncio.sleep(3)
+
+            filter_btn = page.locator('xpath=//span[text()="24h需发货及揽收"]')
+            await filter_btn.wait_for(state="visible", timeout=15000)
+            await filter_btn.click()
+            await asyncio.sleep(3)
+
+            page_num = 1
+            while True:
+                logger.info(f"[tracking] 第 {page_num} 页")
+                cnt = await process_page(page, seen, new_numbers)
+                total_new += cnt
+                logger.info(f"[tracking] 第 {page_num} 页新增 {cnt} 条")
+
+                next_btn = page.locator(
+                    'xpath=//li[@title="下一页" and not(contains(@class,"disabled"))]/button'
+                )
+                if await next_btn.count() > 0 and await next_btn.first.is_visible(timeout=3000):
+                    await next_btn.first.click()
+                    await asyncio.sleep(3)
+                    page_num += 1
+                else:
+                    break
+
+            await browser.close()
+    except Exception as e:
+        logger.exception(f"[tracking] 执行失败: {e}")
+        return {"ok": False, "error": str(e)[:500], "tracking_numbers": new_numbers}
 
     if new_numbers:
         append_history(new_numbers)

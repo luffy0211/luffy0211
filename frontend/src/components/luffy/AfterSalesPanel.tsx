@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Check, ChevronDown, Copy, FileDown, Loader2, Truck, X, XCircle } from "lucide-react";
 import { toast } from "sonner";
-import { getTasks, exportTracking, getTask, cancelTask, type Task } from "@/lib/luffy-api";
+import { getTasks, exportTracking, getTask, cancelTask, getDevices, type Task } from "@/lib/luffy-api";
 import PlatformLoginBar from "./PlatformLoginBar";
 
 export default function AfterSalesPanel() {
@@ -11,6 +11,7 @@ export default function AfterSalesPanel() {
   const [expandedId, setExpandedId] = useState<number | null>(null);
   const [exporting, setExporting] = useState(false);
   const [copiedId, setCopiedId] = useState<number | null>(null);
+  const [agentOnline, setAgentOnline] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -19,7 +20,16 @@ export default function AfterSalesPanel() {
     } catch { /* silent */ }
   }, []);
 
-  useEffect(() => { load(); }, [load]);
+  const checkAgent = useCallback(async () => {
+    try {
+      const { data } = await getDevices();
+      setAgentOnline(data.length > 0);
+    } catch {
+      setAgentOnline(false);
+    }
+  }, []);
+
+  useEffect(() => { load(); checkAgent(); }, [load, checkAgent]);
 
   useEffect(() => {
     const hasRunning = tasks.some((t) => t.status === "running" || t.status === "pending");
@@ -29,6 +39,21 @@ export default function AfterSalesPanel() {
   }, [tasks, load]);
 
   const handleExport = async () => {
+    // 重新检查代理状态（不依赖可能过期的 state）
+    let online = agentOnline;
+    if (!online) {
+      try {
+        const { data } = await getDevices();
+        online = data.length > 0;
+        setAgentOnline(online);
+      } catch {
+        online = false;
+      }
+    }
+    if (!online) {
+      toast.error("代理未连接，请先启动 luffy-agent.exe 并在设备管理页面完成配对");
+      return;
+    }
     setExporting(true);
     try {
       const { data } = await exportTracking();
