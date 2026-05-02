@@ -26,7 +26,7 @@ if not exist "%PYTHON_EXE%" (
 )
 
 echo [1/4] Installing dependencies...
-"%PIP_EXE%" install -q pyinstaller "websockets>=12.0,<16.0" aiohttp openpyxl playwright playwright-stealth -i https://mirrors.aliyun.com/pypi/simple/
+"%PIP_EXE%" install -q pyinstaller "websockets>=12.0,<16.0" aiohttp openpyxl playwright -i https://mirrors.aliyun.com/pypi/simple/
 echo   Done
 
 echo [2/4] Installing Playwright browsers...
@@ -40,7 +40,7 @@ if exist "%LUFFY_DIR%dist\luffy-agent.exe" del /q "%LUFFY_DIR%dist\luffy-agent.e
 echo [4/4] Building luffy-agent.exe ...
 cd /d "%LUFFY_DIR%"
 
-"%PYTHON_EXE%" -m PyInstaller --onefile --name luffy-agent --console --noconfirm --clean --hidden-import playwright --hidden-import playwright.async_api --hidden-import websockets --hidden-import aiohttp --hidden-import openpyxl --hidden-import playwright_stealth --hidden-import config --hidden-import utils --hidden-import utils.browser --hidden-import utils.excel --hidden-import utils.image --hidden-import utils.logger --hidden-import login --hidden-import login.taobao_login --hidden-import login.weixin_login --hidden-import login.shipinhao_login --hidden-import login.doudian_login --hidden-import login.qianniu_login --hidden-import login.e3e3_login --hidden-import login.xiaohongshu_login --hidden-import crawler --hidden-import crawler.tmall_crawler --hidden-import uploader --hidden-import uploader.weixin_uploader --hidden-import uploader.shipinhao_uploader --hidden-import uploader.doudian_uploader --hidden-import uploader.xiaohongshu_uploader --hidden-import uploader.qianniu_uploader --hidden-import luffy.services.crawler_service --hidden-import luffy.services.uploader_service --add-data "config.py;." --add-data "utils;utils" --add-data "login;login" --add-data "crawler;crawler" --add-data "uploader;uploader" --add-data "services;luffy\services" --add-data "state;state" agent_main.py
+"%PYTHON_EXE%" -m PyInstaller --onefile --name luffy-agent --console --noconfirm --clean --hidden-import playwright --hidden-import playwright.async_api --hidden-import websockets --hidden-import aiohttp --hidden-import openpyxl --hidden-import config --hidden-import utils --hidden-import utils.browser --hidden-import utils.excel --hidden-import utils.image --hidden-import utils.logger --hidden-import login --hidden-import login.taobao_login --hidden-import login.weixin_login --hidden-import login.shipinhao_login --hidden-import login.doudian_login --hidden-import login.qianniu_login --hidden-import login.e3e3_login --hidden-import login.xiaohongshu_login --hidden-import crawler --hidden-import crawler.tmall_crawler --hidden-import uploader --hidden-import uploader.weixin_uploader --hidden-import uploader.shipinhao_uploader --hidden-import uploader.doudian_uploader --hidden-import uploader.xiaohongshu_uploader --hidden-import uploader.qianniu_uploader --hidden-import luffy.services.crawler_service --hidden-import luffy.services.uploader_service --add-data "config.py;." --add-data "utils;utils" --add-data "login;login" --add-data "crawler;crawler" --add-data "uploader;uploader" --add-data "services;luffy\services" --add-data "state;state" agent_main.py
 
 if errorlevel 1 (
     echo.

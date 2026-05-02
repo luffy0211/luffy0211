@@ -7,7 +7,7 @@ from datetime import datetime
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from playwright.async_api import async_playwright
-from luffy.utils.browser import launch_browser, create_context, apply_stealth
+from luffy.utils.browser import launch_browser, create_context
 from luffy.utils.excel import read_urls, write_product_data
 from luffy.utils.image import download_images_batch
 from luffy.utils.logger import setup_logger
@@ -156,9 +156,8 @@ async def run_crawler():
 
     async with async_playwright() as p:
         browser = await launch_browser(p, channel=BROWSER_CHANNEL, args=BROWSER_ARGS)
-        context = await create_context(browser, state_file=TAOBAO_STATE_FILE, stealth=True)
+        context = await create_context(browser, state_file=TAOBAO_STATE_FILE)
         page = await context.new_page()
-        await apply_stealth(page)
         await random_delay(1, 3)
 
         for i, url in enumerate(urls, 1):

@@ -10,7 +10,7 @@ from datetime import datetime
 
 
 from playwright.async_api import async_playwright
-from luffy.utils.browser import launch_browser, create_context, apply_stealth
+from luffy.utils.browser import launch_browser, create_context
 from luffy.utils.image import download_images_batch, sanitize_filename, download_image
 from luffy.config import (
     TAOBAO_STATE_FILE, E3E3_STATE_FILE,
@@ -53,9 +53,8 @@ async def crawl_tmall_url(url: str, source: str = "tmall") -> dict:
         browser = await launch_browser(p, channel=BROWSER_CHANNEL, args=BROWSER_ARGS)
 
         state_file = TAOBAO_STATE_FILE if source in ("tmall", "taobao") else None
-        context = await create_context(browser, state_file=state_file, stealth=True)
+        context = await create_context(browser, state_file=state_file, no_viewport=True)
         page = await context.new_page()
-        await apply_stealth(page)
 
         try:
             await page.goto(url, wait_until="domcontentloaded", timeout=30000)
@@ -148,7 +147,7 @@ async def crawl_3e3e_url(url: str) -> dict:
     async with async_playwright() as p:
         browser = await launch_browser(p, channel=BROWSER_CHANNEL, args=BROWSER_ARGS, headless=False)
 
-        context = await create_context(browser, state_file=state_file, stealth=True)
+        context = await create_context(browser, state_file=state_file, no_viewport=True)
         page = await context.new_page()
 
         try:

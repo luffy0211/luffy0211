@@ -5,7 +5,7 @@ import requests
 import json
 import time
 from playwright.async_api import async_playwright
-from playwright_stealth import Stealth
+
 import openpyxl
 from datetime import datetime
 from pathlib import Path
@@ -401,13 +401,6 @@ async def run_crawler():
         print(f"错误：未找到 {state_file}，请先运行保存登录状态的脚本。")
         return
 
-    stealth = Stealth(
-        navigator_webdriver=False,
-        chrome_app=False,
-        chrome_csi=False,
-        chrome_load_times=False,
-    )
-    
     async with async_playwright() as p:
         browser = await p.chromium.launch(
             headless=False, 
@@ -458,8 +451,7 @@ async def run_crawler():
             }
         """)
         
-        await stealth.apply_stealth_async(page)
-        await random_delay(1, 3)
+        await asyncio.sleep(random.uniform(1, 3))
 
         product_url = read_url_from_excel(filename='urls.xlsx', row=1, col=1)
         

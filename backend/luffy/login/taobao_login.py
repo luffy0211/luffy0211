@@ -5,7 +5,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from playwright.async_api import async_playwright
-from luffy.utils.browser import launch_browser, apply_stealth
+from luffy.utils.browser import launch_browser
 from luffy.utils.logger import setup_logger
 from luffy.config import TAOBAO_STATE_FILE, BROWSER_CHANNEL, STATE_DIR
 
@@ -20,8 +20,6 @@ async def login_and_save_state():
         browser = await launch_browser(p, channel=BROWSER_CHANNEL)
         context = await browser.new_context()
         page = await context.new_page()
-
-        await apply_stealth(page)
 
         logger.info("正在打开淘宝登录页...")
         await page.goto("https://login.taobao.com/")

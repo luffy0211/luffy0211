@@ -446,15 +446,7 @@ async def rpc_publish_note(params: dict) -> dict:
             logger.warning(f"[publish_note] crop 失败 {img}: {e}，使用原图")
             processed.append(img)
 
-    # ── 2) EXIF 注入（失败不阻塞）
-    try:
-        try:
-            from anti_detect.exif import inject_exif_batch
-        except ImportError:
-            from luffy.anti_detect.exif import inject_exif_batch
-        inject_exif_batch(processed)
-    except Exception as e:
-        logger.warning(f"[publish_note] EXIF 注入失败: {e}")
+    # ── 2) EXIF 注入已移除
 
     # ── 3) Playwright 发布
     try:
@@ -602,7 +594,7 @@ async def rpc_tracking_export(params: dict) -> dict:
             browser = await launch_browser(p, channel=BROWSER_CHANNEL)
             logger.info("[tracking] 正在创建上下文...")
             context = await create_context(
-                browser, state_file=DOUDIAN_STATE_FILE, no_viewport=True, stealth=False
+                browser, state_file=DOUDIAN_STATE_FILE, no_viewport=True
             )
             logger.info("[tracking] 正在打开抖店首页...")
             page = await context.new_page()

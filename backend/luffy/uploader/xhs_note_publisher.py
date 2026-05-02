@@ -26,17 +26,9 @@ from playwright.async_api import Page
 
 # 双路径 import：源码下走 luffy.* 命名空间，agent 打包后走扁平结构
 try:
-    from luffy.anti_detect.human_input import (
-        human_type, human_click, human_browse_behavior, random_delay, rand_int,
-    )
-    from luffy.anti_detect.warmup import warmup_session
     from luffy.utils.browser import launch_browser, create_context
     from luffy.utils.logger import setup_logger
 except ImportError:
-    from anti_detect.human_input import (
-        human_type, human_click, human_browse_behavior, random_delay, rand_int,
-    )
-    from anti_detect.warmup import warmup_session
     from utils.browser import launch_browser, create_context
     from utils.logger import setup_logger
 
@@ -76,8 +68,7 @@ async def _attach_product(page: Page, product_id: str = None, product_name: str 
             return False
 
         await add_btn.scroll_into_view_if_needed()
-        await random_delay(500, 1000)
-        await human_click(page, add_btn)
+        await add_btn.click()
         await asyncio.sleep(random.uniform(2, 3.5))
 
         search_term = product_id or (product_name or "")[:15]
@@ -86,12 +77,9 @@ async def _attach_product(page: Page, product_id: str = None, product_name: str 
             timeout=8000,
         )
         if id_input:
-            await human_click(page, id_input)
-            await random_delay(300, 500)
+            await id_input.click()
             await page.keyboard.press("Control+A")
-            await random_delay(100, 200)
-            await human_type(page, search_term)
-            await random_delay(500, 800)
+            await page.keyboard.type(search_term)
             await page.keyboard.press("Enter")
             await asyncio.sleep(random.uniform(2.5, 4))
 
@@ -101,9 +89,9 @@ async def _attach_product(page: Page, product_id: str = None, product_name: str 
         )
         if first_checkbox:
             await first_checkbox.scroll_into_view_if_needed()
-            await random_delay(300, 500)
+            await asyncio.sleep(random.uniform(0.3, 0.5))
             await page.evaluate("el => el.click()", first_checkbox)
-            await random_delay(800, 1500)
+            await asyncio.sleep(random.uniform(1, 1.5))
 
         save_btn = await page.wait_for_selector(
             'button:has-text("保存"), [role="button"]:has-text("保存")',
@@ -159,13 +147,13 @@ async def publish_note(
     async with __import__("playwright.async_api").async_playwright() as p:
         browser = await launch_browser(p, channel="msedge")
         context = await create_context(
-            browser, state_file=state, stealth=True, no_viewport=False, browser_type="edge"
+            browser, state_file=state, no_viewport=False, browser_type="edge"
         )
         page = await context.new_page()
 
         try:
             # 0. 暖机浏览
-            await warmup_session(page, duration="short")
+            # 暖机浏览已移除
 
             # 1. 导航到发布页
             logger.info("[Publisher] 导航到发布页...")
@@ -175,7 +163,7 @@ async def publish_note(
             if "login" in page.url:
                 return {"success": False, "error": "登录态已过期，请重新登录"}
 
-            await human_browse_behavior(page)
+            await page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
 
             # 1.5 切换到「图文」模式
             logger.info("[Publisher] 切换到图文模式...")
@@ -188,7 +176,7 @@ async def publish_note(
             img_text_tab = tabs[2] if len(tabs) > 2 else None
             if not img_text_tab:
                 raise ValueError("找不到「上传图文」tab")
-            await human_click(page, img_text_tab)
+            await img_text_tab.click()
             await asyncio.sleep(random.uniform(1.5, 2.5))
 
             await page.screenshot(path=os.path.join(DEBUG_DIR, "debug_after_switch.png"), full_page=True)
@@ -214,37 +202,37 @@ async def publish_note(
             await page.wait_for_selector(title_sel, timeout=15000)
             title_text = title[:20] if len(title) > 20 else title
             title_el = await page.query_selector(title_sel)
-            await human_click(page, title_el)
-            await random_delay(400, 800)
-            await human_type(page, title_text)
-            await random_delay(600, 1200)
+            await title_el.click()
+            await asyncio.sleep(random.uniform(0.4, 0.8))
+            await page.keyboard.type(title_text)
+            await asyncio.sleep(random.uniform(0.6, 1.2)
 
             # 4. 填写正文
             logger.info("[Publisher] 填写正文...")
             body_sel = '.tiptap.ProseMirror,div.ql-editor,div[contenteditable="true"][class*="content"]'
             await page.wait_for_selector(body_sel, timeout=15000)
             body_el = await page.query_selector(body_sel)
-            await human_click(page, body_el)
-            await random_delay(400, 800)
-            await human_type(page, content)
-            await random_delay(800, 1500)
+            await body_el.click()
+            await asyncio.sleep(random.uniform(0.4, 0.8))
+            await page.keyboard.type(content)
+            await asyncio.sleep(random.uniform(1, 1.5))
 
             # 5. 添加标签
             logger.info("[Publisher] 添加标签...")
-            await human_click(page, body_el)
+            await body_el.click()
             await page.keyboard.press("Control+End")
-            await random_delay(300, 500)
+            await asyncio.sleep(random.uniform(0.3, 0.5))
             await page.keyboard.press("Enter")
-            await random_delay(200, 400)
+            await asyncio.sleep(random.uniform(0.2, 0.4)
             for tag in tags[:8]:
                 raw_tag = (tag if tag.startswith("#") else f"#{tag}") + " "
-                await human_type(page, raw_tag, min_delay=80, max_delay=200)
-                await random_delay(800, 1500)
+                await page.keyboard.type(raw_tag)
+                await asyncio.sleep(random.uniform(1, 1.5))
                 first_item = await page.query_selector('[class*="topic-item"], [class*="tag-item"], [class*="suggest-item"]')
                 if first_item:
                     try:
-                        await human_click(page, first_item)
-                        await random_delay(400, 700)
+                        await first_item.click()
+                        await asyncio.sleep(random.uniform(0.4, 0.7)
                     except Exception:
                         pass
 
@@ -298,8 +286,8 @@ async def publish_note(
                 return {"success": False, "error": "找不到发布按钮"}
 
             await publish_btn.scroll_into_view_if_needed()
-            await random_delay(800, 1500)
-            await human_click(page, publish_btn)
+            await asyncio.sleep(random.uniform(1, 1.5))
+            await publish_btn.click()
             logger.info("[Publisher] 已点击发布按钮")
 
             # 8. 等待结果
@@ -309,7 +297,7 @@ async def publish_note(
                 logger.info("[Publisher] 发布成功")
 
                 await asyncio.sleep(random.uniform(3, 5))
-                await human_browse_behavior(page)
+                await page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
                 await asyncio.sleep(random.uniform(8, 25))
 
                 current_url = page.url
