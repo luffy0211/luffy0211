@@ -85,11 +85,56 @@ def _generate_code() -> str:
     return "".join(secrets.choice(string.digits) for _ in range(6))
 
 
-def _send_email(to: str, subject: str, html: str) -> bool:
+def _send_email_via_resend(to: str, subject: str, html: str) -> bool:
+    """通过 Resend API 发邮件。需要 RESEND_API_KEY + EMAIL_FROM。
+
+    Resend 走 Cloudflare，默认 Python-urllib UA 会被 bot fight 拒（CF 1010）。
+    必须显式带一个正常 UA。
+    """
+    if not RESEND_API_KEY:
+        return False
     try:
-        if not (DM_SMTP_USER and DM_SMTP_PASS and DM_SMTP_HOST):
-            print(f"[auth] SMTP not configured (DM_SMTP_USER/PASS/HOST), email skipped")
+        import urllib.request
+        import urllib.error
+        import json as _json
+        body = _json.dumps({
+            "from": EMAIL_FROM,
+            "to": [to],
+            "subject": subject,
+            "html": html,
+        }).encode("utf-8")
+        req = urllib.request.Request(
+            "https://api.resend.com/emails",
+            data=body,
+            headers={
+                "Content-Type": "application/json",
+                "Authorization": f"Bearer {RESEND_API_KEY}",
+                "User-Agent": "luffy-distribution/1.0 (+https://jvlangai.com)",
+                "Accept": "application/json",
+            },
+        )
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            if 200 <= resp.status < 300:
+                return True
+            print(f"[auth] Resend non-2xx: HTTP {resp.status}")
             return False
+    except urllib.error.HTTPError as e:
+        try:
+            err_body = e.read().decode("utf-8", errors="replace")[:300]
+        except Exception:
+            err_body = ""
+        print(f"[auth] Resend HTTP {e.code}: {err_body}")
+        return False
+    except Exception as e:
+        print(f"[auth] Resend send failed: {type(e).__name__}: {e}")
+        return False
+
+
+def _send_email_via_smtp(to: str, subject: str, html: str) -> bool:
+    """通过 DirectMail / 任意 SMTP 发邮件。"""
+    if not (DM_SMTP_USER and DM_SMTP_PASS and DM_SMTP_HOST):
+        return False
+    try:
         import smtplib
         from email.mime.text import MIMEText
 
@@ -104,8 +149,20 @@ def _send_email(to: str, subject: str, html: str) -> bool:
         server.quit()
         return True
     except Exception as e:
-        print(f"[auth] Failed to send email to {to}: {e}")
+        print(f"[auth] SMTP send failed: {e}")
         return False
+
+
+def _send_email(to: str, subject: str, html: str) -> bool:
+    """优先 SMTP（DirectMail），降级到 Resend API。两者都没配则跳过。"""
+    if DM_SMTP_USER and DM_SMTP_PASS:
+        if _send_email_via_smtp(to, subject, html):
+            return True
+    if RESEND_API_KEY:
+        if _send_email_via_resend(to, subject, html):
+            return True
+    print(f"[auth] 无可用邮件通道（SMTP / Resend 均未配置或都失败），to={to}")
+    return False
 
 
 def _hash_password(password: str) -> str:
