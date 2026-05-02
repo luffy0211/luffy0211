@@ -47,6 +47,7 @@ async def login_and_save_state():
         logger.info("=" * 60)
         
         # 等待登录成功的标志
+        login_ok = False
         try:
             # 抖店登录后会跳转到后台首页，检测后台特征元素
             await page.wait_for_selector(
@@ -55,21 +56,19 @@ async def login_and_save_state():
                 state="attached"
             )
             logger.info("✓ 检测到登录成功！")
+            login_ok = True
         except Exception as e:
-            logger.warning(f"自动检测超时: {e}")
-            logger.info("尝试保存当前状态...")
-        
-        # 额外等待确保页面完全加载
-        await asyncio.sleep(3)
-        
-        # 保存登录状态
-        try:
-            await context.storage_state(path=state_file)
-            logger.info(f"✓ 登录状态已保存到: {state_file}")
-            logger.info("\n现在可以运行上架脚本了：")
-            logger.info("  python main.py upload-doudian")
-        except Exception as e:
-            logger.error(f"保存状态失败: {e}")
+            logger.error(f"扫码登录超时或失败: {e}")
+
+        if login_ok:
+            await asyncio.sleep(3)
+            try:
+                await context.storage_state(path=state_file)
+                logger.info(f"✓ 登录状态已保存到: {state_file}")
+            except Exception as e:
+                logger.error(f"保存状态失败: {e}")
+        else:
+            logger.warning("登录未完成，不保存状态文件")
         
         await asyncio.sleep(3)
         await browser.close()
@@ -94,7 +93,7 @@ async def login_interactive(page, context, state_file: str):
     try:
         await page.wait_for_selector(
             ".sidebar, .menu, [class*='avatar'], [class*='user'], [class*='shop-name'], [class*='header-right']",
-            timeout=12000000,
+            timeout=120000,
             state="attached"
         )
         logger.info("✓ 重新登录成功！")

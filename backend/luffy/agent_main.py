@@ -31,6 +31,8 @@ if sys.platform.startswith("win"):
 # ---------- 路径修复（PyInstaller 解压目录） ----------
 if getattr(sys, "frozen", False):
     BASE_DIR = os.path.dirname(sys.executable)
+    # PyInstaller 临时解压目录 — 包含 --add-data 的所有文件
+    sys.path.insert(0, sys._MEIPASS)
 else:
     BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
@@ -672,7 +674,13 @@ async def ws_loop(agent_token: str):
                            由 main() 捕获后清除本地 token 并重新配对。
     """
     import websockets
-    from websockets.exceptions import InvalidStatusCode
+
+    try:
+        from websockets.exceptions import InvalidStatus as _WSInvalidStatus
+        _WS_NEW_API = True
+    except ImportError:
+        from websockets.exceptions import InvalidStatusCode as _WSInvalidStatus
+        _WS_NEW_API = False
 
     ws_url = f"{WS_SCHEME}://{WS_HOST}{API_PREFIX}/agent/ws?token={agent_token}"
     reconnect_delay = 1
@@ -719,12 +727,12 @@ async def ws_loop(agent_token: str):
                 finally:
                     heartbeat_task.cancel()
 
-        except InvalidStatusCode as e:
-            # 服务器返回 403 = token 无效
-            if e.status_code in (403, 401):
+        except _WSInvalidStatus as e:
+            sc = e.response.status_code if _WS_NEW_API else e.status_code
+            if sc in (403, 401):
                 token_reject_count += 1
                 logger.error(
-                    f"WebSocket 被服务器拒绝 (HTTP {e.status_code})，"
+                    f"WebSocket 被服务器拒绝 (HTTP {sc})，"
                     f"token 可能已失效 (连续第 {token_reject_count} 次)"
                 )
                 if token_reject_count >= 1:
@@ -732,9 +740,14 @@ async def ws_loop(agent_token: str):
                         "Token 已被服务器拒绝（设备可能在前端被删除），需要重新配对"
                     )
             else:
-                logger.warning(f"WebSocket 连接失败 (HTTP {e.status_code}): {e}")
+                logger.warning(f"WebSocket 连接失败 (HTTP {sc}): {e}")
 
         except Exception as e:
+            msg = str(e)
+            if "403" in msg or "401" in msg:
+                raise TokenInvalidError(
+                    "Token 已被服务器拒绝（设备可能在前端被删除），需要重新配对"
+                )
             logger.warning(f"WebSocket 断开: {e}")
 
         # 指数退避重连

@@ -4,6 +4,99 @@
 > 最新在顶部。用于下次启动时快速知道"上次做到哪"。
 
 
+## 2026-05-02 14:55
+
+**最后一条 commit**: 56495b2 auth: send email via Resend API as fallback when SMTP not configured (2 hours ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+```
+
+---
+
+## 2026-05-02 14:52
+
+**最后一条 commit**: 56495b2 auth: send email via Resend API as fallback when SMTP not configured (89 minutes ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+```
+
+---
+
+## 2026-05-02 14:50
+
+**最后一条 commit**: 56495b2 auth: send email via Resend API as fallback when SMTP not configured (86 minutes ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+```
+
+---
+
+## 2026-05-02 14:47
+
+**最后一条 commit**: 56495b2 auth: send email via Resend API as fallback when SMTP not configured (84 minutes ago)
+
+**未提交改动**:
+```
+   M JOURNAL.md
+```
+
+---
+
+## 2026-05-02 13:24
+
+**最后一条 commit**: 56495b2 auth: send email via Resend API as fallback when SMTP not configured (32 seconds ago)
+
+**本次会话改动的文件**:
+  - backend/luffy/routers/auth.py
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+```
+
+---
+
+## 2026-05-02 13:21
+
+**最后一条 commit**: 8dcc8c8 security audit + agent-distributed note publishing (12 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/luffy/routers/auth.py
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/luffy/routers/auth.py
+```
+
+---
+
+## 2026-05-02 13:15
+
+**最后一条 commit**: 8dcc8c8 security audit + agent-distributed note publishing (5 minutes ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+---
+
 ## 2026-04-30 21:05
 
 **最后一条 commit**: 2dd270b docs: rewrite README with full project overview (6 seconds ago)
@@ -2905,96 +2998,3 @@
   - frontend/src/app/ecom/page.tsx
   - frontend/src/app/video/page.tsx
 
-**未提交改动**:
-```
-   M CLAUDE.md
-   M JOURNAL.md
-   M README.md
-   M backend/main.py
-   M backend/requirements.prod.txt
-   M backend/routers_v2/auth.py
-   M backend/routers_v2/generate.py
-   M backend/routers_v2/tasks.py
-```
-
----
-
-## 2026-04-27 02:47
-
-**最后一条 commit**: 704e88f feat: 更新图片优化工作流和前端体验 (29 hours ago)
-
-**本次会话改动的文件**:
-  - backend/main.py
-  - frontend/src/app/ecom/page.tsx
-  - frontend/src/app/video/page.tsx
-  - frontend/src/components/layout/GlobalSidebar.tsx
-  - frontend/src/components/layout/Sidebar.tsx
-  - frontend/src/components/task/TaskForm.tsx
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M CLAUDE.md
-   M JOURNAL.md
-   M README.md
-   M backend/main.py
-   M backend/requirements.prod.txt
-   M backend/routers_v2/auth.py
-   M backend/routers_v2/generate.py
-   M backend/routers_v2/tasks.py
-```
-
----
-
-## 2026-04-27 02:44
-
-**最后一条 commit**: 704e88f feat: 更新图片优化工作流和前端体验 (29 hours ago)
-
-**本次会话改动的文件**:
-  - backend/main.py
-  - frontend/src/app/ecom/page.tsx
-  - frontend/src/app/video/page.tsx
-  - frontend/src/components/layout/GlobalSidebar.tsx
-  - frontend/src/components/layout/Sidebar.tsx
-  - frontend/src/components/task/TaskForm.tsx
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M CLAUDE.md
-   M JOURNAL.md
-   M README.md
-   M backend/main.py
-   M backend/requirements.prod.txt
-   M backend/routers_v2/auth.py
-   M backend/routers_v2/generate.py
-   M backend/routers_v2/tasks.py
-```
-
----
-
-## 2026-04-27 02:42
-
-**最后一条 commit**: 704e88f feat: 更新图片优化工作流和前端体验 (29 hours ago)
-
-**本次会话改动的文件**:
-  - frontend/src/app/ecom/page.tsx
-  - frontend/src/app/video/page.tsx
-  - frontend/src/components/layout/GlobalSidebar.tsx
-  - frontend/src/components/layout/Sidebar.tsx
-  - frontend/src/components/task/TaskForm.tsx
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M CLAUDE.md
-   M JOURNAL.md
-   M README.md
-   M backend/main.py
-   M backend/requirements.prod.txt
-   M backend/routers_v2/auth.py
-   M backend/routers_v2/generate.py
-   M backend/routers_v2/tasks.py
-```
-
----

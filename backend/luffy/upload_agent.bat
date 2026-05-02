@@ -6,7 +6,7 @@ set "LUFFY_DIR=%~dp0"
 set "EXE_FILE=%LUFFY_DIR%luffy-agent.exe"
 set "PEM_FILE=C:\Users\郭雷A\Desktop\ZS.pem"
 set "REMOTE_HOST=root@47.118.16.115"
-set "REMOTE_DIR=/opt/luffy0211/downloads"
+set "REMOTE_DIR=/opt/ecom-image-optimizer/downloads"
 
 echo ============================================
 echo   上传 luffy-agent.exe 到服务器

@@ -22,7 +22,7 @@ if (-not (Test-Path $PYTHON_EXE)) {
 
 # Step 1: Install deps
 Write-Host "[1/4] Installing dependencies..."
-& $PIP_EXE install -q pyinstaller websockets aiohttp openpyxl playwright playwright-stealth -i https://mirrors.aliyun.com/pypi/simple/
+& $PIP_EXE install -q pyinstaller "websockets>=12.0,<16.0" aiohttp openpyxl playwright playwright-stealth -i https://mirrors.aliyun.com/pypi/simple/
 Write-Host "  Done"
 
 # Step 2: Playwright browsers
