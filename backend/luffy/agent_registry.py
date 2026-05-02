@@ -156,25 +156,33 @@ agent_registry = AgentRegistry()
 # agent 主动推 {kind:"event", event:"task_progress", data:{...}}
 # 云端订阅者（SSE handler）通过 asyncio.Queue 接收
 
-_event_queues: list[asyncio.Queue] = []
+# 订阅者带 user_id 标记，事件按 agent.user_id 路由 — 防止跨用户事件泄露
+_event_queues: list[tuple[asyncio.Queue, int | None]] = []
 
 
-def subscribe_events() -> asyncio.Queue:
+def subscribe_events(user_id: int | None) -> asyncio.Queue:
+    """订阅事件流。user_id=None 仅供内部/管理员使用，路由器层应禁止匿名订阅。"""
     q: asyncio.Queue = asyncio.Queue(maxsize=200)
-    _event_queues.append(q)
+    _event_queues.append((q, user_id))
     return q
 
 
 def unsubscribe_events(q: asyncio.Queue) -> None:
-    try:
-        _event_queues.remove(q)
-    except ValueError:
-        pass
+    for i, (queue, _uid) in enumerate(list(_event_queues)):
+        if queue is q:
+            _event_queues.pop(i)
+            return
 
 
 def _dispatch_event(agent_id: str, payload: dict[str, Any]) -> None:
     payload["agent_id"] = agent_id
-    for q in list(_event_queues):
+    # 找出此 agent 属于的 user_id
+    conn = agent_registry._agents.get(agent_id)
+    agent_user_id = conn.user_id if conn else None
+    payload["user_id"] = agent_user_id
+    for q, sub_user_id in list(_event_queues):
+        if sub_user_id is not None and agent_user_id != sub_user_id:
+            continue
         try:
             q.put_nowait(payload)
         except asyncio.QueueFull:

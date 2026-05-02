@@ -8,7 +8,10 @@ import json
 import logging
 import os
 
-from luffy.ai.api_client import chat, chat_vision, parse_json
+try:
+    from luffy.ai.api_client import chat, chat_vision, parse_json
+except ImportError:
+    from ai.api_client import chat, chat_vision, parse_json
 
 logger = logging.getLogger("ai.note_copywriter")
 

@@ -101,7 +101,18 @@ if os.path.isdir(DOWNLOADS_DIR):
     print(f"[startup] Downloads served from: {DOWNLOADS_DIR}")
 
 
-FRONTEND_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "frontend", "out")
+FRONTEND_DIR = os.path.realpath(os.path.join(os.path.dirname(os.path.dirname(__file__)), "frontend", "out"))
+_FRONTEND_PREFIX = FRONTEND_DIR + os.sep
+
+
+def _safe_resolve(*parts: str) -> str | None:
+    """Join under FRONTEND_DIR and reject anything that escapes it."""
+    candidate = os.path.realpath(os.path.join(FRONTEND_DIR, *parts))
+    if candidate == FRONTEND_DIR or candidate.startswith(_FRONTEND_PREFIX):
+        return candidate
+    return None
+
+
 if os.path.isdir(FRONTEND_DIR):
     app.mount("/_next", StaticFiles(directory=os.path.join(FRONTEND_DIR, "_next")), name="frontend_next")
     fonts_dir = os.path.join(FRONTEND_DIR, "fonts")
@@ -113,21 +124,21 @@ if os.path.isdir(FRONTEND_DIR):
         if full_path.startswith(("api/", "_next/", "fonts/", "downloads/")):
             return JSONResponse(status_code=404, content={"detail": "Not found"})
 
-        file_path = os.path.join(FRONTEND_DIR, full_path)
-        if os.path.isfile(file_path):
+        file_path = _safe_resolve(full_path)
+        if file_path and os.path.isfile(file_path):
             return FileResponse(file_path)
 
         clean = full_path.strip("/")
         if clean:
-            page_dir_index = os.path.join(FRONTEND_DIR, clean, "index.html")
-            if os.path.isfile(page_dir_index):
+            page_dir_index = _safe_resolve(clean, "index.html")
+            if page_dir_index and os.path.isfile(page_dir_index):
                 return FileResponse(page_dir_index, media_type="text/html")
-            page_html = os.path.join(FRONTEND_DIR, clean + ".html")
-            if os.path.isfile(page_html):
+            page_html = _safe_resolve(clean + ".html")
+            if page_html and os.path.isfile(page_html):
                 return FileResponse(page_html, media_type="text/html")
 
-        index_path = os.path.join(FRONTEND_DIR, "index.html")
-        if os.path.isfile(index_path):
+        index_path = _safe_resolve("index.html")
+        if index_path and os.path.isfile(index_path):
             return FileResponse(index_path, media_type="text/html")
 
         return JSONResponse(status_code=404, content={"detail": "Not found"})

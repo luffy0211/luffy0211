@@ -44,6 +44,19 @@ backend/uploads/
 backend/outputs/
 backend/data/
 
+# 含登录会话的调试截图，绝不入库
+data/debug_screenshots/
+
+# PyInstaller 构建产物
+backend/luffy/build/
+
+# JWT 签名密钥（持久化文件） — 永不入库
+backend/.secret_key
+.secret_key
+
+# Agent 本地 token 缓存
+.luffy_token.json
+
 # ── IDE ──
 .vscode/
 .idea/

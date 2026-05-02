@@ -106,7 +106,8 @@ async def http_request(method: str, path: str, body: dict | None = None) -> dict
 
 
 def generate_code(length: int = 6) -> str:
-    return "".join(random.choices(string.digits, k=length))
+    # 用 secrets 而非 random，防止可预测的配对码
+    return "".join(secrets.choice(string.digits) for _ in range(length))
 
 
 def generate_agent_id() -> str:
@@ -375,6 +376,106 @@ async def rpc_logout(params: dict) -> dict:
         return {"ok": False, "error": str(e)}
 
 
+async def rpc_publish_note(params: dict) -> dict:
+    """发布小红书笔记 — 完整在 agent 本地完成，包含图片裁切、EXIF 注入、Playwright 上传。
+
+    params:
+      title, content, tags(list), images(list of agent-local paths),
+      product_id (str/int, optional), product_name (str, optional), dry_run (bool)
+    """
+    title = params.get("title", "") or ""
+    content = params.get("content", "") or ""
+    tags = params.get("tags", []) or []
+    images = params.get("images", []) or []
+    product_id = params.get("product_id", "")
+    product_name = params.get("product_name", "")
+    dry_run = bool(params.get("dry_run", False))
+
+    if not images:
+        return {"success": False, "error": "缺少图片"}
+
+    # ── Agent 端路径白名单：images 必须落在 IMAGE_ROOT 或 BASE_DIR/data 子树内
+    try:
+        from config import IMAGE_ROOT
+    except ImportError:
+        try:
+            from luffy.config import IMAGE_ROOT
+        except ImportError:
+            IMAGE_ROOT = ""
+
+    allowed_roots = []
+    if IMAGE_ROOT:
+        allowed_roots.append(os.path.realpath(IMAGE_ROOT) + os.sep)
+    allowed_roots.append(os.path.realpath(os.path.join(BASE_DIR, "data")) + os.sep)
+    allowed_roots.append(os.path.realpath(os.path.join(BASE_DIR, "..", "data")) + os.sep)
+
+    safe_images = []
+    for p in images:
+        try:
+            real = os.path.realpath(p)
+        except Exception:
+            continue
+        if not any(real.startswith(root) for root in allowed_roots):
+            logger.warning(f"[publish_note] 拒绝白名单外的图片路径: {real}")
+            continue
+        if not os.path.isfile(real):
+            continue
+        safe_images.append(real)
+
+    if not safe_images:
+        return {"success": False, "error": "所有图片路径都不在允许目录或不存在"}
+
+    # ── 1) 图片裁切到 3:4
+    task_dir = os.path.join(BASE_DIR, "data", "note_tasks", str(int(time.time())))
+    os.makedirs(task_dir, exist_ok=True)
+
+    try:
+        from ai.image_utils import crop_to_3x4
+    except ImportError:
+        from luffy.ai.image_utils import crop_to_3x4
+
+    processed = []
+    for img in safe_images[:10]:  # 单次最多 10 张
+        try:
+            dst = os.path.join(task_dir, os.path.basename(img))
+            cropped = crop_to_3x4(img, dst)
+            processed.append(cropped)
+        except Exception as e:
+            logger.warning(f"[publish_note] crop 失败 {img}: {e}，使用原图")
+            processed.append(img)
+
+    # ── 2) EXIF 注入（失败不阻塞）
+    try:
+        try:
+            from anti_detect.exif import inject_exif_batch
+        except ImportError:
+            from luffy.anti_detect.exif import inject_exif_batch
+        inject_exif_batch(processed)
+    except Exception as e:
+        logger.warning(f"[publish_note] EXIF 注入失败: {e}")
+
+    # ── 3) Playwright 发布
+    try:
+        from uploader.xhs_note_publisher import publish_note
+    except ImportError:
+        from luffy.uploader.xhs_note_publisher import publish_note
+
+    try:
+        result = await publish_note(
+            title=title,
+            content=content,
+            tags=tags,
+            images=processed,
+            product_id=str(product_id) if product_id else None,
+            product_name=product_name or None,
+            dry_run=dry_run,
+        )
+        return result
+    except Exception as e:
+        logger.exception("[publish_note] 发布异常")
+        return {"success": False, "error": str(e)[:500]}
+
+
 async def rpc_tracking_export(params: dict) -> dict:
     """导出抖店物流单号（基于 txt1.py 逻辑），结果写入桌面历史文件"""
     from playwright.async_api import async_playwright, TimeoutError as PlaywrightTimeoutError
@@ -551,6 +652,7 @@ RPC_METHODS: dict[str, callable] = {
     "get_login_status": rpc_get_login_status,
     "tracking_export": rpc_tracking_export,
     "logout": rpc_logout,
+    "publish_note": rpc_publish_note,
 }
 
 

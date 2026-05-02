@@ -45,7 +45,8 @@ if not defined MEI_DIR (
 )
 
 echo [信息] 注入模块到 !MEI_DIR! ...
-for %%M in (login crawler uploader utils) do (
+rem ai/ anti_detect/ 是笔记发布用的（rpc_publish_note 依赖）
+for %%M in (login crawler uploader utils ai anti_detect) do (
     if exist "%LUFFY_DIR%%%M" if not exist "!MEI_DIR!\%%M" (
         mklink /J "!MEI_DIR!\%%M" "%LUFFY_DIR%%%M" >nul 2>&1
         if errorlevel 1 (

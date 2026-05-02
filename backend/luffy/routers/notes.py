@@ -26,6 +26,31 @@ router = APIRouter(tags=["notes"])
 
 RESULTS_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), "data", "results")
 
+# 路径在 agent 那边（云端不一定有这些文件），云端只做基础合法性校验：
+#   - 必须是字符串
+#   - 长度合理
+#   - 没有 NULL 字节（防止穿越攻击 + path injection）
+#   - 没有 \r/\n 等控制字符
+# 真正的白名单（IMAGE_ROOT/data 子树）由 agent 端在 rpc_publish_note 内执行
+MAX_IMAGE_PATH_LEN = 1024
+MAX_IMAGES_PER_NOTE = 10
+
+
+def _sanitize_image_paths(paths: list[str]) -> list[str]:
+    """云端弱校验：合法性 + 长度 + 数量上限。真正的白名单在 agent 端做。"""
+    if not paths:
+        return []
+    safe = []
+    for p in paths[:MAX_IMAGES_PER_NOTE]:
+        if not isinstance(p, str):
+            continue
+        if len(p) == 0 or len(p) > MAX_IMAGE_PATH_LEN:
+            continue
+        if "\x00" in p or "\r" in p or "\n" in p:
+            continue
+        safe.append(p.strip())
+    return safe
+
 
 class PublishNoteRequest(BaseModel):
     product_id: int = None  # 从已有商品数据创建笔记
@@ -66,6 +91,9 @@ async def create_note_publish(
         if product.user_id != user.id:
             raise HTTPException(403, "无权访问该商品")
 
+    # 路径在 agent 端，云端只做基础合法性校验
+    safe_images = _sanitize_image_paths(body.images or [])
+
     # 在后台线程执行
     from luffy.services.note_pipeline import execute_note_task_background
     execute_note_task_background(
@@ -75,7 +103,7 @@ async def create_note_publish(
         title=body.title,
         content=body.content,
         tags=body.tags,
-        images=body.images,
+        images=safe_images,
         product_name=body.product_name,
         dry_run=body.dry_run,
     )
@@ -89,11 +117,14 @@ async def create_note_publish(
 
 @router.get("/status/{task_id}")
 async def get_note_status(task_id: str, user: User = Depends(get_current_user)):
-    """查询笔记发布状态。"""
-    from luffy.services.note_pipeline import get_task_status
+    """查询笔记发布状态（仅本人任务）。"""
+    from luffy.services.note_pipeline import get_task_status, get_task_owner
     status = get_task_status(task_id)
     if not status:
         raise HTTPException(404, "任务不存在")
+    owner = get_task_owner(task_id)
+    if owner is not None and owner != user.id:
+        raise HTTPException(404, "任务不存在")  # 不暴露存在性
     return status
 
 
@@ -102,17 +133,21 @@ async def get_note_history(
     user: User = Depends(get_current_user),
     limit: int = Query(20, ge=1, le=100),
 ):
-    """获取笔记发布历史（从 data/results/ 读取 JSON 结果文件）。"""
+    """获取笔记发布历史（仅当前用户）。结果存储路径：data/results/user_<id>/result_*.json"""
     history = []
-    if os.path.isdir(RESULTS_DIR):
+    user_dir = os.path.join(RESULTS_DIR, f"user_{user.id}")
+    if os.path.isdir(user_dir):
         files = sorted(
-            [f for f in os.listdir(RESULTS_DIR) if f.startswith("result_") and f.endswith(".json")],
+            [f for f in os.listdir(user_dir) if f.startswith("result_") and f.endswith(".json")],
             reverse=True,
         )[:limit]
         for fname in files:
             try:
-                with open(os.path.join(RESULTS_DIR, fname), encoding="utf-8") as f:
+                with open(os.path.join(user_dir, fname), encoding="utf-8") as f:
                     data = json.load(f)
+                # 双重校验：文件中 user_id 必须与当前用户一致
+                if data.get("user_id") not in (None, user.id):
+                    continue
                 history.append({
                     "task_id": data.get("task_id", ""),
                     "success": data.get("success", False),

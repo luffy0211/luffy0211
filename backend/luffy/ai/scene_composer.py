@@ -12,7 +12,10 @@ import logging
 import os
 import random
 
-from luffy.ai.api_client import API_KEY, BASE_URL
+try:
+    from luffy.ai.api_client import API_KEY, BASE_URL
+except ImportError:
+    from ai.api_client import API_KEY, BASE_URL
 
 logger = logging.getLogger("ai.scene_composer")
 

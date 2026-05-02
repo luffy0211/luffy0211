@@ -12,9 +12,14 @@ import random
 
 from playwright.async_api import Page
 
-from luffy.anti_detect.human_input import (
-    human_scroll, human_click, human_browse_behavior, random_delay, rand_int,
-)
+try:
+    from luffy.anti_detect.human_input import (
+        human_scroll, human_click, human_browse_behavior, random_delay, rand_int,
+    )
+except ImportError:
+    from anti_detect.human_input import (
+        human_scroll, human_click, human_browse_behavior, random_delay, rand_int,
+    )
 
 logger = logging.getLogger("anti_detect.warmup")
 

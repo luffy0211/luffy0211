@@ -17,6 +17,12 @@ class DevicePair(Base):
     user_id: Mapped[Optional[int]] = mapped_column(ForeignKey("luffy_users.id"), nullable=True, index=True)
     bound: Mapped[bool] = mapped_column(Boolean, default=False)
     bound_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    # code 有效期；过期后 claim/pair-status 拒绝
+    code_expires_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    # token 是否已被 agent 取过；取过一次后置 True，再查 pair-status 不再返回 token
+    token_consumed: Mapped[bool] = mapped_column(Boolean, default=False)
+    # claim 失败次数，达到阈值后该 code 作废
+    claim_attempts: Mapped[int] = mapped_column(Integer, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
 
 
@@ -103,6 +109,8 @@ class User(Base):
     failed_login_attempts: Mapped[int] = mapped_column(Integer, default=0)
     locked_until: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
     last_failed_attempt: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    # 验证码（注册/找回密码）输错计数，达 5 次 code 作废
+    verification_failed: Mapped[int] = mapped_column(Integer, default=0)
     role: Mapped[str] = mapped_column(String(20), default="user")  # admin / user
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)

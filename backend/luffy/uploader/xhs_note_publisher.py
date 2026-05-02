@@ -24,19 +24,29 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from playwright.async_api import Page
 
-from luffy.anti_detect.human_input import (
-    human_type, human_click, human_browse_behavior, random_delay, rand_int,
-)
-from luffy.anti_detect.warmup import warmup_session
-from luffy.utils.browser import launch_browser, create_context
-from luffy.utils.logger import setup_logger
+# 双路径 import：源码下走 luffy.* 命名空间，agent 打包后走扁平结构
+try:
+    from luffy.anti_detect.human_input import (
+        human_type, human_click, human_browse_behavior, random_delay, rand_int,
+    )
+    from luffy.anti_detect.warmup import warmup_session
+    from luffy.utils.browser import launch_browser, create_context
+    from luffy.utils.logger import setup_logger
+except ImportError:
+    from anti_detect.human_input import (
+        human_type, human_click, human_browse_behavior, random_delay, rand_int,
+    )
+    from anti_detect.warmup import warmup_session
+    from utils.browser import launch_browser, create_context
+    from utils.logger import setup_logger
 
 logger = setup_logger("xhs_note_publisher")
 
 PUBLISH_URL = "https://creator.xiaohongshu.com/publish/publish"
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 DEFAULT_STATE = os.path.join(ROOT, "luffy", "state", "xhs_note_state.json")
-DEBUG_DIR = os.path.join(ROOT, "data", "results")
+# 截图含登录会话，必须放在 results 之外，且加入 .gitignore
+DEBUG_DIR = os.path.join(ROOT, "data", "debug_screenshots")
 
 
 async def _attach_product(page: Page, product_id: str = None, product_name: str = None) -> bool:

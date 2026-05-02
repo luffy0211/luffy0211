@@ -12,11 +12,17 @@ import re
 
 logger = logging.getLogger("ai.api_client")
 
-# 从环境变量加载
+# 从环境变量加载 — 不再为 BASE_URL 提供默认值，必须显式配置目标 endpoint
 API_KEY = os.environ.get("SILICONFLOW_API_KEY", "")
-BASE_URL = os.environ.get("SILICONFLOW_BASE_URL", "https://new.apipudding.com/v1")
-CHAT_MODEL = os.environ.get("DEEPSEEK_MODEL", "[官逆C]Nano banana pro(大香蕉)")
-VISION_MODEL = os.environ.get("VISION_MODEL", "[官逆C]Nano banana pro(大香蕉)")
+BASE_URL = os.environ.get("SILICONFLOW_BASE_URL", "").rstrip("/")
+CHAT_MODEL = os.environ.get("DEEPSEEK_MODEL", "")
+VISION_MODEL = os.environ.get("VISION_MODEL", "")
+
+
+def _check_config():
+    _check_config()
+    if not BASE_URL:
+        raise RuntimeError("SILICONFLOW_BASE_URL 未设置 — 请在环境变量中配置 AI endpoint")
 
 
 async def chat(
@@ -35,8 +41,7 @@ async def chat(
     Returns:
         模型回复文本
     """
-    if not API_KEY:
-        raise RuntimeError("SILICONFLOW_API_KEY 未设置")
+    _check_config()
 
     import urllib.request
 
@@ -89,8 +94,7 @@ async def chat_vision(
     Returns:
         模型回复文本
     """
-    if not API_KEY:
-        raise RuntimeError("SILICONFLOW_API_KEY 未设置")
+    _check_config()
 
     import urllib.request
 

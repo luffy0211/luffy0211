@@ -37,10 +37,23 @@ async def _migrate_db():
             ("failed_login_attempts", "INTEGER DEFAULT 0"),
             ("locked_until", "TIMESTAMP"),
             ("last_failed_attempt", "TIMESTAMP"),
+            ("verification_failed", "INTEGER DEFAULT 0"),
         ]
         for col_name, col_type in user_new_cols:
             if col_name not in user_cols:
                 await conn.execute(text(f"ALTER TABLE luffy_users ADD COLUMN {col_name} {col_type}"))
+
+        # device_pairs 新增列：code 过期 / token 一次性消费 / claim 失败计数
+        result = await conn.execute(text("PRAGMA table_info(device_pairs)"))
+        dp_cols = [row[1] for row in result.fetchall()]
+        dp_new_cols = [
+            ("code_expires_at", "TIMESTAMP"),
+            ("token_consumed", "INTEGER DEFAULT 0"),
+            ("claim_attempts", "INTEGER DEFAULT 0"),
+        ]
+        for col_name, col_type in dp_new_cols:
+            if col_name not in dp_cols:
+                await conn.execute(text(f"ALTER TABLE device_pairs ADD COLUMN {col_name} {col_type}"))
 
     async with async_session() as session:
         r = await session.execute(select(User).where(User.role == "admin").order_by(User.id).limit(1))

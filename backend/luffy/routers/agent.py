@@ -12,27 +12,30 @@ import os
 import asyncio
 import json
 
-from fastapi import APIRouter, WebSocket, WebSocketDisconnect, status, Request
+from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect, status, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 
 from luffy.agent_registry import agent_registry
+from luffy.models import User
+from luffy.routers.auth import get_current_user, _verify_token
 
 logger = logging.getLogger("luffy.agent_ws")
 
 router = APIRouter()
 
-HARDCODED_TOKEN = os.environ.get("LUFFY_AGENT_TOKEN", "dev-luffy-agent-token")
+# 仅当 LUFFY_AGENT_TOKEN 显式设置时才启用 fallback；空值表示禁用所有硬编码 token。
+HARDCODED_TOKEN = os.environ.get("LUFFY_AGENT_TOKEN", "").strip() or None
 
 
 async def _resolve_agent(token: str) -> tuple[str | None, int | None]:
     """
     返回 (agent_id, user_id)；无效 token 返回 (None, None)。
-    优先查 DevicePair DB，找不到时 fallback 到硬编码 token。
+    标准路径：DB 查 DevicePair。
+    可选 fallback：仅当显式设置 LUFFY_AGENT_TOKEN 环境变量时，匹配该 token → agent_id="default"。
     """
     if not token:
         return None, None
 
-    # Phase 2: DB lookup
     try:
         from luffy.database import async_session
         from luffy.models import DevicePair
@@ -47,32 +50,54 @@ async def _resolve_agent(token: str) -> tuple[str | None, int | None]:
     except Exception:
         logger.exception("DB token lookup failed")
 
-    # Phase 1 fallback
-    if token == HARDCODED_TOKEN:
+    if HARDCODED_TOKEN and token == HARDCODED_TOKEN:
         return "default", None
 
     return None, None
 
 
 @router.get("/status")
-async def agent_status():
-    """前端轮询：是否有任意已连接的 agent（多设备时返回数量）。"""
-    count = agent_registry.count()
-    connected = count > 0
+async def agent_status(user: User = Depends(get_current_user)):
+    """前端轮询：当前用户名下已连接的 agent 数量。"""
+    user_agent_ids = [
+        agent_id for agent_id, conn in agent_registry._agents.items()
+        if conn.user_id == user.id
+    ]
     return JSONResponse({
-        "connected": connected,
-        "count": count,
-        "agent_ids": agent_registry.agent_ids(),
+        "connected": len(user_agent_ids) > 0,
+        "count": len(user_agent_ids),
+        "agent_ids": user_agent_ids,
     })
 
 
+def _resolve_user_id_from_query_token(token: str) -> int | None:
+    """SSE 不支持自定义 header，只能从查询参数取 access_token。"""
+    if not token:
+        return None
+    payload = _verify_token(token)
+    if not payload or payload.get("type") != "access":
+        return None
+    try:
+        return int(payload["sub"])
+    except (KeyError, ValueError, TypeError):
+        return None
+
+
 @router.get("/events")
-async def agent_events(request: Request):
-    """SSE：前端订阅 agent 推送的任务进度事件。"""
+async def agent_events(request: Request, token: str = ""):
+    """SSE：前端订阅 agent 推送的任务进度事件。
+
+    EventSource 不支持自定义 header，所以 token 从查询参数传：
+        new EventSource('/api/luffy/agent/events?token=' + accessToken)
+    """
+    user_id = _resolve_user_id_from_query_token(token)
+    if user_id is None:
+        raise HTTPException(401, "缺少或无效的 access_token")
+
     from luffy.agent_registry import subscribe_events, unsubscribe_events
 
     async def stream():
-        q = subscribe_events()
+        q = subscribe_events(user_id)
         try:
             yield "data: {\"kind\":\"connected\"}\n\n"
             while True:

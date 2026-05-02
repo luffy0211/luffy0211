@@ -1,16 +1,18 @@
 from typing import Optional
 from datetime import datetime
 from fastapi import APIRouter, Depends, Query, HTTPException
-from sqlalchemy import select, func, desc
+from sqlalchemy import select, func, desc, delete as sa_delete
 from sqlalchemy.ext.asyncio import AsyncSession
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from luffy.database import get_db
 from luffy.models import Product, User
 from luffy.routers.auth import get_current_user
 
+MAX_BATCH_DELETE = 500
+
 
 class BatchDeleteBody(BaseModel):
-    ids: list[int]
+    ids: list[int] = Field(max_length=MAX_BATCH_DELETE)
 
 router = APIRouter(dependencies=[Depends(get_current_user)])
 
@@ -102,11 +104,11 @@ async def batch_delete_products(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    deleted = 0
-    for pid in body.ids:
-        product = await db.get(Product, pid)
-        if product and product.user_id == user.id:
-            await db.delete(product)
-            deleted += 1
+    if not body.ids:
+        return {"message": "已删除 0 条"}
+    # 单次 SQL 删除自有商品；不再 N+1 查询
+    result = await db.execute(
+        sa_delete(Product).where(Product.id.in_(body.ids), Product.user_id == user.id)
+    )
     await db.commit()
-    return {"message": f"已删除 {deleted} 条"}
+    return {"message": f"已删除 {result.rowcount or 0} 条"}

@@ -9,7 +9,10 @@ from typing import Optional
 
 from playwright.async_api import async_playwright, Browser, BrowserContext, Page
 
-from luffy.utils.logger import setup_logger
+try:
+    from luffy.utils.logger import setup_logger
+except ImportError:
+    from utils.logger import setup_logger
 
 logger = setup_logger("browser")
 
@@ -48,7 +51,10 @@ async def launch_browser(
 ) -> Browser:
     """启动浏览器。channel 可选 'chrome', 'msedge', 'chromium'。"""
     if args is None:
-        from luffy.anti_detect.stealth import get_stealth_args
+        try:
+            from luffy.anti_detect.stealth import get_stealth_args
+        except ImportError:
+            from anti_detect.stealth import get_stealth_args
         args = get_stealth_args()
 
     browser = await playwright.chromium.launch(
@@ -89,7 +95,10 @@ async def create_context(
 
     # 设置 User-Agent
     if user_agent is None:
-        from luffy.anti_detect.fingerprint import build_user_agent
+        try:
+            from luffy.anti_detect.fingerprint import build_user_agent
+        except ImportError:
+            from anti_detect.fingerprint import build_user_agent
         user_agent = build_user_agent(browser=browser_type)
     kwargs["user_agent"] = user_agent
 
@@ -97,9 +106,13 @@ async def create_context(
 
     # 注入反检测脚本
     if stealth:
-        from luffy.anti_detect.fingerprint import get_latest_chrome_version
+        try:
+            from luffy.anti_detect.fingerprint import get_latest_chrome_version
+            from luffy.anti_detect.stealth import apply_stealth_scripts
+        except ImportError:
+            from anti_detect.fingerprint import get_latest_chrome_version
+            from anti_detect.stealth import apply_stealth_scripts
         chrome_version = get_latest_chrome_version()
-        from luffy.anti_detect.stealth import apply_stealth_scripts
         await apply_stealth_scripts(context, chrome_version, browser=browser_type)
         browser_name = "Edge" if browser_type == "edge" else "Chrome"
         logger.info(f"Stealth 反检测已注入 ({browser_name} {chrome_version})")
@@ -110,7 +123,10 @@ async def create_context(
 
 async def apply_stealth(page: Page):
     """为已存在的 page 应用反检测（在 add_init_script 不可用时使用）。"""
-    from luffy.anti_detect.stealth import apply_stealth_scripts
+    try:
+        from luffy.anti_detect.stealth import apply_stealth_scripts  # noqa: F401
+    except ImportError:
+        from anti_detect.stealth import apply_stealth_scripts  # noqa: F401
     # 对于已存在的 page，只能通过 add_init_script 对后续导航生效
     # 不过 page 级别的 stealth 可以通过 evaluate 立即应用部分脚本
     logger.warning("apply_stealth(page) 对已有 page 只能部分生效，建议在 context 级别注入")

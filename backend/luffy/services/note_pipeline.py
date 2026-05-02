@@ -25,10 +25,16 @@ REFS_DIR = os.path.join(ROOT_DIR, "data", "references")
 # ── 任务状态存储（内存）────────────────────────────────────────────────────
 
 _task_status: dict[str, dict] = {}
+# task_id → user_id 映射，用于 status/history 鉴权
+_task_owner: dict[str, int] = {}
 
 
 def get_task_status(task_id: str) -> dict | None:
     return _task_status.get(task_id)
+
+
+def get_task_owner(task_id: str) -> int | None:
+    return _task_owner.get(task_id)
 
 
 def execute_note_task_background(
@@ -79,24 +85,35 @@ async def run_note_pipeline(
     product_name: str = "",
     dry_run: bool = False,
 ):
-    """执行完整笔记发布 5 步 pipeline。"""
+    """执行笔记发布 pipeline — 云端做文案生成，实际发布委派给 agent。
+
+    步骤：
+      [1/3] 云端：准备数据 + 选图（按用户提交的图片或 product 主图路径，不验证文件存在性 — 文件在 agent 端）
+      [2/3] 云端：AI 生成标题/内容/标签（如未提供）
+      [3/3] Agent RPC：图片裁切 + EXIF 注入 + Playwright 发布
+    """
     tags = tags or []
     images = images or []
 
-    _task_status[task_id] = {"status": "running", "step": 0, "total": 5, "message": "准备中"}
+    _task_status[task_id] = {"status": "running", "step": 0, "total": 3, "message": "准备中"}
+    _task_owner[task_id] = user_id
 
-    task_dir = os.path.join(GEN_DIR, task_id)
-    os.makedirs(task_dir, exist_ok=True)
     os.makedirs(RESULTS_DIR, exist_ok=True)
+    user_results_dir = os.path.join(RESULTS_DIR, f"user_{user_id}")
+    os.makedirs(user_results_dir, exist_ok=True)
+    result_file = os.path.join(user_results_dir, f"result_{task_id}.json")
+
+    def _save_result(payload: dict):
+        with open(result_file, "w", encoding="utf-8") as f:
+            json.dump(payload, f, ensure_ascii=False, indent=2)
 
     try:
         # ══════════════════════════════════════════════════════════════════════
-        # [1/5] 准备数据
+        # [1/3] 准备数据 + 选图
         # ══════════════════════════════════════════════════════════════════════
-        _update_status(task_id, 1, 5, "准备商品数据")
+        _update_status(task_id, 1, 3, "准备商品数据")
 
         if product:
-            # 从 Product ORM 对象提取数据
             product_dict = {
                 "name": product.title or "",
                 "category": "童装",
@@ -108,132 +125,107 @@ async def run_note_pipeline(
                 "sizes": product.height or "",
             }
 
-            # 解析主图
+            # 主图路径直接传给 agent — 不验证 os.path.exists（云端不一定有这些文件）
             main_images = product.main_images or ""
             if main_images and not images:
-                images = [p.strip() for p in main_images.split(";") if p.strip() and os.path.exists(p.strip())]
+                images = [p.strip() for p in main_images.split(";") if p.strip()]
 
-            # 商品名用于挂链接
             if not product_name:
                 product_name = product.title or ""
-
         else:
             product_dict = {"name": title or "商品", "category": "童装", "price": ""}
 
         # ══════════════════════════════════════════════════════════════════════
-        # [2/5] AI 文案生成
+        # [2/3] AI 文案生成（云端做）
         # ══════════════════════════════════════════════════════════════════════
-        _update_status(task_id, 2, 5, "AI 生成种草文案...")
+        _update_status(task_id, 2, 3, "AI 生成种草文案...")
 
         if not title or not content:
             try:
                 from luffy.ai.note_copywriter import generate_note
-                from luffy.ai.image_utils import list_images as ai_list_images
-
-                supplier_images = []
-                if product and product.main_images:
-                    # 从主图路径提取目录
-                    first_path = (product.main_images or "").split(";")[0].strip()
-                    if first_path and os.path.exists(first_path):
-                        img_dir = os.path.dirname(first_path)
-                        supplier_images = ai_list_images(img_dir)[:3]
-
-                note = await generate_note(product_dict, supplier_images)
+                # 云端不做 vision（图片不在云端），只用文本字段
+                note = await generate_note(product_dict, [])
                 title = note["title"]
                 content = note["content"]
                 tags = note["tags"]
-
                 logger.info(f"[Pipeline] 标题: {title}")
-                logger.info(f"[Pipeline] 标签: {' '.join(tags)}")
             except Exception as e:
                 logger.error(f"[Pipeline] AI 文案生成失败: {e}，使用手动输入")
 
         # ══════════════════════════════════════════════════════════════════════
-        # [3/5] AI 图片生成（虚拟试穿 + 场景合成）
+        # [3/3] Agent RPC：图片处理 + Playwright 发布
         # ══════════════════════════════════════════════════════════════════════
-        _update_status(task_id, 3, 5, "AI 图片生成...")
+        _update_status(task_id, 3, 3, "委派 Agent 发布...")
 
-        generated_images = []
-        if images:
-            # 如果已有商品图片，直接使用（不需要 AI 生成）
-            generated_images = images
-            logger.info(f"[Pipeline] 使用现有图片 {len(images)} 张")
-        # Note: AI 图片生成（虚拟试穿+场景合成）需要额外的配置
-        # （模特底图、参考场景图等），暂时跳过，使用现有商品图片
-
-        # ══════════════════════════════════════════════════════════════════════
-        # [4/5] 图片后处理（裁切 + EXIF 注入）
-        # ══════════════════════════════════════════════════════════════════════
-        _update_status(task_id, 4, 5, "图片后处理...")
-
-        processed_images = []
-        for img_path in generated_images[:10]:  # 最多10张
-            try:
-                from luffy.ai.image_utils import crop_to_3x4
-                cropped = crop_to_3x4(img_path, os.path.join(task_dir, os.path.basename(img_path)))
-                processed_images.append(cropped)
-            except Exception as e:
-                logger.warning(f"[Pipeline] 裁切失败 {img_path}: {e}")
-                if os.path.exists(img_path):
-                    processed_images.append(img_path)
-
-        # EXIF 注入
-        if processed_images:
-            try:
-                from luffy.anti_detect.exif import inject_exif_batch
-                inject_exif_batch(processed_images)
-            except Exception as e:
-                logger.warning(f"[Pipeline] EXIF 注入失败: {e}")
-
-        # ══════════════════════════════════════════════════════════════════════
-        # [5/5] Playwright 反检测发布
-        # ══════════════════════════════════════════════════════════════════════
-        _update_status(task_id, 5, 5, "发布中...")
-
-        if not processed_images:
-            _update_status(task_id, 5, 5, "失败: 没有可用图片", "failed")
+        if not images:
+            _update_status(task_id, 3, 3, "失败: 没有图片", "failed")
+            _save_result({
+                "task_id": task_id, "user_id": user_id, "success": False,
+                "error": "没有图片可发布", "title": title, "content": content, "tags": tags,
+                "published_at": datetime.now().isoformat(),
+            })
             return
 
-        from luffy.uploader.xhs_note_publisher import publish_note
+        from luffy.agent_registry import agent_registry, AgentNotConnected, AgentCallError
 
-        result = await publish_note(
-            title=title,
-            content=content,
-            tags=tags,
-            images=processed_images,
-            product_name=product_name,
-            dry_run=dry_run,
-        )
-
-        # 保存结果
-        result_file = os.path.join(RESULTS_DIR, f"result_{task_id}.json")
-        with open(result_file, "w", encoding="utf-8") as f:
-            json.dump({
-                "task_id": task_id,
-                "success": result.get("success", False),
-                "title": title,
-                "content": content,
-                "tags": tags,
-                "images": processed_images,
-                "url": result.get("url", ""),
-                "error": result.get("error", ""),
+        try:
+            conn = agent_registry.get_any_for_user(user_id)
+        except AgentNotConnected:
+            msg = "本地代理未连接，请先下载并运行 luffy-agent.exe"
+            _update_status(task_id, 3, 3, f"失败: {msg}", "failed")
+            _save_result({
+                "task_id": task_id, "user_id": user_id, "success": False,
+                "error": msg, "title": title, "content": content, "tags": tags,
                 "published_at": datetime.now().isoformat(),
-            }, f, ensure_ascii=False, indent=2)
+            })
+            return
+
+        try:
+            result = await agent_registry.call(
+                conn.agent_id,
+                "publish_note",
+                {
+                    "title": title,
+                    "content": content,
+                    "tags": tags,
+                    "images": images,
+                    "product_name": product_name,
+                    "dry_run": dry_run,
+                },
+                timeout=600.0,
+            )
+        except AgentCallError as e:
+            result = {"success": False, "error": str(e)}
+        except Exception as e:
+            logger.exception("[Pipeline] agent.publish_note 调用失败")
+            result = {"success": False, "error": str(e)[:500]}
+
+        _save_result({
+            "task_id": task_id,
+            "user_id": user_id,
+            "success": bool(result.get("success", False)),
+            "title": title,
+            "content": content,
+            "tags": tags,
+            "images": images,
+            "url": result.get("url", ""),
+            "error": result.get("error", ""),
+            "published_at": datetime.now().isoformat(),
+        })
 
         if result.get("success"):
-            _update_status(task_id, 5, 5, "发布成功", "done")
+            _update_status(task_id, 3, 3, "发布成功", "done")
             logger.info(f"[Pipeline] 笔记发布成功: {result.get('url', '')}")
         else:
-            _update_status(task_id, 5, 5, f"发布失败: {result.get('error', '未知')}", "failed")
+            _update_status(task_id, 3, 3, f"发布失败: {result.get('error', '未知')}", "failed")
             logger.error(f"[Pipeline] 笔记发布失败: {result.get('error', '')}")
 
     except Exception as e:
         logger.exception(f"[Pipeline] 任务 {task_id} 异常")
-        _update_status(task_id, 0, 5, str(e)[:200], "failed")
-
-        result_file = os.path.join(RESULTS_DIR, f"result_{task_id}.json")
-        with open(result_file, "w", encoding="utf-8") as f:
-            json.dump({"task_id": task_id, "success": False, "error": str(e)}, f, ensure_ascii=False)
+        _update_status(task_id, 0, 3, str(e)[:200], "failed")
+        _save_result(
+            {"task_id": task_id, "user_id": user_id, "success": False, "error": str(e)[:500]}
+        )
 
 
 def _update_status(task_id: str, step: int, total: int, message: str, status: str = "running"):

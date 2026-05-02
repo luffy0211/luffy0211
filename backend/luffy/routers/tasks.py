@@ -5,12 +5,18 @@ from fastapi import APIRouter, Depends, Query, HTTPException
 from sqlalchemy import select, func, desc
 from sqlalchemy.orm import selectinload
 from sqlalchemy.ext.asyncio import AsyncSession
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from luffy.database import get_db
 from luffy.models import Task, TaskItem, Product, User
 from luffy.routers.auth import get_current_user
 
 router = APIRouter(dependencies=[Depends(get_current_user)])
+
+# 单次任务输入硬上限 — 防 DoS / 撑爆 SQLite
+MAX_URLS_PER_CRAWL = 200
+MAX_PRODUCTS_PER_UPLOAD = 200
+MAX_PLATFORMS_PER_UPLOAD = 10
+MAX_URL_LENGTH = 2000
 
 
 class TaskItemOut(BaseModel):
@@ -47,18 +53,18 @@ class TaskListOut(BaseModel):
 
 
 class CrawlTaskCreate(BaseModel):
-    urls: list[str]
-    source: str = ""  # 为空时根据 URL 自动识别平台
-    schedule_type: str = "immediate"
-    cron_expr: str = ""
+    urls: list[str] = Field(max_length=MAX_URLS_PER_CRAWL)
+    source: str = Field(default="", max_length=20)
+    schedule_type: str = Field(default="immediate", max_length=20)
+    cron_expr: str = Field(default="", max_length=100)
     scheduled_at: Optional[datetime] = None
 
 
 class UploadTaskCreate(BaseModel):
-    product_ids: list[int]
-    platforms: list[str]
-    schedule_type: str = "immediate"
-    cron_expr: str = ""
+    product_ids: list[int] = Field(max_length=MAX_PRODUCTS_PER_UPLOAD)
+    platforms: list[str] = Field(max_length=MAX_PLATFORMS_PER_UPLOAD)
+    schedule_type: str = Field(default="immediate", max_length=20)
+    cron_expr: str = Field(default="", max_length=100)
     scheduled_at: Optional[datetime] = None
 
 
@@ -148,6 +154,12 @@ async def get_task(task_id: int, db: AsyncSession = Depends(get_db), user: User 
 
 @router.post("/crawl", response_model=TaskOut)
 async def create_crawl_task(body: CrawlTaskCreate, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
+    # URL 单条长度防爆 + 调度类型白名单
+    if any(len(u) > MAX_URL_LENGTH for u in body.urls):
+        raise HTTPException(400, f"URL 长度超过 {MAX_URL_LENGTH} 字符")
+    if body.schedule_type not in ("immediate", "once", "cron"):
+        raise HTTPException(400, "schedule_type 非法")
+
     task = Task(
         user_id=user.id,
         type="crawl",
@@ -182,6 +194,8 @@ async def create_crawl_task(body: CrawlTaskCreate, db: AsyncSession = Depends(ge
 
 @router.post("/upload", response_model=TaskOut)
 async def create_upload_task(body: UploadTaskCreate, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
+    if body.schedule_type not in ("immediate", "once", "cron"):
+        raise HTTPException(400, "schedule_type 非法")
     # Validate all product_ids belong to the current user
     if body.product_ids:
         result = await db.execute(

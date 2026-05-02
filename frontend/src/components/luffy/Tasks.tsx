@@ -46,7 +46,9 @@ export default function Tasks() {
     let retries = 0;
 
     const connect = () => {
-      es = new EventSource(apiUrl('/api/luffy/agent/events'));
+      const t = typeof window !== 'undefined' ? localStorage.getItem('luffy_auth_token') : null;
+      if (!t) return;  // 未登录则不订阅
+      es = new EventSource(apiUrl(`/api/luffy/agent/events?token=${encodeURIComponent(t)}`));
       es.onmessage = (e) => {
         try {
           const payload = JSON.parse(e.data);

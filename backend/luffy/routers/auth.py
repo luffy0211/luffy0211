@@ -25,18 +25,39 @@ router = APIRouter()
 _SECRET_KEY_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), ".secret_key")
 _SECRET_KEY = os.environ.get("LUFFY_SECRET_KEY")
 
-if not _SECRET_KEY:
+
+def _read_key_file() -> str | None:
     try:
-        with open(_SECRET_KEY_FILE) as f:
-            _SECRET_KEY = f.read().strip()
+        st = os.stat(_SECRET_KEY_FILE)
     except FileNotFoundError:
-        pass
+        return None
+    if hasattr(os, "geteuid"):
+        if st.st_mode & 0o077:
+            print(f"[auth] WARN: {_SECRET_KEY_FILE} 权限过宽 (mode={oct(st.st_mode)}), 已修正为 0600")
+            try:
+                os.chmod(_SECRET_KEY_FILE, 0o600)
+            except Exception:
+                pass
+    with open(_SECRET_KEY_FILE) as f:
+        return f.read().strip() or None
+
+
+def _write_key_file(key: str) -> None:
+    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC
+    fd = os.open(_SECRET_KEY_FILE, flags, 0o600)
+    try:
+        os.write(fd, key.encode("ascii"))
+    finally:
+        os.close(fd)
+
+
+if not _SECRET_KEY:
+    _SECRET_KEY = _read_key_file()
 
 if not _SECRET_KEY:
     _SECRET_KEY = secrets.token_hex(32)
-    with open(_SECRET_KEY_FILE, "w") as f:
-        f.write(_SECRET_KEY)
-    print(f"[auth] 已生成持久化 SECRET_KEY → {_SECRET_KEY_FILE}")
+    _write_key_file(_SECRET_KEY)
+    print(f"[auth] 已生成持久化 SECRET_KEY → {_SECRET_KEY_FILE} (mode 0600)")
 
 SECRET_KEY = _SECRET_KEY
 JWT_ALGORITHM = "HS256"
@@ -47,6 +68,12 @@ CODE_TTL_MINUTES = 10
 RESEND_API_KEY = os.environ.get("RESEND_API_KEY", "")
 EMAIL_FROM = os.environ.get("EMAIL_FROM", "巨浪商品分发 <noreply@jvlangai.com>")
 
+# 阿里云 DirectMail SMTP（也可换其他 SMTP 服务）
+DM_SMTP_HOST = os.environ.get("DM_SMTP_HOST", "smtpdm.aliyun.com")
+DM_SMTP_PORT = int(os.environ.get("DM_SMTP_PORT", "465"))
+DM_SMTP_USER = os.environ.get("DM_SMTP_USER", "")
+DM_SMTP_PASS = os.environ.get("DM_SMTP_PASS", "")
+
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/luffy/auth/login", auto_error=False)
 
 LOCK_THRESHOLDS: list[tuple[int, int]] = [(5, 1), (10, 5), (15, 15), (20, 60)]
@@ -54,14 +81,15 @@ FAILED_ATTEMPT_WINDOW = 3600
 
 
 def _generate_code() -> str:
-    return "".join(random.choices(string.digits, k=6))
+    # 用 secrets 而非 random — 防止可预测的验证码
+    return "".join(secrets.choice(string.digits) for _ in range(6))
 
 
 def _send_email(to: str, subject: str, html: str) -> bool:
-    if not DM_SMTP_USER:
-        print(f"[auth] DirectMail SMTP not configured, skipping email")
-        return False
     try:
+        if not (DM_SMTP_USER and DM_SMTP_PASS and DM_SMTP_HOST):
+            print(f"[auth] SMTP not configured (DM_SMTP_USER/PASS/HOST), email skipped")
+            return False
         import smtplib
         from email.mime.text import MIMEText
 
@@ -240,6 +268,7 @@ async def register(request: Request, body: RegisterBody, db: AsyncSession = Depe
         password_hash=_hash_password(body.password),
         verification_code=code,
         verification_code_expires=code_expires,
+        verification_failed=0,
         role=role,
     )
     db.add(user)
@@ -263,8 +292,12 @@ async def register(request: Request, body: RegisterBody, db: AsyncSession = Depe
     return MessageOut(message="验证码已发送到您的邮箱，请查收")
 
 
+MAX_CODE_ATTEMPTS = 5
+
+
 @router.post("/verify-email", response_model=AuthOut)
-async def verify_email(body: VerifyEmailBody, db: AsyncSession = Depends(get_db)):
+@limiter.limit("10/hour")
+async def verify_email(request: Request, body: VerifyEmailBody, db: AsyncSession = Depends(get_db)):
     result = await db.execute(select(User).where(User.email == body.email))
     user = result.scalars().first()
     if not user:
@@ -272,14 +305,26 @@ async def verify_email(body: VerifyEmailBody, db: AsyncSession = Depends(get_db)
     if user.email_verified:
         raise HTTPException(400, "邮箱已验证，请直接登录")
 
-    if user.verification_code != body.code:
-        raise HTTPException(400, "验证码错误")
-    if not user.verification_code_expires or datetime.utcnow() > user.verification_code_expires:
+    if (user.verification_failed or 0) >= MAX_CODE_ATTEMPTS:
+        # 已超失败次数；强制作废现有 code
+        user.verification_code = None
+        user.verification_code_expires = None
+        await db.commit()
+        raise HTTPException(429, "验证码尝试过多，请点击「重新发送」")
+
+    if not user.verification_code or not user.verification_code_expires \
+            or datetime.utcnow() > user.verification_code_expires:
         raise HTTPException(400, "验证码已过期，请重新发送")
+
+    if not hmac.compare_digest(user.verification_code, body.code):
+        user.verification_failed = (user.verification_failed or 0) + 1
+        await db.commit()
+        raise HTTPException(400, "验证码错误")
 
     user.email_verified = True
     user.verification_code = None
     user.verification_code_expires = None
+    user.verification_failed = 0
     await db.commit()
     await db.refresh(user)
 
@@ -300,6 +345,7 @@ async def resend_code(request: Request, body: ResendCodeBody, db: AsyncSession =
     code = _generate_code()
     user.verification_code = code
     user.verification_code_expires = datetime.utcnow() + timedelta(minutes=CODE_TTL_MINUTES)
+    user.verification_failed = 0
     await db.commit()
 
     html = (
@@ -381,6 +427,7 @@ async def forgot_password(request: Request, body: ForgotPasswordBody, db: AsyncS
     code = _generate_code()
     user.verification_code = code
     user.verification_code_expires = datetime.utcnow() + timedelta(minutes=CODE_TTL_MINUTES)
+    user.verification_failed = 0
     await db.commit()
 
     html = (
@@ -414,14 +461,25 @@ async def reset_password(request: Request, body: ResetPasswordBody, db: AsyncSes
     if not user:
         raise HTTPException(404, "该邮箱未注册")
 
-    if user.verification_code != body.code:
-        raise HTTPException(400, "验证码错误")
-    if not user.verification_code_expires or datetime.utcnow() > user.verification_code_expires:
+    if (user.verification_failed or 0) >= MAX_CODE_ATTEMPTS:
+        user.verification_code = None
+        user.verification_code_expires = None
+        await db.commit()
+        raise HTTPException(429, "验证码尝试过多，请重新申请")
+
+    if not user.verification_code or not user.verification_code_expires \
+            or datetime.utcnow() > user.verification_code_expires:
         raise HTTPException(400, "验证码已过期，请重新申请")
+
+    if not hmac.compare_digest(user.verification_code, body.code):
+        user.verification_failed = (user.verification_failed or 0) + 1
+        await db.commit()
+        raise HTTPException(400, "验证码错误")
 
     user.password_hash = _hash_password(body.new_password)
     user.verification_code = None
     user.verification_code_expires = None
+    user.verification_failed = 0
     user.failed_login_attempts = 0
     user.locked_until = None
     user.last_failed_attempt = None

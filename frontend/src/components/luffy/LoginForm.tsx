@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { LogIn, UserPlus, Mail, ArrowLeft } from "lucide-react";
 import {
@@ -32,49 +32,26 @@ export function LoginForm({ onSuccess, redirectTo = "/luffy" }: Props) {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [codeSent, setCodeSent] = useState(false);
-  const [rememberPwd, setRememberPwd] = useState(false);
-  const [autoLogin, setAutoLogin] = useState(false);
-  const autoLoginTried = useRef(false);
+  const [rememberUser, setRememberUser] = useState(false);
 
   const clearError = () => setError("");
 
-  // 页面加载时恢复已保存的账号密码
+  // 页面加载时恢复用户名（不再恢复密码 — 密码绝不入 localStorage）
+  // 同时清理旧版本残留的明文密码字段（自愈）
   useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (localStorage.getItem("luffy_saved_pwd")) {
+      localStorage.removeItem("luffy_saved_pwd");
+    }
+    if (localStorage.getItem("luffy_auto_login")) {
+      localStorage.removeItem("luffy_auto_login");
+    }
     const savedUser = localStorage.getItem("luffy_saved_user");
-    const savedPwd = localStorage.getItem("luffy_saved_pwd");
-    const savedAuto = localStorage.getItem("luffy_auto_login");
-    if (savedUser && savedPwd) {
+    if (savedUser) {
       setUsername(savedUser);
-      try { setPassword(atob(savedPwd)); } catch { /* corrupt data */ }
-      setRememberPwd(true);
-      if (savedAuto === "1") setAutoLogin(true);
+      setRememberUser(true);
     }
   }, []);
-
-  // 自动登录
-  useEffect(() => {
-    if (!autoLogin || autoLoginTried.current || loading) return;
-    const savedUser = localStorage.getItem("luffy_saved_user");
-    const savedPwd = localStorage.getItem("luffy_saved_pwd");
-    if (!savedUser || !savedPwd) return;
-    let pwd = "";
-    try { pwd = atob(savedPwd); } catch { return; }
-    autoLoginTried.current = true;
-    const doAutoLogin = async () => {
-      setLoading(true);
-      try {
-        const { data } = await luffyLogin(savedUser, pwd);
-        setToken(data.access_token);
-        localStorage.setItem("luffy_refresh_token", data.refresh_token);
-        if (onSuccess) onSuccess(data.user);
-        else router.push(redirectTo);
-      } catch {
-        setLoading(false);
-        setError("自动登录失败，请手动登录");
-      }
-    };
-    doAutoLogin();
-  }, [autoLogin, loading, onSuccess, redirectTo, router]);
 
   const switchMode = (m: Mode) => {
     setMode(m);
@@ -94,15 +71,10 @@ export function LoginForm({ onSuccess, redirectTo = "/luffy" }: Props) {
       const { data } = await luffyLogin(username.trim(), password);
       setToken(data.access_token);
       localStorage.setItem("luffy_refresh_token", data.refresh_token);
-      if (rememberPwd) {
+      if (rememberUser) {
         localStorage.setItem("luffy_saved_user", username.trim());
-        localStorage.setItem("luffy_saved_pwd", btoa(password));
-        if (autoLogin) localStorage.setItem("luffy_auto_login", "1");
-        else localStorage.removeItem("luffy_auto_login");
       } else {
         localStorage.removeItem("luffy_saved_user");
-        localStorage.removeItem("luffy_saved_pwd");
-        localStorage.removeItem("luffy_auto_login");
       }
       if (onSuccess) onSuccess(data.user);
       else router.push(redirectTo);
@@ -380,26 +352,12 @@ export function LoginForm({ onSuccess, redirectTo = "/luffy" }: Props) {
           <label className="flex items-center gap-1.5 text-neutral-500 cursor-pointer">
             <input
               type="checkbox"
-              checked={rememberPwd}
-              onChange={(e) => {
-                setRememberPwd(e.target.checked);
-                if (!e.target.checked) setAutoLogin(false);
-              }}
+              checked={rememberUser}
+              onChange={(e) => setRememberUser(e.target.checked)}
               className="w-3.5 h-3.5 rounded accent-[#4158d0]"
             />
-            记住密码
+            记住用户名
           </label>
-          {rememberPwd && (
-            <label className="flex items-center gap-1.5 text-neutral-500 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={autoLogin}
-                onChange={(e) => setAutoLogin(e.target.checked)}
-                className="w-3.5 h-3.5 rounded accent-[#4158d0]"
-              />
-              自动登录
-            </label>
-          )}
         </div>
         <button type="submit" disabled={loading} className="dd-button w-full gap-2 disabled:opacity-50">
           {loading ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" /> : <LogIn className="w-4 h-4" />}

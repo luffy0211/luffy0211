@@ -45,7 +45,10 @@ async def apply_stealth_scripts(context, chrome_version: str = "136.0.7103.93", 
         seed: 指纹种子（仅 headless Chrome 需要，Edge 传 None）
         browser: "chrome" 或 "edge"
     """
-    from luffy.anti_detect.fingerprint import build_user_agent_data
+    try:
+        from luffy.anti_detect.fingerprint import build_user_agent_data
+    except ImportError:
+        from anti_detect.fingerprint import build_user_agent_data
 
     ua_data = build_user_agent_data(chrome_version, browser=browser)
 
@@ -439,7 +442,10 @@ async def apply_stealth_scripts(context, chrome_version: str = "136.0.7103.93", 
 
     # ── 25. Canvas / Audio 指纹防护 ───────────────────────────────────────────
     if seed:
-        from luffy.anti_detect.canvas_defense import apply_fingerprint_defense
+        try:
+            from luffy.anti_detect.canvas_defense import apply_fingerprint_defense
+        except ImportError:
+            from anti_detect.canvas_defense import apply_fingerprint_defense
         await apply_fingerprint_defense(context, seed)
 
     browser_name = "Edge" if browser == "edge" else "Chrome"
