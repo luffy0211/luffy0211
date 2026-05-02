@@ -1,0 +1,173 @@
+#!/usr/bin/env bash
+# pre-commit hook — ecom-image-optimizer 文件所有权 + 敏感文件防护
+# 一次性激活: git config core.hooksPath .githooks
+set -euo pipefail
+
+WHOAMI=$(git config user.name 2>/dev/null || echo "unknown")
+STAGED=$(git diff --cached --name-only --diff-filter=ACM)
+
+if [ -z "$STAGED" ]; then
+    exit 0
+fi
+
+# ═══════════════════════════════════════════
+# BLOCK: 敏感文件 — 坚决拦截
+# ═══════════════════════════════════════════
+BLOCKED=()
+for f in $STAGED; do
+    case "$f" in
+        .env|"backend/.env")
+            # 允许 .env.example
+            [[ "$f" == *.example ]] && continue
+            BLOCKED+=("$f")
+            ;;
+        "frontend/.env.local")
+            BLOCKED+=("$f")
+            ;;
+        *.db|*.db-journal|*.db-wal)
+            BLOCKED+=("$f")
+            ;;
+        "backend/luffy/state/"*)
+            BLOCKED+=("$f")
+            ;;
+        "backend/.secret_key"|".secret_key"|".luffy_token.json"|".luffy_token.json.bak")
+            BLOCKED+=("$f")
+            ;;
+    esac
+done
+
+if [ ${#BLOCKED[@]} -gt 0 ]; then
+    echo ""
+    echo "╔════════════════════════════════════════╗"
+    echo "║  BLOCKED: 敏感文件禁止提交              ║"
+    echo "╚════════════════════════════════════════╝"
+    for f in "${BLOCKED[@]}"; do
+        echo "  ✗ $f"
+    done
+    echo ""
+    echo "  这些文件含密钥或本地状态，不能入库。"
+    echo "  取消暂存: git reset HEAD <file>"
+    echo "  如确需提交（仅限 .env.example），用:"
+    echo "  git commit --no-verify"
+    echo ""
+    exit 1
+fi
+
+# ═══════════════════════════════════════════
+# 文件所有权映射
+# ═══════════════════════════════════════════
+
+# 共享文件 — 改前要通知对方
+SHARED=(
+    "backend/luffy/config.py"
+    "backend/luffy/services/crawler_service.py"
+    "backend/luffy/utils/browser.py"
+)
+
+# 各人专属域的模式
+EU55_PATTERNS=(
+    "frontend/src/"
+    "frontend/package.json" "frontend/package-lock.json" "frontend/tsconfig"
+    "frontend/next.config." "frontend/postcss.config." "frontend/components.json"
+    "frontend/eslint.config." "frontend/vitest.config."
+    "backend/main.py"
+    "backend/luffy/router.py"
+    "backend/luffy/routers/"
+    "backend/luffy/agent_registry.py"
+    "backend/luffy/models.py"
+    "backend/luffy/database.py"
+    "backend/luffy/limiter.py"
+    "backend/luffy/ai/"
+    "backend/luffy/services/task_executor.py"
+    "backend/luffy/services/scheduler_service.py"
+    "backend/luffy/services/uploader_service.py"
+    "backend/luffy/services/note_pipeline.py"
+    "backend/luffy/utils/image.py"
+    "backend/luffy/utils/excel.py"
+    "backend/luffy/utils/logger.py"
+    "skills/"
+    ".github/"
+    "docs/"
+)
+
+LUFFY_PATTERNS=(
+    "backend/luffy/crawler/"
+    "backend/luffy/uploader/"
+    "backend/luffy/login/"
+    "backend/luffy/agent_main.py"
+)
+
+# ═══════════════════════════════════════════
+# 检查每个暂存文件
+# ═══════════════════════════════════════════
+CROSS_EDITS=()
+SHARED_EDITS=()
+
+for f in $STAGED; do
+    # 检查是否共享文件
+    for sp in "${SHARED[@]}"; do
+        if [[ "$f" == *"$sp" ]]; then
+            SHARED_EDITS+=("$f")
+            continue 2
+        fi
+    done
+
+    # 确定文件属于谁
+    owner="unknown"
+    for pat in "${EU55_PATTERNS[@]}"; do
+        if [[ "$f" == *"$pat"* ]]; then
+            owner="2EU55"
+            break
+        fi
+    done
+
+    if [ "$owner" = "unknown" ]; then
+        for pat in "${LUFFY_PATTERNS[@]}"; do
+            if [[ "$f" == *"$pat"* ]]; then
+                owner="luffy0211"
+                break
+            fi
+        done
+    fi
+
+    # 跨边界检测
+    if [ "$owner" = "2EU55" ] && [ "$WHOAMI" = "luffy0211" ]; then
+        CROSS_EDITS+=("$f (属于 2EU55)")
+    elif [ "$owner" = "luffy0211" ] && [ "$WHOAMI" = "2EU55" ]; then
+        CROSS_EDITS+=("$f (属于 luffy0211)")
+    fi
+done
+
+# ═══════════════════════════════════════════
+# 报告
+# ═══════════════════════════════════════════
+if [ ${#SHARED_EDITS[@]} -gt 0 ]; then
+    echo ""
+    echo "────────────────────────────────────────"
+    echo "  提醒: 共享文件已暂存"
+    echo "────────────────────────────────────────"
+    for f in "${SHARED_EDITS[@]}"; do
+        echo "  ⚠ $f"
+    done
+    echo ""
+    echo "  这些文件两人都会用到，确认已在群里通知对方。"
+    echo "────────────────────────────────────────"
+    echo ""
+fi
+
+if [ ${#CROSS_EDITS[@]} -gt 0 ]; then
+    echo ""
+    echo "────────────────────────────────────────"
+    echo "  警告: 跨边界文件编辑"
+    echo "────────────────────────────────────────"
+    for w in "${CROSS_EDITS[@]}"; do
+        echo "  ⚡ $w"
+    done
+    echo ""
+    echo "  你在改对方域的文件。提交会继续，但请确认理由。"
+    echo "  如果不需要，取消暂存: git reset HEAD <file>"
+    echo "────────────────────────────────────────"
+    echo ""
+fi
+
+exit 0
