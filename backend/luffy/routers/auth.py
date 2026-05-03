@@ -65,14 +65,12 @@ TOKEN_TTL = 3600
 REFRESH_TTL = 86400 * 7
 CODE_TTL_MINUTES = 10
 
-RESEND_API_KEY = os.environ.get("RESEND_API_KEY", "")
-EMAIL_FROM = os.environ.get("EMAIL_FROM", "巨浪商品分发 <noreply@jvlangai.com>")
-
-# 阿里云 DirectMail SMTP（也可换其他 SMTP 服务）
+# ── 阿里云 DirectMail SMTP ──
 DM_SMTP_HOST = os.environ.get("DM_SMTP_HOST", "smtpdm.aliyun.com")
 DM_SMTP_PORT = int(os.environ.get("DM_SMTP_PORT", "465"))
 DM_SMTP_USER = os.environ.get("DM_SMTP_USER", "")
 DM_SMTP_PASS = os.environ.get("DM_SMTP_PASS", "")
+EMAIL_FROM = os.environ.get("EMAIL_FROM", DM_SMTP_USER if DM_SMTP_USER else "")
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/luffy/auth/login", auto_error=False)
 
@@ -83,51 +81,6 @@ FAILED_ATTEMPT_WINDOW = 3600
 def _generate_code() -> str:
     # 用 secrets 而非 random — 防止可预测的验证码
     return "".join(secrets.choice(string.digits) for _ in range(6))
-
-
-def _send_email_via_resend(to: str, subject: str, html: str) -> bool:
-    """通过 Resend API 发邮件。需要 RESEND_API_KEY + EMAIL_FROM。
-
-    Resend 走 Cloudflare，默认 Python-urllib UA 会被 bot fight 拒（CF 1010）。
-    必须显式带一个正常 UA。
-    """
-    if not RESEND_API_KEY:
-        return False
-    try:
-        import urllib.request
-        import urllib.error
-        import json as _json
-        body = _json.dumps({
-            "from": EMAIL_FROM,
-            "to": [to],
-            "subject": subject,
-            "html": html,
-        }).encode("utf-8")
-        req = urllib.request.Request(
-            "https://api.resend.com/emails",
-            data=body,
-            headers={
-                "Content-Type": "application/json",
-                "Authorization": f"Bearer {RESEND_API_KEY}",
-                "User-Agent": "luffy-distribution/1.0 (+https://jvlangai.com)",
-                "Accept": "application/json",
-            },
-        )
-        with urllib.request.urlopen(req, timeout=10) as resp:
-            if 200 <= resp.status < 300:
-                return True
-            print(f"[auth] Resend non-2xx: HTTP {resp.status}")
-            return False
-    except urllib.error.HTTPError as e:
-        try:
-            err_body = e.read().decode("utf-8", errors="replace")[:300]
-        except Exception:
-            err_body = ""
-        print(f"[auth] Resend HTTP {e.code}: {err_body}")
-        return False
-    except Exception as e:
-        print(f"[auth] Resend send failed: {type(e).__name__}: {e}")
-        return False
 
 
 def _send_email_via_smtp(to: str, subject: str, html: str) -> bool:
@@ -154,15 +107,15 @@ def _send_email_via_smtp(to: str, subject: str, html: str) -> bool:
 
 
 def _send_email(to: str, subject: str, html: str) -> bool:
-    """优先 SMTP（DirectMail），降级到 Resend API。两者都没配则跳过。"""
-    if DM_SMTP_USER and DM_SMTP_PASS:
-        if _send_email_via_smtp(to, subject, html):
-            return True
-    if RESEND_API_KEY:
-        if _send_email_via_resend(to, subject, html):
-            return True
-    print(f"[auth] 无可用邮件通道（SMTP / Resend 均未配置或都失败），to={to}")
-    return False
+    """通过阿里云 DirectMail SMTP 发邮件。"""
+    if not (DM_SMTP_USER and DM_SMTP_PASS):
+        print("[auth] DM_SMTP_USER / DM_SMTP_PASS 未配置，无法发送邮件")
+        return False
+    try:
+        return _send_email_via_smtp(to, subject, html)
+    except Exception as e:
+        print(f"[auth] SMTP send failed: {type(e).__name__}: {e}")
+        return False
 
 
 def _hash_password(password: str) -> str:
