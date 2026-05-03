@@ -68,6 +68,9 @@
 ## 保护文件（永不提交，也尽量不要手动改）
 `.env` `frontend/.env.local` `*.db` `backend/luffy/state/*.json` `backend/.secret_key` `.secret_key` `.luffy_token.json`
 
+## 高危区域（修改前必须确认生产环境配置）
+- `backend/luffy/routers/auth.py` — 注册/登录/邮件发送，改邮件通道必须同步更新 ECS 环境变量
+
 ## 合并冲突规则
 遇到冲突：不要盲选一边。两个改动都看一遍，能共存就都保留。不确定就问对方。
 

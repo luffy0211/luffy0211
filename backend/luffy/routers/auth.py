@@ -65,6 +65,11 @@ TOKEN_TTL = 3600
 REFRESH_TTL = 86400 * 7
 CODE_TTL_MINUTES = 10
 
+# ═══════════════════════════════════════════════════════════════
+# 邮件发送 — 阿里云 DirectMail SMTP
+# 生产环境依赖此配置，请勿修改邮件通道或降级策略。
+# 如需变更，确认 ECS /etc/luffy/luffy.env 同步更新。
+# ═══════════════════════════════════════════════════════════════
 # ── 阿里云 DirectMail SMTP ──
 DM_SMTP_HOST = os.environ.get("DM_SMTP_HOST", "smtpdm.aliyun.com")
 DM_SMTP_PORT = int(os.environ.get("DM_SMTP_PORT", "465"))
