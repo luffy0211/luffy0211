@@ -255,7 +255,7 @@ async def register(request: Request, body: RegisterBody, db: AsyncSession = Depe
         raise HTTPException(400, "密码至少8个字符")
 
     strength = zxcvbn(body.password)
-    if int(strength.score) < 3:
+    if int(strength.score) < 2:
         fb = strength.feedback
         warning = str(fb.warning) if fb.warning else ""
         suggestions = [str(s) for s in (fb.suggestions or [])]
@@ -468,7 +468,7 @@ async def reset_password(request: Request, body: ResetPasswordBody, db: AsyncSes
         raise HTTPException(400, "密码至少8个字符")
 
     strength = zxcvbn(body.new_password)
-    if int(strength.score) < 3:
+    if int(strength.score) < 2:
         raise HTTPException(400, "密码强度不足，请使用更强的密码")
 
     result = await db.execute(select(User).where(User.email == body.email))
