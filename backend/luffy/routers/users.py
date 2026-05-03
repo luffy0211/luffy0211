@@ -13,7 +13,7 @@ router = APIRouter()
 @router.get("", response_model=list[UserOut])
 async def list_users(user: User = Depends(get_current_admin), db: AsyncSession = Depends(get_db)):
     result = await db.execute(
-        select(User).where(User.email_verified == True).order_by(User.created_at)  # noqa: E712
+        select(User).order_by(User.created_at)
     )
     users = result.scalars().all()
     return [UserOut.model_validate(u) for u in users]
