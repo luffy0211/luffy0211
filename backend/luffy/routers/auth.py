@@ -82,8 +82,8 @@ FAILED_ATTEMPT_WINDOW = 3600
 
 
 def _generate_code() -> str:
-    # 用 secrets 而非 random — 防止可预测的验证码
-    return "".join(secrets.choice(string.digits) for _ in range(6))
+    # 去掉 0/1 避免和 O/l 混淆
+    return "".join(secrets.choice("23456789") for _ in range(6))
 
 
 def _send_email_via_smtp(to: str, subject: str, html: str) -> bool:
@@ -257,7 +257,7 @@ async def register(request: Request, body: RegisterBody, db: AsyncSession = Depe
     if not (has_letter and has_digit):
         raise HTTPException(400, "密码需要包含字母和数字")
 
-    # 检查是否已完成注册（User 表）
+    # 用户名/邮箱是否已完成注册（User 表）
     existing_user = (await db.execute(
         select(User).where(or_(User.username == body.username, User.email == body.email))
     )).scalars().first()
@@ -266,19 +266,37 @@ async def register(request: Request, body: RegisterBody, db: AsyncSession = Depe
             raise HTTPException(409, "用户名已存在")
         raise HTTPException(409, "邮箱已被注册")
 
-    # 检查是否有待验证记录
+    # 用户名是否已被其他待验证记录占用
+    pending_username = (await db.execute(
+        select(PendingRegistration).where(PendingRegistration.username == body.username)
+    )).scalars().first()
+    if pending_username and pending_username.email != body.email:
+        raise HTTPException(409, "用户名已被占用")
+
+    # 清理该邮箱的过期暂存（同邮箱过期后可重新注册）
+    now = datetime.utcnow()
+    old_pending = (await db.execute(
+        select(PendingRegistration).where(
+            PendingRegistration.email == body.email,
+            PendingRegistration.verification_code_expires < now,
+        )
+    )).scalars().all()
+    for op in old_pending:
+        await db.delete(op)
+
+    # 查找该邮箱的待验证记录
     pending = (await db.execute(
         select(PendingRegistration).where(PendingRegistration.email == body.email)
     )).scalars().first()
 
     code = _generate_code()
-    code_expires = datetime.utcnow() + timedelta(minutes=CODE_TTL_MINUTES)
+    code_expires = now + timedelta(minutes=CODE_TTL_MINUTES)
 
     if pending:
-        # 验证码未过期 → 不重发，提示去查邮箱
-        if pending.verification_code_expires and datetime.utcnow() < pending.verification_code_expires:
+        # 验证码未过期 → 不重发
+        if pending.verification_code_expires and now < pending.verification_code_expires:
             return MessageOut(message="验证码已发送，请查收邮箱")
-        # 验证码过期 → 刷新验证码
+        # 过期 → 刷新验证码
         pending.username = body.username
         pending.password_hash = _hash_password(body.password)
         pending.verification_code = code
@@ -324,7 +342,7 @@ async def verify_email(request: Request, body: VerifyEmailBody, db: AsyncSession
     )
     pending = result.scalars().first()
     if not pending:
-        raise HTTPException(404, "该邮箱未发起注册，请先注册")
+        raise HTTPException(400, "验证码错误或已过期")
 
     if (pending.verification_failed or 0) >= MAX_CODE_ATTEMPTS:
         pending.verification_code = None
@@ -370,7 +388,7 @@ async def resend_code(request: Request, body: ResendCodeBody, db: AsyncSession =
     )
     pending = result.scalars().first()
     if not pending:
-        raise HTTPException(404, "该邮箱未发起注册，请先注册")
+        return MessageOut(message="如果该邮箱已发起注册，新验证码已发送")
 
     code = _generate_code()
     pending.verification_code = code
