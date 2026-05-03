@@ -14,8 +14,6 @@ from passlib.hash import bcrypt
 from pydantic import BaseModel, EmailStr
 from sqlalchemy import select, or_
 from sqlalchemy.ext.asyncio import AsyncSession
-from zxcvbn_rs_py import zxcvbn
-
 from luffy.database import get_db
 from luffy.limiter import limiter
 from luffy.models import User
@@ -254,13 +252,11 @@ async def register(request: Request, body: RegisterBody, db: AsyncSession = Depe
     if len(body.password) < 8:
         raise HTTPException(400, "密码至少8个字符")
 
-    strength = zxcvbn(body.password)
-    if int(strength.score) < 2:
-        fb = strength.feedback
-        warning = str(fb.warning) if fb.warning else ""
-        suggestions = [str(s) for s in (fb.suggestions or [])]
-        hint = warning + ("; " + "; ".join(suggestions) if suggestions else "")
-        raise HTTPException(400, f"密码强度不足: {hint.strip() or '请使用更强的密码'}")
+    # 简单字符混合检查：至少包含字母和数字
+    has_letter = any(c.isalpha() for c in body.password)
+    has_digit = any(c.isdigit() for c in body.password)
+    if not (has_letter and has_digit):
+        raise HTTPException(400, "密码需要包含字母和数字")
 
     existing = (await db.execute(
         select(User).where(or_(User.username == body.username, User.email == body.email))
@@ -467,9 +463,10 @@ async def reset_password(request: Request, body: ResetPasswordBody, db: AsyncSes
     if len(body.new_password) < 8:
         raise HTTPException(400, "密码至少8个字符")
 
-    strength = zxcvbn(body.new_password)
-    if int(strength.score) < 2:
-        raise HTTPException(400, "密码强度不足，请使用更强的密码")
+    has_letter = any(c.isalpha() for c in body.new_password)
+    has_digit = any(c.isdigit() for c in body.new_password)
+    if not (has_letter and has_digit):
+        raise HTTPException(400, "密码需要包含字母和数字")
 
     result = await db.execute(select(User).where(User.email == body.email))
     user = result.scalars().first()
