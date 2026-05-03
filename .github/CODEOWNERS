@@ -1,0 +1,34 @@
+# CODEOWNERS — 文件所有权强制审查
+# 当 PR 涉及这些文件时，GitHub 自动要求指定的人 review
+
+# ── 2EU55: 前端、API、基础设施 ──
+frontend/                                          @2EU55
+backend/main.py                                    @2EU55
+backend/luffy/router.py                            @2EU55
+backend/luffy/routers/                             @2EU55
+backend/luffy/agent_registry.py                    @2EU55
+backend/luffy/models.py                            @2EU55
+backend/luffy/database.py                          @2EU55
+backend/luffy/limiter.py                           @2EU55
+backend/luffy/ai/                                  @2EU55
+backend/luffy/services/task_executor.py             @2EU55
+backend/luffy/services/scheduler_service.py         @2EU55
+backend/luffy/services/uploader_service.py          @2EU55
+backend/luffy/services/note_pipeline.py             @2EU55
+backend/luffy/utils/image.py                       @2EU55
+backend/luffy/utils/excel.py                       @2EU55
+backend/luffy/utils/logger.py                      @2EU55
+skills/                                            @2EU55
+.github/                                           @2EU55
+docs/                                              @2EU55
+
+# ── luffy0211: Playwright 自动化 ──
+backend/luffy/crawler/                             @luffy0211
+backend/luffy/uploader/                            @luffy0211
+backend/luffy/login/                               @luffy0211
+backend/luffy/agent_main.py                        @luffy0211
+
+# ── 共享文件（两人都必须 approve）──
+backend/luffy/config.py                            @2EU55 @luffy0211
+backend/luffy/services/crawler_service.py           @2EU55 @luffy0211
+backend/luffy/utils/browser.py                     @2EU55 @luffy0211

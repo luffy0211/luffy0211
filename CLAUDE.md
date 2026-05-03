@@ -1,3 +1,79 @@
+# ── 文件所有权：AI 必须在操作文件前遵守 ──
+
+## Step 1 — 确认身份
+每次会话开始时，用 `git config user.name` 确认你是谁。你的行为由你的身份决定。
+
+## Step 2 — 按身份遵守规则
+
+### 如果你是 2EU55：
+**你的专属域（自由编辑，不需协调）：**
+- `frontend/src/` 全部前端页面、组件、lib
+- `frontend/*.json` `frontend/*.mjs` `frontend/*.ts` 前端配置
+- `backend/main.py` FastAPI 入口
+- `backend/luffy/router.py` 路由注册
+- `backend/luffy/routers/` 全部 API 端点
+- `backend/luffy/agent_registry.py` 服务端 Agent WebSocket 管理
+- `backend/luffy/models.py` 数据库模型
+- `backend/luffy/database.py` 数据库引擎与迁移
+- `backend/luffy/limiter.py` 限流器
+- `backend/luffy/ai/` AI 模块
+- `backend/luffy/services/` 业务逻辑（**除 crawler_service.py 外**）
+- `backend/luffy/utils/image.py` `utils/excel.py` `utils/logger.py`
+- `skills/` 全部 skills
+- `.github/` `docs/` `README.md` `JOURNAL.md`
+
+**同事的域（不要修改，有问题让他改）：**
+- `backend/luffy/crawler/` Playwright 爬虫
+- `backend/luffy/uploader/` Playwright 上传器
+- `backend/luffy/login/` Playwright 登录流程
+- `backend/luffy/agent_main.py` 本地 Agent RPC 处理
+
+**共享文件（改之前必须在群里说一声）：**
+- `backend/luffy/config.py`
+- `backend/luffy/services/crawler_service.py`
+- `backend/luffy/utils/browser.py`
+
+### 如果你是 luffy0211：
+**你的专属域（自由编辑，不需协调）：**
+- `backend/luffy/crawler/` 全部爬虫
+- `backend/luffy/uploader/` 全部上传器
+- `backend/luffy/login/` 全部登录流程
+- `backend/luffy/agent_main.py` Agent 主程序
+
+**同事的域（不要修改，有问题让他改）：**
+- `frontend/src/` 全部前端
+- `frontend/*.json` `frontend/*.mjs` `frontend/*.ts`
+- `backend/main.py`
+- `backend/luffy/router.py`
+- `backend/luffy/routers/` 全部 API 端点
+- `backend/luffy/agent_registry.py`
+- `backend/luffy/models.py`
+- `backend/luffy/database.py`
+- `backend/luffy/limiter.py`
+- `backend/luffy/ai/`
+- `backend/luffy/services/`（**除 crawler_service.py 外，那个是共享的**）
+- `backend/luffy/utils/image.py` `utils/excel.py` `utils/logger.py`
+- `skills/` `.github/`
+
+**共享文件（改之前必须在群里说一声）：**
+- `backend/luffy/config.py`
+- `backend/luffy/services/crawler_service.py`
+- `backend/luffy/utils/browser.py`
+
+## Step 3 — 每次写文件前检查
+- 如果文件在你的专属域 → 直接改
+- 如果是共享文件 → 确认你已经通知了对方，然后改
+- 如果是同事的域 → **STOP。不要改。让同事处理。** 如果实在需要（紧急 bug），先在群里说明原因再改
+
+## 保护文件（永不提交，也尽量不要手动改）
+`.env` `frontend/.env.local` `*.db` `backend/luffy/state/*.json` `backend/.secret_key` `.secret_key` `.luffy_token.json`
+
+## 合并冲突规则
+遇到冲突：不要盲选一边。两个改动都看一遍，能共存就都保留。不确定就问对方。
+
+# ── END 文件所有权 ──
+
+
 # CLAUDE.md — ecom-image-optimizer (Luffy 商品分发)
 
 > 本仓库已聚焦为 Luffy 商品分发系统。图片/视频优化代码已迁至 `~/Desktop/ecom-image-tools/`。

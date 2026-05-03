@@ -8,6 +8,17 @@
 - **公网**: https://jvlangai.com
 - **服务器**: 47.118.16.115 (SSH key: `~/.ssh/ZS.pem`)
 
+## 文件所有权
+
+**详细的文件归属规则在 CLAUDE.md 里。Claude Code 每次启动都会读，AI 会自动遵守。**
+
+快速记忆：
+- **2EU55**：frontend/ + backend/luffy/routers/ + models.py + database.py + services/（除 crawler_service.py）
+- **luffy0211**：backend/luffy/crawler/ + uploader/ + login/ + agent_main.py
+- **共享文件（改前必须在群里说）**：config.py、crawler_service.py、utils/browser.py
+
+你也可以运行 pre-commit hook 检查是否越界：`git config core.hooksPath .githooks`
+
 ## 开发流程
 
 ### 每天开始前
@@ -15,6 +26,8 @@
 ```bash
 # 拉最新代码
 git pull origin master
+# 开分支隔离工作
+git checkout -b feat/your-change
 ```
 
 ### 改完代码后
@@ -24,13 +37,16 @@ git pull origin master
 git status
 git diff
 
-# 2. 提交
-git add -A
+# 2. 提交（指定文件，不要用 git add -A）
+git add <你改的具体文件>
 git commit -m "feat/fix/refactor: 简短描述"
 
-# 3. 先拉再推（防止冲突）
-git pull --rebase origin master
+# 3. 合并回 master 并推送
+git checkout master
+git pull origin master
+git merge feat/your-change
 git push origin master
+git branch -d feat/your-change
 ```
 
 ### 如果 git pull 冲突了
@@ -61,7 +77,7 @@ git status
 #    保留你想留的代码
 
 # 3. 改完后
-git add .
+git add <冲突文件>
 git commit -m "merge: 解决冲突，两人的改动都保留"
 git push origin master
 ```
@@ -72,15 +88,7 @@ git push origin master
 
 ### 第一招：各改各的目录（最管用）
 
-这个项目的目录本来就是按功能分的，一人一块地：
-
-| 你改这里 | 他改这里 | 互不影响 |
-|----------|----------|----------|
-| `backend/luffy/crawler/` | `backend/luffy/uploader/` | 爬虫和上架互不相关 |
-| `backend/luffy/routers/` | `frontend/src/` | 后端和前端的文件根本不在一起 |
-| `backend/luffy/login/weixin*` | `backend/luffy/login/taobao*` | 不同平台登录各自独立 |
-
-**开工前在群里说一句"我改 xxx 模块"，另一个人就不碰那里。**
+文件所有权在 CLAUDE.md 里有完整定义。原则：**开工前在群里说一句"我改 xxx 模块"，另一个人就不碰那里。**
 
 ### 第二招：开分支（标准做法）
 
@@ -89,10 +97,10 @@ git push origin master
 ```bash
 # 开工
 git pull origin master            # 拉最新
-git checkout -b feat/my-change    # 开分支，分支名用英文
+git checkout -b feat/my-change    # 开分支
 
 # 在分支上随便改、随便提交，不影响别人
-git add -A
+git add <你改的文件>
 git commit -m "feat: 做了xxx"
 
 # 做完了，合并回 master
@@ -165,7 +173,6 @@ ssh -i ~/.ssh/ZS.pem root@47.118.16.115
 # --- 在服务器上 ---
 cd /opt/ecom-image-optimizer
 tar -xzf /tmp/ecom-deploy.tar.gz --overwrite
-chown -R ecom:ecom /opt/ecom-image-optimizer/
 
 # 创建/更新数据库表
 cd backend
@@ -179,10 +186,10 @@ asyncio.run(main())
 "
 
 # 重启服务
-systemctl restart ecom-backend
+systemctl restart luffy-server
 
 # 检查
-curl -s http://127.0.0.1:8001/api/health
+curl -s http://127.0.0.1:8000/api/health
 # 应该返回 {"status":"ok","service":"luffy-distribution"}
 
 # 退出服务器
@@ -201,14 +208,14 @@ curl -s https://jvlangai.com/api/health
 3. **每次提交只改一个东西**：方便另一个人看懂
 4. **commit message 用中文**：简短说清楚改了什么
 5. **部署完要验证**：打开 https://jvlangai.com/luffy 看一眼
-6. **出问题了别慌**：服务器有备份，跑 `systemctl restart ecom-backend` 通常能恢复
+6. **出问题了别慌**：服务器有备份，跑 `systemctl restart luffy-server` 通常能恢复
 
 ## 快速排查
 
 | 问题 | 检查 |
 |------|------|
-| 网站打不开 | `ssh root@47.118.16.115 "systemctl is-active ecom-backend"` |
-| 502 错误 | `ssh root@47.118.16.115 "systemctl restart ecom-backend"` |
+| 网站打不开 | `ssh root@47.118.16.115 "systemctl is-active luffy-server"` |
+| 502 错误 | `ssh root@47.118.16.115 "systemctl restart luffy-server"` |
 | 前端显示不对 | 重新 `npm run build` 然后部署 |
 | 登录不了 | 检查数据库 `luffy_users` 表是否存在 |
 | Agent 连不上 | 确保 agent 的 `LUFFY_SERVER_URL=https://jvlangai.com` |
