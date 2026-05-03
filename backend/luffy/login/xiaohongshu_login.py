@@ -19,10 +19,8 @@ logger = logging.getLogger("xhs_login")
 
 async def login_and_save_state():
     """小红书商家后台登录并保存状态"""
-    
-    state_dir = "state"
-    os.makedirs(state_dir, exist_ok=True)
-    state_file = os.path.join(state_dir, "xiaohongshu_state.json")
+    state_file = config.XHS_STATE_FILE
+    os.makedirs(os.path.dirname(state_file), exist_ok=True)
     
     async with async_playwright() as p:
         browser = await p.chromium.launch(

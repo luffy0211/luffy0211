@@ -18,10 +18,8 @@ logger = logging.getLogger("doudian_login")
 
 async def login_and_save_state():
     """抖店商家后台扫码登录并保存状态"""
-    
-    state_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "state")
-    os.makedirs(state_dir, exist_ok=True)
-    state_file = os.path.join(state_dir, "doudian_state.json")
+    state_file = config.DOUDIAN_STATE_FILE
+    os.makedirs(os.path.dirname(state_file), exist_ok=True)
     
     async with async_playwright() as p:
         browser = await p.chromium.launch(

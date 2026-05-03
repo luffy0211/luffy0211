@@ -16,9 +16,9 @@ logger = logging.getLogger("qianniu_login")
 
 
 async def login_and_save_state():
-    state_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "state")
-    os.makedirs(state_dir, exist_ok=True)
-    state_file = os.path.join(state_dir, "qianniu_state.json")
+    import config
+    state_file = config.QIANNIU_STATE_FILE
+    os.makedirs(os.path.dirname(state_file), exist_ok=True)
     
     async with async_playwright() as p:
         browser = await p.chromium.launch(

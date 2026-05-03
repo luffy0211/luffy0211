@@ -1,9 +1,17 @@
 import os
+import sys
 from pathlib import Path
 
 # ==================== 路径配置 ====================
 DESKTOP_PATH = str(Path.home() / "Desktop")
-PROJECT_DIR = os.path.dirname(os.path.abspath(__file__))
+
+# PyInstaller 打包后 __file__ 指向临时解压目录，重启即丢失
+# agent 已通过 sys._MEIPASS 加载模块，此处用 exe 所在目录确保持久化
+if getattr(sys, "frozen", False):
+    _BASE = os.path.dirname(sys.executable)
+else:
+    _BASE = os.path.dirname(os.path.abspath(__file__))
+PROJECT_DIR = _BASE
 STATE_DIR = os.path.join(PROJECT_DIR, "state")
 
 # 状态文件
