@@ -96,6 +96,20 @@ class Platform(Base):
     last_login: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
 
 
+class PendingRegistration(Base):
+    """注册验证码确认前暂存；验证通过后才创建 User。"""
+    __tablename__ = "pending_registrations"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    username: Mapped[str] = mapped_column(String(100))
+    email: Mapped[str] = mapped_column(String(200), unique=True, index=True)
+    password_hash: Mapped[str] = mapped_column(String(200))
+    verification_code: Mapped[Optional[str]] = mapped_column(String(10), nullable=True)
+    verification_code_expires: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    verification_failed: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+
+
 class User(Base):
     __tablename__ = "luffy_users"
 

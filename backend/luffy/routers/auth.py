@@ -16,7 +16,7 @@ from sqlalchemy import select, or_
 from sqlalchemy.ext.asyncio import AsyncSession
 from luffy.database import get_db
 from luffy.limiter import limiter
-from luffy.models import User
+from luffy.models import User, PendingRegistration
 
 router = APIRouter()
 
@@ -252,37 +252,48 @@ async def register(request: Request, body: RegisterBody, db: AsyncSession = Depe
     if len(body.password) < 8:
         raise HTTPException(400, "密码至少8个字符")
 
-    # 简单字符混合检查：至少包含字母和数字
     has_letter = any(c.isalpha() for c in body.password)
     has_digit = any(c.isdigit() for c in body.password)
     if not (has_letter and has_digit):
         raise HTTPException(400, "密码需要包含字母和数字")
 
-    existing = (await db.execute(
+    # 检查是否已完成注册（User 表）
+    existing_user = (await db.execute(
         select(User).where(or_(User.username == body.username, User.email == body.email))
     )).scalars().first()
-    if existing:
-        if existing.username == body.username:
+    if existing_user:
+        if existing_user.username == body.username:
             raise HTTPException(409, "用户名已存在")
         raise HTTPException(409, "邮箱已被注册")
+
+    # 检查是否有待验证记录
+    pending = (await db.execute(
+        select(PendingRegistration).where(PendingRegistration.email == body.email)
+    )).scalars().first()
 
     code = _generate_code()
     code_expires = datetime.utcnow() + timedelta(minutes=CODE_TTL_MINUTES)
 
-    count_result = await db.execute(select(User))
-    is_first = count_result.scalars().first() is None
-    role = "admin" if is_first else "user"
+    if pending:
+        # 验证码未过期 → 不重发，提示去查邮箱
+        if pending.verification_code_expires and datetime.utcnow() < pending.verification_code_expires:
+            return MessageOut(message="验证码已发送，请查收邮箱")
+        # 验证码过期 → 刷新验证码
+        pending.username = body.username
+        pending.password_hash = _hash_password(body.password)
+        pending.verification_code = code
+        pending.verification_code_expires = code_expires
+        pending.verification_failed = 0
+    else:
+        pending = PendingRegistration(
+            username=body.username,
+            email=body.email,
+            password_hash=_hash_password(body.password),
+            verification_code=code,
+            verification_code_expires=code_expires,
+        )
+        db.add(pending)
 
-    user = User(
-        username=body.username,
-        email=body.email,
-        password_hash=_hash_password(body.password),
-        verification_code=code,
-        verification_code_expires=code_expires,
-        verification_failed=0,
-        role=role,
-    )
-    db.add(user)
     await db.commit()
 
     email_html = (
@@ -295,9 +306,7 @@ async def register(request: Request, body: RegisterBody, db: AsyncSession = Depe
         '<p style="color:#6b7280;font-size:14px">' + "10分钟内有效。如非本人操作请忽略。" + '</p>'
         '</div>'
     )
-    email_sent = _send_email(body.email, "验证码 - 巨浪商品分发", email_html)
-
-    if not email_sent:
+    if not _send_email(body.email, "验证码 - 巨浪商品分发", email_html):
         raise HTTPException(500, "邮件发送失败，请稍后重试")
 
     return MessageOut(message="验证码已发送到您的邮箱，请查收")
@@ -309,33 +318,43 @@ MAX_CODE_ATTEMPTS = 5
 @router.post("/verify-email", response_model=AuthOut)
 @limiter.limit("10/hour")
 async def verify_email(request: Request, body: VerifyEmailBody, db: AsyncSession = Depends(get_db)):
-    result = await db.execute(select(User).where(User.email == body.email))
-    user = result.scalars().first()
-    if not user:
-        raise HTTPException(404, "该邮箱未注册")
-    if user.email_verified:
-        raise HTTPException(400, "邮箱已验证，请直接登录")
+    # 先查待验证记录
+    result = await db.execute(
+        select(PendingRegistration).where(PendingRegistration.email == body.email)
+    )
+    pending = result.scalars().first()
+    if not pending:
+        raise HTTPException(404, "该邮箱未发起注册，请先注册")
 
-    if (user.verification_failed or 0) >= MAX_CODE_ATTEMPTS:
-        # 已超失败次数；强制作废现有 code
-        user.verification_code = None
-        user.verification_code_expires = None
+    if (pending.verification_failed or 0) >= MAX_CODE_ATTEMPTS:
+        pending.verification_code = None
+        pending.verification_code_expires = None
         await db.commit()
         raise HTTPException(429, "验证码尝试过多，请点击「重新发送」")
 
-    if not user.verification_code or not user.verification_code_expires \
-            or datetime.utcnow() > user.verification_code_expires:
+    if not pending.verification_code or not pending.verification_code_expires \
+            or datetime.utcnow() > pending.verification_code_expires:
         raise HTTPException(400, "验证码已过期，请重新发送")
 
-    if not hmac.compare_digest(user.verification_code, body.code):
-        user.verification_failed = (user.verification_failed or 0) + 1
+    if not hmac.compare_digest(pending.verification_code, body.code):
+        pending.verification_failed = (pending.verification_failed or 0) + 1
         await db.commit()
         raise HTTPException(400, "验证码错误")
 
-    user.email_verified = True
-    user.verification_code = None
-    user.verification_code_expires = None
-    user.verification_failed = 0
+    # 验证通过 → 创建正式用户
+    count_result = await db.execute(select(User))
+    is_first = count_result.scalars().first() is None
+    role = "admin" if is_first else "user"
+
+    user = User(
+        username=pending.username,
+        email=pending.email,
+        password_hash=pending.password_hash,
+        email_verified=True,
+        role=role,
+    )
+    db.add(user)
+    await db.delete(pending)
     await db.commit()
     await db.refresh(user)
 
@@ -346,17 +365,17 @@ async def verify_email(request: Request, body: VerifyEmailBody, db: AsyncSession
 @router.post("/resend-code", response_model=MessageOut)
 @limiter.limit("1/minute")
 async def resend_code(request: Request, body: ResendCodeBody, db: AsyncSession = Depends(get_db)):
-    result = await db.execute(select(User).where(User.email == body.email))
-    user = result.scalars().first()
-    if not user:
-        raise HTTPException(404, "该邮箱未注册")
-    if user.email_verified:
-        raise HTTPException(400, "邮箱已验证，请直接登录")
+    result = await db.execute(
+        select(PendingRegistration).where(PendingRegistration.email == body.email)
+    )
+    pending = result.scalars().first()
+    if not pending:
+        raise HTTPException(404, "该邮箱未发起注册，请先注册")
 
     code = _generate_code()
-    user.verification_code = code
-    user.verification_code_expires = datetime.utcnow() + timedelta(minutes=CODE_TTL_MINUTES)
-    user.verification_failed = 0
+    pending.verification_code = code
+    pending.verification_code_expires = datetime.utcnow() + timedelta(minutes=CODE_TTL_MINUTES)
+    pending.verification_failed = 0
     await db.commit()
 
     html = (
