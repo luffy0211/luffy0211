@@ -62,6 +62,9 @@ backend/.secret_key
 # Agent 本地 token 缓存
 .jvlang_token.json
 
+# 构建时生成，不跟踪
+backend/jvlang/version.py
+
 # ── IDE ──
 .vscode/
 .idea/

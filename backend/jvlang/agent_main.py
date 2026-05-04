@@ -19,6 +19,7 @@ import platform
 import random
 import secrets
 import string
+import subprocess
 import sys
 import time
 import traceback
@@ -27,6 +28,13 @@ from pathlib import Path
 # ---------- Windows 事件循环策略 ----------
 if sys.platform.startswith("win"):
     asyncio.set_event_loop_policy(asyncio.WindowsProactorEventLoopPolicy())
+
+# ---------- 版本号（构建时由 build_agent.bat 生成 version.py 并打包） ----------
+try:
+    from version import VERSION, BUILD_TIME
+except ImportError:
+    VERSION = 999999
+    BUILD_TIME = "dev"
 
 # ---------- 路径修复（PyInstaller 解压目录） ----------
 if getattr(sys, "frozen", False):
@@ -804,17 +812,119 @@ async def send_event(ws, event: str, data: dict):
         pass
 
 
+# ---------- 自动更新 ----------
+
+UPDATER_BATCH_TEMPLATE = """@echo off
+set "OLD=%~1"
+set "NEW=%~2"
+
+timeout /t 2 /nobreak >nul
+
+:retry
+if not exist "%NEW%" exit /b 0
+del /f /q "%OLD%" 2>nul
+if exist "%OLD%" (
+    timeout /t 1 /nobreak >nul
+    goto retry
+)
+move /y "%NEW%" "%OLD%" 2>nul
+if not exist "%OLD%" (
+    timeout /t 1 /nobreak >nul
+    goto retry
+)
+
+start "" "%OLD%" --skip-update %~3
+del "%~f0" & exit
+"""
+
+
+async def check_for_update(force: bool = False):
+    """检查服务器是否有新版本，有则自动下载替换。"""
+    if not getattr(sys, "frozen", False):
+        logger.info("开发模式，跳过版本检查")
+        return
+
+    try:
+        resp = await http_request("GET", "/agent/version")
+        server_version = int(resp.get("version", 0))
+        download_url = resp.get("download_url", "")
+
+        if not download_url:
+            logger.warning("服务器未返回下载地址")
+            return
+
+        if force:
+            logger.info(f"强制更新: v{VERSION} → v{server_version}")
+        elif server_version <= VERSION:
+            logger.info(f"Agent 已是最新版本 (本地 v{VERSION}, 服务器 v{server_version})")
+            return
+        else:
+            logger.info(f"发现新版本: v{VERSION} → v{server_version}")
+
+        print()
+        print("=" * 50)
+        print(f"  新版本可用! v{VERSION} → v{server_version}")
+        print("  正在下载更新...")
+        print("=" * 50)
+        await perform_self_update(download_url)
+
+    except Exception as e:
+        logger.warning(f"版本检查失败: {e}，继续使用当前版本")
+
+
+async def perform_self_update(download_url: str):
+    """下载新 EXE，写 updater.bat，启动替换脚本后退出。"""
+    import aiohttp
+
+    exe_path = sys.executable
+    new_path = exe_path + ".new"
+    updater_path = os.path.join(os.path.dirname(exe_path), "updater.bat")
+
+    async with aiohttp.ClientSession() as session:
+        async with session.get(download_url, timeout=aiohttp.ClientTimeout(total=300)) as resp:
+            if resp.status != 200:
+                raise RuntimeError(f"下载失败: HTTP {resp.status}")
+            total = int(resp.headers.get("content-length", 0))
+            downloaded = 0
+            with open(new_path, "wb") as f:
+                async for chunk in resp.content.iter_chunked(1024 * 1024):
+                    f.write(chunk)
+                    downloaded += len(chunk)
+                    if total:
+                        pct = downloaded * 100 // total
+                        print(f"\r  下载进度: {pct}%", end="", flush=True)
+            print()
+
+    with open(updater_path, "w", encoding="ascii") as f:
+        f.write(UPDATER_BATCH_TEMPLATE)
+
+    args_str = " ".join(f'"{a}"' for a in sys.argv[1:] if a != "--force-update")
+
+    subprocess.Popen(
+        [updater_path, exe_path, new_path, args_str],
+        creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP,
+        close_fds=True,
+    )
+    sys.exit(0)
+
+
 # ---------- 入口 ----------
 
 
 async def main():
+    skip_update = "--skip-update" in sys.argv
+    force_update = "--force-update" in sys.argv
+
     print()
     print("=" * 50)
-    print("  巨浪 Jvlang Agent v1.0")
+    print(f"  巨浪 Jvlang Agent v{VERSION} (build {BUILD_TIME})")
     print(f"  服务器: {SERVER_BASE_URL}")
     print(f"  工作目录: {BASE_DIR}")
     print("=" * 50)
     print()
+
+    if not skip_update:
+        await check_for_update(force=force_update)
 
     while True:
         # 第一步：设备配对（或使用已保存的 token）
@@ -841,11 +951,17 @@ async def main():
 
 if __name__ == "__main__":
     if "--reset" in sys.argv:
-        if os.path.exists(TOKEN_FILE):
-            os.remove(TOKEN_FILE)
-            print(f"已清除本地 token: {TOKEN_FILE}")
+        exe = sys.executable
+        cleaned = []
+        for f in [TOKEN_FILE, exe + ".new", os.path.join(os.path.dirname(exe), "updater.bat")]:
+            if os.path.exists(f):
+                os.remove(f)
+                cleaned.append(f)
+        if cleaned:
+            for f in cleaned:
+                print(f"已清除: {f}")
         else:
-            print("本地无 token 文件，无需重置")
+            print("本地无 token 或缓存文件，无需重置")
         sys.exit(0)
 
     try:

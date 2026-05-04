@@ -26,6 +26,25 @@ router = APIRouter()
 # 仅当 JVLANG_AGENT_TOKEN 显式设置时才启用 fallback；空值表示禁用所有硬编码 token。
 HARDCODED_TOKEN = os.environ.get("JVLANG_AGENT_TOKEN", "").strip() or None
 
+# Agent 最新版本号 — 读仓库根 VERSION 文件
+_VERSION_PATH = os.path.normpath(
+    os.path.join(os.path.dirname(__file__), "..", "..", "..", "VERSION")
+)
+
+
+@router.get("/version")
+async def agent_version():
+    """公开端点：返回当前 agent 最新版本号和下载地址。无需认证。"""
+    version = 0
+    try:
+        with open(_VERSION_PATH, "r", encoding="utf-8") as f:
+            version = int(f.read().strip())
+    except Exception:
+        logger.exception("Failed to read VERSION file")
+
+    public_base = os.getenv("PUBLIC_BASE_URL", "https://jvlangai.com")
+    return {"version": version, "download_url": f"{public_base}/downloads/jvlang-agent.exe"}
+
 
 async def _resolve_agent(token: str) -> tuple[str | None, int | None]:
     """
