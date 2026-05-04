@@ -4,7 +4,7 @@ const API_BASE_RAW =
 export const API_BASE = API_BASE_RAW.replace(/\/+$/, "");
 
 export const AGENT_DOWNLOAD_URL =
-  "https://jvlangai-downloads.oss-cn-hangzhou.aliyuncs.com/jvlang-agent.exe";
+  "https://jvlangai.com/downloads/jvlang-agent.exe";
 
 export function apiUrl(path: string): string {
   if (!path) return API_BASE;
