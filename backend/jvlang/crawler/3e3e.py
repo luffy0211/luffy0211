@@ -210,7 +210,7 @@ def login_and_save_state():
         page = context.new_page()
         
         # 访问登录页面
-        page.goto("https://www.3e3e.cn/login", timeout=60000)
+        page.goto("https://www.3e3e.cn/user/login", timeout=60000)
         print("请在浏览器中完成登录操作...")
         
         # 等待用户手动登录完成
