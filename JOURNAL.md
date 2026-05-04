@@ -4,6 +4,72 @@
 > 最新在顶部。用于下次启动时快速知道"上次做到哪"。
 
 
+## 2026-05-04 22:37
+
+**最后一条 commit**: 5342137 fix: 下载代理链接改为 jvlangai.com 直连，不再走 OSS (72 seconds ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/agent_main.py
+  - backend/jvlang/routers/agent.py
+  - backend/jvlang/version.py
+  - frontend/src/lib/jvlang-api.ts
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M frontend/src/lib/jvlang-api.ts
+```
+
+---
+
+## 2026-05-04 22:35
+
+**最后一条 commit**: 5342137 fix: 下载代理链接改为 jvlangai.com 直连，不再走 OSS (5 seconds ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/agent_main.py
+  - backend/jvlang/routers/agent.py
+  - backend/jvlang/version.py
+  - frontend/src/lib/jvlang-api.ts
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+```
+
+---
+
+## 2026-05-04 22:34
+
+**最后一条 commit**: cf97b5b fix: 版本号改用 semver 格式 (1.0.0) (41 seconds ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/agent_main.py
+  - backend/jvlang/routers/agent.py
+  - backend/jvlang/version.py
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+```
+
+---
+
+## 2026-05-04 22:33
+
+**最后一条 commit**: cf97b5b fix: 版本号改用 semver 格式 (1.0.0) (16 seconds ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/agent_main.py
+  - backend/jvlang/routers/agent.py
+  - backend/jvlang/version.py
+  - JOURNAL.md
+
+---
+
 ## 2026-05-04 22:29
 
 **最后一条 commit**: f8cd47a feat: jvlang-agent.exe 启动自动检测更新 + 自替换 (18 seconds ago)
@@ -2932,69 +2998,3 @@
    M backend/jvlang/routers/platforms.py
    M backend/jvlang/services/task_executor.py
    M backend/jvlang/services/uploader_service.py
-   M backend/main.py
-```
-
----
-
-## 2026-04-28 15:08
-
-**最后一条 commit**: 3b1fdff fix(flatlay): auto-trigger generation after backend auto-confirm, hide A/B cards (13 hours ago)
-
-**本次会话改动的文件**:
-  - backend/main.py
-  - backend/services_v2/seedance_service.py
-  - backend/services_v2/video_service.py
-  - frontend/src/app/video/page.tsx
-  - frontend/src/components/gallery/VideoPanel.tsx
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M backend/jvlang/database.py
-   M backend/jvlang/models.py
-   M backend/jvlang/router.py
-   M backend/jvlang/routers/platforms.py
-   M backend/jvlang/services/task_executor.py
-   M backend/jvlang/services/uploader_service.py
-   M backend/main.py
-```
-
----
-
-## 2026-04-28 15:05
-
-**最后一条 commit**: 3b1fdff fix(flatlay): auto-trigger generation after backend auto-confirm, hide A/B cards (13 hours ago)
-
-**本次会话改动的文件**:
-  - frontend/src/components/gallery/VideoPanel.tsx
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M backend/jvlang/database.py
-   M backend/jvlang/models.py
-   M backend/jvlang/router.py
-   M backend/jvlang/routers/platforms.py
-   M backend/jvlang/services/task_executor.py
-   M backend/jvlang/services/uploader_service.py
-   M backend/routers_v2/generate.py
-```
-
----
-
-## 2026-04-28 14:48
-
-**最后一条 commit**: 3b1fdff fix(flatlay): auto-trigger generation after backend auto-confirm, hide A/B cards (12 hours ago)
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M backend/jvlang/database.py
-   M backend/jvlang/models.py
-   M backend/jvlang/router.py
-   M backend/jvlang/routers/platforms.py
-   M backend/jvlang/services/task_executor.py
-   M backend/jvlang/services/uploader_service.py
-   M backend/routers_v2/generate.py
