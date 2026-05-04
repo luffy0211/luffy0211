@@ -1,7 +1,7 @@
 ---
 name: ecom-deploy
 description: |
-  构建前端并部署 Luffy 到公网 jvlangai.com (ECS 47.118.16.115)。
+  构建前端并部署 Jvlang 到公网 jvlangai.com (ECS 47.118.16.115)。
   触发词: "部署" / "deploy" / "构建" / "build" / "重启" / "上线" / "ecs" / "传上去"
 ---
 
@@ -88,7 +88,7 @@ ssh -i C:/Users/Administrator/.ssh/ZS.pem root@47.118.16.115 "cd /opt/ecom-image
 ```bash
 ssh -i C:/Users/Administrator/.ssh/ZS.pem root@47.118.16.115 'cd /opt/ecom-image-optimizer/backend && .venv/bin/python -c "
 import asyncio
-from luffy.database import engine, Base
+from jvlang.database import engine, Base
 async def m():
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
@@ -123,7 +123,7 @@ ssh -i C:/Users/Administrator/.ssh/ZS.pem root@47.118.16.115 "systemctl status e
 curl -s https://jvlangai.com/api/health
 ```
 
-应返回 `{"status":"ok","service":"luffy-distribution","uptime_seconds":...}`
+应返回 `{"status":"ok","service":"jvlang-distribution","uptime_seconds":...}`
 
 如果 502/连接超时，等 5 秒重试（Nginx 可能缓存了旧 upstream）：
 
@@ -140,7 +140,7 @@ rm /tmp/ecom-deploy.tar.gz
 ## 注意事项
 
 - 部署过程中后端有 2-3 秒中断（systemctl restart）
-- `luffy/data.db` 不会被打包（已排除），服务器数据库不会被覆盖
+- `jvlang/data.db` 不会被打包（已排除），服务器数据库不会被覆盖
 - `.env` 不会被打包，服务器上的环境变量不会丢失
 - 新旧用户密码兼容：brypt 新格式和旧 PBKDF2 格式同时支持
 - 如果前次部署导致 502，`systemctl restart ecom-backend` 通常能恢复

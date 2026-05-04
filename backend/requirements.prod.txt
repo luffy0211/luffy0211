@@ -12,7 +12,7 @@ pydantic>=2.0.0
 sqlalchemy>=2.0.0
 aiosqlite>=0.19.0
 
-# Luffy scheduler
+# Jvlang scheduler
 apscheduler>=3.10.0
 
 # HTTP / DMX TLS impersonation

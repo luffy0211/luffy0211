@@ -10,55 +10,55 @@
 - `frontend/src/` 全部前端页面、组件、lib
 - `frontend/*.json` `frontend/*.mjs` `frontend/*.ts` 前端配置
 - `backend/main.py` FastAPI 入口
-- `backend/luffy/router.py` 路由注册
-- `backend/luffy/routers/` 全部 API 端点
-- `backend/luffy/agent_registry.py` 服务端 Agent WebSocket 管理
-- `backend/luffy/models.py` 数据库模型
-- `backend/luffy/database.py` 数据库引擎与迁移
-- `backend/luffy/limiter.py` 限流器
-- `backend/luffy/ai/` AI 模块
-- `backend/luffy/services/` 业务逻辑（**除 crawler_service.py 外**）
-- `backend/luffy/utils/image.py` `utils/excel.py` `utils/logger.py`
+- `backend/jvlang/router.py` 路由注册
+- `backend/jvlang/routers/` 全部 API 端点
+- `backend/jvlang/agent_registry.py` 服务端 Agent WebSocket 管理
+- `backend/jvlang/models.py` 数据库模型
+- `backend/jvlang/database.py` 数据库引擎与迁移
+- `backend/jvlang/limiter.py` 限流器
+- `backend/jvlang/ai/` AI 模块
+- `backend/jvlang/services/` 业务逻辑（**除 crawler_service.py 外**）
+- `backend/jvlang/utils/image.py` `utils/excel.py` `utils/logger.py`
 - `skills/` 全部 skills
 - `.github/` `docs/` `README.md` `JOURNAL.md`
 
 **同事的域（不要修改，有问题让他改）：**
-- `backend/luffy/crawler/` Playwright 爬虫
-- `backend/luffy/uploader/` Playwright 上传器
-- `backend/luffy/login/` Playwright 登录流程
-- `backend/luffy/agent_main.py` 本地 Agent RPC 处理
+- `backend/jvlang/crawler/` Playwright 爬虫
+- `backend/jvlang/uploader/` Playwright 上传器
+- `backend/jvlang/login/` Playwright 登录流程
+- `backend/jvlang/agent_main.py` 本地 Agent RPC 处理
 
 **共享文件（改之前必须在群里说一声）：**
-- `backend/luffy/config.py`
-- `backend/luffy/services/crawler_service.py`
-- `backend/luffy/utils/browser.py`
+- `backend/jvlang/config.py`
+- `backend/jvlang/services/crawler_service.py`
+- `backend/jvlang/utils/browser.py`
 
-### 如果你是 luffy0211：
+### 如果你是 jvlang0211：
 **你的专属域（自由编辑，不需协调）：**
-- `backend/luffy/crawler/` 全部爬虫
-- `backend/luffy/uploader/` 全部上传器
-- `backend/luffy/login/` 全部登录流程
-- `backend/luffy/agent_main.py` Agent 主程序
+- `backend/jvlang/crawler/` 全部爬虫
+- `backend/jvlang/uploader/` 全部上传器
+- `backend/jvlang/login/` 全部登录流程
+- `backend/jvlang/agent_main.py` Agent 主程序
 
 **同事的域（不要修改，有问题让他改）：**
 - `frontend/src/` 全部前端
 - `frontend/*.json` `frontend/*.mjs` `frontend/*.ts`
 - `backend/main.py`
-- `backend/luffy/router.py`
-- `backend/luffy/routers/` 全部 API 端点
-- `backend/luffy/agent_registry.py`
-- `backend/luffy/models.py`
-- `backend/luffy/database.py`
-- `backend/luffy/limiter.py`
-- `backend/luffy/ai/`
-- `backend/luffy/services/`（**除 crawler_service.py 外，那个是共享的**）
-- `backend/luffy/utils/image.py` `utils/excel.py` `utils/logger.py`
+- `backend/jvlang/router.py`
+- `backend/jvlang/routers/` 全部 API 端点
+- `backend/jvlang/agent_registry.py`
+- `backend/jvlang/models.py`
+- `backend/jvlang/database.py`
+- `backend/jvlang/limiter.py`
+- `backend/jvlang/ai/`
+- `backend/jvlang/services/`（**除 crawler_service.py 外，那个是共享的**）
+- `backend/jvlang/utils/image.py` `utils/excel.py` `utils/logger.py`
 - `skills/` `.github/`
 
 **共享文件（改之前必须在群里说一声）：**
-- `backend/luffy/config.py`
-- `backend/luffy/services/crawler_service.py`
-- `backend/luffy/utils/browser.py`
+- `backend/jvlang/config.py`
+- `backend/jvlang/services/crawler_service.py`
+- `backend/jvlang/utils/browser.py`
 
 ## Step 3 — 每次写文件前检查
 - 如果文件在你的专属域 → 直接改
@@ -66,10 +66,10 @@
 - 如果是同事的域 → **STOP。不要改。让同事处理。** 如果实在需要（紧急 bug），先在群里说明原因再改
 
 ## 保护文件（永不提交，也尽量不要手动改）
-`.env` `frontend/.env.local` `*.db` `backend/luffy/state/*.json` `backend/.secret_key` `.secret_key` `.luffy_token.json`
+`.env` `frontend/.env.local` `*.db` `backend/jvlang/state/*.json` `backend/.secret_key` `.secret_key` `.jvlang_token.json`
 
 ## 高危区域（修改前必须确认生产环境配置）
-- `backend/luffy/routers/auth.py` — 注册/登录/邮件发送，改邮件通道必须同步更新 ECS 环境变量
+- `backend/jvlang/routers/auth.py` — 注册/登录/邮件发送，改邮件通道必须同步更新 ECS 环境变量
 
 ## 合并冲突规则
 遇到冲突：不要盲选一边。两个改动都看一遍，能共存就都保留。不确定就问对方。
@@ -77,9 +77,9 @@
 # ── END 文件所有权 ──
 
 
-# CLAUDE.md — ecom-image-optimizer (Luffy 商品分发)
+# CLAUDE.md — ecom-image-optimizer (Jvlang 商品分发)
 
-> 本仓库已聚焦为 Luffy 商品分发系统。图片/视频优化代码已迁至 `~/Desktop/ecom-image-tools/`。
+> 本仓库已聚焦为 Jvlang 商品分发系统。图片/视频优化代码已迁至 `~/Desktop/ecom-image-tools/`。
 
 ## 项目定位
 
@@ -89,8 +89,8 @@
 
 ### 后端
 - FastAPI 独立应用，入口 `backend/main.py`
-- 核心模块 `backend/luffy/`：
-  - `router.py`：主路由，挂载在 `/api/luffy`
+- 核心模块 `backend/jvlang/`：
+  - `router.py`：主路由，挂载在 `/api/jvlang`
   - `routers/`：API 端点（dashboard, products, platforms, tasks, agent, devices）
   - `crawler/`：网页爬虫（tmall, taobao, 3e3e）
   - `uploader/`：平台上传器（weixin, shipinhao, xiaohongshu, doudian, qianniu）
@@ -99,33 +99,33 @@
   - `utils/`：浏览器管理、Excel 导入导出、图片工具、日志
   - `models.py`：SQLAlchemy 数据模型（Product, Task, TaskItem, Platform 等）
   - `database.py`：异步 SQLite（aiosqlite）
-- 数据库：`backend/luffy/data.db`（独立于图片服务的 `backend/data/app.db`）
+- 数据库：`backend/jvlang/data.db`（独立于图片服务的 `backend/data/app.db`）
 
 ### 前端
 - Next.js 16 + React 19 + TypeScript，静态导出到 `frontend/out/`
-- Luffy 页面在 `frontend/src/app/luffy/`：
+- Jvlang 页面在 `frontend/src/app/jvlang/`：
   - `page.tsx`：任务管理首页
   - `dashboard/`：仪表盘
   - `products/`：商品管理
   - `platforms/`：平台管理
   - `login/`：登录页
   - `users/`：用户管理（admin）
-- Luffy 组件在 `frontend/src/components/luffy/`
-- Luffy API 客户端：`frontend/src/lib/luffy-api.ts`（独立 auth token，不共享图片服务的鉴权）
+- Jvlang 组件在 `frontend/src/components/jvlang/`
+- Jvlang API 客户端：`frontend/src/lib/jvlang-api.ts`（独立 auth token，不共享图片服务的鉴权）
 
 ## API 速查
 
-所有接口都在 `/api/luffy/*` 下：
+所有接口都在 `/api/jvlang/*` 下：
 
-- `GET /api/luffy/health`
-- `POST /api/luffy/register`、`POST /api/luffy/login`、`POST /api/luffy/refresh`
-- `GET /api/luffy/me`
-- `GET /api/luffy/products`、`DELETE /api/luffy/products/batch`
-- `GET /api/luffy/platforms`、`POST /api/luffy/platforms`、`POST /api/luffy/platforms/{id}/login`
-- `GET /api/luffy/tasks`、`POST /api/luffy/tasks`
-- `GET /api/luffy/dashboard/stats`、`GET /api/luffy/dashboard/activities`
-- `GET /api/luffy/devices`、`POST /api/luffy/devices`
-- `GET /api/luffy/users`、`PATCH /api/luffy/users/{id}`（admin）
+- `GET /api/jvlang/health`
+- `POST /api/jvlang/register`、`POST /api/jvlang/login`、`POST /api/jvlang/refresh`
+- `GET /api/jvlang/me`
+- `GET /api/jvlang/products`、`DELETE /api/jvlang/products/batch`
+- `GET /api/jvlang/platforms`、`POST /api/jvlang/platforms`、`POST /api/jvlang/platforms/{id}/login`
+- `GET /api/jvlang/tasks`、`POST /api/jvlang/tasks`
+- `GET /api/jvlang/dashboard/stats`、`GET /api/jvlang/dashboard/activities`
+- `GET /api/jvlang/devices`、`POST /api/jvlang/devices`
+- `GET /api/jvlang/users`、`PATCH /api/jvlang/users/{id}`（admin）
 
 ## 开发命令
 
@@ -150,8 +150,8 @@ PUBLIC_BASE_URL=https://your-domain.com
 
 ## 代码规则
 
-- 新逻辑放 `backend/luffy/services/`
-- 新 API 放 `backend/luffy/routers/`
+- 新逻辑放 `backend/jvlang/services/`
+- 新 API 放 `backend/jvlang/routers/`
 - Python 用 async/await，I/O 不阻塞
-- 前端 API 调用集中在 `frontend/src/lib/luffy-api.ts`
+- 前端 API 调用集中在 `frontend/src/lib/jvlang-api.ts`
 - 不硬编码密钥、不在日志泄露 token

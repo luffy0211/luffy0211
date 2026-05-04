@@ -111,11 +111,11 @@ git pull --ff-only
 
 ```bash
 # 确保没有残留冲突标记
-grep -rn "<<<<<<" backend/luffy/
-grep -rn ">>>>>>" backend/luffy/
+grep -rn "<<<<<<" backend/jvlang/
+grep -rn ">>>>>>" backend/jvlang/
 
 # 确保 Python 语法正确（可选）
-cd backend && python -c "import py_compile; [py_compile.compile(f'$f', doraise=True) for f in __import__('glob').glob('luffy/**/*.py', recursive=True)]"
+cd backend && python -c "import py_compile; [py_compile.compile(f'$f', doraise=True) for f in __import__('glob').glob('jvlang/**/*.py', recursive=True)]"
 ```
 
 ### 场景D：GitHub 代理问题

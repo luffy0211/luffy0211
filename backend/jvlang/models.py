@@ -1,0 +1,143 @@
+from datetime import datetime
+from typing import Optional
+from sqlalchemy import String, Integer, Boolean, DateTime, Text, ForeignKey, UniqueConstraint
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+from jvlang.database import Base
+
+
+class DevicePair(Base):
+    """配对码 + 设备 token 记录。agent 注册后等待用户在前端 claim。"""
+    __tablename__ = "device_pairs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    code: Mapped[str] = mapped_column(String(8), unique=True, index=True)
+    agent_id: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    agent_token: Mapped[Optional[str]] = mapped_column(String(64), nullable=True, unique=True)
+    machine_name: Mapped[str] = mapped_column(String(200), default="")
+    user_id: Mapped[Optional[int]] = mapped_column(ForeignKey("jvlang_users.id"), nullable=True, index=True)
+    bound: Mapped[bool] = mapped_column(Boolean, default=False)
+    bound_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    # code 有效期；过期后 claim/pair-status 拒绝
+    code_expires_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    # token 是否已被 agent 取过；取过一次后置 True，再查 pair-status 不再返回 token
+    token_consumed: Mapped[bool] = mapped_column(Boolean, default=False)
+    # claim 失败次数，达到阈值后该 code 作废
+    claim_attempts: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+
+
+class Product(Base):
+    __tablename__ = "products"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[Optional[int]] = mapped_column(ForeignKey("jvlang_users.id"), nullable=True, index=True)
+    title: Mapped[str] = mapped_column(String(500), default="")
+    price: Mapped[str] = mapped_column(String(50), default="")
+    url: Mapped[str] = mapped_column(String(2000), default="")
+    style: Mapped[str] = mapped_column(String(200), default="")
+    color: Mapped[str] = mapped_column(String(500), default="")
+    season: Mapped[str] = mapped_column(String(200), default="")
+    material: Mapped[str] = mapped_column(String(500), default="")
+    fabric: Mapped[str] = mapped_column(String(200), default="")
+    safety_level: Mapped[str] = mapped_column(String(100), default="")
+    height: Mapped[str] = mapped_column(String(200), default="")
+    gender: Mapped[str] = mapped_column(String(100), default="")
+    main_images: Mapped[str] = mapped_column(Text, default="")
+    sku_images: Mapped[str] = mapped_column(Text, default="")
+    source: Mapped[str] = mapped_column(String(50), default="tmall")
+    status: Mapped[str] = mapped_column(String(20), default="pending")
+    crawled_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+
+    task_items: Mapped[list["TaskItem"]] = relationship(back_populates="product")
+
+
+class Task(Base):
+    __tablename__ = "tasks"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[Optional[int]] = mapped_column(ForeignKey("jvlang_users.id"), nullable=True, index=True)
+    type: Mapped[str] = mapped_column(String(20))  # crawl / upload
+    status: Mapped[str] = mapped_column(String(20), default="pending")
+    schedule_type: Mapped[str] = mapped_column(String(20), default="immediate")
+    cron_expr: Mapped[str] = mapped_column(String(100), default="")
+    scheduled_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    started_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    finished_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    config_json: Mapped[str] = mapped_column(Text, default="{}")
+    result_json: Mapped[str] = mapped_column(Text, default="{}")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+
+    items: Mapped[list["TaskItem"]] = relationship(back_populates="task", cascade="all, delete-orphan")
+
+
+class TaskItem(Base):
+    __tablename__ = "task_items"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    task_id: Mapped[int] = mapped_column(ForeignKey("tasks.id"))
+    product_id: Mapped[Optional[int]] = mapped_column(ForeignKey("products.id"), nullable=True)
+    platform: Mapped[str] = mapped_column(String(50), default="")
+    url: Mapped[str] = mapped_column(String(2000), default="")
+    status: Mapped[str] = mapped_column(String(20), default="pending")
+    error_msg: Mapped[str] = mapped_column(Text, default="")
+
+    task: Mapped["Task"] = relationship(back_populates="items")
+    product: Mapped[Optional["Product"]] = relationship(back_populates="task_items")
+
+
+class Platform(Base):
+    __tablename__ = "platforms"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String(100))
+    code: Mapped[str] = mapped_column(String(50), unique=True)
+    login_active: Mapped[bool] = mapped_column(Boolean, default=False)
+    last_login: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+
+
+class ShopAccount(Base):
+    __tablename__ = "shop_accounts"
+    __table_args__ = (
+        UniqueConstraint("user_id", "platform_code", "account_name", name="uq_shop_account_user_platform_name"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("jvlang_users.id"), index=True)
+    platform_code: Mapped[str] = mapped_column(String(50), default="doudian")
+    account_name: Mapped[str] = mapped_column(String(100))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+
+
+class PendingRegistration(Base):
+    """注册验证码确认前暂存；验证通过后才创建 User。"""
+    __tablename__ = "pending_registrations"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    username: Mapped[str] = mapped_column(String(100))
+    email: Mapped[str] = mapped_column(String(200), unique=True, index=True)
+    password_hash: Mapped[str] = mapped_column(String(200))
+    verification_code: Mapped[Optional[str]] = mapped_column(String(10), nullable=True)
+    verification_code_expires: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    verification_failed: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+
+
+class User(Base):
+    __tablename__ = "jvlang_users"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    username: Mapped[str] = mapped_column(String(100), unique=True, index=True)
+    password_hash: Mapped[str] = mapped_column(String(200))
+    email: Mapped[Optional[str]] = mapped_column(String(200), nullable=True, unique=True, index=True)
+    email_verified: Mapped[bool] = mapped_column(Boolean, default=False)
+    verification_code: Mapped[Optional[str]] = mapped_column(String(10), nullable=True)
+    verification_code_expires: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    failed_login_attempts: Mapped[int] = mapped_column(Integer, default=0)
+    locked_until: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    last_failed_attempt: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    # 验证码（注册/找回密码）输错计数，达 5 次 code 作废
+    verification_failed: Mapped[int] = mapped_column(Integer, default=0)
+    role: Mapped[str] = mapped_column(String(20), default="user")  # admin / user
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)

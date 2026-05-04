@@ -1,4 +1,4 @@
-# Luffy 商品分发 — Agent Guidelines
+# Jvlang 商品分发 — Agent Guidelines
 
 > 面向国内童装垂直品类的商品采集与多平台分发系统。
 
@@ -6,9 +6,9 @@
 
 ```
 backend/
-├── main.py                    # FastAPI 入口，只挂 luffy_router
-├── luffy/
-│   ├── router.py              # 主路由 /api/luffy
+├── main.py                    # FastAPI 入口，只挂 jvlang_router
+├── jvlang/
+│   ├── router.py              # 主路由 /api/jvlang
 │   ├── database.py            # aiosqlite 异步引擎
 │   ├── models.py              # User, Product, Task, TaskItem, Platform
 │   ├── agent_registry.py      # WebSocket RPC Agent 注册中心
@@ -21,28 +21,28 @@ backend/
 │   └── utils/                 # browser, excel, image, logger
 frontend/
 └── src/
-    ├── app/luffy/             # 页面（dashboard, products, platforms, login, users）
-    ├── components/luffy/      # Luffy UI 组件
-    └── lib/luffy-api.ts       # Luffy API 客户端
+    ├── app/jvlang/             # 页面（dashboard, products, platforms, login, users）
+    ├── components/jvlang/      # Jvlang UI 组件
+    └── lib/jvlang-api.ts       # Jvlang API 客户端
 ```
 
 ## 认证
 
 - HMAC-SHA256 token，无 PyJWT 依赖
-- `/api/luffy/login` → Bearer token → `Authorization` header
-- 前端 token 存在 localStorage，`luffy-api.ts` 自动附加
+- `/api/jvlang/login` → Bearer token → `Authorization` header
+- 前端 token 存在 localStorage，`jvlang-api.ts` 自动附加
 
 ## API 速查
 
 | 方法 | 路径 | 说明 |
 |------|------|------|
-| POST | `/api/luffy/login` | 登录 |
-| POST | `/api/luffy/register` | 注册 |
-| GET | `/api/luffy/me` | 当前用户 |
-| GET | `/api/luffy/products` | 商品列表 |
-| GET | `/api/luffy/platforms` | 平台列表 |
-| POST | `/api/luffy/tasks` | 创建任务 |
-| GET | `/api/luffy/dashboard/stats` | 仪表盘 |
+| POST | `/api/jvlang/login` | 登录 |
+| POST | `/api/jvlang/register` | 注册 |
+| GET | `/api/jvlang/me` | 当前用户 |
+| GET | `/api/jvlang/products` | 商品列表 |
+| GET | `/api/jvlang/platforms` | 平台列表 |
+| POST | `/api/jvlang/tasks` | 创建任务 |
+| GET | `/api/jvlang/dashboard/stats` | 仪表盘 |
 
 完整 API 见 `CLAUDE.md`。
 
@@ -60,14 +60,14 @@ npm run build    # 静态导出到 out/
 ## Agent 打包
 
 ```bash
-cd backend/luffy
-build_agent.bat    # PyInstaller → luffy-agent.exe
+cd backend/jvlang
+build_agent.bat    # PyInstaller → jvlang-agent.exe
 ```
 
 ## 代码规则
 
-- 新逻辑放 `backend/luffy/services/`，新路由放 `backend/luffy/routers/`
+- 新逻辑放 `backend/jvlang/services/`，新路由放 `backend/jvlang/routers/`
 - Python 用 async/await，不阻塞 event loop
 - 跨线程 WS 调用必须走 `agent_registry.call()`，不能直接 `conn.call()`
-- 前端 API 调用集中在 `frontend/src/lib/luffy-api.ts`
+- 前端 API 调用集中在 `frontend/src/lib/jvlang-api.ts`
 - 不硬编码密钥、不在日志泄露 token

@@ -2,23 +2,23 @@
 chcp 65001 >nul 2>&1
 setlocal enabledelayedexpansion
 
-set LUFFY_SERVER_URL=http://localhost:8000
+set JVLANG_SERVER_URL=http://localhost:8000
 
 echo ============================================
-echo   Luffy Agent - localhost:8000
+echo   Jvlang Agent - localhost:8000
 echo ============================================
 
-set "LUFFY_DIR=D:\zsh\backend\luffy\"
-set "EXE=D:\zsh\dist\luffy-agent.exe"
+set "JVLANG_DIR=D:\zsh\backend\jvlang\"
+set "EXE=D:\zsh\dist\jvlang-agent.exe"
 
 if not exist "%EXE%" (
-    echo [错误] 未找到 luffy-agent.exe
+    echo [错误] 未找到 jvlang-agent.exe
     pause
     exit /b 1
 )
 
 rem 关闭已有进程
-taskkill /f /im "luffy-agent.exe" >nul 2>&1
+taskkill /f /im "jvlang-agent.exe" >nul 2>&1
 ping -n 2 127.0.0.1 >nul
 
 rem 清理旧 _MEI 目录
@@ -47,17 +47,17 @@ if not defined MEI_DIR (
 echo [信息] 注入模块到 !MEI_DIR! ...
 rem ai/ anti_detect/ 是笔记发布用的（rpc_publish_note 依赖）
 for %%M in (login crawler uploader utils ai anti_detect) do (
-    if exist "%LUFFY_DIR%%%M" if not exist "!MEI_DIR!\%%M" (
-        mklink /J "!MEI_DIR!\%%M" "%LUFFY_DIR%%%M" >nul 2>&1
+    if exist "%JVLANG_DIR%%%M" if not exist "!MEI_DIR!\%%M" (
+        mklink /J "!MEI_DIR!\%%M" "%JVLANG_DIR%%%M" >nul 2>&1
         if errorlevel 1 (
-            xcopy /E /I /Y /Q "%LUFFY_DIR%%%M" "!MEI_DIR!\%%M" >nul 2>&1
+            xcopy /E /I /Y /Q "%JVLANG_DIR%%%M" "!MEI_DIR!\%%M" >nul 2>&1
         )
         echo   %%M  已注入
     )
 )
 for %%F in (config.py txt1.py) do (
-    if exist "%LUFFY_DIR%%%F" if not exist "!MEI_DIR!\%%F" (
-        copy /Y "%LUFFY_DIR%%%F" "!MEI_DIR!\%%F" >nul 2>&1
+    if exist "%JVLANG_DIR%%%F" if not exist "!MEI_DIR!\%%F" (
+        copy /Y "%JVLANG_DIR%%%F" "!MEI_DIR!\%%F" >nul 2>&1
         echo   %%F  已注入
     )
 )

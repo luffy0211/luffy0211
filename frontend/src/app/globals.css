@@ -473,7 +473,7 @@ html, body { background-color: #f5f6fb !important; color: #1e293b !important; }
   color: #4158d0 !important;
 }
 
-/* ========== 共享组件 (luffy 迁移后需要) ========== */
+/* ========== 共享组件 (jvlang 迁移后需要) ========== */
 
 .dd-select {
   height: 40px;
@@ -515,7 +515,7 @@ html, body { background-color: #f5f6fb !important; color: #1e293b !important; }
   transition: background .18s;
 }
 
-/* Badge 语义变体 (luffy 风格，用 dd-badge-xxx 格式) */
+/* Badge 语义变体 (jvlang 风格，用 dd-badge-xxx 格式) */
 .dd-badge-success { background: rgba(16,185,129,.1); color: #047857; border: 1px solid rgba(16,185,129,.18); }
 .dd-badge-danger  { background: rgba(239,68,68,.1);  color: #b91c1c; border: 1px solid rgba(239,68,68,.18); }
 .dd-badge-info    { background: rgba(65,88,208,.1);  color: #4158d0; border: 1px solid rgba(65,88,208,.18); }

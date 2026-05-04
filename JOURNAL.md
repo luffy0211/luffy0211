@@ -4,23 +4,175 @@
 > 最新在顶部。用于下次启动时快速知道"上次做到哪"。
 
 
+## 2026-05-04 21:54
+
+**最后一条 commit**: 52db4ec fix: 多账号登录态体系全面修复 (3 hours ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/database.py
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M .githooks/pre-commit
+   M .github/workflows/main.yml
+   M .gitignore
+   M AGENTS.md
+   M CLAUDE.md
+   M COLLAB.md
+   M JOURNAL.md
+   M README.md
+```
+
+---
+
+## 2026-05-04 21:52
+
+**最后一条 commit**: 52db4ec fix: 多账号登录态体系全面修复 (3 hours ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/database.py
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M .githooks/pre-commit
+   M .github/workflows/main.yml
+   M .gitignore
+   M AGENTS.md
+   M CLAUDE.md
+   M COLLAB.md
+   M JOURNAL.md
+   M README.md
+```
+
+---
+
+## 2026-05-04 21:51
+
+**最后一条 commit**: 52db4ec fix: 多账号登录态体系全面修复 (3 hours ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/database.py
+
+**未提交改动**:
+```
+   M .githooks/pre-commit
+   M .github/workflows/main.yml
+   M .gitignore
+   M AGENTS.md
+   M CLAUDE.md
+   M COLLAB.md
+   M JOURNAL.md
+   M README.md
+```
+
+---
+
+## 2026-05-04 21:40
+
+**最后一条 commit**: 52db4ec fix: 多账号登录态体系全面修复 (3 hours ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M .githooks/pre-commit
+   M .github/workflows/main.yml
+   M .gitignore
+   M AGENTS.md
+   M CLAUDE.md
+   M COLLAB.md
+   M JOURNAL.md
+   M README.md
+```
+
+---
+
+## 2026-05-04 21:32
+
+**最后一条 commit**: 52db4ec fix: 多账号登录态体系全面修复 (3 hours ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M .githooks/pre-commit
+   M .github/workflows/main.yml
+   M .gitignore
+   M AGENTS.md
+   M CLAUDE.md
+   M COLLAB.md
+   M JOURNAL.md
+   M README.md
+```
+
+---
+
+## 2026-05-04 21:31
+
+**最后一条 commit**: 52db4ec fix: 多账号登录态体系全面修复 (3 hours ago)
+
+**未提交改动**:
+```
+   M .githooks/pre-commit
+   M .github/workflows/main.yml
+   M .gitignore
+   M AGENTS.md
+   M CLAUDE.md
+   M COLLAB.md
+   M JOURNAL.md
+   M README.md
+```
+
+---
+
+## 2026-05-04 19:17
+
+**最后一条 commit**: 52db4ec fix: 多账号登录态体系全面修复 (43 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/login/e3e3_login.py
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/jvlang/login/e3e3_login.py
+   M backend/jvlang/jvlang-agent.spec
+```
+
+---
+
+## 2026-05-04 18:42
+
+**最后一条 commit**: 52db4ec fix: 多账号登录态体系全面修复 (8 minutes ago)
+
+**未提交改动**:
+```
+   M backend/jvlang/jvlang-agent.spec
+```
+
+---
+
 ## 2026-05-04 17:49
 
 **最后一条 commit**: 1ce481a feat: 抖店多账号登录态 + 售后页面店铺选择导出 (66 minutes ago)
 
 **本次会话改动的文件**:
-  - backend/luffy/login/e3e3_login.py
-  - backend/luffy/models.py
-  - backend/luffy/routers/shop_accounts.py
-  - frontend/src/components/luffy/AfterSalesPanel.tsx
+  - backend/jvlang/login/e3e3_login.py
+  - backend/jvlang/models.py
+  - backend/jvlang/routers/shop_accounts.py
+  - frontend/src/components/jvlang/AfterSalesPanel.tsx
   - JOURNAL.md
 
 **未提交改动**:
 ```
    M JOURNAL.md
-   M backend/luffy/models.py
-   M backend/luffy/routers/shop_accounts.py
-   M frontend/src/components/luffy/AfterSalesPanel.tsx
+   M backend/jvlang/models.py
+   M backend/jvlang/routers/shop_accounts.py
+   M frontend/src/components/jvlang/AfterSalesPanel.tsx
 ```
 
 ---
@@ -30,16 +182,16 @@
 **最后一条 commit**: 1ce481a feat: 抖店多账号登录态 + 售后页面店铺选择导出 (66 minutes ago)
 
 **本次会话改动的文件**:
-  - backend/luffy/login/e3e3_login.py
-  - frontend/src/components/luffy/AfterSalesPanel.tsx
+  - backend/jvlang/login/e3e3_login.py
+  - frontend/src/components/jvlang/AfterSalesPanel.tsx
   - JOURNAL.md
 
 **未提交改动**:
 ```
    M JOURNAL.md
-   M backend/luffy/login/e3e3_login.py
-   M backend/luffy/routers/shop_accounts.py
-   M frontend/src/components/luffy/AfterSalesPanel.tsx
+   M backend/jvlang/login/e3e3_login.py
+   M backend/jvlang/routers/shop_accounts.py
+   M frontend/src/components/jvlang/AfterSalesPanel.tsx
 ```
 
 ---
@@ -49,15 +201,15 @@
 **最后一条 commit**: 1ce481a feat: 抖店多账号登录态 + 售后页面店铺选择导出 (63 minutes ago)
 
 **本次会话改动的文件**:
-  - backend/luffy/login/e3e3_login.py
+  - backend/jvlang/login/e3e3_login.py
   - JOURNAL.md
 
 **未提交改动**:
 ```
    M JOURNAL.md
-   M backend/luffy/login/e3e3_login.py
-   M backend/luffy/routers/shop_accounts.py
-   M frontend/src/components/luffy/AfterSalesPanel.tsx
+   M backend/jvlang/login/e3e3_login.py
+   M backend/jvlang/routers/shop_accounts.py
+   M frontend/src/components/jvlang/AfterSalesPanel.tsx
 ```
 
 ---
@@ -67,15 +219,15 @@
 **最后一条 commit**: 1ce481a feat: 抖店多账号登录态 + 售后页面店铺选择导出 (61 minutes ago)
 
 **本次会话改动的文件**:
-  - backend/luffy/login/e3e3_login.py
+  - backend/jvlang/login/e3e3_login.py
   - JOURNAL.md
 
 **未提交改动**:
 ```
    M JOURNAL.md
-   M backend/luffy/login/e3e3_login.py
-   M backend/luffy/routers/shop_accounts.py
-   M frontend/src/components/luffy/AfterSalesPanel.tsx
+   M backend/jvlang/login/e3e3_login.py
+   M backend/jvlang/routers/shop_accounts.py
+   M frontend/src/components/jvlang/AfterSalesPanel.tsx
 ```
 
 ---
@@ -85,17 +237,17 @@
 **最后一条 commit**: 1ce481a feat: 抖店多账号登录态 + 售后页面店铺选择导出 (59 minutes ago)
 
 **本次会话改动的文件**:
-  - backend/luffy/login/e3e3_login.py
-  - backend/luffy/routers/shop_accounts.py
-  - frontend/src/components/luffy/AfterSalesPanel.tsx
+  - backend/jvlang/login/e3e3_login.py
+  - backend/jvlang/routers/shop_accounts.py
+  - frontend/src/components/jvlang/AfterSalesPanel.tsx
   - JOURNAL.md
 
 **未提交改动**:
 ```
    M JOURNAL.md
-   M backend/luffy/login/e3e3_login.py
-   M backend/luffy/routers/shop_accounts.py
-   M frontend/src/components/luffy/AfterSalesPanel.tsx
+   M backend/jvlang/login/e3e3_login.py
+   M backend/jvlang/routers/shop_accounts.py
+   M frontend/src/components/jvlang/AfterSalesPanel.tsx
 ```
 
 ---
@@ -105,17 +257,17 @@
 **最后一条 commit**: 1ce481a feat: 抖店多账号登录态 + 售后页面店铺选择导出 (56 minutes ago)
 
 **本次会话改动的文件**:
-  - backend/luffy/login/e3e3_login.py
-  - backend/luffy/routers/shop_accounts.py
-  - frontend/src/components/luffy/AfterSalesPanel.tsx
+  - backend/jvlang/login/e3e3_login.py
+  - backend/jvlang/routers/shop_accounts.py
+  - frontend/src/components/jvlang/AfterSalesPanel.tsx
   - JOURNAL.md
 
 **未提交改动**:
 ```
    M JOURNAL.md
-   M backend/luffy/login/e3e3_login.py
-   M backend/luffy/routers/shop_accounts.py
-   M frontend/src/components/luffy/AfterSalesPanel.tsx
+   M backend/jvlang/login/e3e3_login.py
+   M backend/jvlang/routers/shop_accounts.py
+   M frontend/src/components/jvlang/AfterSalesPanel.tsx
 ```
 
 ---
@@ -125,17 +277,17 @@
 **最后一条 commit**: 1ce481a feat: 抖店多账号登录态 + 售后页面店铺选择导出 (51 minutes ago)
 
 **本次会话改动的文件**:
-  - backend/luffy/login/e3e3_login.py
-  - backend/luffy/routers/shop_accounts.py
-  - frontend/src/components/luffy/AfterSalesPanel.tsx
+  - backend/jvlang/login/e3e3_login.py
+  - backend/jvlang/routers/shop_accounts.py
+  - frontend/src/components/jvlang/AfterSalesPanel.tsx
   - JOURNAL.md
 
 **未提交改动**:
 ```
    M JOURNAL.md
-   M backend/luffy/login/e3e3_login.py
-   M backend/luffy/routers/shop_accounts.py
-   M frontend/src/components/luffy/AfterSalesPanel.tsx
+   M backend/jvlang/login/e3e3_login.py
+   M backend/jvlang/routers/shop_accounts.py
+   M frontend/src/components/jvlang/AfterSalesPanel.tsx
 ```
 
 ---
@@ -145,14 +297,14 @@
 **最后一条 commit**: 1ce481a feat: 抖店多账号登录态 + 售后页面店铺选择导出 (51 minutes ago)
 
 **本次会话改动的文件**:
-  - backend/luffy/routers/shop_accounts.py
-  - frontend/src/components/luffy/AfterSalesPanel.tsx
+  - backend/jvlang/routers/shop_accounts.py
+  - frontend/src/components/jvlang/AfterSalesPanel.tsx
 
 **未提交改动**:
 ```
    M JOURNAL.md
-   M backend/luffy/routers/shop_accounts.py
-   M frontend/src/components/luffy/AfterSalesPanel.tsx
+   M backend/jvlang/routers/shop_accounts.py
+   M frontend/src/components/jvlang/AfterSalesPanel.tsx
 ```
 
 ---
@@ -198,13 +350,13 @@
 **未提交改动**:
 ```
    M JOURNAL.md
-   M backend/luffy/agent_main.py
-   M backend/luffy/build_agent.bat
-   M backend/luffy/config.py
-   M backend/luffy/database.py
-   M backend/luffy/login/doudian_login.py
-   M backend/luffy/login/e3e3_login.py
-   M backend/luffy/login/qianniu_login.py
+   M backend/jvlang/agent_main.py
+   M backend/jvlang/build_agent.bat
+   M backend/jvlang/config.py
+   M backend/jvlang/database.py
+   M backend/jvlang/login/doudian_login.py
+   M backend/jvlang/login/e3e3_login.py
+   M backend/jvlang/login/qianniu_login.py
 ```
 
 ---
@@ -219,13 +371,13 @@
 **未提交改动**:
 ```
    M JOURNAL.md
-   M backend/luffy/agent_main.py
-   M backend/luffy/build_agent.bat
-   M backend/luffy/config.py
-   M backend/luffy/database.py
-   M backend/luffy/login/doudian_login.py
-   M backend/luffy/login/e3e3_login.py
-   M backend/luffy/login/qianniu_login.py
+   M backend/jvlang/agent_main.py
+   M backend/jvlang/build_agent.bat
+   M backend/jvlang/config.py
+   M backend/jvlang/database.py
+   M backend/jvlang/login/doudian_login.py
+   M backend/jvlang/login/e3e3_login.py
+   M backend/jvlang/login/qianniu_login.py
 ```
 
 ---
@@ -237,13 +389,13 @@
 **未提交改动**:
 ```
    M JOURNAL.md
-   M backend/luffy/agent_main.py
-   M backend/luffy/build_agent.bat
-   M backend/luffy/config.py
-   M backend/luffy/database.py
-   M backend/luffy/login/doudian_login.py
-   M backend/luffy/login/e3e3_login.py
-   M backend/luffy/login/qianniu_login.py
+   M backend/jvlang/agent_main.py
+   M backend/jvlang/build_agent.bat
+   M backend/jvlang/config.py
+   M backend/jvlang/database.py
+   M backend/jvlang/login/doudian_login.py
+   M backend/jvlang/login/e3e3_login.py
+   M backend/jvlang/login/qianniu_login.py
 ```
 
 ---
@@ -253,27 +405,27 @@
 **最后一条 commit**: 7b8f376 fix: 登录态保存 + Token刷新 + Agent状态检测 + OSS下载 多项修复 (75 minutes ago)
 
 **本次会话改动的文件**:
-  - backend/luffy/login/doudian_login.py
-  - backend/luffy/login/e3e3_login.py
-  - backend/luffy/login/qianniu_login.py
-  - backend/luffy/login/shipinhao_login.py
-  - backend/luffy/login/taobao_login.py
-  - backend/luffy/login/weixin_login.py
-  - backend/luffy/login/xhs_note_login.py
-  - backend/luffy/login/xiaohongshu_login.py
-  - frontend/src/components/luffy/AfterSalesPanel.tsx
-  - frontend/src/lib/luffy-api.ts
+  - backend/jvlang/login/doudian_login.py
+  - backend/jvlang/login/e3e3_login.py
+  - backend/jvlang/login/qianniu_login.py
+  - backend/jvlang/login/shipinhao_login.py
+  - backend/jvlang/login/taobao_login.py
+  - backend/jvlang/login/weixin_login.py
+  - backend/jvlang/login/xhs_note_login.py
+  - backend/jvlang/login/xiaohongshu_login.py
+  - frontend/src/components/jvlang/AfterSalesPanel.tsx
+  - frontend/src/lib/jvlang-api.ts
 
 **未提交改动**:
 ```
    M JOURNAL.md
-   M backend/luffy/agent_main.py
-   M backend/luffy/config.py
-   M backend/luffy/database.py
-   M backend/luffy/login/doudian_login.py
-   M backend/luffy/login/e3e3_login.py
-   M backend/luffy/login/qianniu_login.py
-   M backend/luffy/login/shipinhao_login.py
+   M backend/jvlang/agent_main.py
+   M backend/jvlang/config.py
+   M backend/jvlang/database.py
+   M backend/jvlang/login/doudian_login.py
+   M backend/jvlang/login/e3e3_login.py
+   M backend/jvlang/login/qianniu_login.py
+   M backend/jvlang/login/shipinhao_login.py
 ```
 
 ---
@@ -305,17 +457,17 @@
 **最后一条 commit**: cf88bb1 fix: 注册流程4项严谨性改进 (17 hours ago)
 
 **本次会话改动的文件**:
-  - frontend/src/app/luffy/layout.tsx
-  - frontend/src/components/luffy/Platforms.tsx
-  - frontend/src/lib/luffy-api.ts
+  - frontend/src/app/jvlang/layout.tsx
+  - frontend/src/components/jvlang/Platforms.tsx
+  - frontend/src/lib/jvlang-api.ts
   - JOURNAL.md
 
 **未提交改动**:
 ```
    M JOURNAL.md
-   M frontend/src/app/luffy/layout.tsx
-   M frontend/src/components/luffy/Platforms.tsx
-   M frontend/src/lib/luffy-api.ts
+   M frontend/src/app/jvlang/layout.tsx
+   M frontend/src/components/jvlang/Platforms.tsx
+   M frontend/src/lib/jvlang-api.ts
 ```
 
 ---
@@ -420,7 +572,7 @@
 **最后一条 commit**: cf88bb1 fix: 注册流程4项严谨性改进 (7 minutes ago)
 
 **本次会话改动的文件**:
-  - backend/luffy/routers/auth.py
+  - backend/jvlang/routers/auth.py
   - JOURNAL.md
 
 **未提交改动**:
@@ -435,7 +587,7 @@
 **最后一条 commit**: cf88bb1 fix: 注册流程4项严谨性改进 (6 minutes ago)
 
 **本次会话改动的文件**:
-  - backend/luffy/routers/auth.py
+  - backend/jvlang/routers/auth.py
   - JOURNAL.md
 
 **未提交改动**:
@@ -450,7 +602,7 @@
 **最后一条 commit**: cf88bb1 fix: 注册流程4项严谨性改进 (2 minutes ago)
 
 **本次会话改动的文件**:
-  - backend/luffy/routers/auth.py
+  - backend/jvlang/routers/auth.py
   - JOURNAL.md
 
 **未提交改动**:
@@ -465,7 +617,7 @@
 **最后一条 commit**: cf88bb1 fix: 注册流程4项严谨性改进 (2 minutes ago)
 
 **本次会话改动的文件**:
-  - backend/luffy/routers/auth.py
+  - backend/jvlang/routers/auth.py
   - JOURNAL.md
 
 **未提交改动**:
@@ -480,8 +632,8 @@
 **最后一条 commit**: 778f595 refactor: 注册改为先验证再入库 — PendingRegistration 暂存 (3 minutes ago)
 
 **本次会话改动的文件**:
-  - backend/luffy/models.py
-  - backend/luffy/routers/auth.py
+  - backend/jvlang/models.py
+  - backend/jvlang/routers/auth.py
   - JOURNAL.md
 
 **未提交改动**:
@@ -496,8 +648,8 @@
 **最后一条 commit**: 43ac44c fix: admin用户列表移除email_verified过滤，显示全部用户 (80 seconds ago)
 
 **本次会话改动的文件**:
-  - backend/luffy/routers/auth.py
-  - backend/luffy/routers/users.py
+  - backend/jvlang/routers/auth.py
+  - backend/jvlang/routers/users.py
   - JOURNAL.md
 
 **未提交改动**:
@@ -512,7 +664,7 @@
 **最后一条 commit**: af4d5b8 fix: 移除zxcvbn，密码只需字母+数字混合即可 (72 seconds ago)
 
 **本次会话改动的文件**:
-  - backend/luffy/routers/auth.py
+  - backend/jvlang/routers/auth.py
   - CLAUDE.md
   - JOURNAL.md
 
@@ -528,7 +680,7 @@
 **最后一条 commit**: f4353ca fix: 降低密码强度要求 zxcvbn score 3→2 (77 seconds ago)
 
 **本次会话改动的文件**:
-  - backend/luffy/routers/auth.py
+  - backend/jvlang/routers/auth.py
   - CLAUDE.md
   - JOURNAL.md
 
@@ -544,7 +696,7 @@
 **最后一条 commit**: 06afaac chore: auth.py 加醒目标记 + CLAUDE.md 加高危区域规则 (7 seconds ago)
 
 **本次会话改动的文件**:
-  - backend/luffy/routers/auth.py
+  - backend/jvlang/routers/auth.py
   - CLAUDE.md
   - JOURNAL.md
 
@@ -560,7 +712,7 @@
 **最后一条 commit**: dc1a350 refactor: 移除Resend降级，只保留阿里云DirectMail SMTP发邮件 (2 minutes ago)
 
 **本次会话改动的文件**:
-  - backend/luffy/routers/auth.py
+  - backend/jvlang/routers/auth.py
   - JOURNAL.md
 
 **未提交改动**:
@@ -575,13 +727,13 @@
 **最后一条 commit**: fa6310d Merge branch 'main' of https://github.com/2EU55/playwright- (6 hours ago)
 
 **本次会话改动的文件**:
-  - backend/luffy/routers/auth.py
+  - backend/jvlang/routers/auth.py
   - JOURNAL.md
 
 **未提交改动**:
 ```
    M JOURNAL.md
-   M backend/luffy/routers/auth.py
+   M backend/jvlang/routers/auth.py
 ```
 
 ---
@@ -605,10 +757,10 @@
 **最后一条 commit**: fa6310d Merge branch 'main' of https://github.com/2EU55/playwright- (6 hours ago)
 
 **本次会话改动的文件**:
-  - backend/luffy/config.py
-  - backend/luffy/login/doudian_login.py
-  - backend/luffy/login/qianniu_login.py
-  - backend/luffy/login/xiaohongshu_login.py
+  - backend/jvlang/config.py
+  - backend/jvlang/login/doudian_login.py
+  - backend/jvlang/login/qianniu_login.py
+  - backend/jvlang/login/xiaohongshu_login.py
   - JOURNAL.md
 
 **未提交改动**:
@@ -623,10 +775,10 @@
 **最后一条 commit**: fa6310d Merge branch 'main' of https://github.com/2EU55/playwright- (6 hours ago)
 
 **本次会话改动的文件**:
-  - backend/luffy/config.py
-  - backend/luffy/login/doudian_login.py
-  - backend/luffy/login/qianniu_login.py
-  - backend/luffy/login/xiaohongshu_login.py
+  - backend/jvlang/config.py
+  - backend/jvlang/login/doudian_login.py
+  - backend/jvlang/login/qianniu_login.py
+  - backend/jvlang/login/xiaohongshu_login.py
   - JOURNAL.md
 
 **未提交改动**:
@@ -641,10 +793,10 @@
 **最后一条 commit**: fa6310d Merge branch 'main' of https://github.com/2EU55/playwright- (6 hours ago)
 
 **本次会话改动的文件**:
-  - backend/luffy/config.py
-  - backend/luffy/login/doudian_login.py
-  - backend/luffy/login/qianniu_login.py
-  - backend/luffy/login/xiaohongshu_login.py
+  - backend/jvlang/config.py
+  - backend/jvlang/login/doudian_login.py
+  - backend/jvlang/login/qianniu_login.py
+  - backend/jvlang/login/xiaohongshu_login.py
   - JOURNAL.md
 
 **未提交改动**:
@@ -659,10 +811,10 @@
 **最后一条 commit**: fa6310d Merge branch 'main' of https://github.com/2EU55/playwright- (6 hours ago)
 
 **本次会话改动的文件**:
-  - backend/luffy/config.py
-  - backend/luffy/login/doudian_login.py
-  - backend/luffy/login/qianniu_login.py
-  - backend/luffy/login/xiaohongshu_login.py
+  - backend/jvlang/config.py
+  - backend/jvlang/login/doudian_login.py
+  - backend/jvlang/login/qianniu_login.py
+  - backend/jvlang/login/xiaohongshu_login.py
   - JOURNAL.md
 
 **未提交改动**:
@@ -861,14 +1013,14 @@
 **最后一条 commit**: 2f2d161 refactor: 移除所有反检测脚本 (4 minutes ago)
 
 **本次会话改动的文件**:
-  - backend/luffy/agent_main.py
-  - backend/luffy/crawler/taobaoasyncio.py
-  - backend/luffy/crawler/tmall_crawler.py
-  - backend/luffy/login/taobao_login.py
-  - backend/luffy/services/crawler_service.py
-  - backend/luffy/taobaoasyncio.py
-  - backend/luffy/uploader/xhs_note_publisher.py
-  - backend/luffy/utils/browser.py
+  - backend/jvlang/agent_main.py
+  - backend/jvlang/crawler/taobaoasyncio.py
+  - backend/jvlang/crawler/tmall_crawler.py
+  - backend/jvlang/login/taobao_login.py
+  - backend/jvlang/services/crawler_service.py
+  - backend/jvlang/taobaoasyncio.py
+  - backend/jvlang/uploader/xhs_note_publisher.py
+  - backend/jvlang/utils/browser.py
   - JOURNAL.md
 
 **未提交改动**:
@@ -936,7 +1088,7 @@
 **最后一条 commit**: 56495b2 auth: send email via Resend API as fallback when SMTP not configured (32 seconds ago)
 
 **本次会话改动的文件**:
-  - backend/luffy/routers/auth.py
+  - backend/jvlang/routers/auth.py
   - JOURNAL.md
 
 **未提交改动**:
@@ -951,13 +1103,13 @@
 **最后一条 commit**: 8dcc8c8 security audit + agent-distributed note publishing (12 minutes ago)
 
 **本次会话改动的文件**:
-  - backend/luffy/routers/auth.py
+  - backend/jvlang/routers/auth.py
   - JOURNAL.md
 
 **未提交改动**:
 ```
    M JOURNAL.md
-   M backend/luffy/routers/auth.py
+   M backend/jvlang/routers/auth.py
 ```
 
 ---
@@ -977,7 +1129,7 @@
 
 **本次会话改动的文件**:
   - frontend/package-lock.json
-  - frontend/src/components/luffy/Tasks.tsx
+  - frontend/src/components/jvlang/Tasks.tsx
   - JOURNAL.md
   - README.md
 
@@ -1101,7 +1253,7 @@
 **最后一条 commit**: 3116100 docs: COLLAB 增加避免冲突三招 — 分目录、开分支、高频提交 (8 seconds ago)
 
 **本次会话改动的文件**:
-  - backend/luffy/router.py
+  - backend/jvlang/router.py
   - COLLAB.md
   - JOURNAL.md
 
@@ -1117,7 +1269,7 @@
 **最后一条 commit**: d44fb2e docs: COLLAB 补充真实冲突示例和解决步骤 (12 seconds ago)
 
 **本次会话改动的文件**:
-  - backend/luffy/router.py
+  - backend/jvlang/router.py
   - COLLAB.md
   - JOURNAL.md
 
@@ -1128,16 +1280,16 @@
 **最后一条 commit**: e4a9af0 fix(lifecycle): mark zombie video tasks on startup, graceful service cleanup on shutdown (2 days ago)
 
 **本次会话改动的文件**:
-  - backend/luffy/agent_main.py
-  - backend/luffy/agent_registry.py
-  - backend/luffy/config.py
-  - backend/luffy/main.py
-  - backend/luffy/routers/tasks.py
-  - backend/luffy/services/task_executor.py
-  - backend/luffy/start.py
-  - backend/luffy/sync_token.py
-  - backend/luffy/taobaoasyncio.py
-  - backend/luffy/txt1.py
+  - backend/jvlang/agent_main.py
+  - backend/jvlang/agent_registry.py
+  - backend/jvlang/config.py
+  - backend/jvlang/main.py
+  - backend/jvlang/routers/tasks.py
+  - backend/jvlang/services/task_executor.py
+  - backend/jvlang/start.py
+  - backend/jvlang/sync_token.py
+  - backend/jvlang/taobaoasyncio.py
+  - backend/jvlang/txt1.py
 
 **未提交改动**:
 ```
@@ -1221,8 +1373,8 @@
   - backend/main.py
   - CLAUDE.md
   - frontend/src/app/layout.tsx
-  - frontend/src/components/luffy/Platforms.tsx
-  - frontend/src/lib/luffy-api.ts
+  - frontend/src/components/jvlang/Platforms.tsx
+  - frontend/src/lib/jvlang-api.ts
   - README.md
 
 **未提交改动**:
@@ -1810,12 +1962,12 @@
 **未提交改动**:
 ```
    M JOURNAL.md
-   M backend/luffy/database.py
-   M backend/luffy/models.py
-   M backend/luffy/router.py
-   M backend/luffy/routers/platforms.py
-   M backend/luffy/services/task_executor.py
-   M backend/luffy/services/uploader_service.py
+   M backend/jvlang/database.py
+   M backend/jvlang/models.py
+   M backend/jvlang/router.py
+   M backend/jvlang/routers/platforms.py
+   M backend/jvlang/services/task_executor.py
+   M backend/jvlang/services/uploader_service.py
    M backend/main.py
 ```
 
@@ -1831,12 +1983,12 @@
 **未提交改动**:
 ```
    M JOURNAL.md
-   M backend/luffy/database.py
-   M backend/luffy/models.py
-   M backend/luffy/router.py
-   M backend/luffy/routers/platforms.py
-   M backend/luffy/services/task_executor.py
-   M backend/luffy/services/uploader_service.py
+   M backend/jvlang/database.py
+   M backend/jvlang/models.py
+   M backend/jvlang/router.py
+   M backend/jvlang/routers/platforms.py
+   M backend/jvlang/services/task_executor.py
+   M backend/jvlang/services/uploader_service.py
    M backend/main.py
 ```
 
@@ -1852,12 +2004,12 @@
 **未提交改动**:
 ```
    M JOURNAL.md
-   M backend/luffy/database.py
-   M backend/luffy/models.py
-   M backend/luffy/router.py
-   M backend/luffy/routers/platforms.py
-   M backend/luffy/services/task_executor.py
-   M backend/luffy/services/uploader_service.py
+   M backend/jvlang/database.py
+   M backend/jvlang/models.py
+   M backend/jvlang/router.py
+   M backend/jvlang/routers/platforms.py
+   M backend/jvlang/services/task_executor.py
+   M backend/jvlang/services/uploader_service.py
    M backend/main.py
 ```
 
@@ -1873,12 +2025,12 @@
 **未提交改动**:
 ```
    M JOURNAL.md
-   M backend/luffy/database.py
-   M backend/luffy/models.py
-   M backend/luffy/router.py
-   M backend/luffy/routers/platforms.py
-   M backend/luffy/services/task_executor.py
-   M backend/luffy/services/uploader_service.py
+   M backend/jvlang/database.py
+   M backend/jvlang/models.py
+   M backend/jvlang/router.py
+   M backend/jvlang/routers/platforms.py
+   M backend/jvlang/services/task_executor.py
+   M backend/jvlang/services/uploader_service.py
    M backend/main.py
 ```
 
@@ -1891,12 +2043,12 @@
 **未提交改动**:
 ```
    M JOURNAL.md
-   M backend/luffy/database.py
-   M backend/luffy/models.py
-   M backend/luffy/router.py
-   M backend/luffy/routers/platforms.py
-   M backend/luffy/services/task_executor.py
-   M backend/luffy/services/uploader_service.py
+   M backend/jvlang/database.py
+   M backend/jvlang/models.py
+   M backend/jvlang/router.py
+   M backend/jvlang/routers/platforms.py
+   M backend/jvlang/services/task_executor.py
+   M backend/jvlang/services/uploader_service.py
    M backend/main.py
 ```
 
@@ -1913,12 +2065,12 @@
 **未提交改动**:
 ```
    M JOURNAL.md
-   M backend/luffy/database.py
-   M backend/luffy/models.py
-   M backend/luffy/router.py
-   M backend/luffy/routers/platforms.py
-   M backend/luffy/services/task_executor.py
-   M backend/luffy/services/uploader_service.py
+   M backend/jvlang/database.py
+   M backend/jvlang/models.py
+   M backend/jvlang/router.py
+   M backend/jvlang/routers/platforms.py
+   M backend/jvlang/services/task_executor.py
+   M backend/jvlang/services/uploader_service.py
    M backend/main.py
 ```
 
@@ -1935,12 +2087,12 @@
 **未提交改动**:
 ```
    M JOURNAL.md
-   M backend/luffy/database.py
-   M backend/luffy/models.py
-   M backend/luffy/router.py
-   M backend/luffy/routers/platforms.py
-   M backend/luffy/services/task_executor.py
-   M backend/luffy/services/uploader_service.py
+   M backend/jvlang/database.py
+   M backend/jvlang/models.py
+   M backend/jvlang/router.py
+   M backend/jvlang/routers/platforms.py
+   M backend/jvlang/services/task_executor.py
+   M backend/jvlang/services/uploader_service.py
    M backend/main.py
 ```
 
@@ -1957,12 +2109,12 @@
 **未提交改动**:
 ```
    M JOURNAL.md
-   M backend/luffy/database.py
-   M backend/luffy/models.py
-   M backend/luffy/router.py
-   M backend/luffy/routers/platforms.py
-   M backend/luffy/services/task_executor.py
-   M backend/luffy/services/uploader_service.py
+   M backend/jvlang/database.py
+   M backend/jvlang/models.py
+   M backend/jvlang/router.py
+   M backend/jvlang/routers/platforms.py
+   M backend/jvlang/services/task_executor.py
+   M backend/jvlang/services/uploader_service.py
    M backend/main.py
 ```
 
@@ -1978,12 +2130,12 @@
 **未提交改动**:
 ```
    M JOURNAL.md
-   M backend/luffy/database.py
-   M backend/luffy/models.py
-   M backend/luffy/router.py
-   M backend/luffy/routers/platforms.py
-   M backend/luffy/services/task_executor.py
-   M backend/luffy/services/uploader_service.py
+   M backend/jvlang/database.py
+   M backend/jvlang/models.py
+   M backend/jvlang/router.py
+   M backend/jvlang/routers/platforms.py
+   M backend/jvlang/services/task_executor.py
+   M backend/jvlang/services/uploader_service.py
    M backend/main.py
 ```
 
@@ -1999,12 +2151,12 @@
 **未提交改动**:
 ```
    M JOURNAL.md
-   M backend/luffy/database.py
-   M backend/luffy/models.py
-   M backend/luffy/router.py
-   M backend/luffy/routers/platforms.py
-   M backend/luffy/services/task_executor.py
-   M backend/luffy/services/uploader_service.py
+   M backend/jvlang/database.py
+   M backend/jvlang/models.py
+   M backend/jvlang/router.py
+   M backend/jvlang/routers/platforms.py
+   M backend/jvlang/services/task_executor.py
+   M backend/jvlang/services/uploader_service.py
    M backend/main.py
 ```
 
@@ -2020,12 +2172,12 @@
 **未提交改动**:
 ```
    M JOURNAL.md
-   M backend/luffy/database.py
-   M backend/luffy/models.py
-   M backend/luffy/router.py
-   M backend/luffy/routers/platforms.py
-   M backend/luffy/services/task_executor.py
-   M backend/luffy/services/uploader_service.py
+   M backend/jvlang/database.py
+   M backend/jvlang/models.py
+   M backend/jvlang/router.py
+   M backend/jvlang/routers/platforms.py
+   M backend/jvlang/services/task_executor.py
+   M backend/jvlang/services/uploader_service.py
    M backend/main.py
 ```
 
@@ -2041,12 +2193,12 @@
 **未提交改动**:
 ```
    M JOURNAL.md
-   M backend/luffy/database.py
-   M backend/luffy/models.py
-   M backend/luffy/router.py
-   M backend/luffy/routers/platforms.py
-   M backend/luffy/services/task_executor.py
-   M backend/luffy/services/uploader_service.py
+   M backend/jvlang/database.py
+   M backend/jvlang/models.py
+   M backend/jvlang/router.py
+   M backend/jvlang/routers/platforms.py
+   M backend/jvlang/services/task_executor.py
+   M backend/jvlang/services/uploader_service.py
    M backend/main.py
 ```
 
@@ -2059,12 +2211,12 @@
 **未提交改动**:
 ```
    M JOURNAL.md
-   M backend/luffy/database.py
-   M backend/luffy/models.py
-   M backend/luffy/router.py
-   M backend/luffy/routers/platforms.py
-   M backend/luffy/services/task_executor.py
-   M backend/luffy/services/uploader_service.py
+   M backend/jvlang/database.py
+   M backend/jvlang/models.py
+   M backend/jvlang/router.py
+   M backend/jvlang/routers/platforms.py
+   M backend/jvlang/services/task_executor.py
+   M backend/jvlang/services/uploader_service.py
    M backend/main.py
 ```
 
@@ -2081,12 +2233,12 @@
 **未提交改动**:
 ```
    M JOURNAL.md
-   M backend/luffy/database.py
-   M backend/luffy/models.py
-   M backend/luffy/router.py
-   M backend/luffy/routers/platforms.py
-   M backend/luffy/services/task_executor.py
-   M backend/luffy/services/uploader_service.py
+   M backend/jvlang/database.py
+   M backend/jvlang/models.py
+   M backend/jvlang/router.py
+   M backend/jvlang/routers/platforms.py
+   M backend/jvlang/services/task_executor.py
+   M backend/jvlang/services/uploader_service.py
    M backend/main.py
 ```
 
@@ -2103,12 +2255,12 @@
 **未提交改动**:
 ```
    M JOURNAL.md
-   M backend/luffy/database.py
-   M backend/luffy/models.py
-   M backend/luffy/router.py
-   M backend/luffy/routers/platforms.py
-   M backend/luffy/services/task_executor.py
-   M backend/luffy/services/uploader_service.py
+   M backend/jvlang/database.py
+   M backend/jvlang/models.py
+   M backend/jvlang/router.py
+   M backend/jvlang/routers/platforms.py
+   M backend/jvlang/services/task_executor.py
+   M backend/jvlang/services/uploader_service.py
    M backend/main.py
 ```
 
@@ -2124,12 +2276,12 @@
 **未提交改动**:
 ```
    M JOURNAL.md
-   M backend/luffy/database.py
-   M backend/luffy/models.py
-   M backend/luffy/router.py
-   M backend/luffy/routers/platforms.py
-   M backend/luffy/services/task_executor.py
-   M backend/luffy/services/uploader_service.py
+   M backend/jvlang/database.py
+   M backend/jvlang/models.py
+   M backend/jvlang/router.py
+   M backend/jvlang/routers/platforms.py
+   M backend/jvlang/services/task_executor.py
+   M backend/jvlang/services/uploader_service.py
    M backend/main.py
 ```
 
@@ -2145,12 +2297,12 @@
 **未提交改动**:
 ```
    M JOURNAL.md
-   M backend/luffy/database.py
-   M backend/luffy/models.py
-   M backend/luffy/router.py
-   M backend/luffy/routers/platforms.py
-   M backend/luffy/services/task_executor.py
-   M backend/luffy/services/uploader_service.py
+   M backend/jvlang/database.py
+   M backend/jvlang/models.py
+   M backend/jvlang/router.py
+   M backend/jvlang/routers/platforms.py
+   M backend/jvlang/services/task_executor.py
+   M backend/jvlang/services/uploader_service.py
    M backend/main.py
 ```
 
@@ -2166,12 +2318,12 @@
 **未提交改动**:
 ```
    M JOURNAL.md
-   M backend/luffy/database.py
-   M backend/luffy/models.py
-   M backend/luffy/router.py
-   M backend/luffy/routers/platforms.py
-   M backend/luffy/services/task_executor.py
-   M backend/luffy/services/uploader_service.py
+   M backend/jvlang/database.py
+   M backend/jvlang/models.py
+   M backend/jvlang/router.py
+   M backend/jvlang/routers/platforms.py
+   M backend/jvlang/services/task_executor.py
+   M backend/jvlang/services/uploader_service.py
    M backend/main.py
 ```
 
@@ -2187,12 +2339,12 @@
 **未提交改动**:
 ```
    M JOURNAL.md
-   M backend/luffy/database.py
-   M backend/luffy/models.py
-   M backend/luffy/router.py
-   M backend/luffy/routers/platforms.py
-   M backend/luffy/services/task_executor.py
-   M backend/luffy/services/uploader_service.py
+   M backend/jvlang/database.py
+   M backend/jvlang/models.py
+   M backend/jvlang/router.py
+   M backend/jvlang/routers/platforms.py
+   M backend/jvlang/services/task_executor.py
+   M backend/jvlang/services/uploader_service.py
    M backend/main.py
 ```
 
@@ -2208,12 +2360,12 @@
 **未提交改动**:
 ```
    M JOURNAL.md
-   M backend/luffy/database.py
-   M backend/luffy/models.py
-   M backend/luffy/router.py
-   M backend/luffy/routers/platforms.py
-   M backend/luffy/services/task_executor.py
-   M backend/luffy/services/uploader_service.py
+   M backend/jvlang/database.py
+   M backend/jvlang/models.py
+   M backend/jvlang/router.py
+   M backend/jvlang/routers/platforms.py
+   M backend/jvlang/services/task_executor.py
+   M backend/jvlang/services/uploader_service.py
    M backend/main.py
 ```
 
@@ -2226,12 +2378,12 @@
 **未提交改动**:
 ```
    M JOURNAL.md
-   M backend/luffy/database.py
-   M backend/luffy/models.py
-   M backend/luffy/router.py
-   M backend/luffy/routers/platforms.py
-   M backend/luffy/services/task_executor.py
-   M backend/luffy/services/uploader_service.py
+   M backend/jvlang/database.py
+   M backend/jvlang/models.py
+   M backend/jvlang/router.py
+   M backend/jvlang/routers/platforms.py
+   M backend/jvlang/services/task_executor.py
+   M backend/jvlang/services/uploader_service.py
    M backend/main.py
 ```
 
@@ -2248,12 +2400,12 @@
 **未提交改动**:
 ```
    M JOURNAL.md
-   M backend/luffy/database.py
-   M backend/luffy/models.py
-   M backend/luffy/router.py
-   M backend/luffy/routers/platforms.py
-   M backend/luffy/services/task_executor.py
-   M backend/luffy/services/uploader_service.py
+   M backend/jvlang/database.py
+   M backend/jvlang/models.py
+   M backend/jvlang/router.py
+   M backend/jvlang/routers/platforms.py
+   M backend/jvlang/services/task_executor.py
+   M backend/jvlang/services/uploader_service.py
    M backend/main.py
 ```
 
@@ -2269,12 +2421,12 @@
 **未提交改动**:
 ```
    M JOURNAL.md
-   M backend/luffy/database.py
-   M backend/luffy/models.py
-   M backend/luffy/router.py
-   M backend/luffy/routers/platforms.py
-   M backend/luffy/services/task_executor.py
-   M backend/luffy/services/uploader_service.py
+   M backend/jvlang/database.py
+   M backend/jvlang/models.py
+   M backend/jvlang/router.py
+   M backend/jvlang/routers/platforms.py
+   M backend/jvlang/services/task_executor.py
+   M backend/jvlang/services/uploader_service.py
    M backend/main.py
 ```
 
@@ -2290,12 +2442,12 @@
 **未提交改动**:
 ```
    M JOURNAL.md
-   M backend/luffy/database.py
-   M backend/luffy/models.py
-   M backend/luffy/router.py
-   M backend/luffy/routers/platforms.py
-   M backend/luffy/services/task_executor.py
-   M backend/luffy/services/uploader_service.py
+   M backend/jvlang/database.py
+   M backend/jvlang/models.py
+   M backend/jvlang/router.py
+   M backend/jvlang/routers/platforms.py
+   M backend/jvlang/services/task_executor.py
+   M backend/jvlang/services/uploader_service.py
    M backend/main.py
 ```
 
@@ -2311,12 +2463,12 @@
 **未提交改动**:
 ```
    M JOURNAL.md
-   M backend/luffy/database.py
-   M backend/luffy/models.py
-   M backend/luffy/router.py
-   M backend/luffy/routers/platforms.py
-   M backend/luffy/services/task_executor.py
-   M backend/luffy/services/uploader_service.py
+   M backend/jvlang/database.py
+   M backend/jvlang/models.py
+   M backend/jvlang/router.py
+   M backend/jvlang/routers/platforms.py
+   M backend/jvlang/services/task_executor.py
+   M backend/jvlang/services/uploader_service.py
    M backend/main.py
 ```
 
@@ -2332,12 +2484,12 @@
 **未提交改动**:
 ```
    M JOURNAL.md
-   M backend/luffy/database.py
-   M backend/luffy/models.py
-   M backend/luffy/router.py
-   M backend/luffy/routers/platforms.py
-   M backend/luffy/services/task_executor.py
-   M backend/luffy/services/uploader_service.py
+   M backend/jvlang/database.py
+   M backend/jvlang/models.py
+   M backend/jvlang/router.py
+   M backend/jvlang/routers/platforms.py
+   M backend/jvlang/services/task_executor.py
+   M backend/jvlang/services/uploader_service.py
    M backend/main.py
 ```
 
@@ -2353,12 +2505,12 @@
 **未提交改动**:
 ```
    M JOURNAL.md
-   M backend/luffy/database.py
-   M backend/luffy/models.py
-   M backend/luffy/router.py
-   M backend/luffy/routers/platforms.py
-   M backend/luffy/services/task_executor.py
-   M backend/luffy/services/uploader_service.py
+   M backend/jvlang/database.py
+   M backend/jvlang/models.py
+   M backend/jvlang/router.py
+   M backend/jvlang/routers/platforms.py
+   M backend/jvlang/services/task_executor.py
+   M backend/jvlang/services/uploader_service.py
    M backend/main.py
 ```
 
@@ -2374,12 +2526,12 @@
 **未提交改动**:
 ```
    M JOURNAL.md
-   M backend/luffy/database.py
-   M backend/luffy/models.py
-   M backend/luffy/router.py
-   M backend/luffy/routers/platforms.py
-   M backend/luffy/services/task_executor.py
-   M backend/luffy/services/uploader_service.py
+   M backend/jvlang/database.py
+   M backend/jvlang/models.py
+   M backend/jvlang/router.py
+   M backend/jvlang/routers/platforms.py
+   M backend/jvlang/services/task_executor.py
+   M backend/jvlang/services/uploader_service.py
    M backend/main.py
 ```
 
@@ -2392,12 +2544,12 @@
 **未提交改动**:
 ```
    M JOURNAL.md
-   M backend/luffy/database.py
-   M backend/luffy/models.py
-   M backend/luffy/router.py
-   M backend/luffy/routers/platforms.py
-   M backend/luffy/services/task_executor.py
-   M backend/luffy/services/uploader_service.py
+   M backend/jvlang/database.py
+   M backend/jvlang/models.py
+   M backend/jvlang/router.py
+   M backend/jvlang/routers/platforms.py
+   M backend/jvlang/services/task_executor.py
+   M backend/jvlang/services/uploader_service.py
    M backend/main.py
 ```
 
@@ -2413,12 +2565,12 @@
 **未提交改动**:
 ```
    M JOURNAL.md
-   M backend/luffy/database.py
-   M backend/luffy/models.py
-   M backend/luffy/router.py
-   M backend/luffy/routers/platforms.py
-   M backend/luffy/services/task_executor.py
-   M backend/luffy/services/uploader_service.py
+   M backend/jvlang/database.py
+   M backend/jvlang/models.py
+   M backend/jvlang/router.py
+   M backend/jvlang/routers/platforms.py
+   M backend/jvlang/services/task_executor.py
+   M backend/jvlang/services/uploader_service.py
    M backend/main.py
 ```
 
@@ -2431,12 +2583,12 @@
 **未提交改动**:
 ```
    M JOURNAL.md
-   M backend/luffy/database.py
-   M backend/luffy/models.py
-   M backend/luffy/router.py
-   M backend/luffy/routers/platforms.py
-   M backend/luffy/services/task_executor.py
-   M backend/luffy/services/uploader_service.py
+   M backend/jvlang/database.py
+   M backend/jvlang/models.py
+   M backend/jvlang/router.py
+   M backend/jvlang/routers/platforms.py
+   M backend/jvlang/services/task_executor.py
+   M backend/jvlang/services/uploader_service.py
    M backend/main.py
 ```
 
@@ -2454,12 +2606,12 @@
 **未提交改动**:
 ```
    M JOURNAL.md
-   M backend/luffy/database.py
-   M backend/luffy/models.py
-   M backend/luffy/router.py
-   M backend/luffy/routers/platforms.py
-   M backend/luffy/services/task_executor.py
-   M backend/luffy/services/uploader_service.py
+   M backend/jvlang/database.py
+   M backend/jvlang/models.py
+   M backend/jvlang/router.py
+   M backend/jvlang/routers/platforms.py
+   M backend/jvlang/services/task_executor.py
+   M backend/jvlang/services/uploader_service.py
    M backend/main.py
 ```
 
@@ -2476,12 +2628,12 @@
 **未提交改动**:
 ```
    M JOURNAL.md
-   M backend/luffy/database.py
-   M backend/luffy/models.py
-   M backend/luffy/router.py
-   M backend/luffy/routers/platforms.py
-   M backend/luffy/services/task_executor.py
-   M backend/luffy/services/uploader_service.py
+   M backend/jvlang/database.py
+   M backend/jvlang/models.py
+   M backend/jvlang/router.py
+   M backend/jvlang/routers/platforms.py
+   M backend/jvlang/services/task_executor.py
+   M backend/jvlang/services/uploader_service.py
    M backend/main.py
 ```
 
@@ -2498,12 +2650,12 @@
 **未提交改动**:
 ```
    M JOURNAL.md
-   M backend/luffy/database.py
-   M backend/luffy/models.py
-   M backend/luffy/router.py
-   M backend/luffy/routers/platforms.py
-   M backend/luffy/services/task_executor.py
-   M backend/luffy/services/uploader_service.py
+   M backend/jvlang/database.py
+   M backend/jvlang/models.py
+   M backend/jvlang/router.py
+   M backend/jvlang/routers/platforms.py
+   M backend/jvlang/services/task_executor.py
+   M backend/jvlang/services/uploader_service.py
    M backend/main.py
 ```
 
@@ -2519,12 +2671,12 @@
 **未提交改动**:
 ```
    M JOURNAL.md
-   M backend/luffy/database.py
-   M backend/luffy/models.py
-   M backend/luffy/router.py
-   M backend/luffy/routers/platforms.py
-   M backend/luffy/services/task_executor.py
-   M backend/luffy/services/uploader_service.py
+   M backend/jvlang/database.py
+   M backend/jvlang/models.py
+   M backend/jvlang/router.py
+   M backend/jvlang/routers/platforms.py
+   M backend/jvlang/services/task_executor.py
+   M backend/jvlang/services/uploader_service.py
    M backend/main.py
 ```
 
@@ -2541,12 +2693,12 @@
 **未提交改动**:
 ```
    M JOURNAL.md
-   M backend/luffy/database.py
-   M backend/luffy/models.py
-   M backend/luffy/router.py
-   M backend/luffy/routers/platforms.py
-   M backend/luffy/services/task_executor.py
-   M backend/luffy/services/uploader_service.py
+   M backend/jvlang/database.py
+   M backend/jvlang/models.py
+   M backend/jvlang/router.py
+   M backend/jvlang/routers/platforms.py
+   M backend/jvlang/services/task_executor.py
+   M backend/jvlang/services/uploader_service.py
    M backend/main.py
 ```
 
@@ -2562,12 +2714,12 @@
 **未提交改动**:
 ```
    M JOURNAL.md
-   M backend/luffy/database.py
-   M backend/luffy/models.py
-   M backend/luffy/router.py
-   M backend/luffy/routers/platforms.py
-   M backend/luffy/services/task_executor.py
-   M backend/luffy/services/uploader_service.py
+   M backend/jvlang/database.py
+   M backend/jvlang/models.py
+   M backend/jvlang/router.py
+   M backend/jvlang/routers/platforms.py
+   M backend/jvlang/services/task_executor.py
+   M backend/jvlang/services/uploader_service.py
    M backend/main.py
 ```
 
@@ -2585,12 +2737,12 @@
 **未提交改动**:
 ```
    M JOURNAL.md
-   M backend/luffy/database.py
-   M backend/luffy/models.py
-   M backend/luffy/router.py
-   M backend/luffy/routers/platforms.py
-   M backend/luffy/services/task_executor.py
-   M backend/luffy/services/uploader_service.py
+   M backend/jvlang/database.py
+   M backend/jvlang/models.py
+   M backend/jvlang/router.py
+   M backend/jvlang/routers/platforms.py
+   M backend/jvlang/services/task_executor.py
+   M backend/jvlang/services/uploader_service.py
    M backend/main.py
 ```
 
@@ -2608,12 +2760,12 @@
 **未提交改动**:
 ```
    M JOURNAL.md
-   M backend/luffy/database.py
-   M backend/luffy/models.py
-   M backend/luffy/router.py
-   M backend/luffy/routers/platforms.py
-   M backend/luffy/services/task_executor.py
-   M backend/luffy/services/uploader_service.py
+   M backend/jvlang/database.py
+   M backend/jvlang/models.py
+   M backend/jvlang/router.py
+   M backend/jvlang/routers/platforms.py
+   M backend/jvlang/services/task_executor.py
+   M backend/jvlang/services/uploader_service.py
    M backend/main.py
 ```
 
@@ -2629,12 +2781,12 @@
 **未提交改动**:
 ```
    M JOURNAL.md
-   M backend/luffy/database.py
-   M backend/luffy/models.py
-   M backend/luffy/router.py
-   M backend/luffy/routers/platforms.py
-   M backend/luffy/services/task_executor.py
-   M backend/luffy/services/uploader_service.py
+   M backend/jvlang/database.py
+   M backend/jvlang/models.py
+   M backend/jvlang/router.py
+   M backend/jvlang/routers/platforms.py
+   M backend/jvlang/services/task_executor.py
+   M backend/jvlang/services/uploader_service.py
    M backend/main.py
 ```
 
@@ -2659,12 +2811,12 @@
 **未提交改动**:
 ```
    M JOURNAL.md
-   M backend/luffy/database.py
-   M backend/luffy/models.py
-   M backend/luffy/router.py
-   M backend/luffy/routers/platforms.py
-   M backend/luffy/services/task_executor.py
-   M backend/luffy/services/uploader_service.py
+   M backend/jvlang/database.py
+   M backend/jvlang/models.py
+   M backend/jvlang/router.py
+   M backend/jvlang/routers/platforms.py
+   M backend/jvlang/services/task_executor.py
+   M backend/jvlang/services/uploader_service.py
    M backend/main.py
 ```
 
@@ -2681,12 +2833,12 @@
 **未提交改动**:
 ```
    M JOURNAL.md
-   M backend/luffy/database.py
-   M backend/luffy/models.py
-   M backend/luffy/router.py
-   M backend/luffy/routers/platforms.py
-   M backend/luffy/services/task_executor.py
-   M backend/luffy/services/uploader_service.py
+   M backend/jvlang/database.py
+   M backend/jvlang/models.py
+   M backend/jvlang/router.py
+   M backend/jvlang/routers/platforms.py
+   M backend/jvlang/services/task_executor.py
+   M backend/jvlang/services/uploader_service.py
    M backend/main.py
 ```
 
@@ -2703,12 +2855,12 @@
 **未提交改动**:
 ```
    M JOURNAL.md
-   M backend/luffy/database.py
-   M backend/luffy/models.py
-   M backend/luffy/router.py
-   M backend/luffy/routers/platforms.py
-   M backend/luffy/services/task_executor.py
-   M backend/luffy/services/uploader_service.py
+   M backend/jvlang/database.py
+   M backend/jvlang/models.py
+   M backend/jvlang/router.py
+   M backend/jvlang/routers/platforms.py
+   M backend/jvlang/services/task_executor.py
+   M backend/jvlang/services/uploader_service.py
    M backend/main.py
 ```
 
@@ -2724,12 +2876,12 @@
 **未提交改动**:
 ```
    M JOURNAL.md
-   M backend/luffy/database.py
-   M backend/luffy/models.py
-   M backend/luffy/router.py
-   M backend/luffy/routers/platforms.py
-   M backend/luffy/services/task_executor.py
-   M backend/luffy/services/uploader_service.py
+   M backend/jvlang/database.py
+   M backend/jvlang/models.py
+   M backend/jvlang/router.py
+   M backend/jvlang/routers/platforms.py
+   M backend/jvlang/services/task_executor.py
+   M backend/jvlang/services/uploader_service.py
    M backend/main.py
 ```
 
@@ -2750,12 +2902,12 @@
 **未提交改动**:
 ```
    M JOURNAL.md
-   M backend/luffy/database.py
-   M backend/luffy/models.py
-   M backend/luffy/router.py
-   M backend/luffy/routers/platforms.py
-   M backend/luffy/services/task_executor.py
-   M backend/luffy/services/uploader_service.py
+   M backend/jvlang/database.py
+   M backend/jvlang/models.py
+   M backend/jvlang/router.py
+   M backend/jvlang/routers/platforms.py
+   M backend/jvlang/services/task_executor.py
+   M backend/jvlang/services/uploader_service.py
    M backend/main.py
 ```
 
@@ -2776,12 +2928,12 @@
 **未提交改动**:
 ```
    M JOURNAL.md
-   M backend/luffy/database.py
-   M backend/luffy/models.py
-   M backend/luffy/router.py
-   M backend/luffy/routers/platforms.py
-   M backend/luffy/services/task_executor.py
-   M backend/luffy/services/uploader_service.py
+   M backend/jvlang/database.py
+   M backend/jvlang/models.py
+   M backend/jvlang/router.py
+   M backend/jvlang/routers/platforms.py
+   M backend/jvlang/services/task_executor.py
+   M backend/jvlang/services/uploader_service.py
    M backend/main.py
 ```
 
@@ -2797,12 +2949,12 @@
 **未提交改动**:
 ```
    M JOURNAL.md
-   M backend/luffy/database.py
-   M backend/luffy/models.py
-   M backend/luffy/router.py
-   M backend/luffy/routers/platforms.py
-   M backend/luffy/services/task_executor.py
-   M backend/luffy/services/uploader_service.py
+   M backend/jvlang/database.py
+   M backend/jvlang/models.py
+   M backend/jvlang/router.py
+   M backend/jvlang/routers/platforms.py
+   M backend/jvlang/services/task_executor.py
+   M backend/jvlang/services/uploader_service.py
    M backend/routers_v2/generate.py
 ```
 
@@ -2815,12 +2967,12 @@
 **未提交改动**:
 ```
    M JOURNAL.md
-   M backend/luffy/database.py
-   M backend/luffy/models.py
-   M backend/luffy/router.py
-   M backend/luffy/routers/platforms.py
-   M backend/luffy/services/task_executor.py
-   M backend/luffy/services/uploader_service.py
+   M backend/jvlang/database.py
+   M backend/jvlang/models.py
+   M backend/jvlang/router.py
+   M backend/jvlang/routers/platforms.py
+   M backend/jvlang/services/task_executor.py
+   M backend/jvlang/services/uploader_service.py
    M backend/routers_v2/generate.py
 ```
 
@@ -2833,168 +2985,16 @@
 **未提交改动**:
 ```
    M JOURNAL.md
-   M backend/luffy/database.py
-   M backend/luffy/models.py
-   M backend/luffy/router.py
-   M backend/luffy/routers/platforms.py
-   M backend/luffy/services/task_executor.py
-   M backend/luffy/services/uploader_service.py
+   M backend/jvlang/database.py
+   M backend/jvlang/models.py
+   M backend/jvlang/router.py
+   M backend/jvlang/routers/platforms.py
+   M backend/jvlang/services/task_executor.py
+   M backend/jvlang/services/uploader_service.py
    M backend/routers_v2/generate.py
 ```
 
 ---
 
 ## 2026-04-28 02:29
-
-**最后一条 commit**: 3b1fdff fix(flatlay): auto-trigger generation after backend auto-confirm, hide A/B cards (40 seconds ago)
-
-**本次会话改动的文件**:
-  - backend/services_v2/agent_orchestrator.py
-  - frontend/src/components/agent/AgentChat.tsx
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M backend/luffy/database.py
-   M backend/luffy/models.py
-   M backend/luffy/router.py
-   M backend/luffy/routers/platforms.py
-   M backend/luffy/services/task_executor.py
-   M backend/luffy/services/uploader_service.py
-   M frontend/src/app/luffy/layout.tsx
-```
-
----
-
-## 2026-04-28 02:22
-
-**最后一条 commit**: af1cbcd fix(flatlay): auto-confirm plan from form selection, skip A/B choice UI (45 seconds ago)
-
-**本次会话改动的文件**:
-  - backend/luffy/services/uploader_service.py
-  - backend/routers/upload.py
-  - backend/services_v2/agent_orchestrator.py
-  - frontend/src/components/luffy/Tasks.tsx
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M backend/luffy/database.py
-   M backend/luffy/models.py
-   M backend/luffy/router.py
-   M backend/luffy/routers/platforms.py
-   M backend/luffy/services/task_executor.py
-   M backend/luffy/services/uploader_service.py
-   M frontend/src/app/luffy/layout.tsx
-```
-
----
-
-## 2026-04-28 02:17
-
-**最后一条 commit**: 99d0f5a fix(flatlay): skip LLM Q&A in chat_stream when flatlay mode active (65 seconds ago)
-
-**本次会话改动的文件**:
-  - backend/luffy/agent_registry.py
-  - backend/luffy/database.py
-  - backend/luffy/models.py
-  - backend/luffy/router.py
-  - backend/luffy/routers/agent.py
-  - backend/luffy/routers/devices.py
-  - backend/luffy/services/uploader_service.py
-  - backend/routers/upload.py
-  - backend/services_v2/agent_orchestrator.py
-  - frontend/src/components/luffy/Platforms.tsx
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M backend/luffy/database.py
-   M backend/luffy/models.py
-   M backend/luffy/router.py
-   M backend/luffy/routers/platforms.py
-   M backend/luffy/services/task_executor.py
-   M backend/luffy/services/uploader_service.py
-   M frontend/src/app/luffy/layout.tsx
-```
-
----
-
-## 2026-04-28 02:13
-
-**最后一条 commit**: 5565628 fix(upload): allow 'flatlays' category for flatlay template uploads (46 seconds ago)
-
-**本次会话改动的文件**:
-  - backend/luffy/agent_registry.py
-  - backend/luffy/database.py
-  - backend/luffy/models.py
-  - backend/luffy/router.py
-  - backend/luffy/routers/agent.py
-  - backend/luffy/routers/devices.py
-  - backend/luffy/services/uploader_service.py
-  - backend/routers/upload.py
-  - backend/routers_v2/tasks.py
-  - backend/services_v2/generate_service.py
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M backend/luffy/database.py
-   M backend/luffy/models.py
-   M backend/luffy/router.py
-   M backend/luffy/routers/platforms.py
-   M backend/luffy/services/task_executor.py
-   M backend/luffy/services/uploader_service.py
-   M frontend/src/app/luffy/layout.tsx
-```
-
----
-
-## 2026-04-28 02:11
-
-**最后一条 commit**: 0ae6aee feat(flatlay): categorize templates by shoot_type×sku_type, dynamic lookup at gen time (3 minutes ago)
-
-**本次会话改动的文件**:
-  - backend/luffy/database.py
-  - backend/luffy/models.py
-  - backend/luffy/router.py
-  - backend/luffy/routers/agent.py
-  - backend/luffy/routers/devices.py
-  - backend/routers_v2/flatlay_templates.py
-  - backend/routers_v2/tasks.py
-  - backend/services_v2/generate_service.py
-  - frontend/src/components/flatlay/FlatlayLibrary.tsx
-  - frontend/src/components/luffy/Platforms.tsx
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M backend/luffy/database.py
-   M backend/luffy/models.py
-   M backend/luffy/router.py
-   M backend/luffy/routers/platforms.py
-   M backend/luffy/services/task_executor.py
-   M frontend/src/app/luffy/layout.tsx
-   M frontend/src/components/layout/Sidebar.tsx
-```
-
----
-
-## 2026-04-28 02:09
-
-**最后一条 commit**: 0ae6aee feat(flatlay): categorize templates by shoot_type×sku_type, dynamic lookup at gen time (49 seconds ago)
-
-**本次会话改动的文件**:
-  - backend/luffy/database.py
-  - backend/luffy/models.py
-  - backend/luffy/router.py
-  - backend/luffy/routers/agent.py
-  - backend/luffy/routers/devices.py
-  - backend/luffy/routers/platforms.py
-  - backend/luffy/services/task_executor.py
-  - backend/routers_v2/flatlay_templates.py
-  - backend/routers_v2/tasks.py
-  - backend/services_v2/db.py
 

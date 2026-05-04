@@ -1,0 +1,287 @@
+import json
+from typing import Optional
+from datetime import datetime
+from fastapi import APIRouter, Depends, Query, HTTPException
+from sqlalchemy import select, func, desc
+from sqlalchemy.orm import selectinload
+from sqlalchemy.ext.asyncio import AsyncSession
+from pydantic import BaseModel, Field
+from jvlang.database import get_db
+from jvlang.models import Task, TaskItem, Product, User
+from jvlang.routers.auth import get_current_user
+
+router = APIRouter(dependencies=[Depends(get_current_user)])
+
+# 单次任务输入硬上限 — 防 DoS / 撑爆 SQLite
+MAX_URLS_PER_CRAWL = 200
+MAX_PRODUCTS_PER_UPLOAD = 200
+MAX_PLATFORMS_PER_UPLOAD = 10
+MAX_URL_LENGTH = 2000
+
+
+class TaskItemOut(BaseModel):
+    id: int
+    product_id: Optional[int]
+    platform: str
+    url: str
+    status: str
+    error_msg: str
+
+    model_config = {"from_attributes": True}
+
+
+class TaskOut(BaseModel):
+    id: int
+    type: str
+    status: str
+    schedule_type: str
+    cron_expr: str
+    scheduled_at: Optional[datetime]
+    started_at: Optional[datetime]
+    finished_at: Optional[datetime]
+    config_json: str
+    result_json: str
+    created_at: datetime
+    items: list[TaskItemOut] = []
+
+    model_config = {"from_attributes": True}
+
+
+class TaskListOut(BaseModel):
+    total: int
+    items: list[TaskOut]
+
+
+class CrawlTaskCreate(BaseModel):
+    urls: list[str] = Field(max_length=MAX_URLS_PER_CRAWL)
+    source: str = Field(default="", max_length=20)
+    schedule_type: str = Field(default="immediate", max_length=20)
+    cron_expr: str = Field(default="", max_length=100)
+    scheduled_at: Optional[datetime] = None
+
+
+class UploadTaskCreate(BaseModel):
+    product_ids: list[int] = Field(max_length=MAX_PRODUCTS_PER_UPLOAD)
+    platforms: list[str] = Field(max_length=MAX_PLATFORMS_PER_UPLOAD)
+    schedule_type: str = Field(default="immediate", max_length=20)
+    cron_expr: str = Field(default="", max_length=100)
+    scheduled_at: Optional[datetime] = None
+
+
+@router.get("", response_model=TaskListOut)
+async def list_tasks(
+    page: int = Query(1, ge=1),
+    page_size: int = Query(20, ge=1, le=100),
+    type: str = Query("", description="任务类型: crawl/upload"),
+    status: str = Query("", description="状态筛选"),
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    query = select(Task).options(selectinload(Task.items)).where(Task.user_id == user.id)
+    count_query = select(func.count(Task.id)).where(Task.user_id == user.id)
+
+    if type:
+        query = query.where(Task.type == type)
+        count_query = count_query.where(Task.type == type)
+    if status:
+        query = query.where(Task.status == status)
+        count_query = count_query.where(Task.status == status)
+
+    total = (await db.execute(count_query)).scalar() or 0
+    items = (
+        await db.execute(
+            query.order_by(desc(Task.created_at))
+            .offset((page - 1) * page_size)
+            .limit(page_size)
+        )
+    ).scalars().unique().all()
+
+    return TaskListOut(total=total, items=items)
+
+
+class BatchDeleteRequest(BaseModel):
+    ids: list[int] = Field(max_length=200)
+
+
+@router.delete("")
+async def batch_delete_tasks(
+    body: BatchDeleteRequest,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """批量删除任务"""
+    if not body.ids:
+        raise HTTPException(400, "ids 不能为空")
+
+    from sqlalchemy import delete as sa_delete
+
+    result = await db.execute(
+        select(func.count(Task.id)).where(Task.id.in_(body.ids), Task.user_id == user.id)
+    )
+    owned_count = result.scalar() or 0
+    if owned_count != len(body.ids):
+        raise HTTPException(403, "部分任务不存在或无权操作")
+
+    await db.execute(sa_delete(TaskItem).where(TaskItem.task_id.in_(body.ids)))
+    await db.execute(sa_delete(Task).where(Task.id.in_(body.ids)))
+    await db.commit()
+
+    return {"message": f"已删除 {owned_count} 个任务"}
+
+
+class TrackingExportCreate(BaseModel):
+    schedule_type: str = "immediate"
+    cron_expr: str = ""
+    scheduled_at: Optional[datetime] = None
+    account_id: Optional[int] = None
+
+
+@router.post("/tracking-export", response_model=TaskOut)
+async def tracking_export(
+    body: TrackingExportCreate,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """导出抖店物流单号 — 支持立即/定时/周期执行"""
+    task = Task(
+        user_id=user.id,
+        type="tracking-export",
+        status="pending",
+        schedule_type=body.schedule_type,
+        cron_expr=body.cron_expr,
+        scheduled_at=body.scheduled_at,
+        config_json=json.dumps({"account_id": body.account_id}, ensure_ascii=False),
+    )
+    db.add(task)
+    await db.commit()
+    await db.refresh(task)
+
+    if body.schedule_type == "immediate":
+        from jvlang.services.task_executor import execute_task_background
+        execute_task_background(task.id)
+    elif body.schedule_type == "once" and body.scheduled_at:
+        from jvlang.services.scheduler_service import schedule_once
+        schedule_once(task.id, body.scheduled_at)
+    elif body.schedule_type == "cron" and body.cron_expr:
+        from jvlang.services.scheduler_service import schedule_cron
+        schedule_cron(task.id, body.cron_expr)
+
+    result_obj = await db.execute(
+        select(Task).options(selectinload(Task.items)).where(Task.id == task.id)
+    )
+    return result_obj.scalars().first()
+
+
+@router.get("/{task_id}", response_model=TaskOut)
+async def get_task(task_id: int, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
+    result = await db.execute(
+        select(Task).options(selectinload(Task.items)).where(Task.id == task_id)
+    )
+    task = result.scalars().first()
+    if not task or task.user_id != user.id:
+        raise HTTPException(404, "任务不存在")
+    return task
+
+
+@router.post("/crawl", response_model=TaskOut)
+async def create_crawl_task(body: CrawlTaskCreate, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
+    # URL 单条长度防爆 + 调度类型白名单
+    if any(len(u) > MAX_URL_LENGTH for u in body.urls):
+        raise HTTPException(400, f"URL 长度超过 {MAX_URL_LENGTH} 字符")
+    if body.schedule_type not in ("immediate", "once", "cron"):
+        raise HTTPException(400, "schedule_type 非法")
+
+    task = Task(
+        user_id=user.id,
+        type="crawl",
+        status="pending",
+        schedule_type=body.schedule_type,
+        cron_expr=body.cron_expr,
+        scheduled_at=body.scheduled_at,
+        config_json=json.dumps({"source": body.source}, ensure_ascii=False),
+    )
+    for url in body.urls:
+        task.items.append(TaskItem(url=url, status="pending"))
+    db.add(task)
+    await db.commit()
+
+    result = await db.execute(
+        select(Task).options(selectinload(Task.items)).where(Task.id == task.id)
+    )
+    task = result.scalars().first()
+
+    if body.schedule_type == "immediate":
+        from jvlang.services.task_executor import execute_task_background
+        execute_task_background(task.id)
+    elif body.schedule_type == "once" and body.scheduled_at:
+        from jvlang.services.scheduler_service import schedule_once
+        schedule_once(task.id, body.scheduled_at)
+    elif body.schedule_type == "cron" and body.cron_expr:
+        from jvlang.services.scheduler_service import schedule_cron
+        schedule_cron(task.id, body.cron_expr)
+
+    return task
+
+
+@router.post("/upload", response_model=TaskOut)
+async def create_upload_task(body: UploadTaskCreate, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
+    if body.schedule_type not in ("immediate", "once", "cron"):
+        raise HTTPException(400, "schedule_type 非法")
+    # Validate all product_ids belong to the current user
+    if body.product_ids:
+        result = await db.execute(
+            select(Product.id).where(Product.id.in_(body.product_ids), Product.user_id == user.id)
+        )
+        owned_ids = {row[0] for row in result.fetchall()}
+        missing = set(body.product_ids) - owned_ids
+        if missing:
+            raise HTTPException(403, f"商品不存在或无权操作: {missing}")
+
+    task = Task(
+        user_id=user.id,
+        type="upload",
+        status="pending",
+        schedule_type=body.schedule_type,
+        cron_expr=body.cron_expr,
+        scheduled_at=body.scheduled_at,
+        config_json=json.dumps({"platforms": body.platforms}, ensure_ascii=False),
+    )
+    for pid in body.product_ids:
+        for platform in body.platforms:
+            task.items.append(TaskItem(product_id=pid, platform=platform, status="pending"))
+    db.add(task)
+    await db.commit()
+
+    result = await db.execute(
+        select(Task).options(selectinload(Task.items)).where(Task.id == task.id)
+    )
+    task = result.scalars().first()
+
+    if body.schedule_type == "immediate":
+        from jvlang.services.task_executor import execute_task_background
+        execute_task_background(task.id)
+    elif body.schedule_type == "once" and body.scheduled_at:
+        from jvlang.services.scheduler_service import schedule_once
+        schedule_once(task.id, body.scheduled_at)
+    elif body.schedule_type == "cron" and body.cron_expr:
+        from jvlang.services.scheduler_service import schedule_cron
+        schedule_cron(task.id, body.cron_expr)
+
+    return task
+
+
+@router.put("/{task_id}/cancel")
+async def cancel_task(task_id: int, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
+    task = await db.get(Task, task_id)
+    if not task or task.user_id != user.id:
+        raise HTTPException(404, "任务不存在")
+    if task.status in ("done", "failed"):
+        raise HTTPException(400, "任务已结束，无法取消")
+
+    task.status = "cancelled"
+    await db.commit()
+
+    from jvlang.services.scheduler_service import remove_job
+    remove_job(task_id)
+
+    return {"message": "已取消"}

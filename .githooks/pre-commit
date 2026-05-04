@@ -30,7 +30,7 @@ for f in $STAGED; do
         "backend/luffy/state/"*)
             BLOCKED+=("$f")
             ;;
-        "backend/.secret_key"|".secret_key"|".luffy_token.json"|".luffy_token.json.bak")
+        "backend/.secret_key"|".secret_key"|".jvlang_token.json"|".jvlang_token.json.bak")
             BLOCKED+=("$f")
             ;;
     esac

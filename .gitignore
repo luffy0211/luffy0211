@@ -53,14 +53,14 @@ backend/data/
 data/debug_screenshots/
 
 # PyInstaller 构建产物
-backend/luffy/build/
+backend/jvlang/build/
 
 # JWT 签名密钥（持久化文件） — 永不入库
 backend/.secret_key
 .secret_key
 
 # Agent 本地 token 缓存
-.luffy_token.json
+.jvlang_token.json
 
 # ── IDE ──
 .vscode/
@@ -69,7 +69,7 @@ backend/.secret_key
 *.swo
 
 # ── 临时文件 ──
-.luffy_token.json.bak
+.jvlang_token.json.bak
 _agent_tmp/
 *.exe
 *_seen_tracking_numbers.txt

@@ -19,27 +19,27 @@ from fastapi.responses import JSONResponse, FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
-from luffy.limiter import limiter
+from jvlang.limiter import limiter
 
-from luffy.router import router as luffy_router
+from jvlang.router import router as jvlang_router
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     try:
-        from luffy.database import init_db as luffy_init_db
-        await luffy_init_db()
-        print("[startup] luffy sqlite initialized")
+        from jvlang.database import init_db as jvlang_init_db
+        await jvlang_init_db()
+        print("[startup] jvlang sqlite initialized")
     except Exception as e:
-        print(f"[startup] luffy db init failed: {e}")
+        print(f"[startup] jvlang db init failed: {e}")
 
     try:
-        from luffy.services.scheduler_service import scheduler
+        from jvlang.services.scheduler_service import scheduler
         if not scheduler.running:
             scheduler.start()
-        print("[startup] luffy scheduler started")
+        print("[startup] jvlang scheduler started")
     except Exception as e:
-        print(f"[startup] luffy scheduler failed: {e}")
+        print(f"[startup] jvlang scheduler failed: {e}")
 
     yield
 
@@ -48,7 +48,7 @@ async def lifespan(app: FastAPI):
 
 START_TIME = time.time()
 
-app = FastAPI(title="E-Commerce Luffy — 商品分发", lifespan=lifespan)
+app = FastAPI(title="巨浪 Jvlang — 商品分发", lifespan=lifespan)
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
@@ -88,13 +88,13 @@ async def health():
     return {
         "status": "ok",
         "uptime_seconds": round(time.time() - START_TIME),
-        "service": "luffy-distribution",
+        "service": "jvlang-distribution",
     }
 
 
-app.include_router(luffy_router, prefix="/api", tags=["luffy"])
+app.include_router(jvlang_router, prefix="/api", tags=["jvlang"])
 
-# Downloads（luffy-agent.exe 等）
+# Downloads（jvlang-agent.exe 等）
 DOWNLOADS_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "dist")
 if os.path.isdir(DOWNLOADS_DIR):
     app.mount("/downloads", StaticFiles(directory=DOWNLOADS_DIR), name="downloads")

@@ -1,4 +1,4 @@
-# 巨浪商品分发 — Luffy
+# 巨浪商品分发 — Jvlang
 
 面向国内童装垂直品类的商品采集与多平台分发系统。从 TMall、淘宝、3e3e 等平台一键采集商品，通过本地 Playwright Agent 自动上架到微信小店、视频号、小红书、抖店、千牛。
 
@@ -8,20 +8,20 @@
 ┌─────────────────────────────────────────────────┐
 │              浏览器 (前端)                         │
 │     Next.js 16 → 静态导出 → FastAPI 直接服务       │
-│     /luffy  /luffy/dashboard  /luffy/products     │
+│     /jvlang  /jvlang/dashboard  /jvlang/products     │
 └──────────────────────┬──────────────────────────┘
                        │ HTTP REST + SSE
 ┌──────────────────────▼──────────────────────────┐
 │           FastAPI 后端 (Python)                    │
-│  /api/luffy/auth  /dashboard  /products  /tasks  │
-│  /api/luffy/platforms  /agent  /devices  /users  │
+│  /api/jvlang/auth  /dashboard  /products  /tasks  │
+│  /api/jvlang/platforms  /agent  /devices  /users  │
 │                                                  │
 │  APScheduler 定时调度 │ SQLite (aiosqlite)        │
 │  AgentRegistry WebSocket RPC                     │
 └──────────────────────┬──────────────────────────┘
                        │ WebSocket (RPC)
 ┌──────────────────────▼──────────────────────────┐
-│      本地 Agent (luffy-agent.exe)                 │
+│      本地 Agent (jvlang-agent.exe)                 │
 │  Playwright 浏览器自动化                           │
 │  crawl_url · upload_batch · login · heartbeat    │
 │  支持多 Agent 同时连接                              │
@@ -54,8 +54,8 @@ ecom-image-optimizer/
 ├── backend/
 │   ├── main.py                  # FastAPI 入口，lifespan 初始化 DB + 调度器
 │   ├── requirements.prod.txt    # 生产依赖
-│   └── luffy/
-│       ├── router.py            # 统一路由 /api/luffy
+│   └── jvlang/
+│       ├── router.py            # 统一路由 /api/jvlang
 │       ├── models.py            # 6 个 SQLAlchemy 模型
 │       ├── database.py          # aiosqlite + 表创建 + 种子数据
 │       ├── config.py            # 全局配置、选择器、路径、上传映射
@@ -88,9 +88,9 @@ ecom-image-optimizer/
 │       └── utils/               # browser · excel · image · logger
 ├── frontend/
 │   └── src/
-│       ├── app/luffy/           # 页面: dashboard, products, platforms, tasks, login, users
-│       ├── components/luffy/    # UI 组件
-│       └── lib/luffy-api.ts     # API 客户端 (TypeScript)
+│       ├── app/jvlang/           # 页面: dashboard, products, platforms, tasks, login, users
+│       ├── components/jvlang/    # UI 组件
+│       └── lib/jvlang-api.ts     # API 客户端 (TypeScript)
 ├── skills/                      # Claude Code 自定义技能
 ├── docs/                        # 项目文档
 └── CLAUDE.md                    # Claude 项目指引
@@ -100,7 +100,7 @@ ecom-image-optimizer/
 
 | 模型 | 表 | 核心字段 |
 |------|-----|---------|
-| User | luffy_users | username, password_hash, role (admin/user) |
+| User | jvlang_users | username, password_hash, role (admin/user) |
 | Product | products | title, price, url, style, color, season, material, fabric, safety_level, height, gender, main_images, sku_images, source, status |
 | Task | tasks | type (crawl/upload), status, schedule_type (immediate/once/cron), config_json, result_json |
 | TaskItem | task_items | task_id, product_id, platform, url, status, error_msg |
@@ -152,8 +152,8 @@ uvicorn main:app --host 0.0.0.0 --port 8000
 Agent 打包：
 
 ```bash
-cd backend/luffy
-build_agent.bat    # PyInstaller → luffy-agent.exe
+cd backend/jvlang
+build_agent.bat    # PyInstaller → jvlang-agent.exe
 ```
 
 ## 环境变量
@@ -163,4 +163,4 @@ build_agent.bat    # PyInstaller → luffy-agent.exe
 | CORS_ORIGINS | CORS 允许的来源 | * |
 | FEISHU_WEBHOOK_URL | 飞书通知 Webhook | - |
 | PUBLIC_BASE_URL | 公网地址 | - |
-| LUFFY_AGENT_TOKEN | Agent 回退 token | dev-luffy-agent-token |
+| JVLANG_AGENT_TOKEN | Agent 回退 token | dev-jvlang-agent-token |

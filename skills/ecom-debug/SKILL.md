@@ -1,7 +1,7 @@
 ---
 name: ecom-debug
 description: |
-  诊断 Luffy 商品分发系统常见问题：Agent 断连、登录态失效、爬虫异常、数据库错误。
+  诊断 Jvlang 商品分发系统常见问题：Agent 断连、登录态失效、爬虫异常、数据库错误。
   触发词: "诊断" / "debug" / "排查" / "报错" / "agent连不上" / "登录不了"
 ---
 
@@ -11,33 +11,33 @@ description: |
 
 ```bash
 # 检查 Agent 在线状态
-curl -s http://localhost:8000/api/luffy/agent/status
+curl -s http://localhost:8000/api/jvlang/agent/status
 
 # 查看 Agent 日志（Agent 所在机器）
-type backend\luffy\agent.log
+type backend\jvlang\agent.log
 ```
 
 ## 登录态问题
 
 ```bash
 # 检查 Playwright state 文件
-ls -la backend/luffy/state/
+ls -la backend/jvlang/state/
 
 # 重新登录（以小红书为例）
-cd backend/luffy && python login/xiaohongshu_login.py
+cd backend/jvlang && python login/xiaohongshu_login.py
 ```
 
 ## 数据库问题
 
 ```bash
 # 检查数据库文件
-ls -la backend/luffy/data.db
+ls -la backend/jvlang/data.db
 
 # 检查表是否存在
 cd backend
 python -c "
 import asyncio
-from luffy.database import engine
+from jvlang.database import engine
 from sqlalchemy import text
 async def main():
     async with engine.connect() as conn:
@@ -65,5 +65,5 @@ ssh -i ~/.ssh/ZS.pem root@47.118.16.115 "systemctl status ecom-backend"
 | 网站打不开 | `ssh root@47.118.16.115 "systemctl is-active ecom-backend"` |
 | 502 错误 | `ssh root@47.118.16.115 "systemctl restart ecom-backend"` |
 | 前端显示不对 | 重新 `npm run build` 然后部署 |
-| 登录不了 | 检查 `luffy_users` 表是否存在 |
-| Agent 连不上 | Agent 的 `LUFFY_SERVER_URL=https://jvlangai.com` |
+| 登录不了 | 检查 `jvlang_users` 表是否存在 |
+| Agent 连不上 | Agent 的 `JVLANG_SERVER_URL=https://jvlangai.com` |
