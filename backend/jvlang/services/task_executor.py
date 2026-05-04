@@ -142,12 +142,12 @@ async def _run_crawl(db, task):
             if oss_b64:
                 try:
                     import base64, tempfile, time
-                    from jvlang.utils.oss_upload import upload_image
+                    from jvlang.utils.oss_upload import upload_first_image
                     img_data = base64.b64decode(oss_b64)
                     with tempfile.NamedTemporaryFile(suffix=".jpg", delete=False) as tmp:
                         tmp.write(img_data)
                         tmp_path = tmp.name
-                    oss_url = upload_image(tmp_path, str(product.id))
+                    oss_url = upload_first_image(tmp_path, product.id)
                     os.unlink(tmp_path)
                     if oss_url:
                         product.oss_image_urls = oss_url
