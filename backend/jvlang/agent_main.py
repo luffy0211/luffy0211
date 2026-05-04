@@ -814,6 +814,20 @@ async def send_event(ws, event: str, data: dict):
 
 # ---------- 自动更新 ----------
 
+
+def _parse_version(v: str) -> tuple[int, ...]:
+    """将 semver 字符串解析为可比较的整数元组。"""
+    try:
+        return tuple(int(x) for x in str(v).strip().split("."))
+    except Exception:
+        return (0,)
+
+
+def _version_newer(server: str, local: str) -> bool:
+    """server > local 返回 True。"""
+    return _parse_version(server) > _parse_version(local)
+
+
 UPDATER_BATCH_TEMPLATE = """@echo off
 set "OLD=%~1"
 set "NEW=%~2"
@@ -846,7 +860,7 @@ async def check_for_update(force: bool = False):
 
     try:
         resp = await http_request("GET", "/agent/version")
-        server_version = int(resp.get("version", 0))
+        server_version = str(resp.get("version", "0.0.0"))
         download_url = resp.get("download_url", "")
 
         if not download_url:
@@ -855,7 +869,7 @@ async def check_for_update(force: bool = False):
 
         if force:
             logger.info(f"强制更新: v{VERSION} → v{server_version}")
-        elif server_version <= VERSION:
+        elif not _version_newer(server_version, str(VERSION)):
             logger.info(f"Agent 已是最新版本 (本地 v{VERSION}, 服务器 v{server_version})")
             return
         else:

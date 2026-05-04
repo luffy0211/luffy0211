@@ -4,6 +4,30 @@
 > 最新在顶部。用于下次启动时快速知道"上次做到哪"。
 
 
+## 2026-05-04 22:29
+
+**最后一条 commit**: f8cd47a feat: jvlang-agent.exe 启动自动检测更新 + 自替换 (18 seconds ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/version.py
+
+**未提交改动**:
+```
+   M JOURNAL.md
+```
+
+---
+
+## 2026-05-04 21:56
+
+**最后一条 commit**: 8dd86f8 refactor: 全局重命名 luffy → jvlang (14 seconds ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/database.py
+  - JOURNAL.md
+
+---
+
 ## 2026-05-04 21:54
 
 **最后一条 commit**: 52db4ec fix: 多账号登录态体系全面修复 (3 hours ago)
@@ -2974,27 +2998,3 @@
    M backend/jvlang/services/task_executor.py
    M backend/jvlang/services/uploader_service.py
    M backend/routers_v2/generate.py
-```
-
----
-
-## 2026-04-28 03:05
-
-**最后一条 commit**: 3b1fdff fix(flatlay): auto-trigger generation after backend auto-confirm, hide A/B cards (37 minutes ago)
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M backend/jvlang/database.py
-   M backend/jvlang/models.py
-   M backend/jvlang/router.py
-   M backend/jvlang/routers/platforms.py
-   M backend/jvlang/services/task_executor.py
-   M backend/jvlang/services/uploader_service.py
-   M backend/routers_v2/generate.py
-```
-
----
-
-## 2026-04-28 02:29
-

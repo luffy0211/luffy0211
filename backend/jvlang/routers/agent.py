@@ -35,10 +35,10 @@ _VERSION_PATH = os.path.normpath(
 @router.get("/version")
 async def agent_version():
     """公开端点：返回当前 agent 最新版本号和下载地址。无需认证。"""
-    version = 0
+    version = "0.0.0"
     try:
         with open(_VERSION_PATH, "r", encoding="utf-8") as f:
-            version = int(f.read().strip())
+            version = f.read().strip()
     except Exception:
         logger.exception("Failed to read VERSION file")
 
