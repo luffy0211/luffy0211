@@ -1,6 +1,6 @@
 from datetime import datetime
 from typing import Optional
-from sqlalchemy import String, Integer, Boolean, DateTime, Text, ForeignKey
+from sqlalchemy import String, Integer, Boolean, DateTime, Text, ForeignKey, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from luffy.database import Base
 
@@ -98,6 +98,9 @@ class Platform(Base):
 
 class ShopAccount(Base):
     __tablename__ = "shop_accounts"
+    __table_args__ = (
+        UniqueConstraint("user_id", "platform_code", "account_name", name="uq_shop_account_user_platform_name"),
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("luffy_users.id"), index=True)

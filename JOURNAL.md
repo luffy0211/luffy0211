@@ -4,6 +4,193 @@
 > 最新在顶部。用于下次启动时快速知道"上次做到哪"。
 
 
+## 2026-05-04 17:49
+
+**最后一条 commit**: 1ce481a feat: 抖店多账号登录态 + 售后页面店铺选择导出 (66 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/luffy/login/e3e3_login.py
+  - backend/luffy/models.py
+  - backend/luffy/routers/shop_accounts.py
+  - frontend/src/components/luffy/AfterSalesPanel.tsx
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/luffy/models.py
+   M backend/luffy/routers/shop_accounts.py
+   M frontend/src/components/luffy/AfterSalesPanel.tsx
+```
+
+---
+
+## 2026-05-04 17:48
+
+**最后一条 commit**: 1ce481a feat: 抖店多账号登录态 + 售后页面店铺选择导出 (66 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/luffy/login/e3e3_login.py
+  - frontend/src/components/luffy/AfterSalesPanel.tsx
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/luffy/login/e3e3_login.py
+   M backend/luffy/routers/shop_accounts.py
+   M frontend/src/components/luffy/AfterSalesPanel.tsx
+```
+
+---
+
+## 2026-05-04 17:45
+
+**最后一条 commit**: 1ce481a feat: 抖店多账号登录态 + 售后页面店铺选择导出 (63 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/luffy/login/e3e3_login.py
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/luffy/login/e3e3_login.py
+   M backend/luffy/routers/shop_accounts.py
+   M frontend/src/components/luffy/AfterSalesPanel.tsx
+```
+
+---
+
+## 2026-05-04 17:44
+
+**最后一条 commit**: 1ce481a feat: 抖店多账号登录态 + 售后页面店铺选择导出 (61 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/luffy/login/e3e3_login.py
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/luffy/login/e3e3_login.py
+   M backend/luffy/routers/shop_accounts.py
+   M frontend/src/components/luffy/AfterSalesPanel.tsx
+```
+
+---
+
+## 2026-05-04 17:42
+
+**最后一条 commit**: 1ce481a feat: 抖店多账号登录态 + 售后页面店铺选择导出 (59 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/luffy/login/e3e3_login.py
+  - backend/luffy/routers/shop_accounts.py
+  - frontend/src/components/luffy/AfterSalesPanel.tsx
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/luffy/login/e3e3_login.py
+   M backend/luffy/routers/shop_accounts.py
+   M frontend/src/components/luffy/AfterSalesPanel.tsx
+```
+
+---
+
+## 2026-05-04 17:39
+
+**最后一条 commit**: 1ce481a feat: 抖店多账号登录态 + 售后页面店铺选择导出 (56 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/luffy/login/e3e3_login.py
+  - backend/luffy/routers/shop_accounts.py
+  - frontend/src/components/luffy/AfterSalesPanel.tsx
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/luffy/login/e3e3_login.py
+   M backend/luffy/routers/shop_accounts.py
+   M frontend/src/components/luffy/AfterSalesPanel.tsx
+```
+
+---
+
+## 2026-05-04 17:34
+
+**最后一条 commit**: 1ce481a feat: 抖店多账号登录态 + 售后页面店铺选择导出 (51 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/luffy/login/e3e3_login.py
+  - backend/luffy/routers/shop_accounts.py
+  - frontend/src/components/luffy/AfterSalesPanel.tsx
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/luffy/login/e3e3_login.py
+   M backend/luffy/routers/shop_accounts.py
+   M frontend/src/components/luffy/AfterSalesPanel.tsx
+```
+
+---
+
+## 2026-05-04 17:33
+
+**最后一条 commit**: 1ce481a feat: 抖店多账号登录态 + 售后页面店铺选择导出 (51 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/luffy/routers/shop_accounts.py
+  - frontend/src/components/luffy/AfterSalesPanel.tsx
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/luffy/routers/shop_accounts.py
+   M frontend/src/components/luffy/AfterSalesPanel.tsx
+```
+
+---
+
+## 2026-05-04 17:06
+
+**最后一条 commit**: 1ce481a feat: 抖店多账号登录态 + 售后页面店铺选择导出 (23 minutes ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+```
+
+---
+
+## 2026-05-04 16:56
+
+**最后一条 commit**: 1ce481a feat: 抖店多账号登录态 + 售后页面店铺选择导出 (13 minutes ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+```
+
+---
+
+## 2026-05-04 16:52
+
+**最后一条 commit**: 1ce481a feat: 抖店多账号登录态 + 售后页面店铺选择导出 (9 minutes ago)
+
+---
+
 ## 2026-05-04 16:30
 
 **最后一条 commit**: 7b8f376 fix: 登录态保存 + Token刷新 + Agent状态检测 + OSS下载 多项修复 (2 hours ago)
@@ -2811,190 +2998,3 @@
   - backend/routers_v2/tasks.py
   - backend/services_v2/db.py
 
-**未提交改动**:
-```
-   M JOURNAL.md
-   M backend/luffy/database.py
-   M backend/luffy/models.py
-   M backend/luffy/router.py
-   M backend/luffy/routers/platforms.py
-   M backend/luffy/services/task_executor.py
-   M frontend/src/app/luffy/layout.tsx
-   M frontend/src/components/layout/Sidebar.tsx
-```
-
----
-
-## 2026-04-28 02:09
-
-**最后一条 commit**: 0ae6aee feat(flatlay): categorize templates by shoot_type×sku_type, dynamic lookup at gen time (17 seconds ago)
-
-**本次会话改动的文件**:
-  - backend/luffy/database.py
-  - backend/luffy/models.py
-  - backend/luffy/routers/devices.py
-  - backend/luffy/routers/platforms.py
-  - backend/luffy/services/task_executor.py
-  - backend/routers_v2/flatlay_templates.py
-  - backend/routers_v2/tasks.py
-  - backend/services_v2/db.py
-  - backend/services_v2/generate_service.py
-  - frontend/src/components/flatlay/FlatlayLibrary.tsx
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M backend/luffy/database.py
-   M backend/luffy/models.py
-   M backend/luffy/router.py
-   M backend/luffy/routers/platforms.py
-   M backend/luffy/services/task_executor.py
-   M frontend/src/app/luffy/layout.tsx
-   M frontend/src/components/layout/Sidebar.tsx
-```
-
----
-
-## 2026-04-28 01:54
-
-**最后一条 commit**: 090ff21 feat(flatlay): 平铺模板库（账号级，镜像模特库设计） (15 seconds ago)
-
-**本次会话改动的文件**:
-  - backend/luffy/routers/agent.py
-  - frontend/src/app/ecom/page.tsx
-  - frontend/src/app/luffy/layout.tsx
-  - frontend/src/components/flatlay/FlatlayLibrary.tsx
-  - frontend/src/components/layout/Sidebar.tsx
-  - frontend/src/components/layout/TopBar.tsx
-  - frontend/src/components/luffy/Platforms.tsx
-  - frontend/src/components/task/TaskForm.tsx
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M backend/luffy/router.py
-   M backend/luffy/services/task_executor.py
-   M frontend/src/app/luffy/layout.tsx
-   M frontend/src/components/layout/Sidebar.tsx
-   M frontend/src/components/luffy/Platforms.tsx
-  ?? backend/luffy/agent_registry.py
-  ?? backend/luffy/routers/agent.py
-```
-
----
-
-## 2026-04-28 01:10
-
-**最后一条 commit**: 12df790 feat(flatlay): dark charcoal surface + 50-60° angle + single/multi-SKU strategies (8 minutes ago)
-
-**本次会话改动的文件**:
-  - backend/services_v2/generate_service.py
-  - backend/tests/test_prompt_builder.py
-
-**未提交改动**:
-```
-   M JOURNAL.md
-```
-
----
-
-## 2026-04-28 00:38
-
-**最后一条 commit**: 513127d feat(form): hide 主图专属策略 when flatlay/hanger mode selected (39 seconds ago)
-
-**本次会话改动的文件**:
-  - backend/services_v2/prompt_builder.py
-  - frontend/src/components/task/TaskForm.tsx
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-```
-
----
-
-## 2026-04-28 00:35
-
-**最后一条 commit**: ef14db8 feat(form): move 模特/图片风格 section to top of task form (39 seconds ago)
-
-**本次会话改动的文件**:
-  - backend/services_v2/prompt_builder.py
-  - frontend/src/components/task/TaskForm.tsx
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-```
-
----
-
-## 2026-04-28 00:31
-
-**最后一条 commit**: 60e311c feat(form): split flatlay/hanger buttons, default 1:1 ratio + standard res, remove language field (50 seconds ago)
-
-**本次会话改动的文件**:
-  - backend/services_v2/prompt_builder.py
-  - frontend/src/components/task/TaskForm.tsx
-
-**未提交改动**:
-```
-   M JOURNAL.md
-```
-
----
-
-## 2026-04-28 00:16
-
-**最后一条 commit**: 02ef457 feat(flatlay): add ARRANGEMENT block + frame-fill/symmetry instructions to flatlay hero prompt (46 seconds ago)
-
-**本次会话改动的文件**:
-  - backend/services_v2/floor_templates.py
-  - backend/services_v2/prompt_builder.py
-  - backend/tests/test_prompt_builder.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-```
-
----
-
-## 2026-04-28 00:10
-
-**最后一条 commit**: 928477c refactor(services_v2): 4-phase security/stability/arch/debt cleanup (3 minutes ago)
-
-**本次会话改动的文件**:
-  - backend/services_v2/agent_orchestrator.py
-  - backend/services_v2/floor_templates.py
-  - backend/services_v2/generate_service.py
-  - backend/services_v2/prompt_builder.py
-  - frontend/package.json
-  - frontend/src/app/layout.tsx
-  - frontend/src/components/task/TaskForm.tsx
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-```
-
----
-
-## 2026-04-28 00:08
-
-**最后一条 commit**: 928477c refactor(services_v2): 4-phase security/stability/arch/debt cleanup (8 seconds ago)
-
-**本次会话改动的文件**:
-  - backend/services_v2/agent_orchestrator.py
-  - backend/services_v2/floor_templates.py
-  - backend/services_v2/generate_service.py
-  - backend/services_v2/prompt_builder.py
-  - frontend/package.json
-  - frontend/src/app/layout.tsx
-  - frontend/src/components/task/TaskForm.tsx
-  - JOURNAL.md
-
-**未提交改动**:

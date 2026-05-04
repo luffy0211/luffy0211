@@ -1,10 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { Check, ChevronDown, Copy, FileDown, Loader2, Plus, QrCode, RefreshCw, Store, Trash2, Truck, X, XCircle } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Check, ChevronDown, Copy, FileDown, Loader2, Plus, QrCode, RefreshCw, Store, Trash2, Truck, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { getTasks, exportTracking, getTask, cancelTask, batchDeleteTasks, getDevices, getShopAccounts, createShopAccount, deleteShopAccount, loginShopAccount, logoutShopAccount, type Task, type ShopAccount } from "@/lib/luffy-api";
-import PlatformLoginBar from "./PlatformLoginBar";
 
 export default function AfterSalesPanel() {
   const [tasks, setTasks] = useState<Task[]>([]);
@@ -32,6 +31,15 @@ export default function AfterSalesPanel() {
   }, []);
 
   useEffect(() => { loadAccounts(); }, [loadAccounts]);
+
+  // 自动选中第一个已登录账号
+  useEffect(() => {
+    if (accounts.length === 0) { setSelectedAccountId(null); return; }
+    if (selectedAccountId && accounts.find((a) => a.id === selectedAccountId)) return;
+    const loggedIn = accounts.find((a) => a.login_active);
+    setSelectedAccountId(loggedIn ? loggedIn.id : accounts[0].id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [accounts]);
 
   useEffect(() => {
     if (!pollingLogin || showQrAccountId === null) return;
@@ -67,12 +75,13 @@ export default function AfterSalesPanel() {
     if (!agentOnline) { toast.error("代理未连接"); return; }
     setLoggingInId(id);
     setShowQrAccountId(id);
+    setPollingLogin(true);
     try {
       await loginShopAccount(id);
-      setPollingLogin(true);
     } catch (err: unknown) {
-      toast.error((err as Error).message || "登录失败");
+      toast.error((err as Error).message || "启动登录失败");
       setShowQrAccountId(null);
+      setPollingLogin(false);
     } finally {
       setLoggingInId(null);
     }
@@ -118,6 +127,12 @@ export default function AfterSalesPanel() {
 
   useEffect(() => { load(); checkAgent(); }, [load, checkAgent]);
 
+  // 定期刷新 agent 在线状态（每 30 秒），防止状态过时
+  useEffect(() => {
+    const timer = setInterval(checkAgent, 30000);
+    return () => clearInterval(timer);
+  }, [checkAgent]);
+
   useEffect(() => {
     const hasRunning = tasks.some((t) => t.status === "running" || t.status === "pending");
     if (!hasRunning) return;
@@ -145,6 +160,7 @@ export default function AfterSalesPanel() {
     try {
       const { data } = await exportTracking({ account_id: selectedAccountId ?? undefined });
       if (data.status === "done") {
+        setExporting(false);
         load();
         toast.success("导出完成");
       } else {
@@ -157,12 +173,20 @@ export default function AfterSalesPanel() {
     }
   };
 
+  const pollTimersRef = useRef<Set<ReturnType<typeof setInterval>>>(new Set());
+
+  useEffect(() => {
+    const timers = pollTimersRef.current;
+    return () => { timers.forEach(clearInterval); timers.clear(); };
+  }, []);
+
   const pollUntilDone = (taskId: number) => {
     const timer = setInterval(async () => {
       try {
         const { data } = await getTask(taskId);
         if (data.status === "done" || data.status === "failed") {
           clearInterval(timer);
+          pollTimersRef.current.delete(timer);
           setExporting(false);
           load();
           if (data.status === "done") toast.success("导出完成");
@@ -170,6 +194,7 @@ export default function AfterSalesPanel() {
         }
       } catch { /* keep polling */ }
     }, 3000);
+    pollTimersRef.current.add(timer);
   };
 
   const handleCancel = async (id: number) => {
@@ -199,6 +224,7 @@ export default function AfterSalesPanel() {
   };
 
   const handleBatchExport = async () => {
+    if (!agentOnline) { toast.error("代理未连接"); return; }
     const loggedIn = accounts.filter((a) => a.login_active);
     if (loggedIn.length === 0) { toast.error("没有已登录的店铺"); return; }
     if (!confirm(`将依次为 ${loggedIn.length} 个店铺导出物流单号，确认？`)) return;
@@ -248,35 +274,56 @@ export default function AfterSalesPanel() {
         </button>
       </div>
 
-      <PlatformLoginBar codes={["doudian"]} />
-
-      {/* ── 多账号选择器 ── */}
+      {/* ── Agent 状态 + 店铺选择器 ── */}
       <div className="flex items-center gap-2 flex-wrap">
-        {accounts.length > 0 && (
-          <select
-            value={selectedAccountId ?? ""}
-            onChange={(e) => setSelectedAccountId(e.target.value ? Number(e.target.value) : null)}
-            className="dd-input !w-auto !py-1 text-xs"
+        <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] ${
+          agentOnline ? "bg-green-50 text-green-600" : "bg-red-50 text-red-400"
+        }`}>
+          <span className={`w-1.5 h-1.5 rounded-full ${agentOnline ? "bg-green-500" : "bg-red-300"}`} />
+          {agentOnline ? "代理在线" : "代理离线"}
+        </span>
+
+        {accounts.length > 0 ? (
+          <>
+            <select
+              value={selectedAccountId ?? ""}
+              onChange={(e) => setSelectedAccountId(e.target.value ? Number(e.target.value) : null)}
+              className="dd-input !w-auto !py-1 text-xs"
+            >
+              {accounts.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.account_name} {a.login_active ? "●" : "○"}
+                </option>
+              ))}
+            </select>
+
+            {(!selectedAccountId || !accounts.find((a) => a.id === selectedAccountId)?.login_active) ? (
+              <button disabled className="dd-button text-xs gap-1.5 opacity-40 cursor-not-allowed">
+                <QrCode className="w-3.5 h-3.5" />
+                请先登录 · {accounts.find((a) => a.id === selectedAccountId)?.account_name || ""}
+              </button>
+            ) : (
+              <button onClick={handleExport} disabled={exporting} className="dd-button text-xs gap-1.5 disabled:opacity-50">
+                {exporting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Truck className="w-3.5 h-3.5" />}
+                {exporting ? "导出中..." : selectedAccountId
+                  ? `导出 · ${accounts.find((a) => a.id === selectedAccountId)?.account_name || ""}`
+                  : "导出物流单号"}
+              </button>
+            )}
+
+            {accounts.filter((a) => a.login_active).length > 1 && (
+              <button onClick={handleBatchExport} disabled={exporting} className="dd-button-soft text-xs gap-1.5">
+                <Truck className="w-3.5 h-3.5" /> 全部导出
+              </button>
+            )}
+          </>
+        ) : (
+          <button
+            onClick={() => setShowManager(true)}
+            className="dd-button-soft text-xs gap-1.5"
           >
-            <option value="">默认店铺</option>
-            {accounts.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.account_name} {a.login_active ? "●" : "○"}
-              </option>
-            ))}
-          </select>
-        )}
-
-        <button onClick={handleExport} disabled={exporting} className="dd-button text-xs gap-1.5 disabled:opacity-50">
-          {exporting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Truck className="w-3.5 h-3.5" />}
-          {selectedAccountId
-            ? `导出 · ${accounts.find((a) => a.id === selectedAccountId)?.account_name || ""}`
-            : exporting ? "导出中..." : "导出物流单号"}
-        </button>
-
-        {accounts.filter((a) => a.login_active).length > 1 && (
-          <button onClick={handleBatchExport} disabled={exporting} className="dd-button-soft text-xs gap-1.5">
-            <Truck className="w-3.5 h-3.5" /> 全部导出
+            <Plus className="w-3.5 h-3.5" />
+            添加店铺以开始导出
           </button>
         )}
 
@@ -321,7 +368,7 @@ export default function AfterSalesPanel() {
                   <div className="flex items-center gap-1">
                     <button
                       onClick={() => handleAccountLogin(a.id)}
-                      disabled={loggingInId === a.id || !agentOnline}
+                      disabled={loggingInId === a.id || pollingLogin || !agentOnline}
                       className="dd-button-soft gap-1 !h-7 !min-h-7 !text-[11px] !px-2"
                       title={a.login_active ? "重新登录" : "扫码登录"}
                     >
@@ -374,7 +421,7 @@ export default function AfterSalesPanel() {
               <p className="text-sm text-neutral-500">Edge 浏览器已弹出，请扫码登录</p>
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-50 text-blue-600 text-xs">
                 <Loader2 className="w-3 h-3 animate-spin" />
-                {pollingLogin ? "等待扫码..." : "启动中..."}
+                等待扫码...
               </div>
             </div>
           </div>

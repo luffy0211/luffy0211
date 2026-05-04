@@ -116,20 +116,24 @@ async def delete_account(
         raise HTTPException(404, "账号不存在")
 
     # 通知 agent 删除对应 state 文件
+    state_cleaned = False
     try:
-        from luffy.agent_registry import agent_registry
+        from luffy.agent_registry import agent_registry, AgentNotConnected
         conn = agent_registry.get_any_for_user(user.id) if user.id else agent_registry.get_any()
         await agent_registry.call(
             conn.agent_id, "logout",
             {"platform": account.platform_code, "account_name": account.account_name},
             timeout=5.0,
         )
+        state_cleaned = True
+    except AgentNotConnected:
+        pass  # agent 不在线，state 文件之后手动清理
     except Exception:
-        pass
+        pass  # 其他错误也不阻塞删除
 
     await db.delete(account)
     await db.commit()
-    return {"message": "已删除"}
+    return {"message": "已删除" + ("" if state_cleaned else "，agent 离线，登录态文件需在 agent 电脑上手动清理")}
 
 
 @router.post("/{account_id}/login")
@@ -142,14 +146,22 @@ async def login_account(
     if not account or account.user_id != user.id:
         raise HTTPException(404, "账号不存在")
 
-    from luffy.agent_registry import agent_registry, AgentNotConnected
+    from luffy.agent_registry import agent_registry
 
     conn = agent_registry.get_any_for_user(user.id) if user.id else agent_registry.get_any()
-    await agent_registry.call(
-        conn.agent_id, "login",
-        {"platform": account.platform_code, "account_name": account.account_name},
-        timeout=10.0,
-    )
+
+    async def _fire_and_forget():
+        try:
+            await agent_registry.call(
+                conn.agent_id, "login",
+                {"platform": account.platform_code, "account_name": account.account_name},
+                timeout=180.0,
+            )
+        except Exception:
+            pass
+
+    import asyncio
+    asyncio.create_task(_fire_and_forget())
     return {"message": "登录已触发，请在 agent 所在电脑上扫码"}
 
 
@@ -165,10 +177,16 @@ async def logout_account(
 
     from luffy.agent_registry import agent_registry, AgentNotConnected
 
-    conn = agent_registry.get_any_for_user(user.id) if user.id else agent_registry.get_any()
-    await agent_registry.call(
-        conn.agent_id, "logout",
-        {"platform": account.platform_code, "account_name": account.account_name},
-        timeout=5.0,
-    )
+    try:
+        conn = agent_registry.get_any_for_user(user.id) if user.id else agent_registry.get_any()
+        await agent_registry.call(
+            conn.agent_id, "logout",
+            {"platform": account.platform_code, "account_name": account.account_name},
+            timeout=5.0,
+        )
+    except AgentNotConnected:
+        pass  # agent 不在线，state 文件保留，之后手动清理
+    except Exception:
+        pass
+
     return {"message": "已退出登录"}
