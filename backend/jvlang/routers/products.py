@@ -1,6 +1,8 @@
+import os
 from typing import Optional
 from datetime import datetime
 from fastapi import APIRouter, Depends, Query, HTTPException
+from fastapi.responses import FileResponse
 from sqlalchemy import select, func, desc, delete as sa_delete
 from sqlalchemy.ext.asyncio import AsyncSession
 from pydantic import BaseModel, Field
@@ -15,6 +17,9 @@ class BatchDeleteBody(BaseModel):
     ids: list[int] = Field(max_length=MAX_BATCH_DELETE)
 
 router = APIRouter(dependencies=[Depends(get_current_user)])
+
+# 图片路由不使用 router 级 auth（img 标签通过 ?token= 鉴权）
+image_router = APIRouter()
 
 
 class ProductOut(BaseModel):
@@ -112,3 +117,34 @@ async def batch_delete_products(
     )
     await db.commit()
     return {"message": f"已删除 {result.rowcount or 0} 条"}
+
+
+@image_router.get("/images/{product_id}")
+async def product_first_image(
+    product_id: int,
+    token: str = Query(""),
+    db: AsyncSession = Depends(get_db),
+):
+    """返回商品的第一张主图（文件流）。通过 ?token=xxx 鉴权（img 标签无法传 Header）。"""
+    if not token:
+        raise HTTPException(401, "未登录")
+
+    from jvlang.routers.auth import _verify_token as vt
+    payload = vt(token)
+    if not payload or payload.get("type") != "access":
+        raise HTTPException(401, "登录已过期")
+
+    user = await db.get(User, int(payload["sub"]))
+    if not user or not user.is_active:
+        raise HTTPException(401, "账号不可用")
+
+    product = await db.get(Product, product_id)
+    if not product or product.user_id != user.id:
+        raise HTTPException(404, "商品不存在")
+
+    paths = (product.main_images or "").split(";")
+    first_path = paths[0].strip() if paths else ""
+    if not first_path or not os.path.isfile(first_path):
+        raise HTTPException(404, "图片文件不存在")
+
+    return FileResponse(first_path, media_type="image/jpeg")

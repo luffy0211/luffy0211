@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { Search, Send, Trash2, Image, ChevronLeft, ChevronRight, ImageIcon, Tag, Ruler, Palette, ShieldCheck, Shirt, Sparkles, Sun } from 'lucide-react';
-import { getProducts, createUploadTask, getPlatforms, batchDeleteProducts, type Product, type Platform } from '@/lib/jvlang-api';
+import { apiUrl, API_BASE, getProducts, createUploadTask, getPlatforms, batchDeleteProducts, type Product, type Platform } from '@/lib/jvlang-api';
 import { toast } from '@/lib/toast';
 
 export default function Products({ onTaskCreated }: { onTaskCreated?: () => void }) {
@@ -161,8 +161,18 @@ export default function Products({ onTaskCreated }: { onTaskCreated?: () => void
                   <input type="checkbox" checked={selected.has(item.id)} onChange={() => toggleSelect(item.id)} className="w-4 h-4 rounded border-gray-300 text-blue-600 cursor-pointer" />
                 </td>
                 <td className="p-4">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-[rgba(199,210,254,0.65)] bg-gradient-to-br from-white to-[#f6f4ff]">
-                    <Image size={16} className="text-[#756aff]" />
+                  <div className="relative h-10 w-10 overflow-hidden rounded-xl border border-[rgba(199,210,254,0.65)] bg-gradient-to-br from-white to-[#f6f4ff]">
+                    <div className="absolute inset-0 flex items-center justify-center">
+                      <Image size={16} className="text-[#756aff]" />
+                    </div>
+                    {item.main_images && (
+                      <img
+                        src={productImageUrl(item)}
+                        alt=""
+                        className="relative h-full w-full object-cover"
+                        onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}
+                      />
+                    )}
                   </div>
                 </td>
                 <td className="p-4 max-w-md truncate text-sm font-semibold text-neutral-800">{item.title || '—'}</td>
@@ -370,6 +380,11 @@ export default function Products({ onTaskCreated }: { onTaskCreated?: () => void
       )}
     </div>
   );
+}
+
+function productImageUrl(item: Product): string {
+  const token = typeof window !== 'undefined' ? localStorage.getItem('jvlang_auth_token') : '';
+  return `${API_BASE}/api/jvlang/products/images/${item.id}?token=${encodeURIComponent(token || '')}`;
 }
 
 function countImages(imagesStr: string): number {
