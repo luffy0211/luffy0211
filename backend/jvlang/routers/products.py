@@ -7,7 +7,7 @@ from sqlalchemy import select, func, desc, delete as sa_delete
 from sqlalchemy.ext.asyncio import AsyncSession
 from pydantic import BaseModel, Field
 from jvlang.database import get_db
-from jvlang.models import Product, User
+from jvlang.models import Product, User, TaskItem
 from jvlang.routers.auth import get_current_user
 
 MAX_BATCH_DELETE = 500
@@ -94,11 +94,65 @@ async def get_product(product_id: int, db: AsyncSession = Depends(get_db), user:
     return product
 
 
+def _cleanup_oss_images(oss_urls_str: str):
+    """删除 OSS 上的商品图片。"""
+    if not oss_urls_str:
+        return
+    try:
+        import oss2
+        auth = oss2.Auth(os.getenv("OSS_ACCESS_KEY_ID", ""), os.getenv("OSS_ACCESS_KEY_SECRET", ""))
+        if not auth.access_key_id:
+            return
+        bucket = oss2.Bucket(auth, os.getenv("OSS_ENDPOINT", "https://oss-cn-hangzhou.aliyuncs.com"), os.getenv("OSS_BUCKET", "jvlangai-downloads"))
+        for url in oss_urls_str.split(";"):
+            url = url.strip()
+            if not url:
+                continue
+            # 从 URL 提取 OSS key: https://bucket.endpoint/key
+            try:
+                key = url.split(".com/", 1)[-1]
+                if key:
+                    bucket.delete_object(key)
+            except Exception:
+                continue
+    except Exception:
+        pass
+
+
+async def _delete_products(db, product_ids: list[int], user_id: int) -> int:
+    """删除产品并清理 OSS 图片 + 关联 TaskItem。返回删除数量。"""
+    from sqlalchemy import select as sa_select
+
+    # 先查 oss_image_urls 用于清理
+    result = await db.execute(
+        sa_select(Product.id, Product.oss_image_urls).where(
+            Product.id.in_(product_ids), Product.user_id == user_id
+        )
+    )
+    rows = result.fetchall()
+    for pid, oss_urls in rows:
+        _cleanup_oss_images(oss_urls)
+
+    # 清理关联的 TaskItem
+    await db.execute(
+        sa_delete(TaskItem).where(TaskItem.product_id.in_(product_ids))
+    )
+
+    # 删除产品
+    result = await db.execute(
+        sa_delete(Product).where(Product.id.in_(product_ids), Product.user_id == user_id)
+    )
+    await db.commit()
+    return result.rowcount or 0
+
+
 @router.delete("/{product_id}")
 async def delete_product(product_id: int, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
     product = await db.get(Product, product_id)
     if not product or product.user_id != user.id:
         raise HTTPException(404, "商品不存在")
+    _cleanup_oss_images(product.oss_image_urls)
+    await db.execute(sa_delete(TaskItem).where(TaskItem.product_id == product_id))
     await db.delete(product)
     await db.commit()
     return {"message": "已删除"}
@@ -112,12 +166,8 @@ async def batch_delete_products(
 ):
     if not body.ids:
         return {"message": "已删除 0 条"}
-    # 单次 SQL 删除自有商品；不再 N+1 查询
-    result = await db.execute(
-        sa_delete(Product).where(Product.id.in_(body.ids), Product.user_id == user.id)
-    )
-    await db.commit()
-    return {"message": f"已删除 {result.rowcount or 0} 条"}
+    count = await _delete_products(db, body.ids, user.id)
+    return {"message": f"已删除 {count} 条"}
 
 
 @image_router.get("/images/{product_id}")

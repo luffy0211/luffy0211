@@ -109,24 +109,52 @@ async def batch_delete_tasks(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    """批量删除任务"""
+    """批量删除任务。采集任务的关联商品一并删除（含 OSS 图片）。"""
     if not body.ids:
         raise HTTPException(400, "ids 不能为空")
 
     from sqlalchemy import delete as sa_delete
 
+    # 校验所有权
     result = await db.execute(
-        select(func.count(Task.id)).where(Task.id.in_(body.ids), Task.user_id == user.id)
+        select(Task.id, Task.type).where(Task.id.in_(body.ids), Task.user_id == user.id)
     )
-    owned_count = result.scalar() or 0
-    if owned_count != len(body.ids):
+    rows = result.fetchall()
+    if len(rows) != len(body.ids):
         raise HTTPException(403, "部分任务不存在或无权操作")
 
+    crawl_task_ids = [row[0] for row in rows if row[1] == "crawl"]
+
+    if crawl_task_ids:
+        # 查 crawl 任务关联的 product_id 用于删 OSS 图片
+        from jvlang.routers.products import _cleanup_oss_images
+        prod_result = await db.execute(
+            select(Product.id, Product.oss_image_urls).where(
+                TaskItem.task_id.in_(crawl_task_ids),
+                TaskItem.product_id == Product.id,
+            )
+        )
+        for pid, oss_urls in prod_result.fetchall():
+            _cleanup_oss_images(oss_urls)
+
+        # 删 crawl 任务的关联商品
+        await db.execute(
+            sa_delete(Product).where(
+                Product.id.in_(
+                    select(TaskItem.product_id).where(
+                        TaskItem.task_id.in_(crawl_task_ids),
+                        TaskItem.product_id.isnot(None),
+                    )
+                )
+            )
+        )
+
+    # 删 TaskItem + Task
     await db.execute(sa_delete(TaskItem).where(TaskItem.task_id.in_(body.ids)))
     await db.execute(sa_delete(Task).where(Task.id.in_(body.ids)))
     await db.commit()
 
-    return {"message": f"已删除 {owned_count} 个任务"}
+    return {"message": f"已删除 {len(rows)} 个任务"}
 
 
 class TrackingExportCreate(BaseModel):
