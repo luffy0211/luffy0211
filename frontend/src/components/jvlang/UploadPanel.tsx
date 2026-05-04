@@ -1,8 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Check, ChevronDown, Loader2, X, XCircle } from "lucide-react";
-import { getTasks, cancelTask, type Task } from "@/lib/jvlang-api";
+import { Check, ChevronDown, Loader2, X, XCircle, Trash2 } from "lucide-react";
+import { getTasks, cancelTask, batchDeleteTasks, type Task } from "@/lib/jvlang-api";
 import { toast } from "sonner";
 import Products from "./Products";
 import PlatformLoginBar from "./PlatformLoginBar";
@@ -10,6 +10,7 @@ import PlatformLoginBar from "./PlatformLoginBar";
 export default function UploadPanel() {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [expandedId, setExpandedId] = useState<number | null>(null);
+  const [selected, setSelected] = useState<Set<number>>(new Set());
 
   const load = useCallback(async () => {
     try {
@@ -27,10 +28,30 @@ export default function UploadPanel() {
     return () => clearInterval(timer);
   }, [tasks, load]);
 
+  const toggleSelect = (id: number) => {
+    setSelected((prev) => { const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n; });
+  };
+  const toggleAll = () => {
+    setSelected(selected.size === tasks.length ? new Set() : new Set(tasks.map((i) => i.id)));
+  };
+
   const handleCancel = async (id: number) => {
     if (!confirm("确定取消该任务？")) return;
     try { await cancelTask(id); toast.success("已取消"); load(); }
     catch (err: unknown) { toast.error((err as Error).message || "取消失败"); }
+  };
+
+  const handleBatchDelete = async () => {
+    if (selected.size === 0) return;
+    if (!confirm(`确认删除 ${selected.size} 个任务？`)) return;
+    try {
+      await batchDeleteTasks(Array.from(selected));
+      toast.success(`已删除 ${selected.size} 个任务`);
+      setSelected(new Set());
+      load();
+    } catch {
+      toast.error("批量删除失败");
+    }
   };
 
   const statusBadge = (s: string) => {
@@ -46,15 +67,31 @@ export default function UploadPanel() {
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 relative">
       <PlatformLoginBar codes={["weixin", "shipinhao", "xhs", "doudian", "qianniu"]} />
       <Products onTaskCreated={load} />
+
+      {/* Floating batch action bar */}
+      <div
+        className={`fixed left-1/2 top-20 z-20 flex -translate-x-1/2 items-center gap-4 rounded-full border border-[rgba(199,210,254,0.7)] bg-white/90 px-5 py-3 text-neutral-800 shadow-[0_16px_42px_rgba(65,88,208,0.16)] backdrop-blur transition-all duration-300 ${
+          selected.size > 0 ? "translate-y-0 opacity-100" : "pointer-events-none -translate-y-4 opacity-0"
+        }`}
+      >
+        <span className="text-sm font-semibold">已选择 {selected.size} 个任务</span>
+        <div className="h-4 w-px bg-indigo-100" />
+        <button onClick={handleBatchDelete} className="dd-button-soft gap-1 !text-red-500 hover:!bg-red-50 text-xs">
+          <Trash2 size={14} /> 批量删除
+        </button>
+      </div>
 
       {tasks.length > 0 && (
         <div className="dd-table">
           <table className="w-full text-sm">
             <thead>
               <tr>
+                <th className="px-3 py-2 w-8">
+                  <input type="checkbox" checked={selected.size === tasks.length && tasks.length > 0} onChange={toggleAll} className="w-4 h-4 rounded border-gray-300 text-blue-600 cursor-pointer" />
+                </th>
                 <th className="px-3 py-2 text-left w-8" />
                 <th className="px-3 py-2 text-left">类型</th>
                 <th className="px-3 py-2 text-left">状态</th>
@@ -70,8 +107,13 @@ export default function UploadPanel() {
                 const pct = totalCount > 0 ? Math.round((successCount / totalCount) * 100) : 0;
                 return (
                   <>
-                    <tr key={task.id} className="cursor-pointer hover:bg-neutral-50" onClick={() => setExpandedId(expandedId === task.id ? null : task.id)}>
-                      <td className="px-3 py-2"><ChevronDown className={`w-3.5 h-3.5 transition ${expandedId === task.id ? "rotate-180" : ""}`} /></td>
+                    <tr key={task.id} className="hover:bg-neutral-50">
+                      <td className="px-3 py-2">
+                        <input type="checkbox" checked={selected.has(task.id)} onChange={() => toggleSelect(task.id)} className="w-4 h-4 rounded border-gray-300 text-blue-600 cursor-pointer" />
+                      </td>
+                      <td className="px-3 py-2 cursor-pointer" onClick={() => setExpandedId(expandedId === task.id ? null : task.id)}>
+                        <ChevronDown className={`w-3.5 h-3.5 transition ${expandedId === task.id ? "rotate-180" : ""}`} />
+                      </td>
                       <td className="px-3 py-2"><span className="dd-badge dd-badge-gradient text-[11px]">批量上架</span></td>
                       <td className="px-3 py-2">{statusBadge(task.status)}</td>
                       <td className="px-3 py-2 text-xs text-neutral-500">{new Date(task.created_at).toLocaleString("zh-CN")}</td>
@@ -90,7 +132,7 @@ export default function UploadPanel() {
                       </td>
                     </tr>
                     {expandedId === task.id && (
-                      <tr><td colSpan={6} className="px-6 py-2 bg-neutral-50 text-xs">
+                      <tr><td colSpan={7} className="px-6 py-2 bg-neutral-50 text-xs">
                         <div className="font-medium text-neutral-600 mb-1">执行明细</div>
                         {(task.items || []).length === 0 ? <span className="text-neutral-400">暂无明细</span> :
                           (task.items || []).map((item, i) => (
