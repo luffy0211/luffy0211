@@ -206,20 +206,20 @@ async def rpc_crawl_url(params: dict) -> dict:
     result = await crawl_single_url(url, source)
     logger.info(f"[RPC] crawl_url 完成: {result.get('title', '?')}")
 
-    # 上传第一张主图到 OSS，供公网前端展示
-    oss_url = ""
+    # 将第一张主图 base64 编码，传给服务端上传 OSS
+    oss_b64 = ""
     main_images = result.get("main_images", "")
     if main_images:
         first_path = main_images.split(";")[0].strip()
-        if first_path:
-            from jvlang.utils.oss_upload import upload_first_image
-            import hashlib
-            img_hash = hashlib.md5(url.encode()).hexdigest()[:16]
-            uploaded = upload_first_image(first_path, img_hash)
-            if uploaded:
-                oss_url = uploaded
-                logger.info(f"[RPC] OSS 上传成功: {oss_url}")
-    result["oss_image_urls"] = oss_url
+        if first_path and os.path.isfile(first_path):
+            try:
+                import base64
+                with open(first_path, "rb") as f:
+                    oss_b64 = base64.b64encode(f.read()).decode()
+                logger.info(f"[RPC] 首图已编码 base64: {len(oss_b64)} chars")
+            except Exception:
+                logger.exception("base64 编码失败")
+    result["oss_image_b64"] = oss_b64
 
     return result
 

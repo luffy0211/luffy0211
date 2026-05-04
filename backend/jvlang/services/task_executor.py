@@ -129,13 +129,33 @@ async def _run_crawl(db, task):
                 gender=product_data.get("gender", ""),
                 main_images=product_data.get("main_images", ""),
                 sku_images=product_data.get("sku_images", ""),
-                oss_image_urls=product_data.get("oss_image_urls", ""),
+                oss_image_urls="",
                 source=source,
                 status="crawled",
                 crawled_at=datetime.now(),
             )
             db.add(product)
             await db.flush()
+
+            # 将 agent 传来的 base64 首图上传到 OSS
+            oss_b64 = product_data.get("oss_image_b64", "")
+            if oss_b64:
+                try:
+                    import base64, tempfile, time
+                    from jvlang.utils.oss_upload import upload_image
+                    img_data = base64.b64decode(oss_b64)
+                    with tempfile.NamedTemporaryFile(suffix=".jpg", delete=False) as tmp:
+                        tmp.write(img_data)
+                        tmp_path = tmp.name
+                    oss_url = upload_image(tmp_path, str(product.id))
+                    os.unlink(tmp_path)
+                    if oss_url:
+                        product.oss_image_urls = oss_url
+                        await db.flush()
+                        logger.info(f"OSS 上传成功: product={product.id}")
+                except Exception:
+                    logger.exception(f"OSS 上传失败: product={product.id}")
+
             item.product_id = product.id
             item.status = "success"
         except (AgentNotConnected, AgentCallError) as e:
