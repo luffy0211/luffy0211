@@ -96,6 +96,16 @@ class Platform(Base):
     last_login: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
 
 
+class ShopAccount(Base):
+    __tablename__ = "shop_accounts"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("luffy_users.id"), index=True)
+    platform_code: Mapped[str] = mapped_column(String(50), default="doudian")
+    account_name: Mapped[str] = mapped_column(String(100))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+
+
 class PendingRegistration(Base):
     """注册验证码确认前暂存；验证通过后才创建 User。"""
     __tablename__ = "pending_registrations"

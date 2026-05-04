@@ -24,11 +24,11 @@ logging.basicConfig(
 logger = logging.getLogger("xhs_note_login")
 
 
-async def login_and_save_state():
+async def login_and_save_state(account_name=None):
     """小红书创作者中心登录并保存状态。"""
     state_dir = os.path.dirname(config.XHS_NOTE_STATE_FILE)
     os.makedirs(state_dir, exist_ok=True)
-    state_file = config.XHS_NOTE_STATE_FILE
+    state_file = config.get_state_file("xhs_note", account_name)
 
     async with async_playwright() as p:
         browser = await p.chromium.launch(

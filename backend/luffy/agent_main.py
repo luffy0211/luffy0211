@@ -287,7 +287,8 @@ async def rpc_upload_batch(params: dict) -> dict:
 async def rpc_login(params: dict) -> dict:
     """启动平台登录（需要用户手动扫码）"""
     platform_code = params.get("platform", "")
-    logger.info(f"[RPC] login: platform={platform_code}")
+    account_name = params.get("account_name", "") or None
+    logger.info(f"[RPC] login: platform={platform_code} account={account_name}")
 
     login_map = {
         "taobao": "login.taobao_login",
@@ -307,13 +308,15 @@ async def rpc_login(params: dict) -> dict:
     import importlib
 
     mod = importlib.import_module(module_path)
-    await mod.login_and_save_state()
-    logger.info(f"[RPC] login 完成: {platform_code}")
+    await mod.login_and_save_state(account_name=account_name)
+    logger.info(f"[RPC] login 完成: {platform_code} account={account_name}")
     return {"ok": True}
 
 
 async def rpc_get_login_status(params: dict) -> dict:
-    """检查各平台登录状态（state/*.json 是否存在）"""
+    """检查各平台登录状态（state/*.json 是否存在）。
+    支持 params.account_names = {platform_code: [account_name, ...]} 查询多账号状态。
+    """
     from config import (
         TAOBAO_STATE_FILE,
         WEIXIN_STATE_FILE,
@@ -323,6 +326,7 @@ async def rpc_get_login_status(params: dict) -> dict:
         DOUDIAN_STATE_FILE,
         QIANNIU_STATE_FILE,
         E3E3_STATE_FILE,
+        get_state_file,
     )
 
     state_map = {
@@ -335,36 +339,26 @@ async def rpc_get_login_status(params: dict) -> dict:
         "qianniu": QIANNIU_STATE_FILE,
         "3e3e": E3E3_STATE_FILE,
     }
-    return {code: os.path.exists(path) for code, path in state_map.items()}
+    result = {code: os.path.exists(path) for code, path in state_map.items()}
+
+    # 多账号状态查询
+    account_names = params.get("account_names", {})
+    if isinstance(account_names, dict):
+        for platform_code, names in account_names.items():
+            for name in names:
+                path = get_state_file(platform_code, name)
+                result[f"{platform_code}_{name}"] = os.path.exists(path)
+
+    return result
 
 
 async def rpc_logout(params: dict) -> dict:
-    """删除指定平台的状态文件，实现退出登录"""
+    """删除指定平台的状态文件，实现退出登录。支持 account_name 删除特定账号文件。"""
     platform_code = params.get("platform", "")
-    from config import (
-        TAOBAO_STATE_FILE,
-        WEIXIN_STATE_FILE,
-        SHIPINHAO_STATE_FILE,
-        XHS_STATE_FILE,
-        XHS_NOTE_STATE_FILE,
-        DOUDIAN_STATE_FILE,
-        QIANNIU_STATE_FILE,
-        E3E3_STATE_FILE,
-    )
+    account_name = params.get("account_name", "") or None
+    from config import get_state_file
 
-    state_map = {
-        "taobao": TAOBAO_STATE_FILE,
-        "weixin": WEIXIN_STATE_FILE,
-        "shipinhao": SHIPINHAO_STATE_FILE,
-        "xhs": XHS_STATE_FILE,
-        "xhs_note": XHS_NOTE_STATE_FILE,
-        "doudian": DOUDIAN_STATE_FILE,
-        "qianniu": QIANNIU_STATE_FILE,
-        "3e3e": E3E3_STATE_FILE,
-    }
-    path = state_map.get(platform_code)
-    if not path:
-        return {"ok": False, "error": f"未知平台: {platform_code}"}
+    path = get_state_file(platform_code, account_name)
 
     try:
         if os.path.exists(path):
@@ -474,8 +468,11 @@ async def rpc_tracking_export(params: dict) -> dict:
     """导出抖店物流单号（基于 txt1.py 逻辑），结果写入桌面历史文件"""
     from playwright.async_api import async_playwright, TimeoutError as PlaywrightTimeoutError
     from utils.browser import launch_browser, create_context
-    from config import DOUDIAN_STATE_FILE, BROWSER_CHANNEL
+    from config import get_state_file, BROWSER_CHANNEL
     from datetime import datetime as _dt
+
+    account_name = params.get("account_name", "") or None
+    state_file = get_state_file("doudian", account_name)
 
     HOMEPAGE_URL = "https://fxg.jinritemai.com/ffa/mshop/homepage/index"
     desktop = os.path.join(os.path.expanduser("~"), "Desktop")
@@ -582,8 +579,8 @@ async def rpc_tracking_export(params: dict) -> dict:
     # ---------- 主流程 ----------
     logger.info("[RPC] tracking_export: 开始导出物流单号")
 
-    if not os.path.exists(DOUDIAN_STATE_FILE):
-        return {"ok": False, "error": "未登录抖店，请先在设备管理页面点击抖店的「扫码登录」完成登录后再导出物流", "tracking_numbers": []}
+    if not os.path.exists(state_file):
+        return {"ok": False, "error": "未登录抖店，请先在售后页面创建店铺账号并扫码登录后再导出物流", "tracking_numbers": []}
 
     seen = load_seen()
     new_numbers: list[str] = []
@@ -595,7 +592,7 @@ async def rpc_tracking_export(params: dict) -> dict:
             browser = await launch_browser(p, channel=BROWSER_CHANNEL)
             logger.info("[tracking] 正在创建上下文...")
             context = await create_context(
-                browser, state_file=DOUDIAN_STATE_FILE, no_viewport=True
+                browser, state_file=state_file, no_viewport=True
             )
             logger.info("[tracking] 正在打开抖店首页...")
             page = await context.new_page()

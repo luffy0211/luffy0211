@@ -214,11 +214,13 @@ export const createUploadTask = (data: {
 }) => req<Task>("POST", "/tasks/upload", data);
 
 export const cancelTask = (id: number) => req("PUT", `/tasks/${id}/cancel`);
+export const batchDeleteTasks = (ids: number[]) => req<{ message: string }>("DELETE", "/tasks", { ids });
 
 export const exportTracking = (data?: {
   schedule_type?: string;
   scheduled_at?: string;
   cron_expr?: string;
+  account_id?: number;
 }) => req<Task>("POST", "/tasks/tracking-export", data || {});
 
 export const getDashboardStats = () => req<DashboardStats>("GET", "/dashboard/stats");
@@ -235,6 +237,30 @@ export interface Device {
   bound_at: string | null;
   created_at: string;
 }
+
+export interface ShopAccount {
+  id: number;
+  platform_code: string;
+  account_name: string;
+  login_active: boolean;
+  last_login: string | null;
+  created_at: string;
+}
+
+export const getShopAccounts = (platformCode?: string) =>
+  req<ShopAccount[]>("GET", `/shop-accounts${platformCode ? `?platform_code=${encodeURIComponent(platformCode)}` : ""}`);
+
+export const createShopAccount = (platform_code: string, account_name: string) =>
+  req<ShopAccount>("POST", "/shop-accounts", { platform_code, account_name });
+
+export const deleteShopAccount = (id: number) =>
+  req("DELETE", `/shop-accounts/${id}`);
+
+export const loginShopAccount = (id: number) =>
+  req("POST", `/shop-accounts/${id}/login`);
+
+export const logoutShopAccount = (id: number) =>
+  req("POST", `/shop-accounts/${id}/logout`);
 
 export const getDevices = () => req<Device[]>("GET", "/devices");
 export const getAgentStatus = () => req<{ connected: boolean; count: number; agent_ids: string[] }>("GET", "/agent/status");

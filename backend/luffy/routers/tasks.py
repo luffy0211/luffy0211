@@ -99,10 +99,41 @@ async def list_tasks(
     return TaskListOut(total=total, items=items)
 
 
+class BatchDeleteRequest(BaseModel):
+    ids: list[int] = Field(max_length=200)
+
+
+@router.delete("")
+async def batch_delete_tasks(
+    body: BatchDeleteRequest,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """批量删除任务"""
+    if not body.ids:
+        raise HTTPException(400, "ids 不能为空")
+
+    from sqlalchemy import delete as sa_delete
+
+    result = await db.execute(
+        select(func.count(Task.id)).where(Task.id.in_(body.ids), Task.user_id == user.id)
+    )
+    owned_count = result.scalar() or 0
+    if owned_count != len(body.ids):
+        raise HTTPException(403, "部分任务不存在或无权操作")
+
+    await db.execute(sa_delete(TaskItem).where(TaskItem.task_id.in_(body.ids)))
+    await db.execute(sa_delete(Task).where(Task.id.in_(body.ids)))
+    await db.commit()
+
+    return {"message": f"已删除 {owned_count} 个任务"}
+
+
 class TrackingExportCreate(BaseModel):
     schedule_type: str = "immediate"
     cron_expr: str = ""
     scheduled_at: Optional[datetime] = None
+    account_id: Optional[int] = None
 
 
 @router.post("/tracking-export", response_model=TaskOut)
@@ -119,7 +150,7 @@ async def tracking_export(
         schedule_type=body.schedule_type,
         cron_expr=body.cron_expr,
         scheduled_at=body.scheduled_at,
-        config_json="{}",
+        config_json=json.dumps({"account_id": body.account_id}, ensure_ascii=False),
     )
     db.add(task)
     await db.commit()

@@ -216,14 +216,24 @@ async def _run_upload(db, task):
 
 async def _run_tracking_export(db, task):
     from luffy.agent_registry import agent_registry, AgentNotConnected, AgentCallError
+    from luffy.models import ShopAccount
 
     await db.refresh(task)
     if task.status == "cancelled":
         return
 
+    config = json.loads(task.config_json or "{}")
+    account_id = config.get("account_id")
+    account_name = None
+    if account_id:
+        acct = await db.get(ShopAccount, account_id)
+        if acct and acct.user_id == task.user_id:
+            account_name = acct.account_name
+
     try:
         conn = agent_registry.get_any_for_user(task.user_id) if task.user_id else agent_registry.get_any()
-        result = await agent_registry.call(conn.agent_id, "tracking_export", {}, timeout=600.0)
+        params = {"account_name": account_name} if account_name else {}
+        result = await agent_registry.call(conn.agent_id, "tracking_export", params, timeout=600.0)
         if task.status != "cancelled":
             task.status = "done"
             task.result_json = json.dumps(result, ensure_ascii=False)

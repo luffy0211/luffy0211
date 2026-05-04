@@ -17,9 +17,9 @@ logging.basicConfig(
 logger = logging.getLogger("xhs_login")
 
 
-async def login_and_save_state():
+async def login_and_save_state(account_name=None):
     """小红书商家后台登录并保存状态"""
-    state_file = config.XHS_STATE_FILE
+    state_file = config.get_state_file("xhs", account_name)
     os.makedirs(os.path.dirname(state_file), exist_ok=True)
     
     async with async_playwright() as p:

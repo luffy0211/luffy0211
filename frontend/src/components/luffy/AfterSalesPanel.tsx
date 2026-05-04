@@ -1,9 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Check, ChevronDown, Copy, FileDown, Loader2, Truck, X, XCircle } from "lucide-react";
+import { Check, ChevronDown, Copy, FileDown, Loader2, Plus, QrCode, RefreshCw, Store, Trash2, Truck, X, XCircle } from "lucide-react";
 import { toast } from "sonner";
-import { getTasks, exportTracking, getTask, cancelTask, getDevices, type Task } from "@/lib/luffy-api";
+import { getTasks, exportTracking, getTask, cancelTask, batchDeleteTasks, getDevices, getShopAccounts, createShopAccount, deleteShopAccount, loginShopAccount, logoutShopAccount, type Task, type ShopAccount } from "@/lib/luffy-api";
 import PlatformLoginBar from "./PlatformLoginBar";
 
 export default function AfterSalesPanel() {
@@ -12,6 +12,93 @@ export default function AfterSalesPanel() {
   const [exporting, setExporting] = useState(false);
   const [copiedId, setCopiedId] = useState<number | null>(null);
   const [agentOnline, setAgentOnline] = useState(false);
+  const [selected, setSelected] = useState<Set<number>>(new Set());
+
+  // ── 多账号 ──
+  const [accounts, setAccounts] = useState<ShopAccount[]>([]);
+  const [selectedAccountId, setSelectedAccountId] = useState<number | null>(null);
+  const [showManager, setShowManager] = useState(false);
+  const [newAccountName, setNewAccountName] = useState("");
+  const [loggingInId, setLoggingInId] = useState<number | null>(null);
+  const [loggingOutId, setLoggingOutId] = useState<number | null>(null);
+  const [showQrAccountId, setShowQrAccountId] = useState<number | null>(null);
+  const [pollingLogin, setPollingLogin] = useState(false);
+
+  const loadAccounts = useCallback(async () => {
+    try {
+      const { data } = await getShopAccounts("doudian");
+      setAccounts(data);
+    } catch { /* silent */ }
+  }, []);
+
+  useEffect(() => { loadAccounts(); }, [loadAccounts]);
+
+  useEffect(() => {
+    if (!pollingLogin || showQrAccountId === null) return;
+    const timer = setInterval(async () => {
+      try {
+        const { data } = await getShopAccounts("doudian");
+        setAccounts(data);
+        const target = data.find((a) => a.id === showQrAccountId);
+        if (target?.login_active) {
+          setPollingLogin(false);
+          setShowQrAccountId(null);
+          toast.success(`${target.account_name} 登录成功`);
+        }
+      } catch { /* keep polling */ }
+    }, 3000);
+    return () => clearInterval(timer);
+  }, [pollingLogin, showQrAccountId]);
+
+  const handleAddAccount = async () => {
+    const name = newAccountName.trim();
+    if (!name) { toast.error("请输入店铺名称"); return; }
+    try {
+      await createShopAccount("doudian", name);
+      toast.success("店铺已添加");
+      setNewAccountName("");
+      loadAccounts();
+    } catch (err: unknown) { toast.error((err as Error).message || "添加失败"); }
+  };
+
+  const handleAccountLogin = async (id: number) => {
+    const acct = accounts.find((a) => a.id === id);
+    if (!acct) return;
+    if (!agentOnline) { toast.error("代理未连接"); return; }
+    setLoggingInId(id);
+    setShowQrAccountId(id);
+    try {
+      await loginShopAccount(id);
+      setPollingLogin(true);
+    } catch (err: unknown) {
+      toast.error((err as Error).message || "登录失败");
+      setShowQrAccountId(null);
+    } finally {
+      setLoggingInId(null);
+    }
+  };
+
+  const handleAccountLogout = async (id: number) => {
+    if (!agentOnline) { toast.error("代理未连接"); return; }
+    setLoggingOutId(id);
+    try {
+      await logoutShopAccount(id);
+      toast.success("已退出登录");
+      loadAccounts();
+    } catch (err: unknown) { toast.error((err as Error).message || "退出失败"); }
+    finally { setLoggingOutId(null); }
+  };
+
+  const handleDeleteAccount = async (id: number) => {
+    const acct = accounts.find((a) => a.id === id);
+    if (!confirm(`确认删除店铺"${acct?.account_name || id}"？`)) return;
+    try {
+      await deleteShopAccount(id);
+      toast.success("已删除");
+      if (selectedAccountId === id) setSelectedAccountId(null);
+      loadAccounts();
+    } catch (err: unknown) { toast.error((err as Error).message || "删除失败"); }
+  };
 
   const load = useCallback(async () => {
     try {
@@ -56,7 +143,7 @@ export default function AfterSalesPanel() {
     }
     setExporting(true);
     try {
-      const { data } = await exportTracking();
+      const { data } = await exportTracking({ account_id: selectedAccountId ?? undefined });
       if (data.status === "done") {
         load();
         toast.success("导出完成");
@@ -91,6 +178,41 @@ export default function AfterSalesPanel() {
     catch (err: unknown) { toast.error((err as Error).message || "取消失败"); }
   };
 
+  const toggleSelect = (id: number) => {
+    setSelected((prev) => { const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n; });
+  };
+  const toggleAll = () => {
+    setSelected(selected.size === tasks.length && tasks.length > 0 ? new Set() : new Set(tasks.map((t) => t.id)));
+  };
+
+  const handleBatchDelete = async () => {
+    if (selected.size === 0) return;
+    if (!confirm(`确认删除 ${selected.size} 条导出记录？`)) return;
+    try {
+      await batchDeleteTasks(Array.from(selected));
+      toast.success(`已删除 ${selected.size} 条记录`);
+      setSelected(new Set());
+      load();
+    } catch (err: unknown) {
+      toast.error((err as Error).message || "批量删除失败");
+    }
+  };
+
+  const handleBatchExport = async () => {
+    const loggedIn = accounts.filter((a) => a.login_active);
+    if (loggedIn.length === 0) { toast.error("没有已登录的店铺"); return; }
+    if (!confirm(`将依次为 ${loggedIn.length} 个店铺导出物流单号，确认？`)) return;
+    for (const acct of loggedIn) {
+      try {
+        await exportTracking({ account_id: acct.id });
+        toast.success(`${acct.account_name} 导出任务已创建`);
+      } catch (err: unknown) {
+        toast.error(`${acct.account_name}: ${(err as Error).message || "导出失败"}`);
+      }
+    }
+    load();
+  };
+
   const statusBadge = (s: string) => {
     const map: Record<string, { label: string; cls: string }> = {
       pending: { label: "等待中", cls: "dd-badge-warning" },
@@ -108,20 +230,164 @@ export default function AfterSalesPanel() {
   };
 
   return (
-    <div className="space-y-4">
-      <PlatformLoginBar codes={["doudian"]} />
+    <div className="space-y-4 relative">
 
-      <div className="flex items-center gap-2">
-        <button onClick={handleExport} disabled={exporting} className="dd-button text-xs gap-1.5 disabled:opacity-50">
-          {exporting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Truck className="w-3.5 h-3.5" />}
-          {exporting ? "导出中..." : "导出物流单号"}
+      {/* Floating batch action bar */}
+      <div
+        className={`fixed left-1/2 top-20 z-20 flex -translate-x-1/2 items-center gap-4 rounded-full border border-[rgba(199,210,254,0.7)] bg-white/90 px-5 py-3 text-neutral-800 shadow-[0_16px_42px_rgba(65,88,208,0.16)] backdrop-blur transition-all duration-300 ${
+          selected.size > 0 ? "translate-y-0 opacity-100" : "pointer-events-none -translate-y-4 opacity-0"
+        }`}
+      >
+        <span className="text-sm font-semibold">已选择 {selected.size} 项导出记录</span>
+        <div className="h-4 w-px bg-indigo-100" />
+        <button
+          onClick={handleBatchDelete}
+          className="dd-button-soft gap-1 !text-red-500 hover:!bg-red-50 transition-colors"
+        >
+          <Trash2 size={14} /> 批量删除
         </button>
       </div>
+
+      <PlatformLoginBar codes={["doudian"]} />
+
+      {/* ── 多账号选择器 ── */}
+      <div className="flex items-center gap-2 flex-wrap">
+        {accounts.length > 0 && (
+          <select
+            value={selectedAccountId ?? ""}
+            onChange={(e) => setSelectedAccountId(e.target.value ? Number(e.target.value) : null)}
+            className="dd-input !w-auto !py-1 text-xs"
+          >
+            <option value="">默认店铺</option>
+            {accounts.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.account_name} {a.login_active ? "●" : "○"}
+              </option>
+            ))}
+          </select>
+        )}
+
+        <button onClick={handleExport} disabled={exporting} className="dd-button text-xs gap-1.5 disabled:opacity-50">
+          {exporting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Truck className="w-3.5 h-3.5" />}
+          {selectedAccountId
+            ? `导出 · ${accounts.find((a) => a.id === selectedAccountId)?.account_name || ""}`
+            : exporting ? "导出中..." : "导出物流单号"}
+        </button>
+
+        {accounts.filter((a) => a.login_active).length > 1 && (
+          <button onClick={handleBatchExport} disabled={exporting} className="dd-button-soft text-xs gap-1.5">
+            <Truck className="w-3.5 h-3.5" /> 全部导出
+          </button>
+        )}
+
+        <button
+          onClick={() => setShowManager(!showManager)}
+          className={`dd-button-soft text-xs gap-1 ${showManager ? "!bg-indigo-50 !text-indigo-600" : ""}`}
+        >
+          <Store className="w-3.5 h-3.5" />
+          管理店铺{accounts.length > 0 ? ` (${accounts.length})` : ""}
+        </button>
+      </div>
+
+      {/* ── 店铺管理面板 ── */}
+      {showManager && (
+        <div className="rounded-xl border border-neutral-100 bg-neutral-50/60 p-4 space-y-3">
+          <div className="flex items-center gap-2">
+            <input
+              value={newAccountName}
+              onChange={(e) => setNewAccountName(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && handleAddAccount()}
+              placeholder="店铺名称，如：童装旗舰店"
+              className="dd-input !py-1 text-xs flex-1"
+              maxLength={50}
+            />
+            <button onClick={handleAddAccount} className="dd-button text-xs gap-1">
+              <Plus className="w-3.5 h-3.5" /> 添加
+            </button>
+          </div>
+
+          {accounts.length === 0 ? (
+            <p className="text-xs text-neutral-400">暂无店铺账号，添加后可为每个店铺独立登录并导出物流</p>
+          ) : (
+            <div className="grid gap-2">
+              {accounts.map((a) => (
+                <div key={a.id} className="flex items-center justify-between rounded-lg border border-neutral-100 bg-white px-3 py-2">
+                  <div className="flex items-center gap-2">
+                    <Store className="w-3.5 h-3.5 text-neutral-400" />
+                    <span className="text-sm font-medium text-neutral-700">{a.account_name}</span>
+                    <span className={`w-1.5 h-1.5 rounded-full ${a.login_active ? "bg-green-500" : "bg-red-400"}`} />
+                    <span className="text-[11px] text-neutral-400">{a.login_active ? "已登录" : "未登录"}</span>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <button
+                      onClick={() => handleAccountLogin(a.id)}
+                      disabled={loggingInId === a.id || !agentOnline}
+                      className="dd-button-soft gap-1 !h-7 !min-h-7 !text-[11px] !px-2"
+                      title={a.login_active ? "重新登录" : "扫码登录"}
+                    >
+                      {loggingInId === a.id ? (
+                        <Loader2 className="w-3 h-3 animate-spin" />
+                      ) : a.login_active ? (
+                        <RefreshCw className="w-3 h-3" />
+                      ) : (
+                        <QrCode className="w-3 h-3" />
+                      )}
+                    </button>
+                    {a.login_active && (
+                      <button
+                        onClick={() => handleAccountLogout(a.id)}
+                        disabled={loggingOutId === a.id || !agentOnline}
+                        className="dd-button-soft gap-1 !h-7 !min-h-7 !text-[11px] !px-2 !text-red-400 hover:!text-red-600"
+                      >
+                        {loggingOutId === a.id ? <Loader2 className="w-3 h-3 animate-spin" /> : <XCircle className="w-3 h-3" />}
+                      </button>
+                    )}
+                    <button
+                      onClick={() => handleDeleteAccount(a.id)}
+                      className="text-[11px] text-neutral-300 hover:text-red-500 px-1"
+                      title="删除店铺"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ── 扫码登录弹窗 ── */}
+      {showQrAccountId !== null && (
+        <div className="dd-overlay fixed inset-0 z-50 flex items-center justify-center">
+          <div className="dd-modal w-[380px] overflow-hidden">
+            <div className="flex items-center justify-between px-5 py-3 border-b border-neutral-100 bg-gradient-to-r from-[rgba(65,88,208,0.05)] to-[rgba(200,80,192,0.04)]">
+              <h3 className="font-bold text-sm text-neutral-700">
+                扫码登录 · {accounts.find((a) => a.id === showQrAccountId)?.account_name || ""}
+              </h3>
+              <button onClick={() => { setShowQrAccountId(null); setPollingLogin(false); }} className="text-neutral-400 hover:text-neutral-600">✕</button>
+            </div>
+            <div className="p-5 text-center space-y-3">
+              <div className="h-36 w-36 mx-auto rounded-xl border-2 border-dashed border-neutral-200 flex items-center justify-center">
+                <QrCode className="w-14 h-14 text-neutral-300" />
+              </div>
+              <p className="text-sm text-neutral-500">Edge 浏览器已弹出，请扫码登录</p>
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-50 text-blue-600 text-xs">
+                <Loader2 className="w-3 h-3 animate-spin" />
+                {pollingLogin ? "等待扫码..." : "启动中..."}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
 
       <div className="dd-table">
         <table className="w-full text-sm">
           <thead>
             <tr>
+              <th className="px-3 py-2 text-center w-8">
+                <input type="checkbox" checked={selected.size === tasks.length && tasks.length > 0} onChange={toggleAll} className="w-4 h-4 rounded border-gray-300 text-blue-600 cursor-pointer" />
+              </th>
               <th className="px-3 py-2 text-left w-8" />
               <th className="px-3 py-2 text-left">类型</th>
               <th className="px-3 py-2 text-left">状态</th>
@@ -132,7 +398,7 @@ export default function AfterSalesPanel() {
           </thead>
           <tbody>
             {tasks.length === 0 ? (
-              <tr><td colSpan={6} className="px-3 py-10 text-center text-neutral-400 text-xs">暂无导出记录</td></tr>
+              <tr><td colSpan={7} className="px-3 py-10 text-center text-neutral-400 text-xs">暂无导出记录</td></tr>
             ) : tasks.map((task) => {
               const result = parseResult(task.result_json);
               const nums = result.tracking_numbers || [];
@@ -158,6 +424,9 @@ export default function AfterSalesPanel() {
               return (
                 <>
                   <tr key={task.id} className="cursor-pointer hover:bg-neutral-50" onClick={() => setExpandedId(expandedId === task.id ? null : task.id)}>
+                    <td className="px-3 py-2 text-center" onClick={(e) => e.stopPropagation()}>
+                      <input type="checkbox" checked={selected.has(task.id)} onChange={() => toggleSelect(task.id)} className="w-4 h-4 rounded border-gray-300 text-blue-600 cursor-pointer" />
+                    </td>
                     <td className="px-3 py-2"><ChevronDown className={`w-3.5 h-3.5 transition ${expandedId === task.id ? "rotate-180" : ""}`} /></td>
                     <td className="px-3 py-2"><span className="dd-badge dd-badge-info text-[11px]">物流导出</span></td>
                     <td className="px-3 py-2">{statusBadge(task.status)}</td>
@@ -172,7 +441,7 @@ export default function AfterSalesPanel() {
                     </td>
                   </tr>
                   {expandedId === task.id && (
-                    <tr><td colSpan={6} className="px-6 py-2 bg-neutral-50 text-xs">
+                    <tr><td colSpan={7} className="px-6 py-2 bg-neutral-50 text-xs">
                       {task.status === "done" && nums.length > 0 ? (
                         <div className="space-y-2">
                           <div className="flex items-center justify-between">

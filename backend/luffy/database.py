@@ -67,7 +67,7 @@ async def _migrate_db():
 
 
 async def init_db():
-    from luffy.models import Product, Task, TaskItem, Platform, DevicePair, User  # noqa: F401
+    from luffy.models import Product, Task, TaskItem, Platform, DevicePair, User, ShopAccount  # noqa: F401
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
 

@@ -15,9 +15,9 @@ logging.basicConfig(
 logger = logging.getLogger("qianniu_login")
 
 
-async def login_and_save_state():
+async def login_and_save_state(account_name=None):
     import config
-    state_file = config.QIANNIU_STATE_FILE
+    state_file = config.get_state_file("qianniu", account_name)
     os.makedirs(os.path.dirname(state_file), exist_ok=True)
     
     async with async_playwright() as p:

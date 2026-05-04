@@ -31,6 +31,25 @@ OUTPUT_EXCEL = os.path.join(DESKTOP_PATH, "taobao_products.xlsx")
 # 图片根目录
 IMAGE_ROOT = os.path.join(DESKTOP_PATH, "童装")
 
+def get_state_file(platform_code, account_name=None):
+    """返回 state 文件路径。有 account_name 时用独立文件，否则用默认文件（向后兼容）。"""
+    import re
+    if account_name:
+        safe = re.sub(r'[^a-zA-Z0-9_一-鿿]', '_', account_name)
+        return os.path.join(STATE_DIR, f"{platform_code}_{safe}_state.json")
+    defaults = {
+        "doudian": DOUDIAN_STATE_FILE,
+        "taobao": TAOBAO_STATE_FILE,
+        "weixin": WEIXIN_STATE_FILE,
+        "shipinhao": SHIPINHAO_STATE_FILE,
+        "xhs": XHS_STATE_FILE,
+        "xhs_note": XHS_NOTE_STATE_FILE,
+        "qianniu": QIANNIU_STATE_FILE,
+        "3e3e": E3E3_STATE_FILE,
+    }
+    return defaults.get(platform_code, os.path.join(STATE_DIR, f"{platform_code}_state.json"))
+
+
 # ==================== 浏览器配置 ====================
 BROWSER_CHANNEL = os.getenv("LUFFY_BROWSER_CHANNEL", "msedge")
 BROWSER_ARGS = [

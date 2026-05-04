@@ -7,13 +7,14 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from playwright.async_api import async_playwright
 from luffy.utils.browser import launch_browser
 from luffy.utils.logger import setup_logger
-from luffy.config import E3E3_STATE_FILE, BROWSER_CHANNEL, STATE_DIR
+from luffy.config import BROWSER_CHANNEL, STATE_DIR, get_state_file
 
 logger = setup_logger("3e3e_login")
 
 
-async def login_and_save_state():
+async def login_and_save_state(account_name=None):
     """3e3e 平台登录并保存浏览器状态"""
+    state_file = get_state_file("3e3e", account_name)
     os.makedirs(STATE_DIR, exist_ok=True)
 
     async with async_playwright() as p:
@@ -45,8 +46,8 @@ async def login_and_save_state():
         if login_ok:
             await asyncio.sleep(2)
             try:
-                await context.storage_state(path=E3E3_STATE_FILE)
-                logger.info(f"状态已保存到 {E3E3_STATE_FILE}")
+                await context.storage_state(path=state_file)
+                logger.info(f"状态已保存到 {state_file}")
             except Exception as e:
                 logger.error(f"保存状态失败: {e}")
         else:

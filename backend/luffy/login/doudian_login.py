@@ -16,9 +16,9 @@ logging.basicConfig(
 logger = logging.getLogger("doudian_login")
 
 
-async def login_and_save_state():
+async def login_and_save_state(account_name=None):
     """抖店商家后台扫码登录并保存状态"""
-    state_file = config.DOUDIAN_STATE_FILE
+    state_file = config.get_state_file("doudian", account_name)
     os.makedirs(os.path.dirname(state_file), exist_ok=True)
     
     async with async_playwright() as p:
