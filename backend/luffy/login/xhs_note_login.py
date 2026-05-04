@@ -52,6 +52,7 @@ async def login_and_save_state():
         logger.info("登录成功后，浏览器会自动保存登录状态")
         logger.info("=" * 60)
 
+        login_ok = False
         try:
             await page.wait_for_selector(
                 ".user-info, .avatar, [class*='user'], [class*='header'], [class*='creator']",
@@ -59,14 +60,18 @@ async def login_and_save_state():
                 state="attached",
             )
             logger.info("检测到登录成功！")
+            login_ok = True
         except Exception as e:
             logger.warning(f"自动检测超时: {e}")
 
-        try:
-            await context.storage_state(path=state_file)
-            logger.info(f"登录状态已保存到: {state_file}")
-        except Exception as e:
-            logger.error(f"保存状态失败: {e}")
+        if login_ok:
+            try:
+                await context.storage_state(path=state_file)
+                logger.info(f"登录状态已保存到: {state_file}")
+            except Exception as e:
+                logger.error(f"保存状态失败: {e}")
+        else:
+            logger.warning("登录未完成，不保存状态文件")
 
         await asyncio.sleep(3)
         await browser.close()

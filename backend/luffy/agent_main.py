@@ -510,6 +510,7 @@ async def rpc_tracking_export(params: dict) -> dict:
             status.locator(
                 "xpath=ancestor::*[contains(@class,'auxo-table-row')][1]//a[normalize-space()='查看物流']"
             ).first,
+            status.locator("xpath=ancestor::tr//a[contains(text(),'查看物流')]").first,
         ]
         last_error = None
         for link in candidates:
@@ -582,7 +583,7 @@ async def rpc_tracking_export(params: dict) -> dict:
     logger.info("[RPC] tracking_export: 开始导出物流单号")
 
     if not os.path.exists(DOUDIAN_STATE_FILE):
-        return {"ok": False, "error": "未登录抖店，请先登录", "tracking_numbers": []}
+        return {"ok": False, "error": "未登录抖店，请先在设备管理页面点击抖店的「扫码登录」完成登录后再导出物流", "tracking_numbers": []}
 
     seen = load_seen()
     new_numbers: list[str] = []

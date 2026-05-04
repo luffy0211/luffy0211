@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { CheckCircle2, XCircle, RefreshCw, QrCode, Loader2, MessageCircle, BookHeart, ShoppingBag, X, Download, WifiOff, Wifi, Monitor, Trash2 } from 'lucide-react';
-import { API_BASE, getPlatforms, triggerLogin, getDevices, claimDevice, deleteDevice, apiUrl, type Platform, type Device } from '@/lib/luffy-api';
+import { API_BASE, AGENT_DOWNLOAD_URL, getPlatforms, triggerLogin, getDevices, getAgentStatus, claimDevice, deleteDevice, apiUrl, type Platform, type Device } from '@/lib/luffy-api';
 import { toast } from '@/lib/toast';
 
 const PLATFORM_ICONS: Record<string, typeof MessageCircle> = {
@@ -44,9 +44,8 @@ export default function Platforms() {
   };
 
   const checkAgent = () => {
-    fetch(apiUrl('/api/luffy/agent/status'), { signal: AbortSignal.timeout(5000) })
-      .then(r => r.json())
-      .then((d: { connected: boolean }) => setAgentStatus(d.connected ? 'online' : 'offline'))
+    getAgentStatus()
+      .then(({ data: d }) => setAgentStatus(d.connected ? 'online' : 'offline'))
       .catch(() => setAgentStatus('offline'));
   };
 
@@ -141,7 +140,7 @@ export default function Platforms() {
               : <><Loader2 size={16} className="animate-spin text-gray-400" /><span className="text-sm text-gray-400">检测中...</span></>}
           </div>
           <div className="flex items-center gap-2">
-            <a href={`${API_BASE}/downloads/luffy-agent.exe`} download
+            <a href={AGENT_DOWNLOAD_URL} download
               className="inline-flex items-center gap-1.5 rounded-lg border border-[rgba(199,210,254,0.8)] px-3 py-1.5 text-xs font-bold text-[#4158d0] hover:bg-[rgba(65,88,208,0.06)] transition">
               <Download size={13} /> 下载代理
             </a>

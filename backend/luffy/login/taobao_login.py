@@ -26,19 +26,24 @@ async def login_and_save_state():
 
         logger.info("请在 120 秒内完成扫码登录！")
 
+        login_ok = False
         try:
             await page.wait_for_selector(
                 ".site-nav-user", timeout=120000, state="attached"
             )
             logger.info("检测到登录成功！正在保存状态...")
+            login_ok = True
         except Exception:
-            logger.warning("自动检测超时，尝试手动保存状态...")
+            logger.warning("登录超时或未完成")
 
-        try:
-            await context.storage_state(path=TAOBAO_STATE_FILE)
-            logger.info(f"状态已保存到 {TAOBAO_STATE_FILE}")
-        except Exception as e:
-            logger.error(f"保存状态失败: {e}")
+        if login_ok:
+            try:
+                await context.storage_state(path=TAOBAO_STATE_FILE)
+                logger.info(f"状态已保存到 {TAOBAO_STATE_FILE}")
+            except Exception as e:
+                logger.error(f"保存状态失败: {e}")
+        else:
+            logger.warning("登录未完成，不保存状态文件")
 
         await browser.close()
 

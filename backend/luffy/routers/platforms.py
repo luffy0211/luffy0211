@@ -71,13 +71,12 @@ async def trigger_login(code: str, db: AsyncSession = Depends(get_db), user: Use
     async def _do_login():
         try:
             await conn.call("login", {"platform": code}, timeout=180.0)
+            platform.last_login = datetime.now()
+            await db.commit()
         except Exception:
             logger.exception("agent login failed for platform=%s", code)
 
     asyncio.create_task(_do_login())
-
-    platform.last_login = datetime.now()
-    await db.commit()
 
     return {"message": f"{platform.name} 登录已启动，请在弹出的浏览器中完成扫码"}
 

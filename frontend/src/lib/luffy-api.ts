@@ -3,6 +3,9 @@ const API_BASE_RAW =
   (typeof window !== "undefined" ? window.location.origin : "http://localhost:8000");
 export const API_BASE = API_BASE_RAW.replace(/\/+$/, "");
 
+export const AGENT_DOWNLOAD_URL =
+  "https://jvlangai-downloads.oss-cn-hangzhou.aliyuncs.com/luffy-agent.exe";
+
 export function apiUrl(path: string): string {
   if (!path) return API_BASE;
   if (/^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?/.test(path)) {
@@ -93,9 +96,8 @@ async function req<T>(method: string, path: string, body?: unknown, retryOn401 =
       try { detail2 = JSON.parse(text2).detail || text2; } catch {}
       throw new Error(detail2 || `HTTP ${r2.status}`);
     }
-    clearToken();
-    localStorage.removeItem("luffy_refresh_token");
-    if (typeof window !== "undefined") window.location.href = "/luffy";
+    // 不在这里清 token/redirect，让 checkAuth 统一处理登出
+    // 避免暂时网络抖动导致的意外登出
     throw new Error("登录已过期，请重新登录");
   }
 
@@ -235,6 +237,7 @@ export interface Device {
 }
 
 export const getDevices = () => req<Device[]>("GET", "/devices");
+export const getAgentStatus = () => req<{ connected: boolean; count: number; agent_ids: string[] }>("GET", "/agent/status");
 export const claimDevice = (code: string) => req<{ agent_id: string; machine_name: string }>("POST", "/devices/claim", { code });
 export const deleteDevice = (agent_id: string) => req("DELETE", `/devices/${agent_id}`);
 
