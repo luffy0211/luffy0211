@@ -42,8 +42,11 @@ async def agent_version():
     except Exception:
         logger.exception("Failed to read VERSION file")
 
-    public_base = os.getenv("PUBLIC_BASE_URL", "https://jvlangai.com")
-    return {"version": version, "download_url": f"{public_base}/downloads/jvlang-agent.exe"}
+    download_url = os.getenv(
+        "AGENT_DOWNLOAD_URL",
+        "https://jvlangai-downloads.oss-cn-hangzhou.aliyuncs.com/jvlang-agent.exe",
+    )
+    return {"version": version, "download_url": download_url}
 
 
 async def _resolve_agent(token: str) -> tuple[str | None, int | None]:
