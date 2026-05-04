@@ -126,6 +126,7 @@ export interface Product {
   gender: string;
   main_images: string;
   sku_images: string;
+  oss_image_urls: string;
   source: string;
   status: string;
   crawled_at: string | null;

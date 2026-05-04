@@ -383,6 +383,7 @@ export default function Products({ onTaskCreated }: { onTaskCreated?: () => void
 }
 
 function productImageUrl(item: Product): string {
+  if (item.oss_image_urls) return item.oss_image_urls;
   const token = typeof window !== 'undefined' ? localStorage.getItem('jvlang_auth_token') : '';
   return `${API_BASE}/api/jvlang/products/images/${item.id}?token=${encodeURIComponent(token || '')}`;
 }

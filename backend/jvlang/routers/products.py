@@ -37,6 +37,7 @@ class ProductOut(BaseModel):
     gender: str
     main_images: str
     sku_images: str
+    oss_image_urls: str
     source: str
     status: str
     crawled_at: Optional[datetime]

@@ -129,6 +129,7 @@ async def _run_crawl(db, task):
                 gender=product_data.get("gender", ""),
                 main_images=product_data.get("main_images", ""),
                 sku_images=product_data.get("sku_images", ""),
+                oss_image_urls=product_data.get("oss_image_urls", ""),
                 source=source,
                 status="crawled",
                 crawled_at=datetime.now(),

@@ -36,6 +36,30 @@ except ImportError:
     VERSION = 999999
     BUILD_TIME = "dev"
 
+# ---------- 加载 .env 文件 ----------
+def _load_dotenv():
+    """简单 .env 加载器：从 EXE/脚本所在目录向上查找 .env，加载到 os.environ"""
+    search_dir = os.path.dirname(os.path.abspath(sys.executable if getattr(sys, "frozen", False) else __file__))
+    for _ in range(5):
+        env_path = os.path.join(search_dir, ".env")
+        if os.path.isfile(env_path):
+            with open(env_path, "r", encoding="utf-8") as f:
+                for line in f:
+                    line = line.strip()
+                    if not line or line.startswith("#") or "=" not in line:
+                        continue
+                    k, v = line.split("=", 1)
+                    k = k.strip()
+                    if k not in os.environ:
+                        os.environ[k] = v.strip().strip('"').strip("'")
+            break
+        parent = os.path.dirname(search_dir)
+        if parent == search_dir:
+            break
+        search_dir = parent
+
+_load_dotenv()
+
 # ---------- 路径修复（PyInstaller 解压目录） ----------
 if getattr(sys, "frozen", False):
     BASE_DIR = os.path.dirname(sys.executable)
@@ -175,13 +199,28 @@ async def rpc_crawl_url(params: dict) -> dict:
     source = params.get("source", "")
     logger.info(f"[RPC] crawl_url: {url} (source={source})")
 
-    # 直接使用本地 crawler_service（不依赖 server 包）
     from jvlang.services.crawler_service import crawl_single_url, detect_source
 
     if not source:
         source = detect_source(url)
     result = await crawl_single_url(url, source)
     logger.info(f"[RPC] crawl_url 完成: {result.get('title', '?')}")
+
+    # 上传第一张主图到 OSS，供公网前端展示
+    oss_url = ""
+    main_images = result.get("main_images", "")
+    if main_images:
+        first_path = main_images.split(";")[0].strip()
+        if first_path:
+            from jvlang.utils.oss_upload import upload_first_image
+            import hashlib
+            img_hash = hashlib.md5(url.encode()).hexdigest()[:16]
+            uploaded = upload_first_image(first_path, img_hash)
+            if uploaded:
+                oss_url = uploaded
+                logger.info(f"[RPC] OSS 上传成功: {oss_url}")
+    result["oss_image_urls"] = oss_url
+
     return result
 
 
