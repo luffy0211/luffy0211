@@ -22,19 +22,8 @@ async def login_and_save_state(account_name=None):
         context = await browser.new_context(no_viewport=True)
         page = await context.new_page()
 
-        logger.info("正在打开 3e3e 首页...")
-        await page.goto("https://www.3e3e.cn/", timeout=60000)
-        await asyncio.sleep(2)
-
-        # 点击登录按钮（首页文字可能是"登录"或"请登录"）
-        logger.info("正在点击登录...")
-        login_btn = page.locator('xpath=//*[contains(text(),"登录")]').first
-        if await login_btn.count() > 0:
-            await login_btn.click()
-            logger.info("已点击登录按钮")
-        else:
-            logger.warning("未找到登录按钮，尝试直接跳转 /user/login")
-            await page.goto("https://www.3e3e.cn/user/login", timeout=60000)
+        logger.info("正在跳转 3e3e 登录页...")
+        await page.goto("https://www.3e3e.cn/user/login", timeout=60000)
 
         logger.info("请在 120 秒内完成手机号验证码登录！")
 
