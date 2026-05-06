@@ -202,3 +202,23 @@ async def test_me_expired_token(async_client, auth_headers, db_session):
         "Authorization": f"Bearer {expired_token}",
     })
     assert response.status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_me_with_refresh_token(async_client, auth_headers):
+    payload = {"sub": "1", "exp": time.time() + 3600, "type": "refresh"}
+    refresh_token = _sign_token(payload)
+
+    response = await async_client.get("/api/jvlang/auth/me", headers={
+        "Authorization": f"Bearer {refresh_token}",
+    })
+    assert response.status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_login_sql_injection_safe(async_client):
+    response = await async_client.post("/api/jvlang/auth/login", json={
+        "username": "'; DROP TABLE users;--",
+        "password": "testpass123",
+    })
+    assert response.status_code == 401

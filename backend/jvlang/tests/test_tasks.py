@@ -190,3 +190,55 @@ async def test_create_crawl_task_url_too_long(async_client, auth_headers):
         async_client, auth_headers, "crawl", urls=[long_url]
     )
     assert response.status_code == 400
+
+
+@pytest.mark.asyncio
+async def test_list_tasks_large_page(async_client, auth_headers):
+    for i in range(3):
+        await _add_task_via_api(async_client, auth_headers, "tracking-export")
+
+    response = await async_client.get(
+        "/api/jvlang/tasks?page=99999", headers=auth_headers
+    )
+    assert response.status_code == 200
+    data = response.json()
+    assert data["total"] == 3
+    assert data["items"] == []
+
+
+@pytest.mark.asyncio
+async def test_cancel_nonexistent_task(async_client, auth_headers):
+    response = await async_client.put(
+        "/api/jvlang/tasks/99999/cancel", headers=auth_headers
+    )
+    assert response.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_create_upload_task_other_user_product(async_client, auth_headers, db_session):
+    from jvlang.models import User as U, Product
+    from jvlang.routers.auth import _hash_password as hp
+    other = U(
+        username="othertaskuser",
+        email="othertask@example.com",
+        password_hash=hp("testpass123"),
+        email_verified=True,
+        role="user",
+        is_active=True,
+    )
+    db_session.add(other)
+    await db_session.commit()
+    await db_session.refresh(other)
+
+    product = Product(
+        user_id=other.id, title="Other's Product", price="1.00",
+        url="https://example.com/other", source="taobao", status="pending",
+    )
+    db_session.add(product)
+    await db_session.commit()
+    await db_session.refresh(product)
+
+    response = await _add_task_via_api(
+        async_client, auth_headers, "upload", product_ids=[product.id]
+    )
+    assert response.status_code == 403
