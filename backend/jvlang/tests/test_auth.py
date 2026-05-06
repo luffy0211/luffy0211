@@ -1,0 +1,141 @@
+import pytest
+from sqlalchemy import select
+from jvlang.models import User
+from jvlang.routers.auth import _hash_password, _make_tokens
+
+
+@pytest.mark.asyncio
+async def test_register_validation(async_client):
+    response = await async_client.post("/api/jvlang/auth/register", json={
+        "username": "ab",
+        "email": "shortname@example.com",
+        "password": "testpass123",
+    })
+    assert response.status_code == 400
+    assert "用户名至少3个字符" in response.json()["detail"]
+
+    response = await async_client.post("/api/jvlang/auth/register", json={
+        "username": "validuser",
+        "email": "shortpw@example.com",
+        "password": "short",
+    })
+    assert response.status_code == 400
+    assert "密码至少8个字符" in response.json()["detail"]
+
+
+@pytest.mark.asyncio
+async def test_register_duplicate_username(async_client, db_session):
+    user = User(
+        username="existinguser",
+        email="existing@example.com",
+        password_hash=_hash_password("testpass123"),
+        email_verified=True,
+        role="user",
+        is_active=True,
+    )
+    db_session.add(user)
+    await db_session.commit()
+
+    response = await async_client.post("/api/jvlang/auth/register", json={
+        "username": "existinguser",
+        "email": "another@example.com",
+        "password": "testpass123",
+    })
+    assert response.status_code == 409
+    assert "用户名已存在" in response.json()["detail"]
+
+
+@pytest.mark.asyncio
+async def test_login_success(async_client, db_session):
+    user = User(
+        username="logintest",
+        email="logintest@example.com",
+        password_hash=_hash_password("testpass123"),
+        email_verified=True,
+        role="user",
+        is_active=True,
+    )
+    db_session.add(user)
+    await db_session.commit()
+
+    response = await async_client.post("/api/jvlang/auth/login", json={
+        "username": "logintest",
+        "password": "testpass123",
+    })
+    assert response.status_code == 200
+    data = response.json()
+    assert "access_token" in data
+    assert "refresh_token" in data
+    assert data["user"]["username"] == "logintest"
+
+
+@pytest.mark.asyncio
+async def test_login_wrong_password(async_client, db_session):
+    user = User(
+        username="wrongpwtest",
+        email="wrongpw@example.com",
+        password_hash=_hash_password("testpass123"),
+        email_verified=True,
+        role="user",
+        is_active=True,
+    )
+    db_session.add(user)
+    await db_session.commit()
+
+    response = await async_client.post("/api/jvlang/auth/login", json={
+        "username": "wrongpwtest",
+        "password": "wrongpassword",
+    })
+    assert response.status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_me_valid_token(async_client, auth_headers):
+    response = await async_client.get("/api/jvlang/auth/me", headers=auth_headers)
+    assert response.status_code == 200
+    data = response.json()
+    assert data["username"] == "testuser"
+    assert data["email"] == "test@example.com"
+
+
+@pytest.mark.asyncio
+async def test_me_invalid_token(async_client):
+    response = await async_client.get("/api/jvlang/auth/me", headers={
+        "Authorization": "Bearer invalid-token"
+    })
+    assert response.status_code == 401
+
+    response = await async_client.get("/api/jvlang/auth/me")
+    assert response.status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_refresh_valid_token(async_client, db_session):
+    user = User(
+        username="refreshtest",
+        email="refresh@example.com",
+        password_hash=_hash_password("testpass123"),
+        email_verified=True,
+        role="user",
+        is_active=True,
+    )
+    db_session.add(user)
+    await db_session.commit()
+    await db_session.refresh(user)
+
+    _, refresh_token = _make_tokens(user.id)
+
+    response = await async_client.post("/api/jvlang/auth/refresh", json={
+        "refresh_token": refresh_token,
+    })
+    assert response.status_code == 200
+    data = response.json()
+    assert "access_token" in data
+
+
+@pytest.mark.asyncio
+async def test_refresh_invalid_token(async_client):
+    response = await async_client.post("/api/jvlang/auth/refresh", json={
+        "refresh_token": "invalid-refresh-token",
+    })
+    assert response.status_code == 401
