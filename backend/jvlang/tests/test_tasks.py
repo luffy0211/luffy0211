@@ -179,3 +179,14 @@ async def test_create_task_unauthorized(async_client):
         "urls": ["https://example.com/item1"],
     })
     assert response.status_code == 401
+
+
+# ── Edge case tests ──
+
+@pytest.mark.asyncio
+async def test_create_crawl_task_url_too_long(async_client, auth_headers):
+    long_url = "https://example.com/" + "a" * 2000
+    response = await _add_task_via_api(
+        async_client, auth_headers, "crawl", urls=[long_url]
+    )
+    assert response.status_code == 400

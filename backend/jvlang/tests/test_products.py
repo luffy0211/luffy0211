@@ -137,3 +137,64 @@ async def test_batch_delete_products(async_client, auth_headers, db_session):
 async def test_products_unauthorized(async_client):
     response = await async_client.get("/api/jvlang/products")
     assert response.status_code == 401
+
+
+# ── Edge case tests ──
+
+@pytest.mark.asyncio
+async def test_list_products_large_page(async_client, auth_headers, db_session):
+    for i in range(3):
+        await _add_product(db_session, title=f"Product {i}")
+
+    response = await async_client.get("/api/jvlang/products?page=99999", headers=auth_headers)
+    assert response.status_code == 200
+    data = response.json()
+    assert data["total"] == 3
+    assert data["items"] == []
+
+
+@pytest.mark.asyncio
+async def test_batch_delete_empty_ids(async_client, auth_headers):
+    response = await async_client.request(
+        "DELETE", "/api/jvlang/products",
+        headers=auth_headers,
+        json={"ids": []}
+    )
+    assert response.status_code == 200
+    assert "已删除 0 条" in response.json()["message"]
+
+
+@pytest.mark.asyncio
+async def test_products_search_sql_injection_safe(async_client, auth_headers, db_session):
+    await _add_product(db_session, title="Normal Product")
+
+    response = await async_client.get(
+        "/api/jvlang/products?search='; DROP TABLE products;--",
+        headers=auth_headers
+    )
+    assert response.status_code == 200
+    data = response.json()
+    assert data["total"] == 0
+
+
+@pytest.mark.asyncio
+async def test_get_product_other_user(async_client, auth_headers, db_session):
+    from jvlang.models import User as U
+    from jvlang.routers.auth import _hash_password as hp
+    other = U(
+        username="otheruser_edge",
+        email="otheredge@example.com",
+        password_hash=hp("testpass123"),
+        email_verified=True,
+        role="user",
+        is_active=True,
+    )
+    db_session.add(other)
+    await db_session.commit()
+    await db_session.refresh(other)
+    product = await _add_product(db_session, user_id=other.id)
+
+    response = await async_client.get(
+        f"/api/jvlang/products/{product.id}", headers=auth_headers
+    )
+    assert response.status_code == 404

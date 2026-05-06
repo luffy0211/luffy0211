@@ -1,7 +1,8 @@
 import pytest
 from sqlalchemy import select
 from jvlang.models import User
-from jvlang.routers.auth import _hash_password, _make_tokens
+import time
+from jvlang.routers.auth import _hash_password, _make_tokens, _sign_token
 
 
 # ── Register tests ──
@@ -185,5 +186,19 @@ async def test_refresh_with_access_token(async_client, auth_headers):
     access_token = auth_headers["Authorization"].replace("Bearer ", "")
     response = await async_client.post("/api/jvlang/auth/refresh", json={
         "refresh_token": access_token,
+    })
+    assert response.status_code == 401
+
+
+# ── Edge case tests ──
+
+@pytest.mark.asyncio
+async def test_me_expired_token(async_client, auth_headers, db_session):
+    result = await db_session.execute(select(User).where(User.username == "testuser"))
+    user = result.scalars().first()
+    expired_token = _sign_token({"sub": str(user.id), "exp": time.time() - 3600, "type": "access"})
+
+    response = await async_client.get("/api/jvlang/auth/me", headers={
+        "Authorization": f"Bearer {expired_token}",
     })
     assert response.status_code == 401
