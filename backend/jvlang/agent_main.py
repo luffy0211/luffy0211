@@ -775,8 +775,20 @@ async def rpc_after_sale_query(params: dict) -> dict:
                                 if await refund_btn.count() > 0 and await refund_btn.is_visible(timeout=3000):
                                     await refund_btn.click()
                                     await asyncio.sleep(1)
-                                    refunded = True
-                                    logger.info(f"[after-sale] 第{i+1}条 已点击同意退款")
+                                    # 处理确认弹窗
+                                    try:
+                                        confirm_btn = page.locator(
+                                            "xpath=//div[contains(@class,'auxo-modal-confirm-btns')]//button[contains(@class,'auxo-btn-primary')]"
+                                        ).first
+                                        await confirm_btn.wait_for(state="visible", timeout=5000)
+                                        await confirm_btn.click()
+                                        await asyncio.sleep(1)
+                                        refunded = True
+                                        logger.info(f"[after-sale] 第{i+1}条 已确认退款")
+                                    except PlaywrightTimeoutError:
+                                        logger.warning(f"[after-sale] 第{i+1}条 未检测到退款确认弹窗")
+                                    except Exception:
+                                        pass
                             except Exception as e:
                                 logger.warning(f"[after-sale] 第{i+1}条 退款点击失败: {e}")
                             matched.append({

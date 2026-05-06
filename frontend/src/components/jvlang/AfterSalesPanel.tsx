@@ -147,6 +147,23 @@ export default function AfterSalesPanel() {
 
   // ── 批量退款 ──
   const [querying, setQuerying] = useState(false);
+  const [refundKeywords, setRefundKeywords] = useState("惠馨 王圣召 王亚威");
+  const [showKeywordPopover, setShowKeywordPopover] = useState(false);
+  const keywordList = refundKeywords.trim().split(/\s+/).filter(Boolean);
+
+  const addKeyword = (kw: string) => {
+    const trimmed = kw.trim();
+    if (!trimmed) return;
+    const words = refundKeywords.trim().split(/\s+/).filter(Boolean);
+    if (!words.includes(trimmed)) words.push(trimmed);
+    setRefundKeywords(words.join(" "));
+  };
+
+  const removeKeyword = (i: number) => {
+    const words = refundKeywords.trim().split(/\s+/).filter(Boolean);
+    words.splice(i, 1);
+    setRefundKeywords(words.join(" "));
+  };
 
   const handleAfterSaleQuery = async () => {
     let online = agentOnline;
@@ -163,9 +180,14 @@ export default function AfterSalesPanel() {
       toast.error("代理未连接，请先启动 jvlang-agent.exe 并在设备管理页面完成配对");
       return;
     }
+    const keywords = refundKeywords.trim().split(/\s+/).filter(Boolean);
+    if (keywords.length === 0) {
+      toast.error("请输入至少一个关键字");
+      return;
+    }
     setQuerying(true);
     try {
-      const { data } = await afterSaleQuery();
+      const { data } = await afterSaleQuery({ keywords });
       if (data.status === "done") {
         setQuerying(false);
         load();
@@ -343,10 +365,53 @@ export default function AfterSalesPanel() {
         </button>
 
         {/* 批量退款 */}
-        <button onClick={handleAfterSaleQuery} disabled={exporting || querying} className="dd-button text-xs gap-1.5 disabled:opacity-50">
+        <button onClick={handleAfterSaleQuery} disabled={exporting || querying} className="dd-button text-xs gap-1.5 disabled:opacity-50 shrink-0">
           {querying ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Store className="w-3.5 h-3.5" />}
           {querying ? "退款中..." : "批量退款"}
         </button>
+
+        {/* 关键字管理 */}
+        <div className="relative">
+          <button
+            onClick={() => setShowKeywordPopover(!showKeywordPopover)}
+            className="dd-button-soft text-xs gap-1.5"
+          >
+            关键字 ({keywordList.length})
+          </button>
+          {showKeywordPopover && (
+            <>
+              <div className="fixed inset-0 z-30" onClick={() => setShowKeywordPopover(false)} />
+              <div className="absolute top-full left-0 mt-1 z-40 w-64 rounded-xl border border-neutral-200 bg-white shadow-[0_16px_42px_rgba(0,0,0,0.12)] p-3">
+                <div className="flex items-center gap-1 mb-2">
+                  <input
+                    type="text"
+                    placeholder="输入关键字，回车添加"
+                    className="flex-1 dd-input !py-1 text-xs"
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        addKeyword((e.target as HTMLInputElement).value);
+                        (e.target as HTMLInputElement).value = "";
+                      }
+                    }}
+                  />
+                </div>
+                <div className="flex flex-wrap gap-1 min-h-[28px]">
+                  {keywordList.length === 0 ? (
+                    <span className="text-xs text-neutral-400 py-1">暂无关键字</span>
+                  ) : (
+                    keywordList.map((kw, i) => (
+                      <span key={i} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-red-50 border border-red-200 text-[11px] font-medium text-red-600">
+                        {kw}
+                        <button onClick={() => removeKeyword(i)} className="text-red-400 hover:text-red-600 leading-none">×</button>
+                      </span>
+                    ))
+                  )}
+                </div>
+              </div>
+            </>
+          )}
+        </div>
 
         {/* 店铺账号选择（导出多账号用） */}
         {accounts.length > 0 && (
