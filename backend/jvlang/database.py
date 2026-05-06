@@ -72,12 +72,45 @@ async def _migrate_db():
             await session.commit()
 
 
+async def _migrate_luffy_users():
+    """从旧 luffy_users 迁移数据到 jvlang_users（v1→v2 重命名）"""
+    from sqlalchemy import text
+    async with engine.begin() as conn:
+        result = await conn.execute(text(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name='luffy_users'"
+        ))
+        if not result.fetchone():
+            return  # 旧表不存在，无需迁移
+
+        # 检查 jvlang_users 是否已有数据
+        result = await conn.execute(text("SELECT COUNT(*) FROM jvlang_users"))
+        if result.fetchone()[0] > 0:
+            return  # 已有数据，跳过
+
+        await conn.execute(text("""
+            INSERT INTO jvlang_users (id, username, password_hash, email, email_verified,
+                failed_login_attempts, verification_failed, role, is_active, created_at,
+                locked_until, last_failed_attempt)
+            SELECT id, username, password_hash, email,
+                COALESCE(email_verified, 0),
+                COALESCE(failed_login_attempts, 0),
+                COALESCE(verification_failed, 0),
+                role, is_active, created_at,
+                locked_until, last_failed_attempt
+            FROM luffy_users
+        """))
+        print("[migrate] luffy_users → jvlang_users 完成")
+
+
 async def init_db():
     from jvlang.models import Product, Task, TaskItem, Platform, DevicePair, User, ShopAccount  # noqa: F401
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
 
     await _migrate_db()
+
+    # 从旧 luffy_users 迁移数据到 jvlang_users（项目重命名）
+    await _migrate_luffy_users()
 
     async with async_session() as session:
         from sqlalchemy import select

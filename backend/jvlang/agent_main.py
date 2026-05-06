@@ -690,6 +690,149 @@ async def rpc_tracking_export(params: dict) -> dict:
     }
 
 
+async def rpc_after_sale_query(params: dict) -> dict:
+    """抖店售后工作台 — 查询待商家收货的已发货订单，匹配关键字"""
+    from playwright.async_api import async_playwright, TimeoutError as PlaywrightTimeoutError
+    from utils.browser import launch_browser, create_context
+    from config import DOUDIAN_STATE_FILE, BROWSER_CHANNEL
+
+    HOMEPAGE_URL = "https://fxg.jinritemai.com/ffa/mshop/homepage/index"
+    KEYWORDS = params.get("keywords") or ["惠馨", "王圣召", "王亚威"]
+
+    if not os.path.exists(DOUDIAN_STATE_FILE):
+        return {"ok": False, "error": "未登录抖店，请先登录", "matched": []}
+
+    matched: list[dict] = []
+
+    try:
+        async with async_playwright() as p:
+            browser = await launch_browser(p, channel=BROWSER_CHANNEL)
+            context = await create_context(browser, state_file=DOUDIAN_STATE_FILE, no_viewport=True)
+            page = await context.new_page()
+
+            logger.info("[after-sale] 打开首页...")
+            await page.goto(HOMEPAGE_URL, wait_until="domcontentloaded")
+            await asyncio.sleep(3)
+
+            logger.info("[after-sale] 点击售后工作台...")
+            after_sale = page.locator(
+                'xpath=(//div[@class="style_titleContainer__3ABSo"]/a[text()="售后工作台"])[1]'
+            )
+            await after_sale.wait_for(state="visible", timeout=15000)
+            await after_sale.click()
+            await asyncio.sleep(3)
+
+            page_num = 1
+            while True:
+                logger.info(f"[after-sale] 处理第 {page_num} 页...")
+                rows = page.locator(
+                    "xpath=//tr[contains(@class,'auxo-table-row')]//div[text()='待商家收货']"
+                )
+                row_count = await rows.count()
+
+                for i in range(row_count):
+                    row_div = rows.nth(i)
+                    try:
+                        shipped = row_div.locator(
+                            "xpath=ancestor::tr//div[contains(@class,'logisticsText-LMRMOS')]/span[text()='已发货']"
+                        )
+                        if await shipped.count() == 0:
+                            continue
+
+                        await shipped.first.click()
+                        await asyncio.sleep(2)
+
+                        detail = page.locator(
+                            "xpath=//*[@id=\"root\"]/div/div/div[1]/div[2]/div[2]/div/div/ul/li[1]/div[3]/div/div[2]/div"
+                        )
+                        text = ""
+                        try:
+                            await detail.wait_for(state="visible", timeout=5000)
+                            text = (await detail.text_content() or "").strip()
+                        except PlaywrightTimeoutError:
+                            pass
+
+                        hit_keywords = [kw for kw in KEYWORDS if kw in text]
+                        refunded = False
+                        if hit_keywords:
+                            # 任一关键字匹配 → 执行退款
+                            logger.info(f"[after-sale] 第{i+1}条 匹配: {' '.join(hit_keywords)}，执行退款...")
+                            # 先关闭详情弹窗
+                            try:
+                                close_btn = page.locator(
+                                    "xpath=//button[@class='auxo-drawer-close']"
+                                ).first
+                                if await close_btn.count() > 0 and await close_btn.is_visible(timeout=2000):
+                                    await close_btn.click()
+                                    await asyncio.sleep(0.5)
+                            except Exception:
+                                pass
+                            # 点击同一行的「同意退款」
+                            try:
+                                refund_btn = row_div.locator(
+                                    "xpath=ancestor::tr//a[text()='同意退款']"
+                                ).first
+                                if await refund_btn.count() > 0 and await refund_btn.is_visible(timeout=3000):
+                                    await refund_btn.click()
+                                    await asyncio.sleep(1)
+                                    refunded = True
+                                    logger.info(f"[after-sale] 第{i+1}条 已点击同意退款")
+                            except Exception as e:
+                                logger.warning(f"[after-sale] 第{i+1}条 退款点击失败: {e}")
+                            matched.append({
+                                "index": len(matched) + 1,
+                                "keywords": hit_keywords,
+                                "text": text[:200],
+                                "refunded": refunded,
+                            })
+                        else:
+                            logger.info(f"[after-sale] 第{i+1}条 未匹配 ({len(hit_keywords)}/{len(KEYWORDS)})，跳过")
+
+                        # 关闭详情弹窗（兜底）
+                        if not refunded:
+                            try:
+                                close_btn = page.locator(
+                                    "xpath=//button[@class='auxo-drawer-close']"
+                                ).first
+                                if await close_btn.count() > 0 and await close_btn.is_visible(timeout=2000):
+                                    await close_btn.click()
+                                    await asyncio.sleep(0.5)
+                            except Exception:
+                                pass
+                        try:
+                            close_btn = page.locator(
+                                "xpath=//button[contains(@class,'auxo-btn-primary') and .//span[normalize-space()='确定']]"
+                            ).first
+                            if await close_btn.count() > 0 and await close_btn.is_visible(timeout=2000):
+                                await close_btn.click()
+                                await asyncio.sleep(1)
+                        except Exception:
+                            pass
+                    except Exception as e:
+                        logger.warning(f"[after-sale] 第{i+1}条处理失败: {e}")
+                        continue
+
+                # 翻页
+                next_btn = page.locator(
+                    "xpath=//li[@title=\"下一页\" and not(contains(@class,\"disabled\"))]/button"
+                )
+                if await next_btn.count() > 0:
+                    await next_btn.first.click()
+                    await asyncio.sleep(3)
+                    page_num += 1
+                else:
+                    break
+
+            await browser.close()
+    except Exception as e:
+        logger.exception(f"[after-sale] 执行失败: {e}")
+        return {"ok": False, "error": str(e)[:500], "matched": matched}
+
+    refunded_count = sum(1 for m in matched if m.get("refunded"))
+    logger.info(f"[after-sale] 完成: 匹配 {len(matched)} 条, 已退款 {refunded_count} 条")
+    return {"ok": True, "total_matched": len(matched), "refunded": refunded_count, "matched": matched, "keywords": KEYWORDS}
+
+
 # RPC 方法路由表
 RPC_METHODS: dict[str, callable] = {
     "crawl_url": rpc_crawl_url,
@@ -697,6 +840,7 @@ RPC_METHODS: dict[str, callable] = {
     "login": rpc_login,
     "get_login_status": rpc_get_login_status,
     "tracking_export": rpc_tracking_export,
+    "after_sale_query": rpc_after_sale_query,
     "logout": rpc_logout,
     "publish_note": rpc_publish_note,
 }

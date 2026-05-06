@@ -77,6 +77,8 @@ async def run_task(task_id: int):
                 await _run_upload(db, task)
             elif task.type == "tracking-export":
                 await _run_tracking_export(db, task)
+            elif task.type == "after-sale-query":
+                await _run_after_sale_query(db, task)
 
             # 重新加载状态 — 子函数可能因 cancel 提前返回，或被其他 session 取消
             await db.refresh(task)
@@ -263,6 +265,37 @@ async def _run_tracking_export(db, task):
         conn = agent_registry.get_any_for_user(task.user_id) if task.user_id else agent_registry.get_any()
         params = {"account_name": account_name} if account_name else {}
         result = await agent_registry.call(conn.agent_id, "tracking_export", params, timeout=600.0)
+        if task.status != "cancelled":
+            task.status = "done"
+            task.result_json = json.dumps(result, ensure_ascii=False)
+    except AgentNotConnected:
+        task.status = "failed"
+        task.result_json = json.dumps({"error": "本地代理未连接"}, ensure_ascii=False)
+    except AgentCallError as e:
+        task.status = "failed"
+        task.result_json = json.dumps({"error": str(e)}, ensure_ascii=False)
+    except Exception as e:
+        task.status = "failed"
+        task.result_json = json.dumps({"error": str(e)[:500]}, ensure_ascii=False)
+    task.finished_at = datetime.now()
+    await db.commit()
+
+
+async def _run_after_sale_query(db, task):
+    """抖店售后工作台 — 待商家收货订单关键字匹配"""
+    from jvlang.agent_registry import agent_registry, AgentNotConnected, AgentCallError
+
+    await db.refresh(task)
+    if task.status == "cancelled":
+        return
+
+    config = json.loads(task.config_json) if task.config_json else {}
+    keywords = config.get("keywords") or []
+
+    try:
+        conn = agent_registry.get_any_for_user(task.user_id) if task.user_id else agent_registry.get_any()
+        result = await agent_registry.call(conn.agent_id, "after_sale_query",
+                                           {"keywords": keywords}, timeout=600.0)
         if task.status != "cancelled":
             task.status = "done"
             task.result_json = json.dumps(result, ensure_ascii=False)

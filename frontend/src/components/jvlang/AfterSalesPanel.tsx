@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, ChevronDown, Copy, FileDown, Loader2, Plus, QrCode, RefreshCw, Store, Trash2, Truck, XCircle } from "lucide-react";
 import { toast } from "sonner";
-import { getTasks, exportTracking, getTask, cancelTask, batchDeleteTasks, getDevices, getShopAccounts, createShopAccount, deleteShopAccount, loginShopAccount, logoutShopAccount, type Task, type ShopAccount } from "@/lib/jvlang-api";
+import { getTasks, exportTracking, afterSaleQuery, getTask, cancelTask, batchDeleteTasks, getDevices, getShopAccounts, createShopAccount, deleteShopAccount, loginShopAccount, logoutShopAccount, type Task, type ShopAccount } from "@/lib/jvlang-api";
 
 export default function AfterSalesPanel() {
   const [tasks, setTasks] = useState<Task[]>([]);
@@ -111,8 +111,13 @@ export default function AfterSalesPanel() {
 
   const load = useCallback(async () => {
     try {
-      const { data } = await getTasks({ page_size: 50, type: "tracking-export" });
-      setTasks(data.items || []);
+      const [r1, r2] = await Promise.all([
+        getTasks({ page_size: 50, type: "tracking-export" }),
+        getTasks({ page_size: 50, type: "after-sale-query" }),
+      ]);
+      const all = [...(r1.data.items || []), ...(r2.data.items || [])];
+      all.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+      setTasks(all.slice(0, 50));
     } catch { /* silent */ }
   }, []);
 
@@ -140,6 +145,41 @@ export default function AfterSalesPanel() {
     return () => clearInterval(timer);
   }, [tasks, load]);
 
+  // ── 批量退款 ──
+  const [querying, setQuerying] = useState(false);
+
+  const handleAfterSaleQuery = async () => {
+    let online = agentOnline;
+    if (!online) {
+      try {
+        const { data } = await getDevices();
+        online = data.length > 0;
+        setAgentOnline(online);
+      } catch {
+        online = false;
+      }
+    }
+    if (!online) {
+      toast.error("代理未连接，请先启动 jvlang-agent.exe 并在设备管理页面完成配对");
+      return;
+    }
+    setQuerying(true);
+    try {
+      const { data } = await afterSaleQuery();
+      if (data.status === "done") {
+        setQuerying(false);
+        load();
+        toast.success("批量退款完成");
+      } else {
+        pollUntilDone(data.id, "refund");
+        toast.success("批量退款任务已创建");
+      }
+    } catch (err: unknown) {
+      toast.error((err as Error).message || "退款失败");
+      setQuerying(false);
+    }
+  };
+
   const handleExport = async () => {
     // 重新检查代理状态（不依赖可能过期的 state）
     let online = agentOnline;
@@ -164,7 +204,7 @@ export default function AfterSalesPanel() {
         load();
         toast.success("导出完成");
       } else {
-        pollUntilDone(data.id);
+        pollUntilDone(data.id, "export");
         toast.success("物流导出任务已创建");
       }
     } catch (err: unknown) {
@@ -180,17 +220,18 @@ export default function AfterSalesPanel() {
     return () => { timers.forEach(clearInterval); timers.clear(); };
   }, []);
 
-  const pollUntilDone = (taskId: number) => {
+  const pollUntilDone = (taskId: number, type: "export" | "refund" = "export") => {
     const timer = setInterval(async () => {
       try {
         const { data } = await getTask(taskId);
         if (data.status === "done" || data.status === "failed") {
           clearInterval(timer);
           pollTimersRef.current.delete(timer);
-          setExporting(false);
+          if (type === "refund") setQuerying(false);
+          else setExporting(false);
           load();
-          if (data.status === "done") toast.success("导出完成");
-          else toast.error("导出失败");
+          if (data.status === "done") toast.success(type === "refund" ? "批量退款完成" : "导出完成");
+          else toast.error(type === "refund" ? "批量退款失败" : "导出失败");
         }
       } catch { /* keep polling */ }
     }, 3000);
@@ -286,7 +327,7 @@ export default function AfterSalesPanel() {
         </button>
       </div>
 
-      {/* ── Agent 状态 + 店铺选择器 ── */}
+      {/* ── Agent 状态 + 操作按钮 ── */}
       <div className="flex items-center gap-2 flex-wrap">
         <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] ${
           agentOnline ? "bg-green-50 text-green-600" : "bg-red-50 text-red-400"
@@ -295,8 +336,22 @@ export default function AfterSalesPanel() {
           {agentOnline ? "代理在线" : "代理离线"}
         </span>
 
-        {accounts.length > 0 ? (
+        {/* 导出物流单号 */}
+        <button onClick={handleExport} disabled={exporting || querying} className="dd-button text-xs gap-1.5 disabled:opacity-50">
+          {exporting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Truck className="w-3.5 h-3.5" />}
+          {exporting ? "导出中..." : "导出物流单号"}
+        </button>
+
+        {/* 批量退款 */}
+        <button onClick={handleAfterSaleQuery} disabled={exporting || querying} className="dd-button text-xs gap-1.5 disabled:opacity-50">
+          {querying ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Store className="w-3.5 h-3.5" />}
+          {querying ? "退款中..." : "批量退款"}
+        </button>
+
+        {/* 店铺账号选择（导出多账号用） */}
+        {accounts.length > 0 && (
           <>
+            <span className="text-neutral-300 mx-1">|</span>
             <select
               value={selectedAccountId ?? ""}
               onChange={(e) => setSelectedAccountId(e.target.value ? Number(e.target.value) : null)}
@@ -308,36 +363,18 @@ export default function AfterSalesPanel() {
                 </option>
               ))}
             </select>
-
-            {(!selectedAccountId || !accounts.find((a) => a.id === selectedAccountId)?.login_active) ? (
-              <button disabled className="dd-button text-xs gap-1.5 opacity-40 cursor-not-allowed">
-                <QrCode className="w-3.5 h-3.5" />
-                请先登录 · {accounts.find((a) => a.id === selectedAccountId)?.account_name || ""}
-              </button>
-            ) : (
-              <button onClick={handleExport} disabled={exporting} className="dd-button text-xs gap-1.5 disabled:opacity-50">
-                {exporting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Truck className="w-3.5 h-3.5" />}
-                {exporting ? "导出中..." : selectedAccountId
-                  ? `导出 · ${accounts.find((a) => a.id === selectedAccountId)?.account_name || ""}`
-                  : "导出物流单号"}
-              </button>
-            )}
-
             {accounts.filter((a) => a.login_active).length > 1 && (
               <button onClick={handleBatchExport} disabled={exporting} className="dd-button-soft text-xs gap-1.5">
                 <Truck className="w-3.5 h-3.5" /> 全部导出
               </button>
             )}
           </>
-        ) : (
-          <button
-            onClick={() => setShowManager(true)}
-            className="dd-button-soft text-xs gap-1.5"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            添加店铺以开始导出
-          </button>
         )}
+
+        <button onClick={() => setShowManager(true)} className="dd-button-soft text-xs gap-1.5">
+          <Plus className="w-3.5 h-3.5" />
+          {accounts.length > 0 ? "管理店铺" : "添加店铺"}
+        </button>
 
         <button
           onClick={() => setShowManager(!showManager)}
@@ -461,22 +498,36 @@ export default function AfterSalesPanel() {
               <tr><td colSpan={8} className="px-3 py-10 text-center text-neutral-400 text-xs">暂无导出记录</td></tr>
             ) : tasks.map((task) => {
               const result = parseResult(task.result_json);
+              const isRefund = task.type === "after-sale-query";
               const nums = result.tracking_numbers || [];
+              const matched = result.matched || [];
               const trackingText = [...nums, "揽收"].join("\n");
 
               const handleCopy = async () => {
-                await navigator.clipboard.writeText(trackingText);
+                if (isRefund) {
+                  const text = matched.map((m: {keywords: string[], text: string}) =>
+                    `#${m.index} [${m.keywords.join(",")}] ${m.text}`
+                  ).join("\n");
+                  await navigator.clipboard.writeText(text);
+                } else {
+                  await navigator.clipboard.writeText(trackingText);
+                }
                 setCopiedId(task.id);
                 toast.success("已复制");
                 setTimeout(() => setCopiedId(null), 1500);
               };
 
               const handleDownload = () => {
-                const blob = new Blob([trackingText], { type: "text/plain;charset=utf-8" });
+                const text = isRefund
+                  ? matched.map((m: {keywords: string[], text: string}) =>
+                      `#${m.index} [${m.keywords.join(",")}] ${m.text}`
+                    ).join("\n\n")
+                  : trackingText;
+                const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
                 const url = URL.createObjectURL(blob);
                 const a = document.createElement("a");
                 a.href = url;
-                a.download = `物流单号_${task.id}_${new Date(task.created_at).toISOString().slice(0, 10)}.txt`;
+                a.download = `${isRefund ? "批量退款" : "物流单号"}_${task.id}_${new Date(task.created_at).toISOString().slice(0, 10)}.txt`;
                 a.click();
                 URL.revokeObjectURL(url);
               };
@@ -488,12 +539,18 @@ export default function AfterSalesPanel() {
                       <input type="checkbox" checked={selected.has(task.id)} onChange={() => toggleSelect(task.id)} className="w-4 h-4 rounded border-gray-300 text-blue-600 cursor-pointer" />
                     </td>
                     <td className="px-3 py-2"><ChevronDown className={`w-3.5 h-3.5 transition ${expandedId === task.id ? "rotate-180" : ""}`} /></td>
-                    <td className="px-3 py-2"><span className="dd-badge dd-badge-info text-[11px]">物流导出</span></td>
+                    <td className="px-3 py-2">
+                      <span className={`dd-badge text-[11px] ${isRefund ? "dd-badge-danger" : "dd-badge-info"}`}>
+                        {isRefund ? "批量退款" : "物流导出"}
+                      </span>
+                    </td>
                     <td className="px-3 py-2 text-xs text-neutral-600">{getAccountName(task.config_json)}</td>
                     <td className="px-3 py-2">{statusBadge(task.status)}</td>
                     <td className="px-3 py-2 text-xs text-neutral-500">{new Date(task.created_at).toLocaleString("zh-CN")}</td>
                     <td className="px-3 py-2 text-xs text-neutral-500">
-                      {task.status === "done" ? `${nums.length} 条单号` : task.status === "failed" ? result.error || "失败" : "—"}
+                      {task.status === "done"
+                        ? (isRefund ? `${matched.length} 条匹配` : `${nums.length} 条单号`)
+                        : task.status === "failed" ? result.error || "失败" : "—"}
                     </td>
                     <td className="px-3 py-2 text-right">
                       {(task.status === "pending" || task.status === "running") && (
@@ -503,28 +560,54 @@ export default function AfterSalesPanel() {
                   </tr>
                   {expandedId === task.id && (
                     <tr><td colSpan={8} className="px-6 py-2 bg-neutral-50 text-xs">
-                      {task.status === "done" && nums.length > 0 ? (
-                        <div className="space-y-2">
-                          <div className="flex items-center justify-between">
-                            <span className="font-medium text-neutral-600">物流单号明细 · 共 {nums.length} 条 · 新增 {result.total_new || 0} 条</span>
-                            <div className="flex gap-1.5">
-                              <button onClick={handleCopy} className="dd-button-soft gap-1 !h-7 !min-h-7 !text-[11px] !px-2">
-                                {copiedId === task.id ? <Check size={12} /> : <Copy size={12} />}
-                                {copiedId === task.id ? "已复制" : "复制"}
-                              </button>
-                              <button onClick={handleDownload} className="dd-button gap-1 !h-7 !min-h-7 !text-[11px] !px-2">
-                                <FileDown size={12} /> 下载 TXT
-                              </button>
+                      {task.status === "done" ? (
+                        isRefund && matched.length > 0 ? (() => {
+                            const kwCount: Record<string, number> = {};
+                            matched.forEach((m: {keywords: string[]}) => m.keywords.forEach((kw: string) => kwCount[kw] = (kwCount[kw] || 0) + 1));
+                            const kwStats = (result.keywords || []).map((kw: string) => `${kw}(${kwCount[kw] || 0}次)`).join(" / ");
+                            return (
+                          <div className="space-y-2">
+                            <div className="flex items-center justify-between">
+                              <span className="font-medium text-neutral-600">
+                                已退款 {result.refunded || matched.length}/{matched.length} 条 · {kwStats}
+                              </span>
+                              <div className="flex gap-1.5">
+                                <button onClick={handleCopy} className="dd-button-soft gap-1 !h-7 !min-h-7 !text-[11px] !px-2">
+                                  {copiedId === task.id ? <Check size={12} /> : <Copy size={12} />}
+                                  {copiedId === task.id ? "已复制" : "复制"}
+                                </button>
+                                <button onClick={handleDownload} className="dd-button gap-1 !h-7 !min-h-7 !text-[11px] !px-2">
+                                  <FileDown size={12} /> 下载 TXT
+                                </button>
+                              </div>
                             </div>
                           </div>
-                          <div className="grid grid-cols-3 gap-1.5">
-                            {nums.map((num: string, i: number) => (
-                              <div key={i} className="rounded border border-neutral-100 bg-white px-2.5 py-1 font-mono text-neutral-700">{num}</div>
-                            ))}
+                            );
+                          })() : nums.length > 0 ? (
+                          <div className="space-y-2">
+                            <div className="flex items-center justify-between">
+                              <span className="font-medium text-neutral-600">物流单号明细 · 共 {nums.length} 条 · 新增 {result.total_new || 0} 条</span>
+                              <div className="flex gap-1.5">
+                                <button onClick={handleCopy} className="dd-button-soft gap-1 !h-7 !min-h-7 !text-[11px] !px-2">
+                                  {copiedId === task.id ? <Check size={12} /> : <Copy size={12} />}
+                                  {copiedId === task.id ? "已复制" : "复制"}
+                                </button>
+                                <button onClick={handleDownload} className="dd-button gap-1 !h-7 !min-h-7 !text-[11px] !px-2">
+                                  <FileDown size={12} /> 下载 TXT
+                                </button>
+                              </div>
+                            </div>
+                            <div className="grid grid-cols-3 gap-1.5">
+                              {nums.map((num: string, i: number) => (
+                                <div key={i} className="rounded border border-neutral-100 bg-white px-2.5 py-1 font-mono text-neutral-700">{num}</div>
+                              ))}
+                            </div>
                           </div>
-                        </div>
+                        ) : (
+                          <span className="text-neutral-400">暂无明细{isRefund ? "（未匹配到关键字订单）" : ""}</span>
+                        )
                       ) : task.status === "failed" ? (
-                        <span className="text-red-400">{result.error || "导出失败"}</span>
+                        <span className="text-red-400">{result.error || "执行失败"}</span>
                       ) : (
                         <span className="text-neutral-400">暂无明细</span>
                       )}
