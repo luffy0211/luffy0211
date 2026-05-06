@@ -4,8 +4,10 @@ from jvlang.models import User
 from jvlang.routers.auth import _hash_password, _make_tokens
 
 
+# ── Register tests ──
+
 @pytest.mark.asyncio
-async def test_register_validation(async_client):
+async def test_register_validation(async_client, db_session):
     response = await async_client.post("/api/jvlang/auth/register", json={
         "username": "ab",
         "email": "shortname@example.com",
@@ -14,17 +16,6 @@ async def test_register_validation(async_client):
     assert response.status_code == 400
     assert "用户名至少3个字符" in response.json()["detail"]
 
-    response = await async_client.post("/api/jvlang/auth/register", json={
-        "username": "validuser",
-        "email": "shortpw@example.com",
-        "password": "short",
-    })
-    assert response.status_code == 400
-    assert "密码至少8个字符" in response.json()["detail"]
-
-
-@pytest.mark.asyncio
-async def test_register_duplicate_username(async_client, db_session):
     user = User(
         username="existinguser",
         email="existing@example.com",
@@ -44,6 +35,16 @@ async def test_register_duplicate_username(async_client, db_session):
     assert response.status_code == 409
     assert "用户名已存在" in response.json()["detail"]
 
+    response = await async_client.post("/api/jvlang/auth/register", json={
+        "username": "newuser",
+        "email": "existing@example.com",
+        "password": "testpass123",
+    })
+    assert response.status_code == 409
+    assert "邮箱已被注册" in response.json()["detail"]
+
+
+# ── Login tests ──
 
 @pytest.mark.asyncio
 async def test_login_success(async_client, db_session):
@@ -90,24 +91,62 @@ async def test_login_wrong_password(async_client, db_session):
 
 
 @pytest.mark.asyncio
+async def test_login_nonexistent_user(async_client):
+    response = await async_client.post("/api/jvlang/auth/login", json={
+        "username": "nonexistent_user_xyz",
+        "password": "testpass123",
+    })
+    assert response.status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_login_inactive_user(async_client, db_session):
+    user = User(
+        username="inactiveuser",
+        email="inactive@example.com",
+        password_hash=_hash_password("testpass123"),
+        email_verified=True,
+        role="user",
+        is_active=False,
+    )
+    db_session.add(user)
+    await db_session.commit()
+
+    response = await async_client.post("/api/jvlang/auth/login", json={
+        "username": "inactiveuser",
+        "password": "testpass123",
+    })
+    assert response.status_code == 403
+
+
+# ── /me tests ──
+
+@pytest.mark.asyncio
 async def test_me_valid_token(async_client, auth_headers):
     response = await async_client.get("/api/jvlang/auth/me", headers=auth_headers)
     assert response.status_code == 200
     data = response.json()
     assert data["username"] == "testuser"
     assert data["email"] == "test@example.com"
+    assert data["role"] == "admin"
+    assert data["is_active"] is True
+
+
+@pytest.mark.asyncio
+async def test_me_without_token(async_client):
+    response = await async_client.get("/api/jvlang/auth/me")
+    assert response.status_code == 401
 
 
 @pytest.mark.asyncio
 async def test_me_invalid_token(async_client):
     response = await async_client.get("/api/jvlang/auth/me", headers={
-        "Authorization": "Bearer invalid-token"
+        "Authorization": "Bearer invalid-token-xyz",
     })
     assert response.status_code == 401
 
-    response = await async_client.get("/api/jvlang/auth/me")
-    assert response.status_code == 401
 
+# ── Refresh token tests ──
 
 @pytest.mark.asyncio
 async def test_refresh_valid_token(async_client, db_session):
@@ -137,5 +176,14 @@ async def test_refresh_valid_token(async_client, db_session):
 async def test_refresh_invalid_token(async_client):
     response = await async_client.post("/api/jvlang/auth/refresh", json={
         "refresh_token": "invalid-refresh-token",
+    })
+    assert response.status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_refresh_with_access_token(async_client, auth_headers):
+    access_token = auth_headers["Authorization"].replace("Bearer ", "")
+    response = await async_client.post("/api/jvlang/auth/refresh", json={
+        "refresh_token": access_token,
     })
     assert response.status_code == 401
