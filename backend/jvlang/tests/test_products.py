@@ -1,0 +1,139 @@
+import pytest
+from sqlalchemy import select
+from jvlang.models import Product, User
+
+
+async def _add_product(db_session, **kwargs):
+    result = await db_session.execute(select(User).where(User.username == "testuser"))
+    user = result.scalars().first()
+    defaults = {
+        "user_id": user.id,
+        "title": "Test Product",
+        "price": "99.00",
+        "url": "https://example.com/product",
+        "source": "tmall",
+        "status": "pending",
+    }
+    defaults.update(kwargs)
+    product = Product(**defaults)
+    db_session.add(product)
+    await db_session.commit()
+    await db_session.refresh(product)
+    return product
+
+
+@pytest.mark.asyncio
+async def test_list_products_empty(async_client, auth_headers):
+    response = await async_client.get("/api/jvlang/products", headers=auth_headers)
+    assert response.status_code == 200
+    data = response.json()
+    assert data["total"] == 0
+    assert data["items"] == []
+
+
+@pytest.mark.asyncio
+async def test_list_products_pagination(async_client, auth_headers, db_session):
+    for i in range(25):
+        await _add_product(db_session, title=f"Product {i}")
+
+    response = await async_client.get("/api/jvlang/products", headers=auth_headers)
+    assert response.status_code == 200
+    data = response.json()
+    assert data["total"] == 25
+    assert len(data["items"]) == 20
+
+    response = await async_client.get("/api/jvlang/products?page=2", headers=auth_headers)
+    assert response.status_code == 200
+    data = response.json()
+    assert len(data["items"]) == 5
+
+
+@pytest.mark.asyncio
+async def test_list_products_search(async_client, auth_headers, db_session):
+    await _add_product(db_session, title="Summer Dress")
+    await _add_product(db_session, title="Winter Jacket")
+
+    response = await async_client.get("/api/jvlang/products?search=Dress", headers=auth_headers)
+    assert response.status_code == 200
+    data = response.json()
+    assert data["total"] == 1
+    assert data["items"][0]["title"] == "Summer Dress"
+
+
+@pytest.mark.asyncio
+async def test_list_products_filter_source(async_client, auth_headers, db_session):
+    await _add_product(db_session, title="A", source="taobao")
+    await _add_product(db_session, title="B", source="doudian")
+
+    response = await async_client.get("/api/jvlang/products?source=taobao", headers=auth_headers)
+    assert response.status_code == 200
+    data = response.json()
+    assert data["total"] == 1
+    assert data["items"][0]["source"] == "taobao"
+
+
+@pytest.mark.asyncio
+async def test_list_products_filter_status(async_client, auth_headers, db_session):
+    await _add_product(db_session, title="A", status="pending")
+    await _add_product(db_session, title="B", status="done")
+
+    response = await async_client.get("/api/jvlang/products?status=done", headers=auth_headers)
+    assert response.status_code == 200
+    data = response.json()
+    assert data["total"] == 1
+    assert data["items"][0]["status"] == "done"
+
+
+@pytest.mark.asyncio
+async def test_get_product(async_client, auth_headers, db_session):
+    product = await _add_product(db_session, title="My Product")
+
+    response = await async_client.get(f"/api/jvlang/products/{product.id}", headers=auth_headers)
+    assert response.status_code == 200
+    data = response.json()
+    assert data["title"] == "My Product"
+    assert data["id"] == product.id
+
+
+@pytest.mark.asyncio
+async def test_get_product_not_found(async_client, auth_headers):
+    response = await async_client.get("/api/jvlang/products/99999", headers=auth_headers)
+    assert response.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_delete_product(async_client, auth_headers, db_session):
+    product = await _add_product(db_session, title="To Delete")
+
+    response = await async_client.delete(f"/api/jvlang/products/{product.id}", headers=auth_headers)
+    assert response.status_code == 200
+    assert response.json()["message"] == "已删除"
+
+    response = await async_client.get(f"/api/jvlang/products/{product.id}", headers=auth_headers)
+    assert response.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_delete_product_not_found(async_client, auth_headers):
+    response = await async_client.delete("/api/jvlang/products/99999", headers=auth_headers)
+    assert response.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_batch_delete_products(async_client, auth_headers, db_session):
+    p1 = await _add_product(db_session, title="Batch 1")
+    p2 = await _add_product(db_session, title="Batch 2")
+
+    response = await async_client.request(
+        "DELETE", "/api/jvlang/products",
+        headers=auth_headers,
+        json={"ids": [p1.id, p2.id]}
+    )
+    assert response.status_code == 200
+    assert "已删除 2 条" in response.json()["message"]
+
+
+@pytest.mark.asyncio
+async def test_products_unauthorized(async_client):
+    response = await async_client.get("/api/jvlang/products")
+    assert response.status_code == 401
