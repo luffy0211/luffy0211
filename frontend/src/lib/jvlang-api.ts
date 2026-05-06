@@ -224,6 +224,11 @@ export const exportTracking = (data?: {
   account_id?: number;
 }) => req<Task>("POST", "/tasks/tracking-export", data || {});
 
+export const afterSaleQuery = (data?: {
+  keywords?: string[];
+  schedule_type?: string;
+}) => req<Task>("POST", "/tasks/after-sale-query", data || {});
+
 export const getDashboardStats = () => req<DashboardStats>("GET", "/dashboard/stats");
 export const getRecentActivities = () => req<RecentTask[]>("GET", "/dashboard/recent-activities");
 

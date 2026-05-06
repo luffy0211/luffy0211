@@ -200,6 +200,49 @@ async def tracking_export(
     return result_obj.scalars().first()
 
 
+class AfterSaleQueryCreate(BaseModel):
+    keywords: list[str] = []
+    schedule_type: str = "immediate"
+    cron_expr: str = ""
+    scheduled_at: Optional[datetime] = None
+
+
+@router.post("/after-sale-query", response_model=TaskOut)
+async def after_sale_query(
+    body: AfterSaleQueryCreate,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """抖店售后工作台查询 — 待商家收货订单关键字匹配"""
+    task = Task(
+        user_id=user.id,
+        type="after-sale-query",
+        status="pending",
+        schedule_type=body.schedule_type,
+        cron_expr=body.cron_expr,
+        scheduled_at=body.scheduled_at,
+        config_json=json.dumps({"keywords": body.keywords}, ensure_ascii=False),
+    )
+    db.add(task)
+    await db.commit()
+    await db.refresh(task)
+
+    if body.schedule_type == "immediate":
+        from jvlang.services.task_executor import execute_task_background
+        execute_task_background(task.id)
+    elif body.schedule_type == "once" and body.scheduled_at:
+        from jvlang.services.scheduler_service import schedule_once
+        schedule_once(task.id, body.scheduled_at)
+    elif body.schedule_type == "cron" and body.cron_expr:
+        from jvlang.services.scheduler_service import schedule_cron
+        schedule_cron(task.id, body.cron_expr)
+
+    result_obj = await db.execute(
+        select(Task).options(selectinload(Task.items)).where(Task.id == task.id)
+    )
+    return result_obj.scalars().first()
+
+
 @router.get("/{task_id}", response_model=TaskOut)
 async def get_task(task_id: int, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
     result = await db.execute(
