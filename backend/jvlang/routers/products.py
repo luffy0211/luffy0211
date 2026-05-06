@@ -103,7 +103,7 @@ def _cleanup_oss_images(oss_urls_str: str):
         auth = oss2.Auth(os.getenv("OSS_ACCESS_KEY_ID", ""), os.getenv("OSS_ACCESS_KEY_SECRET", ""))
         if not auth.access_key_id:
             return
-        bucket = oss2.Bucket(auth, os.getenv("OSS_ENDPOINT", "https://oss-cn-hangzhou.aliyuncs.com"), os.getenv("OSS_BUCKET", "jvlangai-downloads"))
+        bucket = oss2.Bucket(auth, os.getenv("OSS_ENDPOINT", "https://oss-cn-hangzhou.aliyuncs.com"), os.getenv("OSS_BUCKET", "jvlangai-images"))
         for url in oss_urls_str.split(";"):
             url = url.strip()
             if not url:

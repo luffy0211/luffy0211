@@ -5,7 +5,7 @@ from datetime import datetime, timedelta
 
 OSS_KEY = os.getenv("OSS_ACCESS_KEY_ID", "")
 OSS_SECRET = os.getenv("OSS_ACCESS_KEY_SECRET", "")
-OSS_BUCKET_NAME = os.getenv("OSS_BUCKET", "jvlangai-downloads")
+OSS_BUCKET_NAME = os.getenv("OSS_BUCKET", "jvlangai-images")
 OSS_ENDPOINT = os.getenv("OSS_ENDPOINT", "https://oss-cn-hangzhou.aliyuncs.com")
 OSS_PREFIX = "products"
 

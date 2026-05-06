@@ -255,6 +255,18 @@ export default function AfterSalesPanel() {
     try { return JSON.parse(resultJson || "{}"); } catch { return {}; }
   };
 
+  const getAccountName = useCallback((configJson: string): string => {
+    try {
+      const cfg = JSON.parse(configJson || "{}");
+      const accountId = cfg.account_id;
+      if (accountId == null) return "—";
+      const acct = accounts.find((a) => a.id === accountId);
+      return acct?.account_name || "—";
+    } catch {
+      return "—";
+    }
+  }, [accounts]);
+
   return (
     <div className="space-y-4 relative">
 
@@ -437,6 +449,7 @@ export default function AfterSalesPanel() {
               </th>
               <th className="px-3 py-2 text-left w-8" />
               <th className="px-3 py-2 text-left">类型</th>
+              <th className="px-3 py-2 text-left">店铺</th>
               <th className="px-3 py-2 text-left">状态</th>
               <th className="px-3 py-2 text-left">创建时间</th>
               <th className="px-3 py-2 text-left">结果</th>
@@ -445,7 +458,7 @@ export default function AfterSalesPanel() {
           </thead>
           <tbody>
             {tasks.length === 0 ? (
-              <tr><td colSpan={7} className="px-3 py-10 text-center text-neutral-400 text-xs">暂无导出记录</td></tr>
+              <tr><td colSpan={8} className="px-3 py-10 text-center text-neutral-400 text-xs">暂无导出记录</td></tr>
             ) : tasks.map((task) => {
               const result = parseResult(task.result_json);
               const nums = result.tracking_numbers || [];
@@ -476,6 +489,7 @@ export default function AfterSalesPanel() {
                     </td>
                     <td className="px-3 py-2"><ChevronDown className={`w-3.5 h-3.5 transition ${expandedId === task.id ? "rotate-180" : ""}`} /></td>
                     <td className="px-3 py-2"><span className="dd-badge dd-badge-info text-[11px]">物流导出</span></td>
+                    <td className="px-3 py-2 text-xs text-neutral-600">{getAccountName(task.config_json)}</td>
                     <td className="px-3 py-2">{statusBadge(task.status)}</td>
                     <td className="px-3 py-2 text-xs text-neutral-500">{new Date(task.created_at).toLocaleString("zh-CN")}</td>
                     <td className="px-3 py-2 text-xs text-neutral-500">
@@ -488,7 +502,7 @@ export default function AfterSalesPanel() {
                     </td>
                   </tr>
                   {expandedId === task.id && (
-                    <tr><td colSpan={7} className="px-6 py-2 bg-neutral-50 text-xs">
+                    <tr><td colSpan={8} className="px-6 py-2 bg-neutral-50 text-xs">
                       {task.status === "done" && nums.length > 0 ? (
                         <div className="space-y-2">
                           <div className="flex items-center justify-between">

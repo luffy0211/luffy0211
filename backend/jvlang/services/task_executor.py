@@ -113,6 +113,8 @@ async def _run_crawl(db, task):
 
             source = global_source or detect_source(item.url)
             product_data = await agent_registry.call(conn.agent_id, "crawl_url", {"url": item.url, "source": source}, timeout=120.0)
+            b64_len = len(product_data.get("oss_image_b64", "") or "")
+            print(f"[TASK_EXECUTOR] crawl_data keys={list(product_data.keys())} oss_b64_len={b64_len}", flush=True)
 
             product = Product(
                 user_id=task.user_id,
@@ -139,22 +141,28 @@ async def _run_crawl(db, task):
 
             # 将 agent 传来的 base64 首图上传到 OSS
             oss_b64 = product_data.get("oss_image_b64", "")
+            print(f"[TASK_EXECUTOR] oss_b64 present={bool(oss_b64)} len={len(oss_b64) if oss_b64 else 0}", flush=True)
             if oss_b64:
                 try:
-                    import base64, tempfile, time
+                    import base64, tempfile
                     from jvlang.utils.oss_upload import upload_first_image
+                    print(f"[TASK_EXECUTOR] decoding b64...", flush=True)
                     img_data = base64.b64decode(oss_b64)
+                    print(f"[TASK_EXECUTOR] decoded {len(img_data)} bytes, writing tmp...", flush=True)
                     with tempfile.NamedTemporaryFile(suffix=".jpg", delete=False) as tmp:
                         tmp.write(img_data)
                         tmp_path = tmp.name
+                    print(f"[TASK_EXECUTOR] tmp={tmp_path} uploading to OSS...", flush=True)
                     oss_url = upload_first_image(tmp_path, product.id)
+                    print(f"[TASK_EXECUTOR] oss_url={oss_url}", flush=True)
                     os.unlink(tmp_path)
                     if oss_url:
                         product.oss_image_urls = oss_url
                         await db.flush()
-                        logger.info(f"OSS 上传成功: product={product.id}")
-                except Exception:
-                    logger.exception(f"OSS 上传失败: product={product.id}")
+                        print(f"[TASK_EXECUTOR] OSS OK: product={product.id}", flush=True)
+                except Exception as e:
+                    print(f"[TASK_EXECUTOR] OSS FAIL: {e}", flush=True)
+                    import traceback; traceback.print_exc()
 
             item.product_id = product.id
             item.status = "success"
