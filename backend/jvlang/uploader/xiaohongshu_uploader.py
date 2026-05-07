@@ -680,9 +680,14 @@ async def process_single_item(page: Page, item: dict, index: int):
     if await is_page_closed(page):
         return False
     
-    # 1. 上传主图
+    # 1. 上传主图（先裁切到 3:4 1080×1440）
     image_files = get_images_from_folder(str(image_path)) if image_path else []
     if image_files:
+        try:
+            from jvlang.ai.image_utils import crop_to_3x4
+        except ImportError:
+            from ai.image_utils import crop_to_3x4
+        image_files = [crop_to_3x4(p) for p in image_files]
         await upload_main_images(page, image_files)
     
     # 2. 智能生成标题
@@ -725,6 +730,11 @@ async def process_single_item(page: Page, item: dict, index: int):
                 all_spec_images.extend(images)
             
             if all_spec_images:
+                try:
+                    from jvlang.ai.image_utils import crop_to_3x4
+                except ImportError:
+                    from ai.image_utils import crop_to_3x4
+                all_spec_images = [crop_to_3x4(p) for p in all_spec_images]
                 await upload_spec_images(page, all_spec_images)
     
     # 12. 填写尺码

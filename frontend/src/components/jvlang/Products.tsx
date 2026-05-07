@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import { Search, Send, Trash2, Image, ChevronLeft, ChevronRight, ImageIcon, Tag, Ruler, Palette, ShieldCheck, Shirt, Sparkles, Sun } from 'lucide-react';
 import { apiUrl, API_BASE, getProducts, createUploadTask, getPlatforms, batchDeleteProducts, type Product, type Platform } from '@/lib/jvlang-api';
 import { toast } from '@/lib/toast';
@@ -18,8 +18,6 @@ export default function Products({ onTaskCreated }: { onTaskCreated?: () => void
   const [scheduledAt, setScheduledAt] = useState('');
   const [loading, setLoading] = useState(true);
   const [allSources, setAllSources] = useState<string[]>([]);
-  const mountedRef = useRef(true);
-
   const pageSize = 20;
 
   const [error, setError] = useState("");
@@ -27,19 +25,19 @@ export default function Products({ onTaskCreated }: { onTaskCreated?: () => void
   const load = useCallback(async () => {
     setError("");
     try {
-      const res = await getProducts({ page, page_size: pageSize, search, source });
-      if (!mountedRef.current) return;
+      const res = await Promise.race([
+        getProducts({ page, page_size: pageSize, search, source }),
+        new Promise<never>((_, reject) => setTimeout(() => reject(new Error("请求超时")), 15000)),
+      ]);
       setItems(res.data.items);
       setTotal(res.data.total);
     } catch (err: unknown) {
       setError((err as Error).message || "加载失败");
     }
-    if (mountedRef.current) setLoading(false);
+    setLoading(false);
   }, [page, search, source]);
 
   useEffect(() => { load(); }, [load]);
-  useEffect(() => { return () => { mountedRef.current = false; }; }, []);
-
   // 动态获取所有来源
   useEffect(() => {
     getProducts({ page_size: 1, search: '' }).then((r) => {
