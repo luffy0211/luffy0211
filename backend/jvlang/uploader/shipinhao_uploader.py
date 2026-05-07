@@ -19,7 +19,6 @@ logger = setup_logger("shipinhao_uploader")
 
 
 def _shadow_js(script: str) -> str:
-    """包装 JS 代码以访问微应用 Shadow DOM"""
     return f"""
     () => {{
         const microApp = document.querySelector('micro-app[name="goods"]');
@@ -31,7 +30,6 @@ def _shadow_js(script: str) -> str:
 
 
 def _shadow_js_with_arg(script: str) -> str:
-    """包装带参数的 JS 代码"""
     return f"""
     (arg) => {{
         const microApp = document.querySelector('micro-app[name="goods"]');
@@ -43,7 +41,6 @@ def _shadow_js_with_arg(script: str) -> str:
 
 
 async def upload_images(page, image_files: list[str]):
-    """上传商品图片"""
     logger.info(f"准备上传 {len(image_files)} 张图片...")
     await page.wait_for_timeout(3000)
 
@@ -76,7 +73,6 @@ async def upload_images(page, image_files: list[str]):
 
 
 async def fill_title(page, title: str):
-    """填写商品标题"""
     try:
         result = await page.evaluate(_shadow_js_with_arg("""
             const selectors = [
@@ -107,9 +103,35 @@ async def fill_title(page, title: str):
         logger.error(f"标题填写异常: {e}")
 
 
+async def _wait_recommend_reason(page) -> bool:
+    """检测推荐理由弹窗是否出现（移植自 WX.py）"""
+    for i in range(10):
+        found = await page.evaluate(_shadow_js("""
+            const elements = shadowRoot.querySelectorAll('.recommend-reason, [class*="recommend"]');
+            for (const el of elements) {
+                const text = el.textContent || el.innerText || '';
+                if (text.includes('推荐理由')) return true;
+            }
+            const allDivs = shadowRoot.querySelectorAll('div');
+            for (const el of allDivs) {
+                if ((el.textContent || '').includes('推荐理由')) return true;
+            }
+            return false;
+        """))
+        if found:
+            logger.info("推荐理由已出现")
+            return True
+        logger.info(f"等待推荐理由出现... ({i+1}/10)")
+        await page.wait_for_timeout(2000)
+    logger.info("未找到推荐理由，继续执行")
+    return False
+
+
 async def click_next_button(page):
-    """点击下一步按钮"""
     await page.wait_for_timeout(2000)
+
+    # 先检查推荐理由
+    await _wait_recommend_reason(page)
 
     try:
         for attempt in range(30):
@@ -144,7 +166,6 @@ async def click_next_button(page):
 
 
 async def fill_input_field(page, placeholder_keyword: str, value: str, field_name: str):
-    """通用：在 Shadow DOM 中查找含指定 placeholder 的 input 并填值"""
     try:
         result = await page.evaluate(_shadow_js_with_arg(f"""
             const selectors = [
@@ -176,7 +197,6 @@ async def fill_input_field(page, placeholder_keyword: str, value: str, field_nam
 
 
 async def select_style(page, style_text: str):
-    """选择风格下拉框"""
     try:
         await page.evaluate(_shadow_js("""
             const dropdown = shadowRoot.querySelector('input[placeholder*="风格"]');
@@ -210,21 +230,19 @@ async def select_style(page, style_text: str):
 
 
 async def fill_colors(page, colors: list[str]):
-    """填写多个颜色（逗号分隔）"""
+    """使用 document.evaluate (标准 API) 在 Shadow DOM 中执行 XPath"""
     if not colors:
         return
-    
+
     logger.info(f"准备填写 {len(colors)} 个颜色: {colors}")
-    
+
     for i, color in enumerate(colors):
         try:
-            # 使用 XPath 定位颜色输入框
             result = await page.evaluate(_shadow_js_with_arg(f"""
                 const xpath = "//div[contains(@class,'goods-attr-item')]//input[@placeholder='请输入颜色']";
-                const inputs = shadowRoot.evaluate(xpath, shadowRoot, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null);
-                
-                if (inputs.snapshotLength > {i}) {{
-                    const input = inputs.snapshotItem({i});
+                const result = document.evaluate(xpath, shadowRoot, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null);
+                if (result.snapshotLength > {i}) {{
+                    const input = result.snapshotItem({i});
                     input.value = arg;
                     input.dispatchEvent(new Event('input', {{ bubbles: true }}));
                     input.dispatchEvent(new Event('change', {{ bubbles: true }}));
@@ -232,33 +250,29 @@ async def fill_colors(page, colors: list[str]):
                 }}
                 return {{ success: false, reason: 'color input not found at index {i}' }};
             """), color)
-            
+
             if result.get("success"):
                 logger.info(f"颜色 {i+1} 已填写: {color}")
             else:
                 logger.warning(f"颜色 {i+1} 填写失败: {result.get('reason')}")
-            
             await page.wait_for_timeout(500)
         except Exception as e:
             logger.error(f"颜色 {i+1} 填写异常: {e}")
 
 
 async def fill_sizes(page, sizes: list[str]):
-    """填写多个尺码（空格分隔）"""
     if not sizes:
         return
-    
+
     logger.info(f"准备填写 {len(sizes)} 个尺码: {sizes}")
-    
+
     for i, size in enumerate(sizes):
         try:
-            # 使用 XPath 定位尺码输入框
             result = await page.evaluate(_shadow_js_with_arg(f"""
                 const xpath = "//input[@placeholder='请输入尺码']";
-                const inputs = shadowRoot.evaluate(xpath, shadowRoot, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null);
-                
-                if (inputs.snapshotLength > {i}) {{
-                    const input = inputs.snapshotItem({i});
+                const result = document.evaluate(xpath, shadowRoot, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null);
+                if (result.snapshotLength > {i}) {{
+                    const input = result.snapshotItem({i});
                     input.value = arg;
                     input.dispatchEvent(new Event('input', {{ bubbles: true }}));
                     input.dispatchEvent(new Event('change', {{ bubbles: true }}));
@@ -266,37 +280,33 @@ async def fill_sizes(page, sizes: list[str]):
                 }}
                 return {{ success: false, reason: 'size input not found at index {i}' }};
             """), size)
-            
+
             if result.get("success"):
                 logger.info(f"尺码 {i+1} 已填写: {size}")
             else:
                 logger.warning(f"尺码 {i+1} 填写失败: {result.get('reason')}")
-            
             await page.wait_for_timeout(500)
         except Exception as e:
             logger.error(f"尺码 {i+1} 填写异常: {e}")
 
 
 async def fill_price(page, price: float):
-    """填写售卖价"""
     if not price:
         return
-    
+
     try:
-        # 使用 XPath 定位售卖价输入框
         result = await page.evaluate(_shadow_js_with_arg("""
             const xpath = "(//span[normalize-space()='售卖价']/following::input[@placeholder='填写售卖价'])[1]";
-            const input = shadowRoot.evaluate(xpath, shadowRoot, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue;
-            
-            if (input) {
-                input.value = arg;
-                input.dispatchEvent(new Event('input', { bubbles: true }));
-                input.dispatchEvent(new Event('change', { bubbles: true }));
+            const node = document.evaluate(xpath, shadowRoot, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue;
+            if (node) {
+                node.value = arg;
+                node.dispatchEvent(new Event('input', { bubbles: true }));
+                node.dispatchEvent(new Event('change', { bubbles: true }));
                 return { success: true };
             }
             return { success: false, reason: 'price input not found' };
         """), str(price))
-        
+
         if result.get("success"):
             logger.info(f"售卖价已填写: {price}")
         else:
@@ -305,23 +315,20 @@ async def fill_price(page, price: float):
         logger.error(f"售卖价填写异常: {e}")
 
 
-async def fill_stock_default(page, stock: int = 10):
-    """填写库存（默认10）"""
+async def fill_stock(page, stock: int = 10):
     try:
-        # 使用 XPath 定位库存输入框
         result = await page.evaluate(_shadow_js_with_arg("""
             const xpath = "(//span[normalize-space()='库存']/following::input[@placeholder='输入库存'])[1]";
-            const input = shadowRoot.evaluate(xpath, shadowRoot, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue;
-            
-            if (input) {
-                input.value = arg;
-                input.dispatchEvent(new Event('input', { bubbles: true }));
-                input.dispatchEvent(new Event('change', { bubbles: true }));
+            const node = document.evaluate(xpath, shadowRoot, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue;
+            if (node) {
+                node.value = arg;
+                node.dispatchEvent(new Event('input', { bubbles: true }));
+                node.dispatchEvent(new Event('change', { bubbles: true }));
                 return { success: true };
             }
             return { success: false, reason: 'stock input not found' };
         """), str(stock))
-        
+
         if result.get("success"):
             logger.info(f"库存已填写: {stock}")
         else:
@@ -330,8 +337,42 @@ async def fill_stock_default(page, stock: int = 10):
         logger.error(f"库存填写异常: {e}")
 
 
-async def process_single_item(page, item: dict, index: int):
-    """处理单个商品上架"""
+async def click_upload_button(page) -> bool:
+    """点击最终的上架/发布按钮"""
+    try:
+        result = await page.evaluate(_shadow_js("""
+            const selectors = [
+                'button.weui-desktop-btn_primary',
+                '.button_content button',
+                '.fix_box button'
+            ];
+            for (const sel of selectors) {
+                const buttons = shadowRoot.querySelectorAll(sel);
+                for (const btn of buttons) {
+                    const text = btn.textContent || btn.innerText || '';
+                    if ((text.includes('上架') || text.includes('发布') || text.includes('提交'))
+                        && !btn.className.includes('weui-desktop-btn_disabled')) {
+                        btn.click();
+                        return { success: true, text: text.trim() };
+                    }
+                }
+            }
+            return { success: false, reason: 'upload button not found' };
+        """))
+
+        if result.get("success"):
+            logger.info(f"已点击上架按钮: {result.get('text')}")
+            return True
+        else:
+            logger.warning(f"未找到上架按钮: {result.get('reason')}")
+            return False
+    except Exception as e:
+        logger.error(f"点击上架按钮异常: {e}")
+        return False
+
+
+async def process_single_item(page, item: dict, index: int) -> bool:
+    """处理单个商品上架，返回是否成功"""
     logger.info(f"\n--- 正在处理第 {index} 条 ---")
     image_path = item.get("image_path")
     title = item.get("title")
@@ -356,7 +397,7 @@ async def process_single_item(page, item: dict, index: int):
     if title:
         await fill_title(page, title)
 
-    # 3. 点击下一步
+    # 3. 点击下一步 → 进入属性填写页
     if title or image_files:
         await click_next_button(page)
         await page.wait_for_timeout(3000)
@@ -365,7 +406,7 @@ async def process_single_item(page, item: dict, index: int):
         if material:
             await fill_input_field(page, "面料材质", str(material), "面料材质")
 
-        # 5. 填写颜色（支持多个）
+        # 5. 填写颜色
         if color:
             colors = [c.strip() for c in str(color).split(",") if c.strip()]
             await fill_colors(page, colors)
@@ -374,7 +415,7 @@ async def process_single_item(page, item: dict, index: int):
         if style:
             await select_style(page, str(style))
 
-        # 7. 填写尺码（支持多个）
+        # 7. 填写尺码
         if sizes:
             size_list = [s.strip() for s in str(sizes).split() if s.strip()]
             await fill_sizes(page, size_list)
@@ -383,15 +424,24 @@ async def process_single_item(page, item: dict, index: int):
         if price:
             await fill_price(page, float(price))
 
-        # 9. 填写库存（固定10）
-        await fill_stock_default(page, 10)
+        # 9. 填写库存
+        stock = item.get("stock") or 10
+        await fill_stock(page, int(stock))
+
+        # 10. 点击下一步/上架按钮
+        await page.wait_for_timeout(2000)
+        await click_next_button(page)
+        await page.wait_for_timeout(3000)
+
+        # 11. 点击最终上架按钮
+        await click_upload_button(page)
 
     await page.wait_for_timeout(3000)
     logger.info(f"第 {index} 条处理完成")
+    return True
 
 
 async def run_uploader():
-    """批量上架商品到视频号小店"""
     if not os.path.exists(SHIPINHAO_STATE_FILE):
         logger.error(f"未找到 {SHIPINHAO_STATE_FILE}，请先运行登录")
         return
@@ -410,7 +460,6 @@ async def run_uploader():
         )
         page = await context.new_page()
 
-        # 首次导航
         await page.goto(SHIPINHAO_GOODS_URL)
         logger.info("等待页面及微应用加载...")
         await asyncio.sleep(5)
@@ -428,7 +477,6 @@ async def run_uploader():
             await process_single_item(page, item, i)
 
             if i < len(data):
-                # 返回发布页重新开始下一条
                 await page.goto(SHIPINHAO_GOODS_URL)
                 await asyncio.sleep(3)
                 await handle_popups(page)
