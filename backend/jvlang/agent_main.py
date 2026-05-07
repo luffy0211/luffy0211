@@ -742,6 +742,22 @@ async def rpc_after_sale_query(params: dict) -> dict:
                         await shipped.first.click()
                         await asyncio.sleep(2)
 
+                        # 先检查是否已签收，未签收直接跳过
+                        signed = page.locator(
+                            "xpath=//h5[contains(@class,'itemTitle-HE0zmC') and text()='已签收']"
+                        )
+                        if await signed.count() == 0:
+                            logger.info(f"[after-sale] 第{i+1}条 未签收，跳过")
+                            try:
+                                close_btn = page.locator("xpath=//button[@class='auxo-drawer-close']").first
+                                if await close_btn.count() > 0 and await close_btn.is_visible(timeout=2000):
+                                    await close_btn.click()
+                                    await asyncio.sleep(0.5)
+                            except Exception:
+                                pass
+                            continue
+
+                        # 已签收 → 读取详情匹配关键字
                         detail = page.locator(
                             "xpath=//*[@id=\"root\"]/div/div/div[1]/div[2]/div[2]/div/div/ul/li[1]/div[3]/div/div[2]/div"
                         )
@@ -753,52 +769,60 @@ async def rpc_after_sale_query(params: dict) -> dict:
                             pass
 
                         hit_keywords = [kw for kw in KEYWORDS if kw in text]
-                        refunded = False
-                        if hit_keywords:
-                            # 任一关键字匹配 → 执行退款
-                            logger.info(f"[after-sale] 第{i+1}条 匹配: {' '.join(hit_keywords)}，执行退款...")
-                            # 先关闭详情弹窗
+                        if not hit_keywords:
+                            logger.info(f"[after-sale] 第{i+1}条 已签收但未匹配关键字，跳过")
                             try:
-                                close_btn = page.locator(
-                                    "xpath=//button[@class='auxo-drawer-close']"
-                                ).first
+                                close_btn = page.locator("xpath=//button[@class='auxo-drawer-close']").first
                                 if await close_btn.count() > 0 and await close_btn.is_visible(timeout=2000):
                                     await close_btn.click()
                                     await asyncio.sleep(0.5)
                             except Exception:
                                 pass
-                            # 点击同一行的「同意退款」
-                            try:
-                                refund_btn = row_div.locator(
-                                    "xpath=ancestor::tr//a[text()='同意退款']"
-                                ).first
-                                if await refund_btn.count() > 0 and await refund_btn.is_visible(timeout=3000):
-                                    await refund_btn.click()
+                            continue
+
+                        # 已签收 + 关键字匹配 → 执行退款
+                        refunded = False
+                        logger.info(f"[after-sale] 第{i+1}条 已签收 匹配: {' '.join(hit_keywords)}，执行退款...")
+                        # 关闭详情弹窗
+                        try:
+                            close_btn = page.locator(
+                                "xpath=//button[@class='auxo-drawer-close']"
+                            ).first
+                            if await close_btn.count() > 0 and await close_btn.is_visible(timeout=2000):
+                                await close_btn.click()
+                                await asyncio.sleep(0.5)
+                        except Exception:
+                            pass
+                        # 点击同一行的「同意退款」
+                        try:
+                            refund_btn = row_div.locator(
+                                "xpath=ancestor::tr//a[text()='同意退款']"
+                            ).first
+                            if await refund_btn.count() > 0 and await refund_btn.is_visible(timeout=3000):
+                                await refund_btn.click()
+                                await asyncio.sleep(1)
+                                # 处理确认弹窗
+                                try:
+                                    confirm_btn = page.locator(
+                                        "xpath=//div[contains(@class,'auxo-modal-confirm-btns')]//button[contains(@class,'auxo-btn-primary')]"
+                                    ).first
+                                    await confirm_btn.wait_for(state="visible", timeout=5000)
+                                    await confirm_btn.click()
                                     await asyncio.sleep(1)
-                                    # 处理确认弹窗
-                                    try:
-                                        confirm_btn = page.locator(
-                                            "xpath=//div[contains(@class,'auxo-modal-confirm-btns')]//button[contains(@class,'auxo-btn-primary')]"
-                                        ).first
-                                        await confirm_btn.wait_for(state="visible", timeout=5000)
-                                        await confirm_btn.click()
-                                        await asyncio.sleep(1)
-                                        refunded = True
-                                        logger.info(f"[after-sale] 第{i+1}条 已确认退款")
-                                    except PlaywrightTimeoutError:
-                                        logger.warning(f"[after-sale] 第{i+1}条 未检测到退款确认弹窗")
-                                    except Exception:
-                                        pass
-                            except Exception as e:
-                                logger.warning(f"[after-sale] 第{i+1}条 退款点击失败: {e}")
-                            matched.append({
-                                "index": len(matched) + 1,
-                                "keywords": hit_keywords,
-                                "text": text[:200],
-                                "refunded": refunded,
-                            })
-                        else:
-                            logger.info(f"[after-sale] 第{i+1}条 未匹配 ({len(hit_keywords)}/{len(KEYWORDS)})，跳过")
+                                    refunded = True
+                                    logger.info(f"[after-sale] 第{i+1}条 已确认退款")
+                                except PlaywrightTimeoutError:
+                                    logger.warning(f"[after-sale] 第{i+1}条 未检测到退款确认弹窗")
+                                except Exception:
+                                    pass
+                        except Exception as e:
+                            logger.warning(f"[after-sale] 第{i+1}条 退款点击失败: {e}")
+                        matched.append({
+                            "index": len(matched) + 1,
+                            "keywords": hit_keywords,
+                            "text": text[:200],
+                            "refunded": refunded,
+                        })
 
                         # 关闭详情弹窗（兜底）
                         if not refunded:

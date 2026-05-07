@@ -22,13 +22,18 @@ export default function Products({ onTaskCreated }: { onTaskCreated?: () => void
 
   const pageSize = 20;
 
+  const [error, setError] = useState("");
+
   const load = useCallback(async () => {
+    setError("");
     try {
       const res = await getProducts({ page, page_size: pageSize, search, source });
       if (!mountedRef.current) return;
       setItems(res.data.items);
       setTotal(res.data.total);
-    } catch { /* */ }
+    } catch (err: unknown) {
+      setError((err as Error).message || "加载失败");
+    }
     if (mountedRef.current) setLoading(false);
   }, [page, search, source]);
 
@@ -88,6 +93,15 @@ export default function Products({ onTaskCreated }: { onTaskCreated?: () => void
     return (
       <div className="flex items-center justify-center py-20">
         <div className="h-8 w-8 animate-spin rounded-full border-2 border-[#4158d0] border-t-transparent" />
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="flex flex-col items-center justify-center py-20 gap-2">
+        <span className="text-red-500 text-sm">{error}</span>
+        <button onClick={() => { setLoading(true); load(); }} className="dd-button-soft text-xs">重试</button>
       </div>
     );
   }

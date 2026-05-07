@@ -410,28 +410,30 @@ async def run_uploader():
         )
         page = await context.new_page()
 
+        # 首次导航
+        await page.goto(SHIPINHAO_GOODS_URL)
+        logger.info("等待页面及微应用加载...")
+        await asyncio.sleep(5)
+        await handle_popups(page)
+
+        try:
+            await page.wait_for_selector(SHIPINHAO_MICRO_APP, timeout=20000)
+            logger.info("微应用已就绪")
+        except Exception:
+            logger.error("微应用加载超时，请检查登录状态")
+            await browser.close()
+            return
+
         for i, item in enumerate(data, 1):
-            # 每条商品都导航到发布页
-            await page.goto(SHIPINHAO_GOODS_URL)
-            logger.info("等待页面及微应用加载...")
-            await asyncio.sleep(5)
-            await handle_popups(page)
-
-            try:
-                await page.wait_for_selector(SHIPINHAO_MICRO_APP, timeout=20000)
-                logger.info("微应用已就绪")
-            except Exception:
-                logger.error("微应用加载超时，请检查登录状态")
-                continue
-
             await process_single_item(page, item, i)
 
             if i < len(data):
-                logger.info("准备处理下一条商品...")
-                await page.wait_for_timeout(2000)
+                # 返回发布页重新开始下一条
+                await page.goto(SHIPINHAO_GOODS_URL)
+                await asyncio.sleep(3)
+                await handle_popups(page)
 
         logger.info(f"\n全部上架完成！共处理 {len(data)} 条商品")
-        input("按回车关闭浏览器...")
         await browser.close()
 
 
