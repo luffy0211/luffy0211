@@ -39,6 +39,18 @@ function authHeaders(): Record<string, string> {
   return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
+function _tokenExpiringSoon(withinSeconds = 60): boolean {
+  const token = getToken();
+  if (!token) return false;
+  try {
+    const payload = JSON.parse(atob(token.split(".")[1]));
+    if (!payload.exp) return false;
+    return payload.exp * 1000 - Date.now() < withinSeconds * 1000;
+  } catch {
+    return false;
+  }
+}
+
 let _refreshPromise: Promise<boolean> | null = null;
 
 async function _refreshToken(): Promise<boolean> {
@@ -69,6 +81,11 @@ async function _refreshToken(): Promise<boolean> {
 }
 
 async function req<T>(method: string, path: string, body?: unknown, retryOn401 = true): Promise<{ data: T }> {
+  // 提前刷新即将过期的 token，避免控制台 401 刷屏
+  if (_tokenExpiringSoon()) {
+    await _refreshToken();
+  }
+
   const headers: Record<string, string> = { ...authHeaders() };
   if (body) headers["Content-Type"] = "application/json";
   const r = await fetch(`${BASE}${path}`, {
@@ -115,6 +132,8 @@ export interface Product {
   id: number;
   title: string;
   price: string;
+  sale_price: string;
+  sale_title: string;
   url: string;
   style: string;
   color: string;
@@ -212,6 +231,8 @@ export const createUploadTask = (data: {
   platforms: string[];
   schedule_type?: string;
   scheduled_at?: string;
+  auto_pricing?: boolean;
+  auto_title?: boolean;
 }) => req<Task>("POST", "/tasks/upload", data);
 
 export const cancelTask = (id: number) => req("PUT", `/tasks/${id}/cancel`);
@@ -227,6 +248,7 @@ export const exportTracking = (data?: {
 export const afterSaleQuery = (data?: {
   keywords?: string[];
   schedule_type?: string;
+  account_id?: number;
 }) => req<Task>("POST", "/tasks/after-sale-query", data || {});
 
 export const getDashboardStats = () => req<DashboardStats>("GET", "/dashboard/stats");
@@ -311,6 +333,49 @@ export const jvlangMe = () => req<UserInfo>("GET", "/auth/me");
 export const getUsers = () => req<UserInfo[]>("GET", "/users");
 
 export const deleteUser = (userId: number) => req("DELETE", `/users/${userId}`);
+
+// ── Pricing ──
+
+export interface PricingRule {
+  id: number;
+  platform_code: string | null;
+  profit_rate: number;
+  fee_rate: number;
+  pre_return_rate: number;
+  post_return_rate: number;
+  shipping_cost: number;
+  payment_fee: number;
+  created_at: string;
+}
+
+export const getPricingRules = () => req<PricingRule[]>("GET", "/pricing");
+
+export const savePricingRule = (data: {
+  platform_code?: string | null;
+  profit_rate: number;
+  fee_rate: number;
+  pre_return_rate: number;
+  post_return_rate: number;
+  shipping_cost: number;
+  payment_fee: number;
+}) => req<PricingRule>("POST", "/pricing", data);
+
+export const deletePricingRule = (id: number) => req("DELETE", `/pricing/${id}`);
+
+export const applyPricing = (data: { product_ids: number[]; platform_code?: string }) =>
+  req<{ updated: number; rule: PricingRule }>("POST", "/pricing/apply", data);
+
+// ── AI Title Optimization ──
+
+export const optimizeTitle = (productId: number, platformCode: string) =>
+  req<{ product_id: number; original_title: string; optimized_title: string }>(
+    "POST", "/ai/optimize-title", { product_id: productId, platform_code: platformCode }
+  );
+
+export const applyTitle = (productId: number, optimizedTitle: string) =>
+  req<{ message: string; product_id: number }>(
+    "POST", "/ai/apply-title", { product_id: productId, optimized_title: optimizedTitle }
+  );
 
 // ── Notes ──
 

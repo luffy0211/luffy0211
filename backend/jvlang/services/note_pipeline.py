@@ -5,6 +5,7 @@
 
 移植自 xhs-automation/note/pipeline/note-pipeline.js。
 """
+from __future__ import annotations
 
 import asyncio
 import json
@@ -13,6 +14,10 @@ import os
 import sys
 import threading
 from datetime import datetime
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from jvlang.models import Product
 
 logger = logging.getLogger("note_pipeline")
 
@@ -40,14 +45,14 @@ def get_task_owner(task_id: str) -> int | None:
 def execute_note_task_background(
     task_id: str,
     user_id: int,
-    product=None,
+    product: Product | None = None,
     title: str = "",
     content: str = "",
-    tags: list[str] = None,
-    images: list[str] = None,
+    tags: list[str] | None = None,
+    images: list[str] | None = None,
     product_name: str = "",
     dry_run: bool = False,
-):
+) -> None:
     """在后台线程中执行笔记发布 pipeline。"""
 
     def _target():
@@ -77,14 +82,14 @@ def execute_note_task_background(
 async def run_note_pipeline(
     task_id: str,
     user_id: int,
-    product=None,
+    product: Product | None = None,
     title: str = "",
     content: str = "",
-    tags: list[str] = None,
-    images: list[str] = None,
+    tags: list[str] | None = None,
+    images: list[str] | None = None,
     product_name: str = "",
     dry_run: bool = False,
-):
+) -> None:
     """执行笔记发布 pipeline — 云端做文案生成，实际发布委派给 agent。
 
     步骤：

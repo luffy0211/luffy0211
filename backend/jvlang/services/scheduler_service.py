@@ -6,7 +6,7 @@ from datetime import datetime
 scheduler = AsyncIOScheduler(timezone="Asia/Shanghai")
 
 
-def schedule_once(task_id: int, run_at: datetime):
+def schedule_once(task_id: int, run_at: datetime) -> None:
     from jvlang.services.task_executor import execute_task_background
     job_id = f"task_{task_id}"
     scheduler.add_job(
@@ -18,7 +18,7 @@ def schedule_once(task_id: int, run_at: datetime):
     )
 
 
-def schedule_cron(task_id: int, cron_expr: str):
+def schedule_cron(task_id: int, cron_expr: str) -> None:
     from jvlang.services.task_executor import execute_task_background
     job_id = f"task_{task_id}"
     parts = cron_expr.strip().split()
@@ -35,7 +35,7 @@ def schedule_cron(task_id: int, cron_expr: str):
         )
 
 
-def remove_job(task_id: int):
+def remove_job(task_id: int) -> None:
     job_id = f"task_{task_id}"
     try:
         scheduler.remove_job(job_id)

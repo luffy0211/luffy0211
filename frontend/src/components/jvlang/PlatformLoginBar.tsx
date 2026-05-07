@@ -9,7 +9,6 @@ const PLATFORM_NAMES: Record<string, string> = {
   taobao: "淘宝/天猫",
   xhs: "小红书",
   xhs_note: "创作中心",
-  weixin: "微信小店",
   shipinhao: "视频号",
   doudian: "抖店",
   qianniu: "千牛",

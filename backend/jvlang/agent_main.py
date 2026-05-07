@@ -694,12 +694,14 @@ async def rpc_after_sale_query(params: dict) -> dict:
     """抖店售后工作台 — 查询待商家收货的已发货订单，匹配关键字"""
     from playwright.async_api import async_playwright, TimeoutError as PlaywrightTimeoutError
     from utils.browser import launch_browser, create_context
-    from config import DOUDIAN_STATE_FILE, BROWSER_CHANNEL
+    from config import BROWSER_CHANNEL, get_state_file
 
     HOMEPAGE_URL = "https://fxg.jinritemai.com/ffa/mshop/homepage/index"
     KEYWORDS = params.get("keywords") or ["惠馨", "王圣召", "王亚威"]
+    account_name = params.get("account_name", "") or None
+    state_file = get_state_file("doudian", account_name)
 
-    if not os.path.exists(DOUDIAN_STATE_FILE):
+    if not os.path.exists(state_file):
         return {"ok": False, "error": "未登录抖店，请先登录", "matched": []}
 
     matched: list[dict] = []
@@ -707,7 +709,7 @@ async def rpc_after_sale_query(params: dict) -> dict:
     try:
         async with async_playwright() as p:
             browser = await launch_browser(p, channel=BROWSER_CHANNEL)
-            context = await create_context(browser, state_file=DOUDIAN_STATE_FILE, no_viewport=True)
+            context = await create_context(browser, state_file=state_file, no_viewport=True)
             page = await context.new_page()
 
             logger.info("[after-sale] 打开首页...")

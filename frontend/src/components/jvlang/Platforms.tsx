@@ -4,7 +4,6 @@ import { API_BASE, AGENT_DOWNLOAD_URL, getPlatforms, triggerLogin, getDevices, g
 import { toast } from '@/lib/toast';
 
 const PLATFORM_ICONS: Record<string, typeof MessageCircle> = {
-  weixin: MessageCircle,
   shipinhao: MessageCircle,
   xhs: BookHeart,
   doudian: ShoppingBag,
@@ -13,7 +12,6 @@ const PLATFORM_ICONS: Record<string, typeof MessageCircle> = {
 };
 
 const ICON_COLORS: Record<string, { bg: string; fg: string }> = {
-  weixin: { bg: 'bg-gradient-to-br from-green-100 to-emerald-50', fg: 'text-green-600' },
   shipinhao: { bg: 'bg-gradient-to-br from-green-100 to-emerald-50', fg: 'text-green-600' },
   xhs: { bg: 'bg-gradient-to-br from-red-100 to-pink-50', fg: 'text-red-500' },
   doudian: { bg: 'bg-gradient-to-br from-slate-100 to-indigo-50', fg: 'text-[#4158d0]' },

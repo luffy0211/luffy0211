@@ -8,20 +8,28 @@ import { getTasks, exportTracking, afterSaleQuery, getTask, cancelTask, batchDel
 export default function AfterSalesPanel() {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [expandedId, setExpandedId] = useState<number | null>(null);
-  const [exporting, setExporting] = useState(false);
   const [copiedId, setCopiedId] = useState<number | null>(null);
   const [agentOnline, setAgentOnline] = useState(false);
   const [selected, setSelected] = useState<Set<number>>(new Set());
 
   // ── 多账号 ──
   const [accounts, setAccounts] = useState<ShopAccount[]>([]);
-  const [selectedAccountId, setSelectedAccountId] = useState<number | null>(null);
   const [showManager, setShowManager] = useState(false);
   const [newAccountName, setNewAccountName] = useState("");
   const [loggingInId, setLoggingInId] = useState<number | null>(null);
   const [loggingOutId, setLoggingOutId] = useState<number | null>(null);
   const [showQrAccountId, setShowQrAccountId] = useState<number | null>(null);
   const [pollingLogin, setPollingLogin] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  // ── 弹窗 ──
+  const [showExportModal, setShowExportModal] = useState(false);
+  const [showRefundModal, setShowRefundModal] = useState(false);
+  const [exportShopIds, setExportShopIds] = useState<Set<number>>(new Set());
+  const [refundShopIds, setRefundShopIds] = useState<Set<number>>(new Set());
+  const [exportSubmitting, setExportSubmitting] = useState(false);
+  const [refundSubmitting, setRefundSubmitting] = useState(false);
+  const [refundKeywords, setRefundKeywords] = useState("惠馨 王圣召 王亚威");
 
   const loadAccounts = useCallback(async () => {
     try {
@@ -31,15 +39,6 @@ export default function AfterSalesPanel() {
   }, []);
 
   useEffect(() => { loadAccounts(); }, [loadAccounts]);
-
-  // 自动选中第一个已登录账号
-  useEffect(() => {
-    if (accounts.length === 0) { setSelectedAccountId(null); return; }
-    if (selectedAccountId && accounts.find((a) => a.id === selectedAccountId)) return;
-    const loggedIn = accounts.find((a) => a.login_active);
-    setSelectedAccountId(loggedIn ? loggedIn.id : accounts[0].id);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [accounts]);
 
   useEffect(() => {
     if (!pollingLogin || showQrAccountId === null) return;
@@ -104,7 +103,6 @@ export default function AfterSalesPanel() {
     try {
       await deleteShopAccount(id);
       toast.success("已删除");
-      if (selectedAccountId === id) setSelectedAccountId(null);
       loadAccounts();
     } catch (err: unknown) { toast.error((err as Error).message || "删除失败"); }
   };
@@ -132,7 +130,6 @@ export default function AfterSalesPanel() {
 
   useEffect(() => { load(); checkAgent(); }, [load, checkAgent]);
 
-  // 定期刷新 agent 在线状态（每 30 秒），防止状态过时
   useEffect(() => {
     const timer = setInterval(checkAgent, 30000);
     return () => clearInterval(timer);
@@ -145,99 +142,91 @@ export default function AfterSalesPanel() {
     return () => clearInterval(timer);
   }, [tasks, load]);
 
-  // ── 批量退款 ──
-  const [querying, setQuerying] = useState(false);
-
-  const handleAfterSaleQuery = async () => {
-    let online = agentOnline;
-    if (!online) {
-      try {
-        const { data } = await getDevices();
-        online = data.length > 0;
-        setAgentOnline(online);
-      } catch {
-        online = false;
-      }
-    }
-    if (!online) {
-      toast.error("代理未连接，请先启动 jvlang-agent.exe 并在设备管理页面完成配对");
-      return;
-    }
-    setQuerying(true);
-    try {
-      const { data } = await afterSaleQuery();
-      if (data.status === "done") {
-        setQuerying(false);
-        load();
-        toast.success("批量退款完成");
-      } else {
-        pollUntilDone(data.id, "refund");
-        toast.success("批量退款任务已创建");
-      }
-    } catch (err: unknown) {
-      toast.error((err as Error).message || "退款失败");
-      setQuerying(false);
-    }
+  // ── 导出弹窗 ──
+  const openExportModal = () => {
+    const loggedIn = accounts.filter((a) => a.login_active);
+    if (loggedIn.length === 0) { toast.error("没有已登录的店铺，请先登录"); return; }
+    setExportShopIds(new Set(loggedIn.map((a) => a.id)));
+    setShowExportModal(true);
   };
 
-  const handleExport = async () => {
-    // 重新检查代理状态（不依赖可能过期的 state）
-    let online = agentOnline;
-    if (!online) {
-      try {
-        const { data } = await getDevices();
-        online = data.length > 0;
-        setAgentOnline(online);
-      } catch {
-        online = false;
-      }
-    }
-    if (!online) {
-      toast.error("代理未连接，请先启动 jvlang-agent.exe 并在设备管理页面完成配对");
-      return;
-    }
-    setExporting(true);
-    try {
-      const { data } = await exportTracking({ account_id: selectedAccountId ?? undefined });
-      if (data.status === "done") {
-        setExporting(false);
-        load();
-        toast.success("导出完成");
-      } else {
-        pollUntilDone(data.id, "export");
-        toast.success("物流导出任务已创建");
-      }
-    } catch (err: unknown) {
-      toast.error((err as Error).message || "导出失败");
-      setExporting(false);
-    }
+  const toggleExportShop = (id: number) => {
+    setExportShopIds((prev) => { const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n; });
   };
 
-  const pollTimersRef = useRef<Set<ReturnType<typeof setInterval>>>(new Set());
-
-  useEffect(() => {
-    const timers = pollTimersRef.current;
-    return () => { timers.forEach(clearInterval); timers.clear(); };
-  }, []);
-
-  const pollUntilDone = (taskId: number, type: "export" | "refund" = "export") => {
-    const timer = setInterval(async () => {
-      try {
-        const { data } = await getTask(taskId);
-        if (data.status === "done" || data.status === "failed") {
-          clearInterval(timer);
-          pollTimersRef.current.delete(timer);
-          if (type === "refund") setQuerying(false);
-          else setExporting(false);
-          load();
-          if (data.status === "done") toast.success(type === "refund" ? "批量退款完成" : "导出完成");
-          else toast.error(type === "refund" ? "批量退款失败" : "导出失败");
-        }
-      } catch { /* keep polling */ }
-    }, 3000);
-    pollTimersRef.current.add(timer);
+  const toggleExportAll = () => {
+    const loggedIn = accounts.filter((a) => a.login_active);
+    setExportShopIds((prev) => prev.size === loggedIn.length ? new Set() : new Set(loggedIn.map((a) => a.id)));
   };
 
+  const submitExport = async () => {
+    if (exportShopIds.size === 0) { toast.error("请至少选择一个店铺"); return; }
+    setExportSubmitting(true);
+    for (const id of exportShopIds) {
+      try {
+        await exportTracking({ account_id: id });
+      } catch (err: unknown) {
+        toast.error(`${accounts.find((a) => a.id === id)?.account_name || id}: ${(err as Error).message || "创建失败"}`);
+      }
+    }
+    setExportSubmitting(false);
+    setShowExportModal(false);
+    toast.success(`已创建 ${exportShopIds.size} 个导出任务`);
+    load();
+  };
+
+  // ── 退款弹窗 ──
+  const keywordList = refundKeywords.trim().split(/\s+/).filter(Boolean);
+
+  const openRefundModal = () => {
+    const loggedIn = accounts.filter((a) => a.login_active);
+    if (loggedIn.length === 0) { toast.error("没有已登录的店铺，请先登录"); return; }
+    if (keywordList.length === 0) { toast.error("请先设置关键字"); return; }
+    setRefundShopIds(new Set(loggedIn.map((a) => a.id)));
+    setShowRefundModal(true);
+  };
+
+  const toggleRefundShop = (id: number) => {
+    setRefundShopIds((prev) => { const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n; });
+  };
+
+  const toggleRefundAll = () => {
+    const loggedIn = accounts.filter((a) => a.login_active);
+    setRefundShopIds((prev) => prev.size === loggedIn.length ? new Set() : new Set(loggedIn.map((a) => a.id)));
+  };
+
+  const submitRefund = async () => {
+    if (refundShopIds.size === 0) { toast.error("请至少选择一个店铺"); return; }
+    if (keywordList.length === 0) { toast.error("请至少输入一个关键字"); return; }
+    setRefundSubmitting(true);
+    for (const id of refundShopIds) {
+      try {
+        await afterSaleQuery({ keywords: keywordList, account_id: id });
+      } catch (err: unknown) {
+        toast.error(`${accounts.find((a) => a.id === id)?.account_name || id}: ${(err as Error).message || "创建失败"}`);
+      }
+    }
+    setRefundSubmitting(false);
+    setShowRefundModal(false);
+    toast.success(`已创建 ${refundShopIds.size} 个退款任务`);
+    load();
+  };
+
+  const addKeyword = (kw: string) => {
+    const trimmed = kw.trim();
+    if (!trimmed) return;
+    const words = refundKeywords.trim().split(/\s+/).filter(Boolean);
+    if (!words.includes(trimmed)) words.push(trimmed);
+    setRefundKeywords(words.join(" "));
+  };
+
+  const removeKeyword = (i: number) => {
+    const words = refundKeywords.trim().split(/\s+/).filter(Boolean);
+    words.splice(i, 1);
+    setRefundKeywords(words.join(" "));
+  };
+
+  // ── 任务操作 ──
   const handleCancel = async (id: number) => {
     if (!confirm("确定取消该任务？")) return;
     try { await cancelTask(id); toast.success("已取消"); load(); }
@@ -264,22 +253,6 @@ export default function AfterSalesPanel() {
     }
   };
 
-  const handleBatchExport = async () => {
-    if (!agentOnline) { toast.error("代理未连接"); return; }
-    const loggedIn = accounts.filter((a) => a.login_active);
-    if (loggedIn.length === 0) { toast.error("没有已登录的店铺"); return; }
-    if (!confirm(`将依次为 ${loggedIn.length} 个店铺导出物流单号，确认？`)) return;
-    for (const acct of loggedIn) {
-      try {
-        await exportTracking({ account_id: acct.id });
-        toast.success(`${acct.account_name} 导出任务已创建`);
-      } catch (err: unknown) {
-        toast.error(`${acct.account_name}: ${(err as Error).message || "导出失败"}`);
-      }
-    }
-    load();
-  };
-
   const statusBadge = (s: string) => {
     const map: Record<string, { label: string; cls: string }> = {
       pending: { label: "等待中", cls: "dd-badge-warning" },
@@ -295,6 +268,20 @@ export default function AfterSalesPanel() {
   const parseResult = (resultJson: string) => {
     try { return JSON.parse(resultJson || "{}"); } catch { return {}; }
   };
+
+  const getAccountName = useCallback((configJson: string): string => {
+    try {
+      const cfg = JSON.parse(configJson || "{}");
+      const accountId = cfg.account_id;
+      if (accountId == null) return "—";
+      const acct = accounts.find((a) => a.id === accountId);
+      return acct?.account_name || "—";
+    } catch {
+      return "—";
+    }
+  }, [accounts]);
+
+  const loggedInCount = accounts.filter((a) => a.login_active).length;
 
   return (
     <div className="space-y-4 relative">
@@ -324,46 +311,38 @@ export default function AfterSalesPanel() {
           {agentOnline ? "代理在线" : "代理离线"}
         </span>
 
-        {/* 导出物流单号 */}
-        <button onClick={handleExport} disabled={exporting || querying} className="dd-button text-xs gap-1.5 disabled:opacity-50">
-          {exporting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Truck className="w-3.5 h-3.5" />}
-          {exporting ? "导出中..." : "导出物流单号"}
+        {/* 新建物流单号导出任务 */}
+        <button
+          onClick={openExportModal}
+          disabled={loggedInCount === 0 || !agentOnline}
+          title={loggedInCount === 0 ? "请先添加并登录店铺" : !agentOnline ? "代理未连接" : ""}
+          className="dd-button text-xs gap-1.5 disabled:opacity-50"
+        >
+          <Truck className="w-3.5 h-3.5" />
+          新建物流单号导出任务
         </button>
 
-        {/* 批量退款 */}
-        <button onClick={handleAfterSaleQuery} disabled={exporting || querying} className="dd-button text-xs gap-1.5 disabled:opacity-50">
-          {querying ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Store className="w-3.5 h-3.5" />}
-          {querying ? "退款中..." : "批量退款"}
+        {/* 新建退款任务 */}
+        <button
+          onClick={openRefundModal}
+          disabled={loggedInCount === 0 || !agentOnline}
+          title={loggedInCount === 0 ? "请先添加并登录店铺" : !agentOnline ? "代理未连接" : ""}
+          className="dd-button text-xs gap-1.5 disabled:opacity-50"
+        >
+          <Store className="w-3.5 h-3.5" />
+          新建退款任务
         </button>
 
-        {/* 店铺账号选择（导出多账号用） */}
-        {accounts.length > 0 && (
-          <>
-            <span className="text-neutral-300 mx-1">|</span>
-            <select
-              value={selectedAccountId ?? ""}
-              onChange={(e) => setSelectedAccountId(e.target.value ? Number(e.target.value) : null)}
-              className="dd-input !w-auto !py-1 text-xs"
-            >
-              {accounts.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.account_name} {a.login_active ? "●" : "○"}
-                </option>
-              ))}
-            </select>
-            {accounts.filter((a) => a.login_active).length > 1 && (
-              <button onClick={handleBatchExport} disabled={exporting} className="dd-button-soft text-xs gap-1.5">
-                <Truck className="w-3.5 h-3.5" /> 全部导出
-              </button>
-            )}
-          </>
-        )}
-
-        <button onClick={() => setShowManager(true)} className="dd-button-soft text-xs gap-1.5">
+        {/* 新增店铺 */}
+        <button
+          onClick={() => { setShowManager(true); setTimeout(() => inputRef.current?.focus(), 100); }}
+          className="dd-button-soft text-xs gap-1.5"
+        >
           <Plus className="w-3.5 h-3.5" />
-          {accounts.length > 0 ? "管理店铺" : "添加店铺"}
+          新增店铺
         </button>
 
+        {/* 管理店铺 */}
         <button
           onClick={() => setShowManager(!showManager)}
           className={`dd-button-soft text-xs gap-1 ${showManager ? "!bg-indigo-50 !text-indigo-600" : ""}`}
@@ -373,11 +352,137 @@ export default function AfterSalesPanel() {
         </button>
       </div>
 
+      {/* ── 导出弹窗 ── */}
+      {showExportModal && (
+        <div className="dd-overlay fixed inset-0 z-50 flex items-center justify-center">
+          <div className="fixed inset-0 bg-black/30" onClick={() => setShowExportModal(false)} />
+          <div className="dd-modal w-[460px] overflow-hidden relative z-10">
+            <div className="flex items-center justify-between px-5 py-3 border-b border-neutral-100 bg-gradient-to-r from-[rgba(65,88,208,0.05)] to-[rgba(200,80,192,0.04)]">
+              <h3 className="font-bold text-sm text-neutral-700">新建物流单号导出任务</h3>
+              <button onClick={() => setShowExportModal(false)} className="text-neutral-400 hover:text-neutral-600">✕</button>
+            </div>
+            <div className="p-5 space-y-4">
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-medium text-neutral-600">选择店铺</span>
+                <button onClick={toggleExportAll} className="text-xs text-indigo-500 hover:text-indigo-700">
+                  {exportShopIds.size === loggedInCount ? "取消全选" : "全选"}
+                </button>
+              </div>
+              <div className="space-y-1 max-h-60 overflow-y-auto">
+                {accounts.filter((a) => a.login_active).length === 0 ? (
+                  <p className="text-xs text-neutral-400 py-4 text-center">没有已登录的店铺</p>
+                ) : (
+                  accounts.filter((a) => a.login_active).map((a) => (
+                    <label key={a.id} className="flex items-center gap-3 px-3 py-2 rounded-lg border border-neutral-100 hover:bg-neutral-50 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={exportShopIds.has(a.id)}
+                        onChange={() => toggleExportShop(a.id)}
+                        className="w-4 h-4 rounded border-gray-300 text-blue-600"
+                      />
+                      <span className="text-sm text-neutral-700">{a.account_name}</span>
+                      <span className="w-1.5 h-1.5 rounded-full bg-green-500" title="已登录" />
+                    </label>
+                  ))
+                )}
+              </div>
+            </div>
+            <div className="flex justify-end gap-3 px-5 py-3 border-t border-neutral-100">
+              <button onClick={() => setShowExportModal(false)} className="dd-button-soft text-xs">取消</button>
+              <button onClick={submitExport} disabled={exportSubmitting} className="dd-button text-xs gap-1.5 disabled:opacity-50">
+                {exportSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                创建任务
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── 退款弹窗 ── */}
+      {showRefundModal && (
+        <div className="dd-overlay fixed inset-0 z-50 flex items-center justify-center">
+          <div className="fixed inset-0 bg-black/30" onClick={() => setShowRefundModal(false)} />
+          <div className="dd-modal w-[460px] overflow-hidden relative z-10">
+            <div className="flex items-center justify-between px-5 py-3 border-b border-neutral-100 bg-gradient-to-r from-[rgba(65,88,208,0.05)] to-[rgba(200,80,192,0.04)]">
+              <h3 className="font-bold text-sm text-neutral-700">新建退款任务</h3>
+              <button onClick={() => setShowRefundModal(false)} className="text-neutral-400 hover:text-neutral-600">✕</button>
+            </div>
+            <div className="p-5 space-y-4">
+              {/* 关键字 */}
+              <div className="space-y-2">
+                <span className="text-sm font-medium text-neutral-600">关键字 ({keywordList.length})</span>
+                <div className="flex items-center gap-1">
+                  <input
+                    type="text"
+                    placeholder="输入关键字，回车添加"
+                    className="flex-1 dd-input !py-1 text-xs"
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        addKeyword((e.target as HTMLInputElement).value);
+                        (e.target as HTMLInputElement).value = "";
+                      }
+                    }}
+                  />
+                </div>
+                <div className="flex flex-wrap gap-1 min-h-[28px]">
+                  {keywordList.length === 0 ? (
+                    <span className="text-xs text-neutral-400 py-1">暂无关键字</span>
+                  ) : (
+                    keywordList.map((kw, i) => (
+                      <span key={i} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-red-50 border border-red-200 text-[11px] font-medium text-red-600">
+                        {kw}
+                        <button onClick={() => removeKeyword(i)} className="text-red-400 hover:text-red-600 leading-none">×</button>
+                      </span>
+                    ))
+                  )}
+                </div>
+              </div>
+              {/* 店铺选择 */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-sm font-medium text-neutral-600">选择店铺</span>
+                  <button onClick={toggleRefundAll} className="text-xs text-indigo-500 hover:text-indigo-700">
+                    {refundShopIds.size === loggedInCount ? "取消全选" : "全选"}
+                  </button>
+                </div>
+                <div className="space-y-1 max-h-60 overflow-y-auto">
+                  {accounts.filter((a) => a.login_active).length === 0 ? (
+                    <p className="text-xs text-neutral-400 py-4 text-center">没有已登录的店铺</p>
+                  ) : (
+                    accounts.filter((a) => a.login_active).map((a) => (
+                      <label key={a.id} className="flex items-center gap-3 px-3 py-2 rounded-lg border border-neutral-100 hover:bg-neutral-50 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={refundShopIds.has(a.id)}
+                          onChange={() => toggleRefundShop(a.id)}
+                          className="w-4 h-4 rounded border-gray-300 text-blue-600"
+                        />
+                        <span className="text-sm text-neutral-700">{a.account_name}</span>
+                        <span className="w-1.5 h-1.5 rounded-full bg-green-500" title="已登录" />
+                      </label>
+                    ))
+                  )}
+                </div>
+              </div>
+            </div>
+            <div className="flex justify-end gap-3 px-5 py-3 border-t border-neutral-100">
+              <button onClick={() => setShowRefundModal(false)} className="dd-button-soft text-xs">取消</button>
+              <button onClick={submitRefund} disabled={refundSubmitting} className="dd-button text-xs gap-1.5 disabled:opacity-50">
+                {refundSubmitting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                创建任务
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* ── 店铺管理面板 ── */}
       {showManager && (
         <div className="rounded-xl border border-neutral-100 bg-neutral-50/60 p-4 space-y-3">
           <div className="flex items-center gap-2">
             <input
+              ref={inputRef}
               value={newAccountName}
               onChange={(e) => setNewAccountName(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && handleAddAccount()}
@@ -474,6 +579,7 @@ export default function AfterSalesPanel() {
               </th>
               <th className="px-3 py-2 text-left w-8" />
               <th className="px-3 py-2 text-left">类型</th>
+              <th className="px-3 py-2 text-left">店铺</th>
               <th className="px-3 py-2 text-left">状态</th>
               <th className="px-3 py-2 text-left">创建时间</th>
               <th className="px-3 py-2 text-left">结果</th>
@@ -482,7 +588,7 @@ export default function AfterSalesPanel() {
           </thead>
           <tbody>
             {tasks.length === 0 ? (
-              <tr><td colSpan={7} className="px-3 py-10 text-center text-neutral-400 text-xs">暂无导出记录</td></tr>
+              <tr><td colSpan={8} className="px-3 py-10 text-center text-neutral-400 text-xs">暂无导出记录</td></tr>
             ) : tasks.map((task) => {
               const result = parseResult(task.result_json);
               const isRefund = task.type === "after-sale-query";
@@ -492,8 +598,8 @@ export default function AfterSalesPanel() {
 
               const handleCopy = async () => {
                 if (isRefund) {
-                  const text = matched.map((m: {keywords: string[], text: string}) =>
-                    `#${m.index} [${m.keywords.join(",")}] ${m.text}`
+                  const text = matched.map((m: {keywords: string[], text: string}, i: number) =>
+                    `#${i + 1} [${m.keywords.join(",")}] ${m.text}`
                   ).join("\n");
                   await navigator.clipboard.writeText(text);
                 } else {
@@ -506,8 +612,8 @@ export default function AfterSalesPanel() {
 
               const handleDownload = () => {
                 const text = isRefund
-                  ? matched.map((m: {keywords: string[], text: string}) =>
-                      `#${m.index} [${m.keywords.join(",")}] ${m.text}`
+                  ? matched.map((m: {keywords: string[], text: string}, i: number) =>
+                      `#${i + 1} [${m.keywords.join(",")}] ${m.text}`
                     ).join("\n\n")
                   : trackingText;
                 const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
@@ -531,6 +637,7 @@ export default function AfterSalesPanel() {
                         {isRefund ? "批量退款" : "物流导出"}
                       </span>
                     </td>
+                    <td className="px-3 py-2 text-xs text-neutral-600">{getAccountName(task.config_json)}</td>
                     <td className="px-3 py-2">{statusBadge(task.status)}</td>
                     <td className="px-3 py-2 text-xs text-neutral-500">{new Date(task.created_at).toLocaleString("zh-CN")}</td>
                     <td className="px-3 py-2 text-xs text-neutral-500">
@@ -545,7 +652,7 @@ export default function AfterSalesPanel() {
                     </td>
                   </tr>
                   {expandedId === task.id && (
-                    <tr><td colSpan={7} className="px-6 py-2 bg-neutral-50 text-xs">
+                    <tr><td colSpan={8} className="px-6 py-2 bg-neutral-50 text-xs">
                       {task.status === "done" ? (
                         isRefund && matched.length > 0 ? (() => {
                             const kwCount: Record<string, number> = {};

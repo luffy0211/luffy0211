@@ -33,6 +33,8 @@ class Product(Base):
     user_id: Mapped[Optional[int]] = mapped_column(ForeignKey("jvlang_users.id"), nullable=True, index=True)
     title: Mapped[str] = mapped_column(String(500), default="")
     price: Mapped[str] = mapped_column(String(50), default="")
+    sale_price: Mapped[str] = mapped_column(String(50), default="")
+    sale_title: Mapped[str] = mapped_column(String(500), default="")
     url: Mapped[str] = mapped_column(String(2000), default="")
     style: Mapped[str] = mapped_column(String(200), default="")
     color: Mapped[str] = mapped_column(String(500), default="")
@@ -107,6 +109,24 @@ class ShopAccount(Base):
     user_id: Mapped[int] = mapped_column(ForeignKey("jvlang_users.id"), index=True)
     platform_code: Mapped[str] = mapped_column(String(50), default="doudian")
     account_name: Mapped[str] = mapped_column(String(100))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+
+
+class PricingRule(Base):
+    __tablename__ = "pricing_rules"
+    __table_args__ = (
+        UniqueConstraint("user_id", "platform_code", name="uq_pricing_user_platform"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("jvlang_users.id"), index=True)
+    platform_code: Mapped[Optional[str]] = mapped_column(String(50), nullable=True, default=None)
+    profit_rate: Mapped[float] = mapped_column(default=0.20)
+    fee_rate: Mapped[float] = mapped_column(default=0.05)
+    pre_return_rate: Mapped[float] = mapped_column(default=0.35)
+    post_return_rate: Mapped[float] = mapped_column(default=0.15)
+    shipping_cost: Mapped[float] = mapped_column(default=3.5)
+    payment_fee: Mapped[float] = mapped_column(default=0.006)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
 
 

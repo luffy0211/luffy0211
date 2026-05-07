@@ -43,5 +43,9 @@ pydantic[email]>=2.0.0
 starlette-admin>=0.13.0
 itsdangerous>=2.1.0
 
+# OSS upload (agent EXE distribution)
+oss2>=2.19.0
+crcmod-plus>=2.0  # C 扩展 CRC64 — 纯 Python 版上传 78MB 需 196s, C 扩展配合内网 1s
+
 # TTS (CosyVoice v2)
 dashscope>=1.20.0

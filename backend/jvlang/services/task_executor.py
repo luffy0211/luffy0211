@@ -2,6 +2,8 @@
 任务执行器 — 在后台线程中运行采集/上架任务，
 通过 Agent RPC 委派给本地代理执行 Playwright 操作。
 """
+from __future__ import annotations
+
 import asyncio
 import json
 import os
@@ -10,13 +12,18 @@ import threading
 import logging
 from collections import defaultdict
 from datetime import datetime
+from typing import TYPE_CHECKING
 
 from jvlang.services.crawler_service import detect_source
+
+if TYPE_CHECKING:
+    from sqlalchemy.ext.asyncio import AsyncSession
+    from jvlang.models import Task
 
 logger = logging.getLogger("task_executor")
 
 
-def execute_task_background(task_id: int):
+def execute_task_background(task_id: int) -> None:
     def _target():
         if sys.platform.startswith("win"):
             asyncio.set_event_loop_policy(asyncio.WindowsProactorEventLoopPolicy())
@@ -34,7 +41,7 @@ def execute_task_background(task_id: int):
     t.start()
 
 
-def _mark_task_failed_sync(task_id: int):
+def _mark_task_failed_sync(task_id: int) -> None:
     """线程崩溃时的同步 fallback：直接用 sqlite3 写库，不依赖 asyncio/sqlalchemy session"""
     import sqlite3
     from datetime import datetime
@@ -52,7 +59,7 @@ def _mark_task_failed_sync(task_id: int):
         pass  # 最后的努力失败，放弃
 
 
-async def run_task(task_id: int):
+async def run_task(task_id: int) -> None:
     from jvlang.database import async_session
     from jvlang.models import Task, TaskItem
     from sqlalchemy import select
@@ -93,7 +100,7 @@ async def run_task(task_id: int):
             await db.commit()
 
 
-async def _run_crawl(db, task):
+async def _run_crawl(db: AsyncSession, task: Task) -> None:
     from jvlang.agent_registry import agent_registry, AgentNotConnected, AgentCallError
     from jvlang.models import Product
 
@@ -180,9 +187,9 @@ async def _run_crawl(db, task):
             await db.commit()
 
 
-async def _run_upload(db, task):
+async def _run_upload(db: AsyncSession, task: Task) -> None:
     from jvlang.agent_registry import agent_registry, AgentNotConnected, AgentCallError
-    from jvlang.models import Product, TaskItem
+    from jvlang.models import Product, TaskItem, PricingRule
     from jvlang.services.uploader_service import _build_item_dict
 
     await db.refresh(task)
@@ -190,6 +197,11 @@ async def _run_upload(db, task):
         return
 
     config = json.loads(task.config_json) if task.config_json else {}
+    auto_pricing = config.get("auto_pricing", False)
+    auto_title = config.get("auto_title", False)
+
+    from sqlalchemy import select as sa_select
+
     conn = agent_registry.get_any_for_user(task.user_id) if task.user_id else agent_registry.get_any()
     groups: dict[str, list] = defaultdict(list)
     for item in task.items:
@@ -201,16 +213,42 @@ async def _run_upload(db, task):
         if task.status == "cancelled":
             break
 
-        # 从 DB 取商品数据打包传给 agent
+        pricing_rule = None
+        if auto_pricing:
+            result = await db.execute(
+                sa_select(PricingRule).where(
+                    PricingRule.user_id == task.user_id,
+                    PricingRule.platform_code == platform,
+                )
+            )
+            pricing_rule = result.scalars().first()
+            if not pricing_rule:
+                result = await db.execute(
+                    sa_select(PricingRule).where(
+                        PricingRule.user_id == task.user_id,
+                        PricingRule.platform_code == None,
+                    )
+                )
+                pricing_rule = result.scalars().first()
+
         item_dicts = []
         for item in items:
             product = await db.get(Product, item.product_id)
-            if product:
-                item_dicts.append(_build_item_dict(product))
-            else:
+            if not product:
                 item.status = "failed"
                 item.error_msg = f"商品 {item.product_id} 不存在"
                 await db.commit()
+                continue
+
+            optimized_title = ""
+            if auto_title:
+                try:
+                    from jvlang.ai.title_optimizer import optimize_title
+                    optimized_title = await optimize_title(product, platform)
+                except Exception as e:
+                    logger.warning(f"AI标题优化失败 [product={product.id} platform={platform}]: {e}")
+
+            item_dicts.append(_build_item_dict(product, pricing_rule, optimized_title))
 
         if not item_dicts:
             continue
@@ -245,7 +283,7 @@ async def _run_upload(db, task):
             await db.commit()
 
 
-async def _run_tracking_export(db, task):
+async def _run_tracking_export(db: AsyncSession, task: Task) -> None:
     from jvlang.agent_registry import agent_registry, AgentNotConnected, AgentCallError
     from jvlang.models import ShopAccount
 
@@ -281,9 +319,10 @@ async def _run_tracking_export(db, task):
     await db.commit()
 
 
-async def _run_after_sale_query(db, task):
+async def _run_after_sale_query(db: AsyncSession, task: Task) -> None:
     """抖店售后工作台 — 待商家收货订单关键字匹配"""
     from jvlang.agent_registry import agent_registry, AgentNotConnected, AgentCallError
+    from jvlang.models import ShopAccount
 
     await db.refresh(task)
     if task.status == "cancelled":
@@ -291,11 +330,20 @@ async def _run_after_sale_query(db, task):
 
     config = json.loads(task.config_json) if task.config_json else {}
     keywords = config.get("keywords") or []
+    account_id = config.get("account_id")
+    account_name = None
+    if account_id:
+        acct = await db.get(ShopAccount, account_id)
+        if acct and acct.user_id == task.user_id:
+            account_name = acct.account_name
 
     try:
         conn = agent_registry.get_any_for_user(task.user_id) if task.user_id else agent_registry.get_any()
+        params: dict = {"keywords": keywords}
+        if account_name:
+            params["account_name"] = account_name
         result = await agent_registry.call(conn.agent_id, "after_sale_query",
-                                           {"keywords": keywords}, timeout=600.0)
+                                           params, timeout=600.0)
         if task.status != "cancelled":
             task.status = "done"
             task.result_json = json.dumps(result, ensure_ascii=False)

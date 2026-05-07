@@ -82,10 +82,10 @@ def read_upload_data(filepath: str, columns: dict) -> list[dict]:
 def write_product_data(
     filepath: str,
     headers: list[str],
-    product: dict,
-    params: Optional[dict] = None,
-    image_paths: Optional[dict] = None,
-):
+    product: dict[str, str],
+    params: Optional[dict[str, str]] = None,
+    image_paths: Optional[dict[str, str]] = None,
+) -> None:
     """将采集到的商品数据追加写入 Excel（按照影刀上架参数格式）
     
     格式说明：

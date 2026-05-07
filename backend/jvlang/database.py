@@ -26,11 +26,15 @@ async def _migrate_db():
             if "user_id" not in columns:
                 await conn.execute(text(f"ALTER TABLE {table} ADD COLUMN user_id INTEGER REFERENCES jvlang_users(id)"))
 
-        # products: oss_image_urls
+        # products: oss_image_urls, sale_price, sale_title
         result = await conn.execute(text("PRAGMA table_info(products)"))
         product_cols = [row[1] for row in result.fetchall()]
         if "oss_image_urls" not in product_cols:
             await conn.execute(text("ALTER TABLE products ADD COLUMN oss_image_urls TEXT DEFAULT ''"))
+        if "sale_price" not in product_cols:
+            await conn.execute(text("ALTER TABLE products ADD COLUMN sale_price VARCHAR(50) DEFAULT ''"))
+        if "sale_title" not in product_cols:
+            await conn.execute(text("ALTER TABLE products ADD COLUMN sale_title VARCHAR(500) DEFAULT ''"))
 
         # User table new columns for email + lockout
         result = await conn.execute(text("PRAGMA table_info(jvlang_users)"))
@@ -60,6 +64,14 @@ async def _migrate_db():
         for col_name, col_type in dp_new_cols:
             if col_name not in dp_cols:
                 await conn.execute(text(f"ALTER TABLE device_pairs ADD COLUMN {col_name} {col_type}"))
+
+        # pricing_rules: drop old schema if exists (no data to preserve)
+        result = await conn.execute(text("SELECT name FROM sqlite_master WHERE type='table' AND name='pricing_rules'"))
+        if result.fetchone():
+            result = await conn.execute(text("PRAGMA table_info(pricing_rules)"))
+            old_cols = [row[1] for row in result.fetchall()]
+            if "target_margin" in old_cols:
+                await conn.execute(text("DROP TABLE pricing_rules"))
 
     async with async_session() as session:
         r = await session.execute(select(User).where(User.role == "admin").order_by(User.id).limit(1))
@@ -103,7 +115,7 @@ async def _migrate_luffy_users():
 
 
 async def init_db():
-    from jvlang.models import Product, Task, TaskItem, Platform, DevicePair, User, ShopAccount  # noqa: F401
+    from jvlang.models import Product, Task, TaskItem, Platform, DevicePair, User, ShopAccount, PricingRule  # noqa: F401
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
 
