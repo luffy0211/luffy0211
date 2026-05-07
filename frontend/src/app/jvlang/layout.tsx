@@ -3,13 +3,14 @@
 import { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { LayoutDashboard, ListTodo, Download, Users, LogOut, Monitor } from "lucide-react";
+import { LayoutDashboard, ListTodo, Download, Users, LogOut, Monitor, Key } from "lucide-react";
 import { API_BASE, AGENT_DOWNLOAD_URL, jvlangMe, jvlangRefresh, setToken, clearToken, type UserInfo } from "@/lib/jvlang-api";
 import { LoginForm } from "@/components/jvlang/LoginForm";
 
 const jvlangNavs = [
   { href: "/jvlang", label: "任务管理", icon: ListTodo },
   { href: "/jvlang/dashboard", label: "仪表盘", icon: LayoutDashboard },
+  { href: "/jvlang/accounts", label: "账号管理", icon: Key },
 ];
 
 export default function JvlangLayout({ children }: { children: React.ReactNode }) {
