@@ -54,8 +54,12 @@ def crop_to_3x4(src_path: str, dst_path: str = None) -> str:
         raise FileNotFoundError(f"图片不存在: {src_path}")
 
     if dst_path is None:
-        base, ext = os.path.splitext(src_path)
-        dst_path = f"{base}_3x4.jpg"
+        # 输出到同目录下的 xhs/ 子目录，避免和原图混在一起
+        src_dir = os.path.dirname(src_path)
+        xhs_dir = os.path.join(src_dir, "xhs")
+        os.makedirs(xhs_dir, exist_ok=True)
+        base = os.path.splitext(os.path.basename(src_path))[0]
+        dst_path = os.path.join(xhs_dir, f"{base}.jpg")
 
     img = Image.open(src_path)
     w, h = img.size
