@@ -61,6 +61,7 @@ export default function Accounts() {
     try {
       const { data } = await getPlatforms();
       setPlatforms(data);
+      localStorage.setItem("jvlang_platforms_cache", JSON.stringify(data));
     } catch { /* silent */ }
   }, []);
 
@@ -79,9 +80,19 @@ export default function Accounts() {
     const map: Record<string, ShopAccount[]> = {};
     settled.forEach(({ code, data }) => { map[code] = data; });
     setAccounts(map);
+    localStorage.setItem("jvlang_accounts_cache", JSON.stringify(map));
   }, []);
 
-  useEffect(() => { loadPlatforms(); loadAccounts(); }, [loadPlatforms, loadAccounts]);
+  // 首次加载：优先读缓存，瞬间展示，后台静默刷新
+  useEffect(() => {
+    const cachedP = localStorage.getItem("jvlang_platforms_cache");
+    const cachedA = localStorage.getItem("jvlang_accounts_cache");
+    if (cachedP) { try { setPlatforms(JSON.parse(cachedP)); } catch {} }
+    if (cachedA) { try { setAccounts(JSON.parse(cachedA)); } catch {} }
+    loadPlatforms();
+    loadAccounts();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const toggleExpand = (code: string) => {
     setExpanded((prev) => {
