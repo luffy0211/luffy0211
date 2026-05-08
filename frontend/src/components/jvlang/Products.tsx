@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
-import { Search, Send, Trash2, Image, ChevronLeft, ChevronRight, ImageIcon, Tag, Ruler, Palette, ShieldCheck, Shirt, Sparkles, Sun } from 'lucide-react';
-import { apiUrl, API_BASE, getProducts, createUploadTask, getPlatforms, batchDeleteProducts, type Product, type Platform } from '@/lib/jvlang-api';
+import { Search, Send, Trash2, Image, ChevronLeft, ChevronRight, ImageIcon, Tag, Ruler, Palette, ShieldCheck, Shirt, Sparkles, Sun, DollarSign } from 'lucide-react';
+import { apiUrl, API_BASE, getProducts, createUploadTask, getPlatforms, batchDeleteProducts, getPricingRules, applyPricing, savePricingRule, optimizeTitle, applyTitle, type Product, type Platform, type PricingRule } from '@/lib/jvlang-api';
 import { toast } from '@/lib/toast';
 
 export default function Products({ onTaskCreated }: { onTaskCreated?: () => void }) {
@@ -16,25 +16,41 @@ export default function Products({ onTaskCreated }: { onTaskCreated?: () => void
   const [selectedPlatforms, setSelectedPlatforms] = useState<Set<string>>(new Set());
   const [scheduleMode, setScheduleMode] = useState('immediate');
   const [scheduledAt, setScheduledAt] = useState('');
+  const [autoPricing, setAutoPricing] = useState(false);
+  const [autoTitle, setAutoTitle] = useState(false);
   const [loading, setLoading] = useState(true);
   const [allSources, setAllSources] = useState<string[]>([]);
   const mountedRef = useRef(true);
+  const [showPricing, setShowPricing] = useState(false);
+  const [pricingRules, setPricingRules] = useState<PricingRule[]>([]);
+  const [pricingPlatform, setPricingPlatform] = useState('');
+  const [previewPrices, setPreviewPrices] = useState<{id: number; title: string; cost: string; sale: number}[]>([]);
+  const [pricingSubmitting, setPricingSubmitting] = useState(false);
+  const [showTitleOpt, setShowTitleOpt] = useState(false);
+  const [titlePlatform, setTitlePlatform] = useState('xiaohongshu');
+  const [titleResults, setTitleResults] = useState<{id: number; original: string; optimized: string; loading: boolean; error?: string}[]>([]);
+  const [titleSubmitting, setTitleSubmitting] = useState(false);
 
   const pageSize = 20;
 
+  const [error, setError] = useState("");
+
   const load = useCallback(async () => {
+    setError("");
     try {
-      const res = await getProducts({ page, page_size: pageSize, search, source });
-      if (!mountedRef.current) return;
+      const res = await Promise.race([
+        getProducts({ page, page_size: pageSize, search, source }),
+        new Promise<never>((_, reject) => setTimeout(() => reject(new Error("请求超时")), 15000)),
+      ]);
       setItems(res.data.items);
       setTotal(res.data.total);
-    } catch { /* */ }
-    if (mountedRef.current) setLoading(false);
+    } catch (err: unknown) {
+      setError((err as Error).message || "加载失败");
+    }
+    setLoading(false);
   }, [page, search, source]);
 
   useEffect(() => { load(); }, [load]);
-  useEffect(() => { return () => { mountedRef.current = false; }; }, []);
-
   // 动态获取所有来源
   useEffect(() => {
     getProducts({ page_size: 1, search: '' }).then((r) => {
@@ -47,11 +63,146 @@ export default function Products({ onTaskCreated }: { onTaskCreated?: () => void
     getPlatforms().then((r) => setPlatforms(r.data)).catch(() => {});
   }, []);
 
+  useEffect(() => {
+    getPricingRules().then((r) => setPricingRules(r.data)).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (showPricing) recalcPricing();
+  }, [pricingPlatform, pricingRules, showPricing]);
+
   const toggleSelect = (id: number) => {
     setSelected((prev) => { const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n; });
   };
   const toggleAll = () => {
     setSelected(selected.size === items.length ? new Set() : new Set(items.map((i) => i.id)));
+  };
+
+  const recalcPricing = () => {
+    const platformKey = pricingPlatform || '';
+    const rule = pricingRules.find((r) => r.platform_code === platformKey) || pricingRules.find((r) => r.platform_code === null);
+    if (!rule) { setPreviewPrices([]); return; }
+    const successRate = 1 - rule.pre_return_rate - rule.post_return_rate;
+    if (successRate <= 0) { setPreviewPrices([]); return; }
+    const shippingTerm = rule.shipping_cost * (1 + rule.post_return_rate / successRate);
+    const denominator = 1 - rule.fee_rate - rule.profit_rate - (rule.pre_return_rate / successRate) * rule.payment_fee;
+    if (denominator <= 0) { setPreviewPrices([]); return; }
+    const selectedItems = items.filter((item) => selected.has(item.id));
+    const preview = selectedItems.map((item) => {
+      const cost = parseFloat(item.price || '0');
+      const raw = (cost + shippingTerm) / denominator;
+      const sale = Math.floor(raw) + 0.9;
+      return { id: item.id, title: item.title || '未命名', cost: item.price || '0', sale: Math.max(0.9, sale) };
+    });
+    setPreviewPrices(preview);
+  };
+
+  const openPricingModal = () => {
+    if (selected.size === 0) return;
+    recalcPricing();
+    setShowPricing(true);
+  };
+
+  const handleCreateRule = async () => {
+    try {
+      const res = await savePricingRule({
+        platform_code: pricingPlatform || null,
+        profit_rate: 0.20,
+        fee_rate: 0.05,
+        pre_return_rate: 0.35,
+        post_return_rate: 0.15,
+        shipping_cost: 3.5,
+        payment_fee: 0.006,
+      });
+      setPricingRules((prev) => {
+        const next = [...prev.filter((r) => r.id !== res.data.id), res.data];
+        const rule = res.data;
+        const successRate = 1 - rule.pre_return_rate - rule.post_return_rate;
+        if (successRate > 0) {
+          const shippingTerm = rule.shipping_cost * (1 + rule.post_return_rate / successRate);
+          const denominator = 1 - rule.fee_rate - rule.profit_rate - (rule.pre_return_rate / successRate) * rule.payment_fee;
+          if (denominator > 0) {
+            const selectedItems = items.filter((item) => selected.has(item.id));
+            const preview = selectedItems.map((item) => {
+              const cost = parseFloat(item.price || '0');
+              const raw = (cost + shippingTerm) / denominator;
+              const sale = Math.floor(raw) + 0.9;
+              return { id: item.id, title: item.title || '未命名', cost: item.price || '0', sale: Math.max(0.9, sale) };
+            });
+            setPreviewPrices(preview);
+          }
+        }
+        return next;
+      });
+      toast.success('规则已创建');
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : '创建规则失败');
+    }
+  };
+
+  const submitPricing = async () => {
+    setPricingSubmitting(true);
+    try {
+      const res = await applyPricing({
+        product_ids: Array.from(selected),
+        platform_code: pricingPlatform || undefined,
+      });
+      toast.success(`已更新 ${res.data.updated} 件商品售价`);
+      setShowPricing(false);
+      setSelected(new Set());
+      load();
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : '定价失败');
+    }
+    setPricingSubmitting(false);
+  };
+
+  const openTitleOptimizer = () => {
+    if (selected.size === 0) return;
+    const selectedItems = items.filter((item) => selected.has(item.id));
+    setTitleResults(selectedItems.map((item) => ({
+      id: item.id,
+      original: item.title || '',
+      optimized: '',
+      loading: true,
+    })));
+    setShowTitleOpt(true);
+    (async () => {
+      for (const item of selectedItems) {
+        try {
+          const res = await optimizeTitle(item.id, titlePlatform);
+          setTitleResults((prev) => prev.map((r) =>
+            r.id === item.id ? { ...r, optimized: res.data.optimized_title, loading: false } : r
+          ));
+        } catch (err: unknown) {
+          const msg = err instanceof Error ? err.message : '未知错误';
+          setTitleResults((prev) => prev.map((r) =>
+            r.id === item.id ? { ...r, optimized: '', loading: false, error: msg } : r
+          ));
+        }
+      }
+    })();
+  };
+
+  const submitTitles = async () => {
+    setTitleSubmitting(true);
+    let applied = 0;
+    for (const r of titleResults) {
+      if (!r.optimized) continue;
+      try {
+        await applyTitle(r.id, r.optimized);
+        applied++;
+      } catch { /* skip failed */ }
+    }
+    setTitleSubmitting(false);
+    setShowTitleOpt(false);
+    if (applied > 0) {
+      toast.success(`已应用 ${applied} 个标题`);
+      setSelected(new Set());
+      load();
+    } else {
+      toast.error('没有可应用的标题');
+    }
   };
 
   const handlePublish = async () => {
@@ -61,10 +212,14 @@ export default function Products({ onTaskCreated }: { onTaskCreated?: () => void
       platforms: Array.from(selectedPlatforms),
       schedule_type: scheduleMode,
       ...(scheduleMode === 'once' ? { scheduled_at: scheduledAt } : {}),
+      auto_pricing: autoPricing,
+      auto_title: autoTitle,
     });
     setShowPublish(false);
     setSelected(new Set());
     setSelectedPlatforms(new Set());
+    setAutoPricing(false);
+    setAutoTitle(false);
     toast.success('上架任务已创建！');
     onTaskCreated?.();
   };
@@ -92,6 +247,15 @@ export default function Products({ onTaskCreated }: { onTaskCreated?: () => void
     );
   }
 
+  if (error) {
+    return (
+      <div className="flex flex-col items-center justify-center py-20 gap-2">
+        <span className="text-red-500 text-sm">{error}</span>
+        <button onClick={() => { setLoading(true); load(); }} className="dd-button-soft text-xs">重试</button>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-4 relative">
       {/* Floating batch action bar */}
@@ -107,6 +271,12 @@ export default function Products({ onTaskCreated }: { onTaskCreated?: () => void
           className="dd-button gap-1 transition-colors"
         >
           <Send size={14} /> 批量上架
+        </button>
+        <button onClick={openPricingModal} className="dd-button gap-1">
+          <DollarSign size={14} /> 批量定价
+        </button>
+        <button onClick={openTitleOptimizer} className="dd-button gap-1">
+          <Sparkles size={14} /> AI标题优化
         </button>
         <button
           onClick={handleBatchDelete}
@@ -175,8 +345,17 @@ export default function Products({ onTaskCreated }: { onTaskCreated?: () => void
                     )}
                   </div>
                 </td>
-                <td className="p-4 max-w-md truncate text-sm font-semibold text-neutral-800">{item.title || '—'}</td>
-                <td className="p-4 text-sm font-bold text-red-600">¥ {item.price || '—'}</td>
+                <td className="p-4 max-w-md truncate text-sm font-semibold text-neutral-800">{item.sale_title || item.title || '—'}</td>
+                <td className="p-4 text-sm">
+                  {item.sale_price ? (
+                    <>
+                      <div className="font-bold text-red-600">¥ {item.sale_price}</div>
+                      <div className="text-xs text-gray-400 line-through">¥ {item.price}</div>
+                    </>
+                  ) : (
+                    <span className="font-bold text-red-600">¥ {item.price || '—'}</span>
+                  )}
+                </td>
                 <td className="p-4">
                   <span className="dd-badge dd-badge-warning">{item.source}</span>
                 </td>
@@ -211,16 +390,28 @@ export default function Products({ onTaskCreated }: { onTaskCreated?: () => void
         <div className="dd-overlay fixed inset-0 z-50 flex items-center justify-center" onClick={() => setDetailProduct(null)}>
           <div className="dd-modal flex max-h-[85vh] w-[600px] flex-col overflow-hidden" onClick={(e) => e.stopPropagation()}>
             <div className="flex shrink-0 items-center justify-between border-b border-[rgba(199,210,254,0.55)] bg-gradient-to-r from-[rgba(65,88,208,0.07)] to-[rgba(200,80,192,0.06)] px-6 py-4">
-              <h3 className="font-bold text-lg truncate pr-4">{detailProduct.title || '未命名商品'}</h3>
+              <h3 className="font-bold text-lg truncate pr-4">{detailProduct.sale_title || detailProduct.title || '未命名商品'}</h3>
               <button onClick={() => setDetailProduct(null)} className="dd-close-button shrink-0">✕</button>
             </div>
             <div className="p-6 space-y-5 overflow-y-auto">
               {/* 基本信息 */}
               <div className="grid grid-cols-2 gap-3 text-sm">
                 <div className="flex items-center gap-2">
-                  <span className="text-gray-500">价格</span>
-                  <span className="text-red-600 font-semibold text-base">¥ {detailProduct.price || '—'}</span>
+                  <span className="text-gray-500">成本价</span>
+                  <span className="text-gray-700">{detailProduct.price || '—'}</span>
                 </div>
+                {detailProduct.sale_price && (
+                  <div className="flex items-center gap-2">
+                    <span className="text-gray-500">售价</span>
+                    <span className="text-red-600 font-semibold text-base">¥ {detailProduct.sale_price}</span>
+                  </div>
+                )}
+                {detailProduct.sale_title && (
+                  <div className="col-span-2 flex items-center gap-2">
+                    <span className="text-gray-500 shrink-0">优化标题</span>
+                    <span className="text-blue-600 text-sm">{detailProduct.sale_title}</span>
+                  </div>
+                )}
                 <div className="flex items-center gap-2">
                   <span className="text-gray-500">来源</span>
                   <span className="dd-badge dd-badge-warning py-0.5">{detailProduct.source}</span>
@@ -310,7 +501,7 @@ export default function Products({ onTaskCreated }: { onTaskCreated?: () => void
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-3">目标分发平台 (多选)</label>
                 <div className="grid grid-cols-2 gap-3">
-                  {platforms.map((p) => {
+                  {platforms.filter((p) => ["shipinhao", "xhs", "doudian", "qianniu"].includes(p.code)).map((p) => {
                     const disabled = !p.login_active;
                     const checked = selectedPlatforms.has(p.code);
                     return (
@@ -342,6 +533,32 @@ export default function Products({ onTaskCreated }: { onTaskCreated?: () => void
                     );
                   })}
                 </div>
+              </div>
+              <div className="space-y-3">
+                <label className="flex items-center gap-3 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={autoPricing}
+                    onChange={(e) => setAutoPricing(e.target.checked)}
+                    className="w-4 h-4 rounded text-blue-600"
+                  />
+                  <div className="flex flex-col">
+                    <span className="text-sm font-medium text-gray-700">自动定价</span>
+                    <span className="text-xs text-gray-400">按平台定价规则自动计算售价（.9尾数）</span>
+                  </div>
+                </label>
+                <label className="flex items-center gap-3 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={autoTitle}
+                    onChange={(e) => setAutoTitle(e.target.checked)}
+                    className="w-4 h-4 rounded text-blue-600"
+                  />
+                  <div className="flex flex-col">
+                    <span className="text-sm font-medium text-gray-700">自动AI优化标题</span>
+                    <span className="text-xs text-gray-400">视觉模型识别商品后按平台风格改写标题</span>
+                  </div>
+                </label>
               </div>
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">执行调度</label>
@@ -378,8 +595,164 @@ export default function Products({ onTaskCreated }: { onTaskCreated?: () => void
           </div>
         </div>
       )}
+
+      {/* Pricing Modal */}
+      {showPricing && (
+        <div className="dd-overlay fixed inset-0 z-50 flex items-center justify-center" onClick={() => setShowPricing(false)}>
+          <div className="dd-modal flex max-h-[80vh] w-[520px] flex-col overflow-hidden" onClick={(e) => e.stopPropagation()}>
+            <div className="flex shrink-0 items-center justify-between border-b border-[rgba(199,210,254,0.55)] bg-gradient-to-r from-[rgba(65,88,208,0.07)] to-[rgba(200,80,192,0.06)] px-6 py-4">
+              <h3 className="font-bold text-lg flex items-center gap-2">
+                <DollarSign size={20} className="text-purple-500" /> 批量定价
+              </h3>
+              <button onClick={() => setShowPricing(false)} className="dd-close-button">✕</button>
+            </div>
+            <div className="p-6 space-y-4 overflow-y-auto">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">选择平台规则</label>
+                <select
+                  value={pricingPlatform}
+                  onChange={(e) => setPricingPlatform(e.target.value)}
+                  className="dd-select w-full px-4 text-sm"
+                >
+                  <option value="">全局默认</option>
+                  {pricingRules.filter((r) => r.platform_code).map((r) => (
+                    <option key={r.id} value={r.platform_code!}>{r.platform_code}</option>
+                  ))}
+                </select>
+              </div>
+              {(() => {
+                const platformKey = pricingPlatform || '';
+                const rule = pricingRules.find((r) => r.platform_code === platformKey) || pricingRules.find((r) => r.platform_code === null);
+                if (rule) {
+                  const successRate = 1 - rule.pre_return_rate - rule.post_return_rate;
+                  const shippingTerm = rule.shipping_cost * (1 + rule.post_return_rate / successRate);
+                  const denominator = 1 - rule.fee_rate - rule.profit_rate - (rule.pre_return_rate / successRate) * rule.payment_fee;
+                  return (
+                    <div className="dd-card p-3 space-y-1 text-sm">
+                      <div className="flex justify-between"><span className="text-gray-500">目标净利率</span><span className="font-semibold">{(rule.profit_rate * 100).toFixed(0)}%</span></div>
+                      <div className="flex justify-between"><span className="text-gray-500">平台扣点</span><span className="font-semibold">{(rule.fee_rate * 100).toFixed(1)}%</span></div>
+                      <div className="flex justify-between"><span className="text-gray-500">发货前退货率</span><span className="font-semibold">{(rule.pre_return_rate * 100).toFixed(0)}%</span></div>
+                      <div className="flex justify-between"><span className="text-gray-500">发货后退货率</span><span className="font-semibold">{(rule.post_return_rate * 100).toFixed(0)}%</span></div>
+                      <div className="flex justify-between"><span className="text-gray-500">运费+运费险</span><span className="font-semibold">¥{rule.shipping_cost.toFixed(1)}</span></div>
+                      <div className="flex justify-between"><span className="text-gray-500">支付手续费</span><span className="font-semibold">{(rule.payment_fee * 100).toFixed(1)}%</span></div>
+                      <div className="flex justify-between border-t border-[rgba(199,210,254,0.4)] pt-1">
+                        <span className="text-gray-500">成功率</span>
+                        <span className="font-semibold">{(successRate * 100).toFixed(0)}%</span>
+                      </div>
+                    </div>
+                  );
+                }
+                return (
+                  <div className="dd-card p-4 space-y-2 text-sm">
+                    <p className="text-gray-500 text-center">尚未创建定价规则</p>
+                    <p className="text-xs text-gray-400 text-center">默认参数：净利率20% / 扣点5% / 发货前35%+发货后15% / 运费¥3.5</p>
+                    <button onClick={handleCreateRule} className="dd-button w-full text-xs gap-1">
+                      <Sparkles size={14} /> 一键创建默认规则
+                    </button>
+                  </div>
+                );
+              })()}
+              {previewPrices.length > 0 && (
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">价格预览 ({previewPrices.length} 件)</label>
+                  <div className="max-h-60 overflow-y-auto space-y-1">
+                    {previewPrices.map((p) => (
+                      <div key={p.id} className="flex items-center justify-between rounded-lg border border-[rgba(199,210,254,0.4)] bg-white/60 px-3 py-2 text-sm">
+                        <span className="truncate flex-1 mr-2 text-gray-700">{p.title}</span>
+                        <span className="text-gray-400 shrink-0">¥{p.cost}</span>
+                        <span className="mx-2 text-gray-300">→</span>
+                        <span className="font-bold text-red-600 shrink-0">¥{p.sale.toFixed(2)}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+            <div className="flex shrink-0 justify-end gap-3 border-t border-[rgba(199,210,254,0.55)] bg-white/70 px-6 py-4">
+              <button onClick={() => setShowPricing(false)} className="dd-button-soft">取消</button>
+              <button
+                onClick={submitPricing}
+                disabled={previewPrices.length === 0 || pricingSubmitting}
+                className="dd-button disabled:opacity-50"
+              >
+                {pricingSubmitting ? "计算中..." : `确认定价 (${previewPrices.length} 件)`}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Title Optimizer Modal */}
+      {showTitleOpt && (
+        <div className="dd-overlay fixed inset-0 z-50 flex items-center justify-center" onClick={() => setShowTitleOpt(false)}>
+          <div className="dd-modal flex max-h-[85vh] w-[640px] flex-col overflow-hidden" onClick={(e) => e.stopPropagation()}>
+            <div className="flex shrink-0 items-center justify-between border-b border-[rgba(199,210,254,0.55)] bg-gradient-to-r from-[rgba(65,88,208,0.07)] to-[rgba(200,80,192,0.06)] px-6 py-4">
+              <h3 className="font-bold text-lg flex items-center gap-2">
+                <Sparkles size={20} className="text-purple-500" /> AI标题优化
+              </h3>
+              <button onClick={() => setShowTitleOpt(false)} className="dd-close-button">✕</button>
+            </div>
+            <div className="p-6 space-y-4 overflow-y-auto">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-2">目标平台</label>
+                <select
+                  value={titlePlatform}
+                  onChange={(e) => setTitlePlatform(e.target.value)}
+                  className="dd-select w-full px-4 text-sm"
+                >
+                  <option value="xiaohongshu">小红书</option>
+                  <option value="doudian">抖音/抖店</option>
+
+                  <option value="qianniu">千牛/淘宝</option>
+                </select>
+                <p className="text-xs text-gray-400 mt-1">切换平台后需重新点击按钮生成</p>
+              </div>
+              {titleResults.length > 0 && (
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">优化结果 ({titleResults.length} 件)</label>
+                  <div className="max-h-96 overflow-y-auto space-y-3">
+                    {titleResults.map((r) => (
+                      <div key={r.id} className="rounded-xl border border-[rgba(199,210,254,0.5)] bg-white/70 p-4 space-y-2">
+                        <div className="text-xs text-gray-400">原标题</div>
+                        <div className="text-sm text-gray-600">{r.original || '(无标题)'}</div>
+                        <div className="text-xs text-gray-400 mt-2">AI优化标题</div>
+                        {r.loading ? (
+                          <div className="flex items-center gap-2 text-sm text-purple-500">
+                            <div className="h-4 w-4 animate-spin rounded-full border-2 border-purple-400 border-t-transparent" />
+                            AI正在分析商品图片...
+                          </div>
+                        ) : r.optimized ? (
+                          <div className="text-sm font-semibold text-purple-700">{r.optimized}</div>
+                        ) : (
+                          <div className="text-sm text-red-400">{r.error || '优化失败，请重试'}</div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+            <div className="flex shrink-0 justify-end gap-3 border-t border-[rgba(199,210,254,0.55)] bg-white/70 px-6 py-4">
+              <button onClick={() => setShowTitleOpt(false)} className="dd-button-soft">取消</button>
+              <button
+                onClick={submitTitles}
+                disabled={titleResults.every((r) => !r.optimized) || titleSubmitting}
+                className="dd-button disabled:opacity-50"
+              >
+                {titleSubmitting ? "应用中..." : "批量应用优化标题"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
     </div>
   );
+}
+
+function roundTo(n: number, decimals: number): number {
+  const factor = Math.pow(10, decimals);
+  return Math.round(n * factor) / factor;
 }
 
 function productImageUrl(item: Product): string {

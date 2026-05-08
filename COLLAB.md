@@ -159,9 +159,15 @@ cd frontend && npm run build
 
 # 打包代码
 cd ..
-tar --exclude='.git' --exclude='__pycache__' --exclude='*.pyc' \
-    --exclude='node_modules' --exclude='.next' --exclude='outputs' \
-    --exclude='uploads' --exclude='*.db' --exclude='.env' \
+tar -czf /tmp/ecom-deploy.tar.gz \
+    --exclude='.git' --exclude='.claude' \
+    --exclude='.venv' --exclude='venv' \
+    --exclude='node_modules' --exclude='.next' \
+    --exclude='dist' --exclude='build' \
+    --exclude='__pycache__' --exclude='*.pyc' --exclude='*.py[cod]' \
+    --exclude='*.egg-info' --exclude='*.exe' \
+    --exclude='outputs' --exclude='uploads' --exclude='data' \
+    --exclude='*.db' --exclude='.env' \
     -czf /tmp/ecom-deploy.tar.gz .
 
 # 上传到服务器

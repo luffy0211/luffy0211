@@ -4,22 +4,6 @@
 > 最新在顶部。用于下次启动时快速知道"上次做到哪"。
 
 
-## 2026-05-07 18:16
-
-**最后一条 commit**: 3e74392 fix: restore after-sales modals + remove weixin + proactive token refresh (12 seconds ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/agent_main.py
-  - backend/jvlang/version.py
-
-**未提交改动**:
-```
-   M backend/jvlang/agent_main.py
-  ?? "docs/\346\210\230\347\225\245\350\223\235\345\233\276.md"
-```
-
----
-
 ## 2026-05-07 16:48
 
 **最后一条 commit**: cea91e4 fix: title display in frontend + bump v1.0.7 (2 hours ago)
@@ -2998,3 +2982,19 @@
   - backend/services_v2/generate_service.py
   - backend/services_v2/image_service.py
   - backend/services_v2/system_prompts.py
+
+**未提交改动**:
+```
+   D .gitignore
+   M JOURNAL.md
+   M backend/routers_v2/generate.py
+   M backend/services_v2/generate_service.py
+   M backend/services_v2/image_service.py
+   M backend/services_v2/prompt_builder.py
+   M backend/services_v2/system_prompts.py
+  ?? .claude/
+```
+
+---
+
+## 2026-04-29 03:05

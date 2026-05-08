@@ -1,15 +1,22 @@
 ﻿"""
 上架服务 — 按平台分组，启动浏览器，逐条调用各 uploader 的 process_single_item。
 """
+from __future__ import annotations
+
 import asyncio
 import importlib
 import logging
 import os
 import sys
 from collections import defaultdict
+from typing import TYPE_CHECKING
 
 
 from playwright.async_api import async_playwright
+
+if TYPE_CHECKING:
+    from sqlalchemy.ext.asyncio import AsyncSession
+    from jvlang.models import Product, Task
 from jvlang.utils.browser import launch_browser, create_context, handle_popups
 from jvlang.config import (
     WEIXIN_STATE_FILE, SHIPINHAO_STATE_FILE, XHS_STATE_FILE, DOUDIAN_STATE_FILE,
@@ -50,34 +57,48 @@ PLATFORM_CONFIG = {
 }
 
 
-def _build_item_dict(product) -> dict:
-    """将 Product ORM 对象转为 uploader 期望的 item dict
+def _compute_sale_price(cost: float, pricing_rule) -> str:
+    """根据定价规则计算售价（.9 尾数）"""
+    import math
+    success_rate = 1 - pricing_rule.pre_return_rate - pricing_rule.post_return_rate
+    if success_rate <= 0:
+        return ""
+    shipping_term = pricing_rule.shipping_cost * (1 + pricing_rule.post_return_rate / success_rate)
+    denominator = 1 - pricing_rule.fee_rate - pricing_rule.profit_rate - (pricing_rule.pre_return_rate / success_rate) * pricing_rule.payment_fee
+    if denominator <= 0:
+        return ""
+    return str(math.floor((cost + shipping_term) / denominator) + 0.9)
 
-    - main_images / sku_images 存的是分号分隔的文件路径列表
-    - uploader 需要的 image_path 是主图所在的文件夹路径
-    - uploader 需要的 color_image_paths 是 SKU 图所在的文件夹路径
-    """
+
+def _build_item_dict(product: Product, pricing_rule=None, optimized_title: str = "") -> dict:
     main_images = product.main_images or ""
     sku_images = product.sku_images or ""
 
-    # 从第一张主图路径推导出文件夹
     image_folder = ""
     if main_images:
         first_path = main_images.split(";")[0].strip()
         if first_path and os.path.exists(first_path):
             image_folder = os.path.dirname(first_path)
 
-    # 从第一张 SKU 图路径推导出文件夹
     sku_folder = ""
     if sku_images:
         first_sku = sku_images.split(";")[0].strip()
         if first_sku and os.path.exists(first_sku):
             sku_folder = os.path.dirname(first_sku)
 
+    if pricing_rule:
+        try:
+            cost = float(product.price)
+        except (ValueError, TypeError):
+            cost = 0
+        sale_price = _compute_sale_price(cost, pricing_rule) or product.sale_price or product.price or ""
+    else:
+        sale_price = product.sale_price or product.price or ""
+
     return {
-        "title": product.title or "",
+        "title": optimized_title or product.sale_title or product.title or "",
         "price": product.price or "",
-        "sale_price": product.price or "",
+        "sale_price": sale_price,
         "image_path": image_folder,
         "color": product.color or "",
         "style": product.style or "",
@@ -88,20 +109,19 @@ def _build_item_dict(product) -> dict:
         "season": product.season or "",
         "sizes": product.height or "",
         "color_image_paths": sku_folder,
-        # 供跨机器时重新下载图片
         "source_url": product.url or "",
         "main_image_urls": product.main_images or "",
         "sku_image_urls": product.sku_images or "",
     }
 
 
-def _get_process_func(module_path: str):
+def _get_process_func(module_path: str):  # noqa: ANN202
     """动态导入 uploader 模块并返回 process_single_item 函数"""
     mod = importlib.import_module(module_path)
     return mod.process_single_item
 
 
-async def run_upload_batch(db, task):
+async def run_upload_batch(db: AsyncSession, task: Task) -> None:
     """执行上架任务：按平台分组，每个平台启动一次浏览器，逐条上架"""
     from jvlang.models import Product, TaskItem
 

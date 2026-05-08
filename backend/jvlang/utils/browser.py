@@ -3,6 +3,7 @@
 """
 
 import asyncio
+import sys
 from typing import Optional
 
 from playwright.async_api import async_playwright, Browser, BrowserContext, Page
@@ -50,6 +51,25 @@ DEFAULT_BROWSER_ARGS = [
     "--window-size=1920,1080",
 ]
 
+def _bring_browser_to_foreground(delay: float = 0.3):
+    """等待窗口出现后将浏览器窗口置前（Windows 专属）。"""
+    if sys.platform != "win32":
+        return
+    import time
+    import ctypes
+    time.sleep(delay)
+    try:
+        user32 = ctypes.windll.user32
+        user32.AllowSetForegroundWindow(-1)
+        hwnd = user32.FindWindowW("Chrome_WidgetWin_1", None)
+        if hwnd:
+            user32.ShowWindow(hwnd, 9)
+            user32.SetForegroundWindow(hwnd)
+            logger.info("浏览器窗口已置前")
+    except Exception as e:
+        logger.warning(f"置前窗口失败: {e}")
+
+
 DEFAULT_USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
     "AppleWebKit/537.36 (KHTML, like Gecko) "
@@ -72,6 +92,7 @@ async def launch_browser(
         args=args,
     )
     logger.info(f"浏览器已启动 (channel={channel})")
+    _bring_browser_to_foreground()
     return browser
 
 

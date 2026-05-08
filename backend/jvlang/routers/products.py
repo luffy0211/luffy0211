@@ -26,6 +26,8 @@ class ProductOut(BaseModel):
     id: int
     title: str
     price: str
+    sale_price: str
+    sale_title: str
     url: str
     style: str
     color: str

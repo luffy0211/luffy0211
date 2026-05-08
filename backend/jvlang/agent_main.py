@@ -694,12 +694,14 @@ async def rpc_after_sale_query(params: dict) -> dict:
     """抖店售后工作台 — 查询待商家收货的已发货订单，匹配关键字"""
     from playwright.async_api import async_playwright, TimeoutError as PlaywrightTimeoutError
     from utils.browser import launch_browser, create_context
-    from config import DOUDIAN_STATE_FILE, BROWSER_CHANNEL
+    from config import BROWSER_CHANNEL, get_state_file
 
     HOMEPAGE_URL = "https://fxg.jinritemai.com/ffa/mshop/homepage/index"
     KEYWORDS = params.get("keywords") or ["惠馨", "王圣召", "王亚威"]
+    account_name = params.get("account_name", "") or None
+    state_file = get_state_file("doudian", account_name)
 
-    if not os.path.exists(DOUDIAN_STATE_FILE):
+    if not os.path.exists(state_file):
         return {"ok": False, "error": "未登录抖店，请先登录", "matched": []}
 
     matched: list[dict] = []
@@ -707,7 +709,7 @@ async def rpc_after_sale_query(params: dict) -> dict:
     try:
         async with async_playwright() as p:
             browser = await launch_browser(p, channel=BROWSER_CHANNEL)
-            context = await create_context(browser, state_file=DOUDIAN_STATE_FILE, no_viewport=True)
+            context = await create_context(browser, state_file=state_file, no_viewport=True)
             page = await context.new_page()
 
             logger.info("[after-sale] 打开首页...")
@@ -721,6 +723,24 @@ async def rpc_after_sale_query(params: dict) -> dict:
             await after_sale.wait_for(state="visible", timeout=15000)
             await after_sale.click()
             await asyncio.sleep(3)
+
+            # 点击「退货待商家收货」筛选标签
+            logger.info("[after-sale] 点击退货待商家收货...")
+            target = page.locator(
+                'xpath=//div[contains(@class,"styles_item__dOkQ_")]//span[text()="退货待商家收货"]'
+            ).first
+            if await target.count() > 0 and await target.is_visible(timeout=3000):
+                await target.click()
+            else:
+                # 备用选择器
+                target = page.locator(
+                    'xpath=//span[contains(@class,"label-xMD7G9") and text()="退货待收货"]'
+                ).first
+                if await target.count() > 0 and await target.is_visible(timeout=3000):
+                    await target.click()
+                else:
+                    logger.warning("[after-sale] 未找到退货待商家收货标签，跳过筛选")
+            await asyncio.sleep(2)
 
             page_num = 1
             while True:
@@ -739,6 +759,29 @@ async def rpc_after_sale_query(params: dict) -> dict:
                         if await shipped.count() == 0:
                             continue
 
+                        # 检查倒计时是否 < 3 天，不满足则跳过
+                        deadline_el = row_div.locator(
+                            "xpath=ancestor::tr//span[contains(@class,'styles_normalDeadline__BdE9L')]"
+                        ).first
+                        deadline_ok = False
+                        if await deadline_el.count() > 0:
+                            deadline_text = (await deadline_el.text_content() or "").strip()
+                            # 提取数字：匹配 "X天" 或 "X天X小时" 或 "X小时"
+                            import re
+                            days_match = re.search(r'(\d+)\s*天', deadline_text)
+                            hours_match = re.search(r'(\d+)\s*小时', deadline_text)
+                            days = int(days_match.group(1)) if days_match else 0
+                            hours = int(hours_match.group(1)) if hours_match else 0
+                            if days < 3 or (days == 0 and hours > 0):
+                                deadline_ok = True
+                            logger.info(f"[after-sale] 第{i+1}条 剩余时间: {deadline_text} → {'符合' if deadline_ok else '超过3天跳过'}")
+                        else:
+                            logger.info(f"[after-sale] 第{i+1}条 未找到倒计时，默认放行")
+                            deadline_ok = True  # 找不到就不限制
+
+                        if not deadline_ok:
+                            continue
+
                         await shipped.first.click()
                         await asyncio.sleep(2)
 
@@ -755,7 +798,7 @@ async def rpc_after_sale_query(params: dict) -> dict:
                         hit_keywords = [kw for kw in KEYWORDS if kw in text]
                         refunded = False
                         if hit_keywords:
-                            # 任一关键字匹配 → 执行退款
+                            # 任一关键字匹配 + 3天内 → 执行退款
                             logger.info(f"[after-sale] 第{i+1}条 匹配: {' '.join(hit_keywords)}，执行退款...")
                             # 先关闭详情弹窗
                             try:
@@ -775,8 +818,20 @@ async def rpc_after_sale_query(params: dict) -> dict:
                                 if await refund_btn.count() > 0 and await refund_btn.is_visible(timeout=3000):
                                     await refund_btn.click()
                                     await asyncio.sleep(1)
-                                    refunded = True
-                                    logger.info(f"[after-sale] 第{i+1}条 已点击同意退款")
+                                    # 处理确认弹窗
+                                    try:
+                                        confirm_btn = page.locator(
+                                            "xpath=//div[contains(@class,'auxo-modal-confirm-btns')]//button[contains(@class,'auxo-btn-primary')]"
+                                        ).first
+                                        await confirm_btn.wait_for(state="visible", timeout=5000)
+                                        await confirm_btn.click()
+                                        await asyncio.sleep(1)
+                                        refunded = True
+                                        logger.info(f"[after-sale] 第{i+1}条 已确认退款")
+                                    except PlaywrightTimeoutError:
+                                        logger.warning(f"[after-sale] 第{i+1}条 未检测到退款确认弹窗")
+                                    except Exception:
+                                        pass
                             except Exception as e:
                                 logger.warning(f"[after-sale] 第{i+1}条 退款点击失败: {e}")
                             matched.append({

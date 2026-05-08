@@ -1,8 +1,14 @@
+from __future__ import annotations
+
 import asyncio
 import os
 import random
-from typing import Optional
+from typing import Optional, TYPE_CHECKING
 from jvlang.utils.logger import setup_logger
+
+if TYPE_CHECKING:
+    import aiohttp
+    from playwright.async_api import Page
 
 logger = setup_logger("image")
 
@@ -53,10 +59,10 @@ def fix_image_url(src: str, size_replace: Optional[tuple] = None) -> str:
 
 
 async def download_image(
-    session,
+    session: aiohttp.ClientSession,
     url: str,
     filepath: str,
-    headers: dict,
+    headers: dict[str, str],
     semaphore: asyncio.Semaphore,
     max_retries: int = 3,
     timeout: int = 15,
@@ -95,13 +101,13 @@ async def download_image(
 
 
 async def download_images_batch(
-    page,
+    page: Page,
     product_name: str,
     output_root: str,
-    selectors: dict,
-    headers: dict,
+    selectors: dict[str, str],
+    headers: dict[str, str],
     max_concurrent: int = 3,
-) -> dict:
+) -> dict[str, str]:
     import aiohttp
 
     safe_name = sanitize_filename(product_name)

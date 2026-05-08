@@ -42,7 +42,6 @@ export default function Dashboard() {
   ];
 
   const platformIcons: Record<string, typeof MessageCircle> = {
-    weixin: MessageCircle,
     shipinhao: MessageCircle,
     xhs: BookHeart,
     doudian: ShoppingBag,

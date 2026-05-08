@@ -20,7 +20,6 @@ VISION_MODEL = os.environ.get("VISION_MODEL", "")
 
 
 def _check_config():
-    _check_config()
     if not BASE_URL:
         raise RuntimeError("SILICONFLOW_BASE_URL 未设置 — 请在环境变量中配置 AI endpoint")
 
