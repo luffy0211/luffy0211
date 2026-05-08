@@ -119,23 +119,15 @@ export default function Accounts() {
     .filter((p) => category === "全部" || PLATFORM_CONFIG[p.code].category === category);
 
   return (
-    <div className="p-6 space-y-6">
-      <div className="flex justify-between items-center">
-        <div>
-          <h1 className="text-xl font-bold text-neutral-800">多平台账号管理</h1>
-          <p className="text-neutral-500 text-sm mt-1">管理各平台店铺授权登录状态</p>
-        </div>
-        <button
-          onClick={() => { loadPlatforms(); loadAccounts(); toast.success("已刷新"); }}
-          className="dd-button-soft text-xs gap-1.5"
-        >
-          <RefreshCw className="w-3.5 h-3.5" />
-          刷新所有状态
-        </button>
+    <div className="max-w-3xl mx-auto p-6 space-y-6">
+      <div className="text-center">
+        <h1 className="text-xl font-bold text-neutral-800">多平台账号管理</h1>
+        <p className="text-neutral-500 text-sm mt-1">管理各平台店铺授权登录状态</p>
       </div>
 
       {/* 分类标签 */}
-      <div className="flex gap-1 bg-neutral-100 rounded-xl p-1 w-fit">
+      <div className="flex justify-center">
+        <div className="flex gap-1 bg-neutral-100 rounded-xl p-1">
         {CATEGORIES.map((cat) => (
           <button
             key={cat}
@@ -149,6 +141,7 @@ export default function Accounts() {
             {cat}
           </button>
         ))}
+        </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
@@ -165,15 +158,15 @@ export default function Accounts() {
               className={`bg-white rounded-2xl border border-neutral-200 shadow-sm transition-all duration-300 hover:shadow-md h-fit ${isExpanded ? "ring-1 ring-indigo-200" : ""}`}
             >
               <div
-                className="p-5 cursor-pointer flex items-center justify-between select-none"
+                className="p-3 cursor-pointer flex items-center justify-between select-none"
                 onClick={() => toggleExpand(platform.code)}
               >
-                <div className="flex items-center gap-4">
-                  <div className={`w-11 h-11 ${cfg.color} rounded-xl flex items-center justify-center text-white shadow-lg ${cfg.shadow}`}>
-                    <Icon className="w-5 h-5" />
+                <div className="flex items-center gap-3">
+                  <div className={`w-8 h-8 ${cfg.color} rounded-lg flex items-center justify-center text-white shadow ${cfg.shadow}`}>
+                    <Icon className="w-4 h-4" />
                   </div>
                   <div>
-                    <h3 className="font-bold text-neutral-800">{cfg.name}</h3>
+                    <h3 className="font-bold text-sm text-neutral-800">{cfg.name}</h3>
                     <div className="flex items-center gap-2">
                       <span className="text-xs text-neutral-400">{accts.length} 个店铺</span>
                       {activeCount > 0 && (
@@ -197,6 +190,8 @@ export default function Accounts() {
                     >
                       退出
                     </button>
+                  ) : accts.length === 0 ? (
+                    <span className="text-xs text-neutral-400">请先添加店铺</span>
                   ) : (
                     <button
                       onClick={async (e) => {
@@ -216,9 +211,9 @@ export default function Accounts() {
               </div>
 
               <div
-                className={`overflow-hidden transition-all duration-300 ${isExpanded ? "max-h-[500px]" : "max-h-0"}`}
+                className={`overflow-y-auto transition-all duration-300 ${isExpanded ? "max-h-[240px]" : "max-h-0"}`}
               >
-                <div className="px-5 pb-5 space-y-2">
+                <div className="px-3 pb-3 space-y-1.5">
                   {accts.length > 0 && (
                     <p className="text-xs text-neutral-400">{accts.length} 个店铺，{activeCount} 个已登录</p>
                   )}
@@ -228,7 +223,7 @@ export default function Accounts() {
                     accts.map((acct) => (
                       <div
                         key={acct.id}
-                        className={`p-3 rounded-xl flex justify-between items-center border ${
+                        className={`p-2 rounded-lg flex justify-between items-center border text-sm ${
                           acct.login_active
                             ? "bg-green-50 border-green-100"
                             : "bg-neutral-50 border-transparent hover:border-neutral-200"
