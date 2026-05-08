@@ -65,16 +65,20 @@ export default function Accounts() {
   }, []);
 
   const loadAccounts = useCallback(async () => {
-    const results: Record<string, ShopAccount[]> = {};
-    for (const code of ["taobao", "doudian", "xhs", "xhs_note", "shipinhao", "qianniu", "3e3e"]) {
-      try {
-        const { data } = await getShopAccounts(code);
-        results[code] = data;
-      } catch {
-        results[code] = [];
-      }
-    }
-    setAccounts(results);
+    const codes = ["taobao", "doudian", "xhs", "xhs_note", "shipinhao", "qianniu", "3e3e"];
+    const settled = await Promise.all(
+      codes.map(async (code) => {
+        try {
+          const { data } = await getShopAccounts(code);
+          return { code, data };
+        } catch {
+          return { code, data: [] as ShopAccount[] };
+        }
+      })
+    );
+    const map: Record<string, ShopAccount[]> = {};
+    settled.forEach(({ code, data }) => { map[code] = data; });
+    setAccounts(map);
   }, []);
 
   useEffect(() => { loadPlatforms(); loadAccounts(); }, [loadPlatforms, loadAccounts]);
