@@ -32,9 +32,17 @@ const PLATFORM_CONFIG: Record<string, {
 
 const CATEGORIES = ["全部", "采集", "上架", "售后"];
 
+function readCache<T>(key: string, fallback: T): T {
+  if (typeof window === "undefined") return fallback;
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : fallback;
+  } catch { return fallback; }
+}
+
 export default function Accounts() {
-  const [platforms, setPlatforms] = useState<Platform[]>([]);
-  const [accounts, setAccounts] = useState<Record<string, ShopAccount[]>>({});
+  const [platforms, setPlatforms] = useState<Platform[]>(() => readCache("jvlang_platforms_cache", []));
+  const [accounts, setAccounts] = useState<Record<string, ShopAccount[]>>(() => readCache("jvlang_accounts_cache", {}));
   const [category, setCategory] = useState("全部");
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [acting, setActing] = useState<string | null>(null);
@@ -83,16 +91,8 @@ export default function Accounts() {
     localStorage.setItem("jvlang_accounts_cache", JSON.stringify(map));
   }, []);
 
-  // 首次加载：优先读缓存，瞬间展示，后台静默刷新
-  useEffect(() => {
-    const cachedP = localStorage.getItem("jvlang_platforms_cache");
-    const cachedA = localStorage.getItem("jvlang_accounts_cache");
-    if (cachedP) { try { setPlatforms(JSON.parse(cachedP)); } catch {} }
-    if (cachedA) { try { setAccounts(JSON.parse(cachedA)); } catch {} }
-    loadPlatforms();
-    loadAccounts();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  // 后台静默刷新数据（并行）
+  useEffect(() => { Promise.all([loadPlatforms(), loadAccounts()]); }, [loadPlatforms, loadAccounts]);
 
   const toggleExpand = (code: string) => {
     setExpanded((prev) => {
