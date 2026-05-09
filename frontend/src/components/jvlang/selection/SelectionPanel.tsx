@@ -12,7 +12,7 @@ export function SelectionPanel() {
 
   const load = useCallback(() => {
     getSelectionTasks({ page_size: 50 })
-      .then(r => setTasks(r.items))
+      .then(r => setTasks(r.data.items))
       .catch(() => toast.error("加载失败"))
       .finally(() => setLoading(false));
   }, []);

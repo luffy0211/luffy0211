@@ -399,7 +399,7 @@ export interface PricingRule {
 }
 
 export const getPricingRules = () =>
-  req<PricingRule[]>("GET", "/pricing").then(data => ({ data }));
+  req<PricingRule[]>("GET", "/pricing");
 
 export const savePricingRule = (body: {
   platform_code?: string | null;
@@ -409,7 +409,7 @@ export const savePricingRule = (body: {
   post_return_rate?: number;
   shipping_cost?: number;
   payment_fee?: number;
-}) => req<PricingRule>("POST", "/pricing", body).then(data => ({ data }));
+}) => req<PricingRule>("POST", "/pricing", body);
 
 export const applyPricing = (body: { product_ids: number[]; platform_code?: string | null }) =>
   req<{ message: string; updated: number }>("POST", "/pricing/apply", body);

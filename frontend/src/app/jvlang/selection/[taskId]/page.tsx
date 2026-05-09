@@ -13,7 +13,7 @@ export default function TaskDetailPage() {
 
   const load = useCallback(() => {
     getSelectionTask(Number(taskId))
-      .then(setTask)
+      .then(r => setTask(r.data))
       .catch(() => toast.error("加载失败"));
   }, [taskId]);
 
