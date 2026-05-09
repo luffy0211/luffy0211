@@ -348,29 +348,72 @@ export const getNoteStatus = (taskId: string) => req<NoteTaskStatus>("GET", `/no
 
 export const getNoteHistory = () => req<{ items: NoteHistoryItem[]; total: number }>("GET", "/notes/history");
 
-// ── Selection (AI 选品) ──
+// ── Selection (3e3e 选品) ──
 
 export interface SelectionTask {
   id: number;
-  platforms: string;
-  gender: string;
-  age_segment: string;
-  strategy: string;
+  user_id: number;
   status: string;
   error_msg: string;
   progress_pct: number;
-  candidates_raw_count: number;
-  candidates_after_dedup: number;
-  candidates_after_filter: number;
-  candidates_top_n: number;
-  llm_calls_count: number;
-  llm_total_cost_rmb: number;
+  result_json: string;
   started_at: string | null;
   finished_at: string | null;
   created_at: string;
 }
 
-export const jvlangFetchTasks = (params?: Record<string, unknown>) =>
-  req<{ total: number; items: SelectionTask[] }>("GET", `/selection/tasks${toQuery(params)}`);
+export const createSelectionTask = () =>
+  req<SelectionTask>("POST", "/selection/tasks");
 
-export const jvlangFetchTask = (id: number) => req<SelectionTask>("GET", `/selection/tasks/${id}`);
+export const getSelectionTasks = (params?: { page?: number; page_size?: number; status?: string }) => {
+  const sp = new URLSearchParams();
+  if (params?.page) sp.set("page", String(params.page));
+  if (params?.page_size) sp.set("page_size", String(params.page_size));
+  if (params?.status) sp.set("status", params.status);
+  const qs = sp.toString();
+  return req<{ total: number; items: SelectionTask[] }>("GET", `/selection/tasks${qs ? `?${qs}` : ""}`);
+};
+
+export const getSelectionTask = (id: number) =>
+  req<SelectionTask>("GET", `/selection/tasks/${id}`);
+
+export const deleteSelectionTask = (id: number) =>
+  req<{ message: string }>("DELETE", `/selection/tasks/${id}`);
+
+// ── Pricing ──
+
+export interface PricingRule {
+  id: number;
+  platform_code: string | null;
+  profit_rate: number;
+  fee_rate: number;
+  pre_return_rate: number;
+  post_return_rate: number;
+  shipping_cost: number;
+  payment_fee: number;
+  created_at: string;
+}
+
+export const getPricingRules = () =>
+  req<PricingRule[]>("GET", "/pricing");
+
+export const savePricingRule = (body: {
+  platform_code?: string | null;
+  profit_rate?: number;
+  fee_rate?: number;
+  pre_return_rate?: number;
+  post_return_rate?: number;
+  shipping_cost?: number;
+  payment_fee?: number;
+}) => req<PricingRule>("POST", "/pricing", body);
+
+export const applyPricing = (body: { product_ids: number[]; platform_code?: string | null }) =>
+  req<{ message: string; updated: number }>("POST", "/pricing/apply", body);
+
+// ── AI ──
+
+export const optimizeTitle = (body: { product_id: number; platform_code: string }) =>
+  req<{ product_id: number; original_title: string; optimized_title: string }>("POST", "/ai/optimize-title", body);
+
+export const applyTitle = (body: { product_id: number; optimized_title: string }) =>
+  req<{ message: string }>("POST", "/ai/apply-title", body);
