@@ -381,3 +381,45 @@ export const getSelectionTask = (id: number) =>
 
 export const deleteSelectionTask = (id: number) =>
   req<{ message: string }>("DELETE", `/selection/tasks/${id}`);
+
+// ═══════════════════════════════════════
+// Pricing
+// ═══════════════════════════════════════
+
+export interface PricingRule {
+  id: number;
+  platform_code: string | null;
+  profit_rate: number;
+  fee_rate: number;
+  pre_return_rate: number;
+  post_return_rate: number;
+  shipping_cost: number;
+  payment_fee: number;
+  created_at: string;
+}
+
+export const getPricingRules = () =>
+  req<PricingRule[]>("GET", "/pricing").then(data => ({ data }));
+
+export const savePricingRule = (body: {
+  platform_code?: string | null;
+  profit_rate?: number;
+  fee_rate?: number;
+  pre_return_rate?: number;
+  post_return_rate?: number;
+  shipping_cost?: number;
+  payment_fee?: number;
+}) => req<PricingRule>("POST", "/pricing", body).then(data => ({ data }));
+
+export const applyPricing = (body: { product_ids: number[]; platform_code?: string | null }) =>
+  req<{ message: string; updated: number }>("POST", "/pricing/apply", body);
+
+// ═══════════════════════════════════════
+// AI
+// ═══════════════════════════════════════
+
+export const optimizeTitle = (body: { product_id: number; platform_code: string }) =>
+  req<{ product_id: number; original_title: string; optimized_title: string }>("POST", "/ai/optimize-title", body);
+
+export const applyTitle = (body: { product_id: number; optimized_title: string }) =>
+  req<{ message: string }>("POST", "/ai/apply-title", body);
