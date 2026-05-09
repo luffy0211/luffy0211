@@ -1,13 +1,15 @@
 "use client";
 
-import { useState } from "react";
-import { CloudDownload, CloudUpload, Truck, FileText } from "lucide-react";
+import { useState, useEffect } from "react";
+import { CloudDownload, CloudUpload, Truck, FileText, Sparkles } from "lucide-react";
 import CrawlPanel from "./CrawlPanel";
 import UploadPanel from "./UploadPanel";
 import AfterSalesPanel from "./AfterSalesPanel";
 import Notes from "./Notes";
+import { SelectionPanel } from "@/components/jvlang/selection/SelectionPanel";
 
 const TABS = [
+  { key: "selection", label: "AI 选品", icon: Sparkles },
   { key: "crawl", label: "采集任务", icon: CloudDownload },
   { key: "upload", label: "上架任务", icon: CloudUpload },
   { key: "aftersales", label: "售后任务", icon: Truck },
@@ -16,6 +18,11 @@ const TABS = [
 
 export default function TasksPage() {
   const [activeTab, setActiveTab] = useState("crawl");
+
+  useEffect(() => {
+    const tab = new URLSearchParams(window.location.search).get("tab");
+    if (tab && TABS.some(t => t.key === tab)) setActiveTab(tab);
+  }, []);
 
   return (
     <div className="flex h-full">
@@ -38,11 +45,16 @@ export default function TasksPage() {
       </div>
 
       {/* 右侧内容区 */}
-      <div className="flex-1 overflow-y-auto px-5 py-3">
-        {activeTab === "crawl" && <CrawlPanel />}
-        {activeTab === "upload" && <UploadPanel />}
-        {activeTab === "aftersales" && <AfterSalesPanel />}
-        {activeTab === "publish" && <Notes />}
+      <div className="flex-1 overflow-hidden">
+        {activeTab === "selection" && <SelectionPanel />}
+        {activeTab !== "selection" && (
+          <div className="h-full overflow-y-auto px-5 py-3">
+            {activeTab === "crawl" && <CrawlPanel />}
+            {activeTab === "upload" && <UploadPanel />}
+            {activeTab === "aftersales" && <AfterSalesPanel />}
+            {activeTab === "publish" && <Notes />}
+          </div>
+        )}
       </div>
     </div>
   );

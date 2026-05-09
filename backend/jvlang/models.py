@@ -1,6 +1,6 @@
 from datetime import datetime
 from typing import Optional
-from sqlalchemy import String, Integer, Boolean, DateTime, Text, ForeignKey, UniqueConstraint
+from sqlalchemy import String, Integer, Boolean, DateTime, Text, Float, Date, ForeignKey, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from jvlang.database import Base
 
@@ -162,3 +162,181 @@ class User(Base):
     role: Mapped[str] = mapped_column(String(20), default="user")  # admin / user
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+
+
+# ══════════════════════════════════════════════════════════
+# Selection module — 童装 AI 选品 6 张新表
+# ══════════════════════════════════════════════════════════
+
+class SelectionTask(Base):
+    __tablename__ = "selection_tasks"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("jvlang_users.id"), index=True)
+    platforms: Mapped[str] = mapped_column(Text, default="[]")
+    gender: Mapped[str] = mapped_column(String(20), default="unisex")
+    age_segment: Mapped[str] = mapped_column(String(20), default="xiao")
+    strategy: Mapped[str] = mapped_column(String(20), default="blue_ocean")
+    status: Mapped[str] = mapped_column(String(20), default="pending")
+    error_msg: Mapped[str] = mapped_column(Text, default="")
+    progress_pct: Mapped[int] = mapped_column(Integer, default=0)
+    sources_attempted: Mapped[str] = mapped_column(Text, default="[]")
+    sources_succeeded: Mapped[str] = mapped_column(Text, default="[]")
+    sources_failed: Mapped[str] = mapped_column(Text, default="[]")
+    candidates_raw_count: Mapped[int] = mapped_column(Integer, default=0)
+    candidates_after_dedup: Mapped[int] = mapped_column(Integer, default=0)
+    candidates_after_filter: Mapped[int] = mapped_column(Integer, default=0)
+    candidates_top_n: Mapped[int] = mapped_column(Integer, default=0)
+    llm_calls_count: Mapped[int] = mapped_column(Integer, default=0)
+    llm_total_cost_rmb: Mapped[float] = mapped_column(Float, default=0.0)
+    started_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    finished_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+
+
+class SelectionCandidate(Base):
+    __tablename__ = "selection_candidates"
+    __table_args__ = (
+        UniqueConstraint("task_id", "source", "source_item_id"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    task_id: Mapped[int] = mapped_column(ForeignKey("selection_tasks.id"), index=True)
+    source: Mapped[str] = mapped_column(String(20), default="")
+    source_item_id: Mapped[str] = mapped_column(String(100), default="")
+    source_url: Mapped[str] = mapped_column(String(2000), default="")
+    source_shop_id: Mapped[str] = mapped_column(String(100), default="")
+    title: Mapped[str] = mapped_column(String(500), default="")
+    main_image_url: Mapped[str] = mapped_column(String(2000), default="")
+    main_image_oss: Mapped[str] = mapped_column(String(2000), default="")
+    sku_image_urls: Mapped[str] = mapped_column(Text, default="[]")
+    detail_image_urls: Mapped[str] = mapped_column(Text, default="[]")
+    cost_price: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    sale_price: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    estimated_price: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    price_currency: Mapped[str] = mapped_column(String(10), default="CNY")
+    season: Mapped[str] = mapped_column(String(20), default="")
+    age_range: Mapped[str] = mapped_column(String(20), default="")
+    gender: Mapped[str] = mapped_column(String(20), default="")
+    style: Mapped[str] = mapped_column(String(100), default="")
+    material: Mapped[str] = mapped_column(String(200), default="")
+    safety_class: Mapped[str] = mapped_column(String(10), default="")
+    safety_label: Mapped[bool] = mapped_column(Boolean, default=False)
+    shop_name: Mapped[str] = mapped_column(String(200), default="")
+    shop_age_years: Mapped[int] = mapped_column(Integer, default=0)
+    shop_fans: Mapped[int] = mapped_column(Integer, default=0)
+    is_factory: Mapped[bool] = mapped_column(Boolean, default=False)
+    industry_belt: Mapped[str] = mapped_column(String(100), default="")
+    region: Mapped[str] = mapped_column(String(100), default="")
+    sales_30d: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    sales_7d: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    review_count: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    rating_avg: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    associated_creators: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    associated_videos: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    keyword_search_index: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    online_products: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    listing_date: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    raw_payload: Mapped[str] = mapped_column(Text, default="{}")
+    image_phash: Mapped[str] = mapped_column(String(32), default="")
+    title_normalized: Mapped[str] = mapped_column(String(500), default="")
+    crawled_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+
+
+class SelectionScore(Base):
+    __tablename__ = "selection_scores"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    task_id: Mapped[int] = mapped_column(ForeignKey("selection_tasks.id"), index=True)
+    candidate_id: Mapped[int] = mapped_column(ForeignKey("selection_candidates.id"), index=True)
+    strategy: Mapped[str] = mapped_column(String(20), default="")
+    total_score: Mapped[float] = mapped_column(Float, default=0.0)
+    rule_score: Mapped[float] = mapped_column(Float, default=0.0)
+    ai_adjustment: Mapped[int] = mapped_column(Integer, default=0)
+    rank: Mapped[int] = mapped_column(Integer, default=0)
+    verdict: Mapped[str] = mapped_column(String(20), default="")
+    trend_momentum: Mapped[float] = mapped_column(Float, default=0.0)
+    blue_ocean: Mapped[float] = mapped_column(Float, default=0.0)
+    season_fit: Mapped[float] = mapped_column(Float, default=0.0)
+    profit_potential: Mapped[float] = mapped_column(Float, default=0.0)
+    compliance_safety: Mapped[float] = mapped_column(Float, default=0.0)
+    audience_match: Mapped[float] = mapped_column(Float, default=0.0)
+    return_risk: Mapped[float] = mapped_column(Float, default=0.0)
+    supply_stability: Mapped[float] = mapped_column(Float, default=0.0)
+    rejection_flags: Mapped[str] = mapped_column(Text, default="[]")
+    dimension_details: Mapped[str] = mapped_column(Text, default="{}")
+    profit_breakdown: Mapped[str] = mapped_column(Text, default="{}")
+    trend_chart_data: Mapped[str] = mapped_column(Text, default="[]")
+    ai_reasoning: Mapped[str] = mapped_column(Text, default="")
+    ai_key_strengths: Mapped[str] = mapped_column(Text, default="[]")
+    ai_key_warnings: Mapped[str] = mapped_column(Text, default="[]")
+    scorer_model: Mapped[str] = mapped_column(String(50), default="")
+    verifier_model: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
+    scorer_version: Mapped[str] = mapped_column(String(20), default="v1.0")
+    scored_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+
+
+class SelectionTrend(Base):
+    __tablename__ = "selection_trends"
+    __table_args__ = (
+        UniqueConstraint("source", "source_item_id", "snapshot_date"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    source: Mapped[str] = mapped_column(String(20), default="")
+    source_item_id: Mapped[str] = mapped_column(String(100), default="")
+    snapshot_date: Mapped[datetime] = mapped_column(Date)
+    sales_30d: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    sales_7d: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    sales_1d: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    creators_count: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    videos_count: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    keyword_index: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    online_products: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    review_count: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    rating_avg: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    raw_payload: Mapped[str] = mapped_column(Text, default="{}")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+
+
+class SelectionPick(Base):
+    __tablename__ = "selection_picks"
+    __table_args__ = (
+        UniqueConstraint("user_id", "candidate_id"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("jvlang_users.id"), index=True)
+    task_id: Mapped[int] = mapped_column(ForeignKey("selection_tasks.id"))
+    candidate_id: Mapped[int] = mapped_column(ForeignKey("selection_candidates.id"))
+    score_id: Mapped[Optional[int]] = mapped_column(ForeignKey("selection_scores.id"), nullable=True)
+    status: Mapped[str] = mapped_column(String(30), default="picked")
+    product_id: Mapped[Optional[int]] = mapped_column(ForeignKey("products.id"), nullable=True)
+    pick_note: Mapped[str] = mapped_column(String(500), default="")
+    needs_detail_fetch: Mapped[bool] = mapped_column(Boolean, default=False)
+    detail_fetched_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    picked_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+    listing_triggered_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    archived_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+
+
+class ChildwearTaxonomy(Base):
+    __tablename__ = "childwear_taxonomy"
+    __table_args__ = (
+        UniqueConstraint("category", "season", "age_range"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    category: Mapped[str] = mapped_column(String(100), default="")
+    season: Mapped[str] = mapped_column(String(20), default="")
+    age_range: Mapped[str] = mapped_column(String(20), default="")
+    peak_start_week: Mapped[int] = mapped_column(Integer)
+    peak_end_week: Mapped[int] = mapped_column(Integer)
+    end_window_weeks: Mapped[int] = mapped_column(Integer, default=4)
+    base_return_rate: Mapped[float] = mapped_column(Float, default=0.15)
+    required_safety_class: Mapped[str] = mapped_column(String(10), default="B")
+    typical_cost_low: Mapped[float] = mapped_column(Float, default=0.0)
+    typical_cost_high: Mapped[float] = mapped_column(Float, default=0.0)
+    typical_sale_low: Mapped[float] = mapped_column(Float, default=0.0)
+    typical_sale_high: Mapped[float] = mapped_column(Float, default=0.0)
+    notes: Mapped[str] = mapped_column(Text, default="")

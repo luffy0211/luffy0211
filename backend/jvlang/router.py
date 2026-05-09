@@ -1,6 +1,6 @@
 """Jvlang 商品分发模块 — 统一路由入口，挂载到 /api/jvlang"""
 from fastapi import APIRouter
-from jvlang.routers import agent, ai, auth, dashboard, devices, notes, platforms, pricing, products, shop_accounts, tasks, users
+from jvlang.routers import agent, ai, auth, dashboard, devices, notes, platforms, pricing, products, selection, shop_accounts, tasks, users
 
 router = APIRouter(prefix="/jvlang")
 
@@ -17,3 +17,4 @@ router.include_router(notes.router, prefix="/notes", tags=["jvlang-notes"])
 router.include_router(shop_accounts.router, prefix="/shop-accounts", tags=["jvlang-shop-accounts"])
 router.include_router(pricing.router, prefix="/pricing", tags=["jvlang-pricing"])
 router.include_router(ai.router, prefix="/ai", tags=["jvlang-ai"])
+router.include_router(selection.router, prefix="/selection", tags=["jvlang-selection"])

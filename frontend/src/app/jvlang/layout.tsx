@@ -3,15 +3,15 @@
 import { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { LayoutDashboard, ListTodo, Download, Users, LogOut, Monitor, Key } from "lucide-react";
-import { API_BASE, AGENT_DOWNLOAD_URL, jvlangMe, jvlangRefresh, setToken, clearToken, type UserInfo } from "@/lib/jvlang-api";
+import { LayoutDashboard, Download, Users, LogOut, Monitor, Key, LayoutGrid } from "lucide-react";
+import { AGENT_DOWNLOAD_URL, jvlangMe, jvlangRefresh, setToken, clearToken, type UserInfo } from "@/lib/jvlang-api";
 import { LoginForm } from "@/components/jvlang/LoginForm";
 
 const jvlangNavs = [
-  { href: "/jvlang", label: "任务管理", icon: ListTodo },
   { href: "/jvlang/dashboard", label: "仪表盘", icon: LayoutDashboard },
   { href: "/jvlang/accounts", label: "账号管理", icon: Key },
 ];
+
 
 export default function JvlangLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -83,78 +83,47 @@ export default function JvlangLayout({ children }: { children: React.ReactNode }
   return (
     <div className="h-full flex flex-col overflow-hidden">
       <div className="shrink-0 border-b border-[rgba(199,210,254,0.5)] bg-white/70 backdrop-blur-sm px-5 flex items-center gap-1 h-[52px]">
-        {jvlangNavs.map(({ href, label, icon: Icon }) => {
-          const active = pathname === href;
-          return (
-            <Link
-              key={href}
-              href={href}
-              className={`flex items-center gap-2 h-8 rounded-xl px-3 text-sm font-bold transition-colors ${
-                active
-                  ? "dd-nav-button-active"
-                  : "text-neutral-500 hover:bg-[rgba(65,88,208,0.06)]"
-              }`}
-            >
-              <Icon className="w-4 h-4 shrink-0" />
-              {label}
-            </Link>
-          );
-        })}
         <Link
-          href="/jvlang/platforms"
-          className={`flex items-center gap-2 h-8 rounded-xl px-3 text-sm font-bold transition-colors ${
-            pathname === "/jvlang/platforms"
-              ? "dd-nav-button-active"
-              : "text-neutral-500 hover:bg-[rgba(65,88,208,0.06)]"
+          href="/jvlang"
+          className={`flex items-center gap-1.5 h-8 rounded-xl px-3 text-sm font-bold transition-colors ${
+            pathname === "/jvlang" ? "dd-nav-button-active" : "text-neutral-500 hover:bg-[rgba(65,88,208,0.06)]"
           }`}
         >
+          <LayoutGrid className="w-4 h-4 shrink-0" />
+          工作台
+        </Link>
+        {jvlangNavs.map(({ href, label, icon: Icon }) => (
+          <Link key={href} href={href} className={`flex items-center gap-2 h-8 rounded-xl px-3 text-sm font-bold transition-colors ${pathname === href ? "dd-nav-button-active" : "text-neutral-500 hover:bg-[rgba(65,88,208,0.06)]"}`}>
+            <Icon className="w-4 h-4 shrink-0" />
+            {label}
+          </Link>
+        ))}
+        <Link href="/jvlang/platforms" className={`flex items-center gap-2 h-8 rounded-xl px-3 text-sm font-bold transition-colors ${pathname === "/jvlang/platforms" ? "dd-nav-button-active" : "text-neutral-500 hover:bg-[rgba(65,88,208,0.06)]"}`}>
           <Monitor className="w-4 h-4 shrink-0" />
           设备管理
         </Link>
         {user.role === "admin" && (
-          <Link
-            href="/jvlang/users"
-            className={`flex items-center gap-2 h-8 rounded-xl px-3 text-sm font-bold transition-colors ${
-              pathname === "/jvlang/users"
-                ? "dd-nav-button-active"
-                : "text-neutral-500 hover:bg-[rgba(65,88,208,0.06)]"
-            }`}
-          >
+          <Link href="/jvlang/users" className={`flex items-center gap-2 h-8 rounded-xl px-3 text-sm font-bold transition-colors ${pathname === "/jvlang/users" ? "dd-nav-button-active" : "text-neutral-500 hover:bg-[rgba(65,88,208,0.06)]"}`}>
             <Users className="w-4 h-4 shrink-0" />
             用户管理
           </Link>
         )}
-
         <div className="ml-auto flex items-center gap-2 text-xs text-neutral-500">
           <span className="font-medium text-neutral-600">{user.username}</span>
-          <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${
-            user.role === "admin"
-              ? "bg-[rgba(200,80,192,0.12)] text-[#c850c0]"
-              : "bg-[rgba(65,88,208,0.1)] text-[#4158d0]"
-          }`}>
+          <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${user.role === "admin" ? "bg-[rgba(200,80,192,0.12)] text-[#c850c0]" : "bg-[rgba(65,88,208,0.1)] text-[#4158d0]"}`}>
             {user.role === "admin" ? "管理员" : "用户"}
           </span>
-          <button
-            onClick={handleLogout}
-            className="inline-flex items-center gap-1 px-1.5 py-1 rounded text-neutral-400 hover:text-red-500 hover:bg-red-50 transition"
-          >
+          <button onClick={handleLogout} className="inline-flex items-center gap-1 px-1.5 py-1 rounded text-neutral-400 hover:text-red-500 hover:bg-red-50 transition">
             <LogOut className="w-3 h-3" />
           </button>
-
           <span className="mx-1 text-neutral-300">|</span>
-          <a
-            href={AGENT_DOWNLOAD_URL}
-            download
-            className="flex items-center gap-1 h-7 rounded-xl px-2 text-xs font-bold text-[#4158d0] hover:bg-[rgba(65,88,208,0.08)] transition-colors"
-          >
+          <a href={AGENT_DOWNLOAD_URL} download className="flex items-center gap-1 h-7 rounded-xl px-2 text-xs font-bold text-[#4158d0] hover:bg-[rgba(65,88,208,0.08)] transition-colors">
             <Download className="w-3.5 h-3.5 shrink-0" />
             下载代理
           </a>
         </div>
       </div>
-      <div className="flex-1 overflow-hidden">
-        {children}
-      </div>
+      <div className="flex-1 overflow-hidden">{children}</div>
     </div>
   );
 }

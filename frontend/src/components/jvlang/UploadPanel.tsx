@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { Check, ChevronDown, Loader2, X, XCircle, Trash2 } from "lucide-react";
 import { getTasks, cancelTask, batchDeleteTasks, type Task } from "@/lib/jvlang-api";
 import { toast } from "sonner";
@@ -106,8 +106,8 @@ export default function UploadPanel() {
                 const totalCount = (task.items || []).length;
                 const pct = totalCount > 0 ? Math.round((successCount / totalCount) * 100) : 0;
                 return (
-                  <>
-                    <tr key={task.id} className="hover:bg-neutral-50">
+                  <React.Fragment key={task.id}>
+                    <tr className="hover:bg-neutral-50">
                       <td className="px-3 py-2">
                         <input type="checkbox" checked={selected.has(task.id)} onChange={() => toggleSelect(task.id)} className="w-4 h-4 rounded border-gray-300 text-blue-600 cursor-pointer" />
                       </td>
@@ -147,7 +147,7 @@ export default function UploadPanel() {
                           ))}
                       </td></tr>
                     )}
-                  </>
+                  </React.Fragment>
                 );
               })}
             </tbody>

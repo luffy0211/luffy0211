@@ -4,6 +4,470 @@
 > 最新在顶部。用于下次启动时快速知道"上次做到哪"。
 
 
+## 2026-05-09 02:54
+
+**最后一条 commit**: 135c92c fix: accounts 缓存读取提前到 useState 初始化，消除首帧空白 (7 hours ago)
+
+**本次会话改动的文件**:
+  - docs/ai-xuanping.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+  ?? docs/ai-xuanping.md
+  ?? "docs/\346\210\230\347\225\245\350\223\235\345\233\276.md"
+```
+
+---
+
+## 2026-05-09 02:09
+
+**最后一条 commit**: 135c92c fix: accounts 缓存读取提前到 useState 初始化，消除首帧空白 (7 hours ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+  ?? "docs/\346\210\230\347\225\245\350\223\235\345\233\276.md"
+```
+
+---
+
+## 2026-05-09 02:04
+
+**最后一条 commit**: 135c92c fix: accounts 缓存读取提前到 useState 初始化，消除首帧空白 (7 hours ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+  ?? "docs/\346\210\230\347\225\245\350\223\235\345\233\276.md"
+```
+
+---
+
+## 2026-05-09 01:56
+
+**最后一条 commit**: 135c92c fix: accounts 缓存读取提前到 useState 初始化，消除首帧空白 (7 hours ago)
+
+**未提交改动**:
+```
+   M JOURNAL.md
+  ?? "docs/\346\210\230\347\225\245\350\223\235\345\233\276.md"
+```
+
+---
+
+## 2026-05-09 01:35
+
+**最后一条 commit**: 135c92c fix: accounts 缓存读取提前到 useState 初始化，消除首帧空白 (6 hours ago)
+
+**未提交改动**:
+```
+   M JOURNAL.md
+  ?? "docs/\346\210\230\347\225\245\350\223\235\345\233\276.md"
+```
+
+---
+
+## 2026-05-09 01:24
+
+**最后一条 commit**: 135c92c fix: accounts 缓存读取提前到 useState 初始化，消除首帧空白 (6 hours ago)
+
+**未提交改动**:
+```
+   M JOURNAL.md
+  ?? "docs/\346\210\230\347\225\245\350\223\235\345\233\276.md"
+```
+
+---
+
+## 2026-05-09 01:09
+
+**最后一条 commit**: 135c92c fix: accounts 缓存读取提前到 useState 初始化，消除首帧空白 (6 hours ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+  ?? "docs/\346\210\230\347\225\245\350\223\235\345\233\276.md"
+```
+
+---
+
+## 2026-05-09 01:05
+
+**最后一条 commit**: 135c92c fix: accounts 缓存读取提前到 useState 初始化，消除首帧空白 (6 hours ago)
+
+**未提交改动**:
+```
+   M JOURNAL.md
+  ?? "docs/\346\210\230\347\225\245\350\223\235\345\233\276.md"
+```
+
+---
+
+## 2026-05-09 00:35
+
+**最后一条 commit**: 135c92c fix: accounts 缓存读取提前到 useState 初始化，消除首帧空白 (5 hours ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+  ?? "docs/\346\210\230\347\225\245\350\223\235\345\233\276.md"
+```
+
+---
+
+## 2026-05-09 00:32
+
+**最后一条 commit**: 135c92c fix: accounts 缓存读取提前到 useState 初始化，消除首帧空白 (5 hours ago)
+
+**未提交改动**:
+```
+   M JOURNAL.md
+  ?? "docs/\346\210\230\347\225\245\350\223\235\345\233\276.md"
+```
+
+---
+
+## 2026-05-08 23:35
+
+**最后一条 commit**: 135c92c fix: accounts 缓存读取提前到 useState 初始化，消除首帧空白 (4 hours ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+  ?? "docs/\346\210\230\347\225\245\350\223\235\345\233\276.md"
+```
+
+---
+
+## 2026-05-08 23:31
+
+**最后一条 commit**: 135c92c fix: accounts 缓存读取提前到 useState 初始化，消除首帧空白 (4 hours ago)
+
+**未提交改动**:
+```
+   M JOURNAL.md
+  ?? "docs/\346\210\230\347\225\245\350\223\235\345\233\276.md"
+```
+
+---
+
+## 2026-05-08 23:17
+
+**最后一条 commit**: 135c92c fix: accounts 缓存读取提前到 useState 初始化，消除首帧空白 (4 hours ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+  ?? "docs/\346\210\230\347\225\245\350\223\235\345\233\276.md"
+```
+
+---
+
+## 2026-05-08 23:12
+
+**最后一条 commit**: 135c92c fix: accounts 缓存读取提前到 useState 初始化，消除首帧空白 (4 hours ago)
+
+**未提交改动**:
+```
+   M JOURNAL.md
+  ?? "docs/\346\210\230\347\225\245\350\223\235\345\233\276.md"
+```
+
+---
+
+## 2026-05-08 21:19
+
+**最后一条 commit**: 135c92c fix: accounts 缓存读取提前到 useState 初始化，消除首帧空白 (2 hours ago)
+
+**未提交改动**:
+```
+   M JOURNAL.md
+  ?? "docs/\346\210\230\347\225\245\350\223\235\345\233\276.md"
+```
+
+---
+
+## 2026-05-08 21:07
+
+**最后一条 commit**: 135c92c fix: accounts 缓存读取提前到 useState 初始化，消除首帧空白 (2 hours ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+  ?? "docs/\346\210\230\347\225\245\350\223\235\345\233\276.md"
+```
+
+---
+
+## 2026-05-08 21:01
+
+**最后一条 commit**: 135c92c fix: accounts 缓存读取提前到 useState 初始化，消除首帧空白 (2 hours ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+  ?? "docs/\346\210\230\347\225\245\350\223\235\345\233\276.md"
+```
+
+---
+
+## 2026-05-08 20:53
+
+**最后一条 commit**: 135c92c fix: accounts 缓存读取提前到 useState 初始化，消除首帧空白 (89 minutes ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+  ?? "docs/\346\210\230\347\225\245\350\223\235\345\233\276.md"
+```
+
+---
+
+## 2026-05-08 20:46
+
+**最后一条 commit**: 135c92c fix: accounts 缓存读取提前到 useState 初始化，消除首帧空白 (81 minutes ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+  ?? "docs/\346\210\230\347\225\245\350\223\235\345\233\276.md"
+```
+
+---
+
+## 2026-05-08 20:41
+
+**最后一条 commit**: 135c92c fix: accounts 缓存读取提前到 useState 初始化，消除首帧空白 (76 minutes ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+  ?? "docs/\346\210\230\347\225\245\350\223\235\345\233\276.md"
+```
+
+---
+
+## 2026-05-08 20:36
+
+**最后一条 commit**: 135c92c fix: accounts 缓存读取提前到 useState 初始化，消除首帧空白 (71 minutes ago)
+
+**未提交改动**:
+```
+   M JOURNAL.md
+  ?? "docs/\346\210\230\347\225\245\350\223\235\345\233\276.md"
+```
+
+---
+
+## 2026-05-08 19:54
+
+**最后一条 commit**: 135c92c fix: accounts 缓存读取提前到 useState 初始化，消除首帧空白 (29 minutes ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+  ?? "docs/\346\210\230\347\225\245\350\223\235\345\233\276.md"
+```
+
+---
+
+## 2026-05-08 19:46
+
+**最后一条 commit**: 135c92c fix: accounts 缓存读取提前到 useState 初始化，消除首帧空白 (21 minutes ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+  ?? "docs/\346\210\230\347\225\245\350\223\235\345\233\276.md"
+```
+
+---
+
+## 2026-05-08 19:41
+
+**最后一条 commit**: 135c92c fix: accounts 缓存读取提前到 useState 初始化，消除首帧空白 (16 minutes ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+  ?? "docs/\346\210\230\347\225\245\350\223\235\345\233\276.md"
+```
+
+---
+
+## 2026-05-08 19:37
+
+**最后一条 commit**: 135c92c fix: accounts 缓存读取提前到 useState 初始化，消除首帧空白 (12 minutes ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+  ?? "docs/\346\210\230\347\225\245\350\223\235\345\233\276.md"
+```
+
+---
+
+## 2026-05-08 19:34
+
+**最后一条 commit**: 135c92c fix: accounts 缓存读取提前到 useState 初始化，消除首帧空白 (9 minutes ago)
+
+**本次会话改动的文件**:
+  - frontend/src/components/jvlang/Accounts.tsx
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+  ?? "docs/\346\210\230\347\225\245\350\223\235\345\233\276.md"
+```
+
+---
+
+## 2026-05-08 19:31
+
+**最后一条 commit**: 135c92c fix: accounts 缓存读取提前到 useState 初始化，消除首帧空白 (6 minutes ago)
+
+**本次会话改动的文件**:
+  - frontend/src/components/jvlang/Accounts.tsx
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+  ?? "docs/\346\210\230\347\225\245\350\223\235\345\233\276.md"
+```
+
+---
+
+## 2026-05-08 19:25
+
+**最后一条 commit**: 135c92c fix: accounts 缓存读取提前到 useState 初始化，消除首帧空白 (27 seconds ago)
+
+**本次会话改动的文件**:
+  - frontend/src/components/jvlang/Accounts.tsx
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+  ?? "docs/\346\210\230\347\225\245\350\223\235\345\233\276.md"
+```
+
+---
+
+## 2026-05-08 19:23
+
+**最后一条 commit**: a38f00c perf: accounts 页面加 localStorage 缓存，二次访问数据秒显 (28 seconds ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/routers/tasks.py
+  - backend/jvlang/services/task_executor.py
+  - frontend/src/components/jvlang/Accounts.tsx
+  - frontend/src/components/jvlang/AfterSalesPanel.tsx
+  - frontend/src/components/jvlang/Platforms.tsx
+  - frontend/src/components/jvlang/Products.tsx
+  - frontend/src/components/jvlang/UploadPanel.tsx
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+  ?? "docs/\346\210\230\347\225\245\350\223\235\345\233\276.md"
+```
+
+---
+
+## 2026-05-08 19:20
+
+**最后一条 commit**: 5f25028 fix: accounts 页面 API 调用串行改并行，消除 2 秒白屏 (50 seconds ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/routers/tasks.py
+  - backend/jvlang/services/task_executor.py
+  - frontend/src/components/jvlang/Accounts.tsx
+  - frontend/src/components/jvlang/AfterSalesPanel.tsx
+  - frontend/src/components/jvlang/Platforms.tsx
+  - frontend/src/components/jvlang/Products.tsx
+  - frontend/src/components/jvlang/UploadPanel.tsx
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+  ?? "docs/\346\210\230\347\225\245\350\223\235\345\233\276.md"
+```
+
+---
+
+## 2026-05-08 19:17
+
+**最后一条 commit**: 7e60777 refactor: 前端模块化重构 — 抽取共享 hooks/组件/弹窗 (3 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/agent_main.py
+  - backend/jvlang/ai/api_client.py
+  - backend/jvlang/ai/image_utils.py
+  - backend/jvlang/ai/title_optimizer.py
+  - backend/jvlang/database.py
+  - backend/jvlang/login/shipinhao_login.py
+  - backend/jvlang/models.py
+  - backend/jvlang/router.py
+  - backend/jvlang/routers/ai.py
+  - backend/jvlang/routers/pricing.py
+
+**未提交改动**:
+```
+  ?? "docs/\346\210\230\347\225\245\350\223\235\345\233\276.md"
+```
+
+---
+
 ## 2026-05-07 16:48
 
 **最后一条 commit**: cea91e4 fix: title display in frontend + bump v1.0.7 (2 hours ago)
@@ -2534,467 +2998,3 @@
   - JOURNAL.md
 
 **未提交改动**:
-```
-   M JOURNAL.md
-```
-
----
-
-## 2026-05-02 13:21
-
-**最后一条 commit**: 8dcc8c8 security audit + agent-distributed note publishing (12 minutes ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/routers/auth.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M backend/jvlang/routers/auth.py
-```
-
----
-
-## 2026-05-02 13:15
-
-**最后一条 commit**: 8dcc8c8 security audit + agent-distributed note publishing (5 minutes ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
----
-
-## 2026-04-30 21:05
-
-**最后一条 commit**: 2dd270b docs: rewrite README with full project overview (6 seconds ago)
-
-**本次会话改动的文件**:
-  - frontend/package-lock.json
-  - frontend/src/components/jvlang/Tasks.tsx
-  - JOURNAL.md
-  - README.md
-
----
-
-## 2026-04-30 21:03
-
-**最后一条 commit**: 0f24899 chore: sync JOURNAL.md (10 minutes ago)
-
-**本次会话改动的文件**:
-  - README.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M README.md
-```
-
----
-
-## 2026-04-30 20:53
-
-**最后一条 commit**: 0f24899 chore: sync JOURNAL.md (10 seconds ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
----
-
-## 2026-04-30 20:52
-
-**最后一条 commit**: c5b79d6 migrate: switch remote to playwright- repo (10 minutes ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-```
-
----
-
-## 2026-04-30 20:51
-
-**最后一条 commit**: c5b79d6 migrate: switch remote to playwright- repo (9 minutes ago)
-
----
-
-## 2026-04-30 20:40
-
-**最后一条 commit**: 3116100 docs: COLLAB 增加避免冲突三招 — 分目录、开分支、高频提交 (49 minutes ago)
-
-**本次会话改动的文件**:
-  - .claude/settings.local.json
-  - AGENTS.md
-  - frontend/next-env.d.ts
-  - JOURNAL.md
-  - skills/ecom-debug/SKILL.md
-  - skills/ecom-deploy/SKILL.md
-  - skills/ecom-status/SKILL.md
-  - skills/ecom-tunnel/SKILL.md
-
-**未提交改动**:
-```
-   M AGENTS.md
-   M JOURNAL.md
-  ?? .playwright-mcp/
-  ?? skills/
-```
-
----
-
-## 2026-04-30 20:36
-
-**最后一条 commit**: 3116100 docs: COLLAB 增加避免冲突三招 — 分目录、开分支、高频提交 (46 minutes ago)
-
-**本次会话改动的文件**:
-  - .claude/settings.local.json
-  - AGENTS.md
-  - frontend/next-env.d.ts
-  - JOURNAL.md
-  - skills/ecom-debug/SKILL.md
-  - skills/ecom-deploy/SKILL.md
-  - skills/ecom-status/SKILL.md
-  - skills/ecom-tunnel/SKILL.md
-
-**未提交改动**:
-```
-   M AGENTS.md
-   M JOURNAL.md
-  ?? skills/
-```
-
----
-
-## 2026-04-30 20:26
-
-**最后一条 commit**: 3116100 docs: COLLAB 增加避免冲突三招 — 分目录、开分支、高频提交 (36 minutes ago)
-
-**未提交改动**:
-```
-   M JOURNAL.md
-```
-
----
-
-## 2026-04-30 20:01
-
-**最后一条 commit**: 3116100 docs: COLLAB 增加避免冲突三招 — 分目录、开分支、高频提交 (11 minutes ago)
-
-**未提交改动**:
-```
-   M JOURNAL.md
-```
-
----
-
-## 2026-04-30 19:50
-
-**最后一条 commit**: 3116100 docs: COLLAB 增加避免冲突三招 — 分目录、开分支、高频提交 (8 seconds ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/router.py
-  - COLLAB.md
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-```
-
----
-
-## 2026-04-30 19:49
-
-**最后一条 commit**: d44fb2e docs: COLLAB 补充真实冲突示例和解决步骤 (12 seconds ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/router.py
-  - COLLAB.md
-  - JOURNAL.md
-
----
-
-## 2026-04-30 18:52
-
-**最后一条 commit**: e4a9af0 fix(lifecycle): mark zombie video tasks on startup, graceful service cleanup on shutdown (2 days ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/agent_main.py
-  - backend/jvlang/agent_registry.py
-  - backend/jvlang/config.py
-  - backend/jvlang/main.py
-  - backend/jvlang/routers/tasks.py
-  - backend/jvlang/services/task_executor.py
-  - backend/jvlang/start.py
-  - backend/jvlang/sync_token.py
-  - backend/jvlang/taobaoasyncio.py
-  - backend/jvlang/txt1.py
-
-**未提交改动**:
-```
-  D  .env.example
-  D  .gitignore
-   M CLAUDE.md
-  MM JOURNAL.md
-  D  PROJECT_OVERVIEW.md
-  D  README.md
-  D  backend/Dockerfile
-  D  backend/admin_panel.py
-```
-
----
-
-## 2026-04-30 18:45
-
-**最后一条 commit**: e4a9af0 fix(lifecycle): mark zombie video tasks on startup, graceful service cleanup on shutdown (2 days ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-  D  .env.example
-  D  .gitignore
-   M CLAUDE.md
-  MM JOURNAL.md
-  D  PROJECT_OVERVIEW.md
-  D  README.md
-  D  backend/Dockerfile
-  D  backend/admin_panel.py
-```
-
----
-
-## 2026-04-30 18:42
-
-**最后一条 commit**: e4a9af0 fix(lifecycle): mark zombie video tasks on startup, graceful service cleanup on shutdown (2 days ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-  D  .env.example
-  D  .gitignore
-   M CLAUDE.md
-  MM JOURNAL.md
-  D  PROJECT_OVERVIEW.md
-  D  README.md
-  D  backend/Dockerfile
-  D  backend/admin_panel.py
-```
-
----
-
-## 2026-04-30 18:33
-
-**最后一条 commit**: e4a9af0 fix(lifecycle): mark zombie video tasks on startup, graceful service cleanup on shutdown (2 days ago)
-
-**未提交改动**:
-```
-  D  .env.example
-  D  .gitignore
-   M CLAUDE.md
-  MM JOURNAL.md
-  D  PROJECT_OVERVIEW.md
-  D  README.md
-  D  backend/Dockerfile
-  D  backend/admin_panel.py
-```
-
----
-
-## 2026-04-30 18:08
-
-**最后一条 commit**: e4a9af0 fix(lifecycle): mark zombie video tasks on startup, graceful service cleanup on shutdown (2 days ago)
-
-**本次会话改动的文件**:
-  - backend/main.py
-  - CLAUDE.md
-  - frontend/src/app/layout.tsx
-  - frontend/src/components/jvlang/Platforms.tsx
-  - frontend/src/lib/jvlang-api.ts
-  - README.md
-
-**未提交改动**:
-```
-  D  .env.example
-  D  .gitignore
-   M CLAUDE.md
-  M  JOURNAL.md
-  D  PROJECT_OVERVIEW.md
-  D  README.md
-  D  backend/Dockerfile
-  D  backend/admin_panel.py
-```
-
----
-
-## 2026-04-30 17:14
-
-**最后一条 commit**: e4a9af0 fix(lifecycle): mark zombie video tasks on startup, graceful service cleanup on shutdown (2 days ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   D .gitignore
-   M JOURNAL.md
-   M backend/routers/upload.py
-   M backend/routers_v2/generate.py
-   M backend/services_v2/generate_service.py
-   M backend/services_v2/image_service.py
-   M backend/services_v2/prompt_builder.py
-   M backend/services_v2/system_prompts.py
-```
-
----
-
-## 2026-04-30 17:10
-
-**最后一条 commit**: e4a9af0 fix(lifecycle): mark zombie video tasks on startup, graceful service cleanup on shutdown (2 days ago)
-
-**未提交改动**:
-```
-   D .gitignore
-   M JOURNAL.md
-   M backend/routers/upload.py
-   M backend/routers_v2/generate.py
-   M backend/services_v2/generate_service.py
-   M backend/services_v2/image_service.py
-   M backend/services_v2/prompt_builder.py
-   M backend/services_v2/system_prompts.py
-```
-
----
-
-## 2026-04-30 16:50
-
-**最后一条 commit**: e4a9af0 fix(lifecycle): mark zombie video tasks on startup, graceful service cleanup on shutdown (2 days ago)
-
-**未提交改动**:
-```
-   D .gitignore
-   M JOURNAL.md
-   M backend/routers/upload.py
-   M backend/routers_v2/generate.py
-   M backend/services_v2/generate_service.py
-   M backend/services_v2/image_service.py
-   M backend/services_v2/prompt_builder.py
-   M backend/services_v2/system_prompts.py
-```
-
----
-
-## 2026-04-29 14:58
-
-**最后一条 commit**: e4a9af0 fix(lifecycle): mark zombie video tasks on startup, graceful service cleanup on shutdown (14 hours ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   D .gitignore
-   M JOURNAL.md
-   M backend/routers/upload.py
-   M backend/routers_v2/generate.py
-   M backend/services_v2/generate_service.py
-   M backend/services_v2/image_service.py
-   M backend/services_v2/prompt_builder.py
-   M backend/services_v2/system_prompts.py
-```
-
----
-
-## 2026-04-29 14:53
-
-**最后一条 commit**: e4a9af0 fix(lifecycle): mark zombie video tasks on startup, graceful service cleanup on shutdown (14 hours ago)
-
-**未提交改动**:
-```
-   D .gitignore
-   M JOURNAL.md
-   M backend/routers/upload.py
-   M backend/routers_v2/generate.py
-   M backend/services_v2/generate_service.py
-   M backend/services_v2/image_service.py
-   M backend/services_v2/prompt_builder.py
-   M backend/services_v2/system_prompts.py
-```
-
----
-
-## 2026-04-29 04:15
-
-**最后一条 commit**: e4a9af0 fix(lifecycle): mark zombie video tasks on startup, graceful service cleanup on shutdown (3 hours ago)
-
-**本次会话改动的文件**:
-  - backend/routers/upload.py
-  - frontend/src/components/gallery/VideoPanel.tsx
-  - frontend/src/lib/api.ts
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   D .gitignore
-   M JOURNAL.md
-   M backend/routers/upload.py
-   M backend/routers_v2/generate.py
-   M backend/services_v2/generate_service.py
-   M backend/services_v2/image_service.py
-   M backend/services_v2/prompt_builder.py
-   M backend/services_v2/system_prompts.py
-```
-
----
-
-## 2026-04-29 04:09
-
-**最后一条 commit**: e4a9af0 fix(lifecycle): mark zombie video tasks on startup, graceful service cleanup on shutdown (3 hours ago)
-
-**本次会话改动的文件**:
-  - backend/routers/upload.py
-
-**未提交改动**:
-```
-   D .gitignore
-   M JOURNAL.md
-   M backend/routers/upload.py
-   M backend/routers_v2/generate.py
-   M backend/services_v2/generate_service.py
-   M backend/services_v2/image_service.py
-   M backend/services_v2/prompt_builder.py
-   M backend/services_v2/system_prompts.py
-```
-
----
-
-## 2026-04-29 03:26
-
-**最后一条 commit**: e4a9af0 fix(lifecycle): mark zombie video tasks on startup, graceful service cleanup on shutdown (3 hours ago)
-
-**本次会话改动的文件**:
-  - backend/services_v2/generate_service.py
-  - backend/services_v2/image_service.py
-  - backend/services_v2/system_prompts.py
-
-**未提交改动**:
-```
-   D .gitignore
-   M JOURNAL.md
-   M backend/routers_v2/generate.py
-   M backend/services_v2/generate_service.py
-   M backend/services_v2/image_service.py
-   M backend/services_v2/prompt_builder.py
-   M backend/services_v2/system_prompts.py
-  ?? .claude/
-```
-
----
-
-## 2026-04-29 03:05

@@ -413,3 +413,196 @@ export const publishNote = (body: {
 export const getNoteStatus = (taskId: string) => req<NoteTaskStatus>("GET", `/notes/status/${taskId}`);
 
 export const getNoteHistory = () => req<{ items: NoteHistoryItem[]; total: number }>("GET", "/notes/history");
+
+// ────────── 选品模块类型 ──────────
+export type SelectionStrategy = "trend" | "blue_ocean" | "profit" | "season" | "new_arrival";
+
+export interface SelectionTaskCreate {
+  platforms: string[];
+  gender: "male" | "female" | "unisex";
+  age_segment: "xiao" | "da";
+  strategy: SelectionStrategy;
+}
+
+export interface SelectionTask {
+  id: number;
+  platforms: string[];
+  gender: string;
+  age_segment: string;
+  strategy: SelectionStrategy;
+  strategy_label: string;
+  status: "pending" | "crawling" | "scoring" | "llm_analyzing" | "done" | "partial" | "failed";
+  progress_pct: number;
+  progress_stage?: string;
+  candidates_raw_count: number;
+  candidates_after_dedup: number;
+  candidates_after_filter: number;
+  candidates_top_n: number;
+  sources_attempted: string[];
+  sources_succeeded: string[];
+  sources_failed: string[];
+  llm_total_cost_rmb: number;
+  error_msg?: string;
+  started_at: string | null;
+  finished_at: string | null;
+  created_at: string;
+}
+
+export interface CandidateSnapshot {
+  title: string;
+  source: string;
+  source_item_id: string;
+  source_url: string;
+  main_image_oss_url: string;
+  main_image_url: string;
+  sku_image_urls: string[];
+  cost_price: number | null;
+  sale_price: number | null;
+  estimated_price: number | null;
+  shop_name: string;
+  industry_belt: string;
+  season: string;
+  safety_class: string;
+}
+
+export interface CandidateSummary {
+  candidate_id: number;
+  score_id: number;
+  rank: number;
+  total_score: number;
+  verdict: string;
+  snapshot: CandidateSnapshot;
+  dimensions_summary: {
+    trend_momentum: number;
+    blue_ocean: number;
+    season_fit: number;
+    profit_potential: number;
+    compliance_safety: number;
+    audience_match: number;
+    return_risk: number;
+    supply_stability: number;
+  };
+  key_strengths: string[];
+  key_warnings: string[];
+  ai_reasoning_brief: string;
+}
+
+export interface DimensionDetail {
+  score: number;
+  weight: number;
+  raw: Record<string, any>;
+  explanation: string;
+  ai_note?: string;
+  trend_chart_data?: { date: string; sales: number }[];
+  breakdown?: {
+    sale_price: number;
+    cost_price: number;
+    platform_fee: number;
+    payment_fee: number;
+    shipping_cost: number;
+    return_shipping_loss: number;
+    return_pack_loss: number;
+    success_rate: number;
+    net_profit: number;
+    profit_margin: number;
+  };
+}
+
+export interface CandidateDetail {
+  candidate_id: number;
+  task_id: number;
+  rank: number;
+  total_score: number;
+  verdict: string;
+  snapshot: CandidateSnapshot & {
+    sku_image_urls: string[];
+    detail_image_urls?: string[];
+    cost_price: number | null;
+    age_range: string;
+    gender: string;
+    style: string;
+    material: string;
+    safety_label: boolean;
+    shop_age_years: number;
+    shop_fans: number;
+    is_factory: boolean;
+  };
+  dimensions: {
+    trend_momentum: DimensionDetail;
+    blue_ocean: DimensionDetail;
+    season_fit: DimensionDetail;
+    profit_potential: DimensionDetail;
+    compliance_safety: DimensionDetail;
+    audience_match: DimensionDetail;
+    return_risk: DimensionDetail;
+    supply_stability: DimensionDetail;
+  };
+  rejection_flags: string[];
+  ai_reasoning: string;
+  key_strengths: string[];
+  key_warnings: string[];
+  scorer_model: string;
+  scorer_version: string;
+  scored_at: string;
+  is_picked: boolean;
+  pick_id: number | null;
+}
+
+export interface Pick {
+  pick_id: number;
+  candidate_id: number;
+  product_id: number;
+  status: string;
+  task_id: number;
+  task_strategy: string;
+  snapshot_title: string;
+  snapshot_main_image: string;
+  snapshot_sale_price: number | null;
+  snapshot_total_score: number | null;
+  needs_detail_fetch: boolean;
+  pick_note: string;
+  picked_at: string;
+  listing_triggered_at: string | null;
+}
+
+// ────────── 选品模块 API ──────────
+export const jvlangCreateSelectionTask = (body: SelectionTaskCreate) =>
+  req<{ task_id: number; status: string; estimated_seconds: number; created_at: string }>("POST", "/selection/tasks", body);
+
+export const jvlangFetchTask = (taskId: number) =>
+  req<SelectionTask>("GET", `/selection/tasks/${taskId}`);
+
+export const jvlangFetchTasks = (params: { status?: string; page?: number; page_size?: number } = {}) => {
+  return req<{ total: number; items: SelectionTask[] }>("GET", `/selection/tasks${toQuery(params as Record<string,unknown>)}`);
+};
+
+export const jvlangDeleteTask = (taskId: number) =>
+  req<{ ok: boolean }>("DELETE", `/selection/tasks/${taskId}`);
+
+export const jvlangFetchTaskCandidates = (taskId: number) =>
+  req<{ task_id: number; task_status: string; strategy: string; items: CandidateSummary[] }>("GET", `/selection/tasks/${taskId}/candidates`);
+
+export const jvlangFetchCandidate = (candidateId: number) =>
+  req<CandidateDetail>("GET", `/selection/candidates/${candidateId}`);
+
+export const jvlangPickCandidate = (body: { candidate_id: number; pick_note?: string }) =>
+  req<{ pick_id: number; candidate_id: number; product_id: number; status: string; needs_detail_fetch: boolean; picked_at: string }>("POST", "/selection/picks", body);
+
+export const jvlangFetchPicks = (params: { status?: string; page?: number; page_size?: number } = {}) => {
+  return req<{ total: number; items: Pick[] }>("GET", `/selection/picks${toQuery(params as Record<string,unknown>)}`);
+};
+
+export const jvlangDeletePick = (pickId: number) =>
+  req<{ ok: boolean }>("DELETE", `/selection/picks/${pickId}`);
+
+export const jvlangRefetchPick = (pickId: number) =>
+  req<{ pick_id: number; status: string; estimated_seconds: number }>("POST", `/selection/picks/${pickId}/refetch`);
+
+export const jvlangTriggerListing = (pickId: number, body: any) =>
+  req<{ pick_id: number; task_id: number; task_type: string; status: string }>("POST", `/selection/picks/${pickId}/listing`, body);
+
+export const jvlangFetchTaxonomy = () =>
+  req<{ categories: string[]; seasons: string[]; age_segments: any[]; strategies: any[]; current_season_hint: any }>("GET", "/selection/taxonomy");
+
+export const jvlangFetchSelectionStats = (rangeDays = 30) =>
+  req<any>("GET", `/selection/stats?range=${rangeDays}d`);

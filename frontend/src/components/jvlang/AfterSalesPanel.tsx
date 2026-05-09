@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { Check, ChevronDown, Copy, FileDown, Loader2, Plus, QrCode, RefreshCw, Store, Trash2, Truck, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import { getTasks, exportTracking, afterSaleQuery, getTask, cancelTask, batchDeleteTasks, getDevices, getShopAccounts, createShopAccount, deleteShopAccount, loginShopAccount, logoutShopAccount, type Task, type ShopAccount } from "@/lib/jvlang-api";
@@ -626,8 +626,8 @@ export default function AfterSalesPanel() {
               };
 
               return (
-                <>
-                  <tr key={task.id} className="cursor-pointer hover:bg-neutral-50" onClick={() => setExpandedId(expandedId === task.id ? null : task.id)}>
+                <React.Fragment key={task.id}>
+                  <tr className="cursor-pointer hover:bg-neutral-50" onClick={() => setExpandedId(expandedId === task.id ? null : task.id)}>
                     <td className="px-3 py-2 text-center" onClick={(e) => e.stopPropagation()}>
                       <input type="checkbox" checked={selected.has(task.id)} onChange={() => toggleSelect(task.id)} className="w-4 h-4 rounded border-gray-300 text-blue-600 cursor-pointer" />
                     </td>
@@ -706,7 +706,7 @@ export default function AfterSalesPanel() {
                       )}
                     </td></tr>
                   )}
-                </>
+                </React.Fragment>
               );
             })}
           </tbody>
