@@ -357,6 +357,17 @@ async def rpc_login(params: dict) -> dict:
     mod = importlib.import_module(module_path)
     await mod.login_and_save_state(account_name=account_name)
     logger.info(f"[RPC] login 完成: {platform_code} account={account_name}")
+
+    # 账号级登录后同步平台级 state 文件，保证 /platforms 和 /shop-accounts 登录态一致
+    if account_name:
+        from config import get_state_file
+        import shutil
+        src = get_state_file(platform_code, account_name)
+        dst = get_state_file(platform_code)
+        if os.path.exists(src):
+            shutil.copy2(src, dst)
+            logger.info(f"[RPC] login 已同步平台级 state: {dst}")
+
     return {"ok": True}
 
 
@@ -373,6 +384,7 @@ async def rpc_get_login_status(params: dict) -> dict:
         DOUDIAN_STATE_FILE,
         QIANNIU_STATE_FILE,
         E3E3_STATE_FILE,
+        STATE_DIR,
         get_state_file,
     )
 
@@ -387,6 +399,14 @@ async def rpc_get_login_status(params: dict) -> dict:
         "3e3e": E3E3_STATE_FILE,
     }
     result = {code: os.path.exists(path) for code, path in state_map.items()}
+
+    # 聚合账号级 state 到平台级：只要存在 {platform}_*_state.json，平台即视为已登录
+    import glob as _glob
+    for code in state_map:
+        if not result.get(code, False):
+            pattern = os.path.join(STATE_DIR, f"{code}_*_state.json")
+            if _glob.glob(pattern):
+                result[code] = True
 
     # 多账号状态查询
     account_names = params.get("account_names", {})
@@ -403,7 +423,7 @@ async def rpc_logout(params: dict) -> dict:
     """删除指定平台的状态文件，实现退出登录。支持 account_name 删除特定账号文件。"""
     platform_code = params.get("platform", "")
     account_name = params.get("account_name", "") or None
-    from config import get_state_file
+    from config import STATE_DIR, get_state_file
 
     path = get_state_file(platform_code, account_name)
 
@@ -411,6 +431,17 @@ async def rpc_logout(params: dict) -> dict:
         if os.path.exists(path):
             os.remove(path)
             logger.info(f"[RPC] logout 已删除 state 文件: {path}")
+
+            # 账号级登出后，若该平台无其他账号级文件，同步清理平台级文件
+            if account_name:
+                import glob as _glob
+                remaining = _glob.glob(os.path.join(STATE_DIR, f"{platform_code}_*_state.json"))
+                if not remaining:
+                    plat_path = get_state_file(platform_code)
+                    if os.path.exists(plat_path):
+                        os.remove(plat_path)
+                        logger.info(f"[RPC] logout 已清理平台级 state: {plat_path}")
+
             return {"ok": True}
         else:
             return {"ok": True, "message": "状态文件不存在，无需删除"}
