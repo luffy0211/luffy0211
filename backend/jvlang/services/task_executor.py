@@ -2,8 +2,6 @@
 任务执行器 — 在后台线程中运行采集/上架任务，
 通过 Agent RPC 委派给本地代理执行 Playwright 操作。
 """
-from __future__ import annotations
-
 import asyncio
 import json
 import os
@@ -12,18 +10,13 @@ import threading
 import logging
 from collections import defaultdict
 from datetime import datetime
-from typing import TYPE_CHECKING
 
 from jvlang.services.crawler_service import detect_source
-
-if TYPE_CHECKING:
-    from sqlalchemy.ext.asyncio import AsyncSession
-    from jvlang.models import Task
 
 logger = logging.getLogger("task_executor")
 
 
-def execute_task_background(task_id: int) -> None:
+def execute_task_background(task_id: int):
     def _target():
         if sys.platform.startswith("win"):
             asyncio.set_event_loop_policy(asyncio.WindowsProactorEventLoopPolicy())
@@ -41,7 +34,7 @@ def execute_task_background(task_id: int) -> None:
     t.start()
 
 
-def _mark_task_failed_sync(task_id: int) -> None:
+def _mark_task_failed_sync(task_id: int):
     """线程崩溃时的同步 fallback：直接用 sqlite3 写库，不依赖 asyncio/sqlalchemy session"""
     import sqlite3
     from datetime import datetime
@@ -59,7 +52,7 @@ def _mark_task_failed_sync(task_id: int) -> None:
         pass  # 最后的努力失败，放弃
 
 
-async def run_task(task_id: int) -> None:
+async def run_task(task_id: int):
     from jvlang.database import async_session
     from jvlang.models import Task, TaskItem
     from sqlalchemy import select
@@ -100,7 +93,7 @@ async def run_task(task_id: int) -> None:
             await db.commit()
 
 
-async def _run_crawl(db: AsyncSession, task: Task) -> None:
+async def _run_crawl(db, task):
     from jvlang.agent_registry import agent_registry, AgentNotConnected, AgentCallError
     from jvlang.models import Product
 
@@ -122,8 +115,6 @@ async def _run_crawl(db: AsyncSession, task: Task) -> None:
 
             source = global_source or detect_source(item.url)
             product_data = await agent_registry.call(conn.agent_id, "crawl_url", {"url": item.url, "source": source}, timeout=120.0)
-            b64_len = len(product_data.get("oss_image_b64", "") or "")
-            print(f"[TASK_EXECUTOR] crawl_data keys={list(product_data.keys())} oss_b64_len={b64_len}", flush=True)
 
             product = Product(
                 user_id=task.user_id,
@@ -150,28 +141,22 @@ async def _run_crawl(db: AsyncSession, task: Task) -> None:
 
             # 将 agent 传来的 base64 首图上传到 OSS
             oss_b64 = product_data.get("oss_image_b64", "")
-            print(f"[TASK_EXECUTOR] oss_b64 present={bool(oss_b64)} len={len(oss_b64) if oss_b64 else 0}", flush=True)
             if oss_b64:
                 try:
-                    import base64, tempfile
+                    import base64, tempfile, time
                     from jvlang.utils.oss_upload import upload_first_image
-                    print(f"[TASK_EXECUTOR] decoding b64...", flush=True)
                     img_data = base64.b64decode(oss_b64)
-                    print(f"[TASK_EXECUTOR] decoded {len(img_data)} bytes, writing tmp...", flush=True)
                     with tempfile.NamedTemporaryFile(suffix=".jpg", delete=False) as tmp:
                         tmp.write(img_data)
                         tmp_path = tmp.name
-                    print(f"[TASK_EXECUTOR] tmp={tmp_path} uploading to OSS...", flush=True)
                     oss_url = upload_first_image(tmp_path, product.id)
-                    print(f"[TASK_EXECUTOR] oss_url={oss_url}", flush=True)
                     os.unlink(tmp_path)
                     if oss_url:
                         product.oss_image_urls = oss_url
                         await db.flush()
-                        print(f"[TASK_EXECUTOR] OSS OK: product={product.id}", flush=True)
-                except Exception as e:
-                    print(f"[TASK_EXECUTOR] OSS FAIL: {e}", flush=True)
-                    import traceback; traceback.print_exc()
+                        logger.info(f"OSS 上传成功: product={product.id}")
+                except Exception:
+                    logger.exception(f"OSS 上传失败: product={product.id}")
 
             item.product_id = product.id
             item.status = "success"
@@ -187,9 +172,9 @@ async def _run_crawl(db: AsyncSession, task: Task) -> None:
             await db.commit()
 
 
-async def _run_upload(db: AsyncSession, task: Task) -> None:
+async def _run_upload(db, task):
     from jvlang.agent_registry import agent_registry, AgentNotConnected, AgentCallError
-    from jvlang.models import Product, TaskItem, PricingRule
+    from jvlang.models import Product, TaskItem
     from jvlang.services.uploader_service import _build_item_dict
 
     await db.refresh(task)
@@ -197,11 +182,6 @@ async def _run_upload(db: AsyncSession, task: Task) -> None:
         return
 
     config = json.loads(task.config_json) if task.config_json else {}
-    auto_pricing = config.get("auto_pricing", False)
-    auto_title = config.get("auto_title", False)
-
-    from sqlalchemy import select as sa_select
-
     conn = agent_registry.get_any_for_user(task.user_id) if task.user_id else agent_registry.get_any()
     groups: dict[str, list] = defaultdict(list)
     for item in task.items:
@@ -213,42 +193,16 @@ async def _run_upload(db: AsyncSession, task: Task) -> None:
         if task.status == "cancelled":
             break
 
-        pricing_rule = None
-        if auto_pricing:
-            result = await db.execute(
-                sa_select(PricingRule).where(
-                    PricingRule.user_id == task.user_id,
-                    PricingRule.platform_code == platform,
-                )
-            )
-            pricing_rule = result.scalars().first()
-            if not pricing_rule:
-                result = await db.execute(
-                    sa_select(PricingRule).where(
-                        PricingRule.user_id == task.user_id,
-                        PricingRule.platform_code == None,
-                    )
-                )
-                pricing_rule = result.scalars().first()
-
+        # 从 DB 取商品数据打包传给 agent
         item_dicts = []
         for item in items:
             product = await db.get(Product, item.product_id)
-            if not product:
+            if product:
+                item_dicts.append(_build_item_dict(product))
+            else:
                 item.status = "failed"
                 item.error_msg = f"商品 {item.product_id} 不存在"
                 await db.commit()
-                continue
-
-            optimized_title = ""
-            if auto_title:
-                try:
-                    from jvlang.ai.title_optimizer import optimize_title
-                    optimized_title = await optimize_title(product, platform)
-                except Exception as e:
-                    logger.warning(f"AI标题优化失败 [product={product.id} platform={platform}]: {e}")
-
-            item_dicts.append(_build_item_dict(product, pricing_rule, optimized_title))
 
         if not item_dicts:
             continue
@@ -283,7 +237,7 @@ async def _run_upload(db: AsyncSession, task: Task) -> None:
             await db.commit()
 
 
-async def _run_tracking_export(db: AsyncSession, task: Task) -> None:
+async def _run_tracking_export(db, task):
     from jvlang.agent_registry import agent_registry, AgentNotConnected, AgentCallError
     from jvlang.models import ShopAccount
 
@@ -319,10 +273,9 @@ async def _run_tracking_export(db: AsyncSession, task: Task) -> None:
     await db.commit()
 
 
-async def _run_after_sale_query(db: AsyncSession, task: Task) -> None:
+async def _run_after_sale_query(db, task):
     """抖店售后工作台 — 待商家收货订单关键字匹配"""
     from jvlang.agent_registry import agent_registry, AgentNotConnected, AgentCallError
-    from jvlang.models import ShopAccount
 
     await db.refresh(task)
     if task.status == "cancelled":
@@ -330,20 +283,11 @@ async def _run_after_sale_query(db: AsyncSession, task: Task) -> None:
 
     config = json.loads(task.config_json) if task.config_json else {}
     keywords = config.get("keywords") or []
-    account_id = config.get("account_id")
-    account_name = None
-    if account_id:
-        acct = await db.get(ShopAccount, account_id)
-        if acct and acct.user_id == task.user_id:
-            account_name = acct.account_name
 
     try:
         conn = agent_registry.get_any_for_user(task.user_id) if task.user_id else agent_registry.get_any()
-        params: dict = {"keywords": keywords}
-        if account_name:
-            params["account_name"] = account_name
         result = await agent_registry.call(conn.agent_id, "after_sale_query",
-                                           params, timeout=600.0)
+                                           {"keywords": keywords}, timeout=600.0)
         if task.status != "cancelled":
             task.status = "done"
             task.result_json = json.dumps(result, ensure_ascii=False)

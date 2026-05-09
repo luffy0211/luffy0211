@@ -66,8 +66,6 @@ class UploadTaskCreate(BaseModel):
     schedule_type: str = Field(default="immediate", max_length=20)
     cron_expr: str = Field(default="", max_length=100)
     scheduled_at: Optional[datetime] = None
-    auto_pricing: bool = False
-    auto_title: bool = False
 
 
 @router.get("", response_model=TaskListOut)
@@ -207,7 +205,6 @@ class AfterSaleQueryCreate(BaseModel):
     schedule_type: str = "immediate"
     cron_expr: str = ""
     scheduled_at: Optional[datetime] = None
-    account_id: Optional[int] = None
 
 
 @router.post("/after-sale-query", response_model=TaskOut)
@@ -224,7 +221,7 @@ async def after_sale_query(
         schedule_type=body.schedule_type,
         cron_expr=body.cron_expr,
         scheduled_at=body.scheduled_at,
-        config_json=json.dumps({"keywords": body.keywords, "account_id": body.account_id}, ensure_ascii=False),
+        config_json=json.dumps({"keywords": body.keywords}, ensure_ascii=False),
     )
     db.add(task)
     await db.commit()
@@ -318,7 +315,7 @@ async def create_upload_task(body: UploadTaskCreate, db: AsyncSession = Depends(
         schedule_type=body.schedule_type,
         cron_expr=body.cron_expr,
         scheduled_at=body.scheduled_at,
-        config_json=json.dumps({"platforms": body.platforms, "auto_pricing": body.auto_pricing, "auto_title": body.auto_title}, ensure_ascii=False),
+        config_json=json.dumps({"platforms": body.platforms}, ensure_ascii=False),
     )
     for pid in body.product_ids:
         for platform in body.platforms:
