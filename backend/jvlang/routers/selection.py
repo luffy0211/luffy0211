@@ -1,4 +1,5 @@
 """选品模块 REST API — 3e3e 选品"""
+import asyncio
 from datetime import datetime
 from typing import Optional
 
@@ -57,6 +58,9 @@ async def create_task(user: User = Depends(get_current_user)):
         session.add(task)
         await session.commit()
         await session.refresh(task)
+
+    from jvlang.services.selection.runner import run_selection
+    asyncio.create_task(run_selection(task.id))
 
     return task
 
