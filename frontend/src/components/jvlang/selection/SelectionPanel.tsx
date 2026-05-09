@@ -5,6 +5,7 @@ import { Sparkles, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { createSelectionTask, getSelectionTasks, deleteSelectionTask, type SelectionTask } from "@/lib/jvlang-api";
 import { statusBadge } from "@/lib/task-utils";
+import PlatformLoginBar from "../PlatformLoginBar";
 
 export function SelectionPanel() {
   const [tasks, setTasks] = useState<SelectionTask[]>([]);
@@ -52,6 +53,8 @@ export function SelectionPanel() {
 
   return (
     <div className="space-y-4 p-4">
+      <PlatformLoginBar codes={["3e3e"]} />
+
       <div className="flex items-center gap-2">
         <button onClick={handleCreate} disabled={creating} className="dd-button text-xs gap-1.5">
           <Sparkles className="w-3.5 h-3.5" />
