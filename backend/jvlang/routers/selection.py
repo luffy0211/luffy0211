@@ -18,8 +18,8 @@ from jvlang.routers.auth import get_current_user
 router = APIRouter()
 
 VALID_PLATFORMS = ["3e3e", "1688", "tmall", "taobao", "pdd", "douyin", "xhs", "chanmama"]
-VALID_GENDERS = ["boy", "girl", "unisex"]
-VALID_AGE_SEGMENTS = ["0-3", "4-8", "9-14"]
+VALID_GENDERS = ["boy", "girl", "unisex", "male", "female"]
+VALID_AGE_SEGMENTS = ["0-3", "4-8", "9-14", "xiao", "da"]
 VALID_STRATEGIES = ["trend", "blue_ocean", "profit", "season", "new_arrival"]
 VALID_SCHEDULE_TYPES = ["immediate", "once", "cron"]
 
