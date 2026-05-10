@@ -791,7 +791,7 @@ async def rpc_after_sale_query(params: dict) -> dict:
                     row_div = rows.nth(i)
                     try:
                         shipped = row_div.locator(
-                            "xpath=ancestor::tr//div[contains(@class,'logisticsText-LMRMOS')]/span[text()='已发货']"
+                            "xpath=ancestor::tr//div[contains(@class,'logisticsText')]/span[text()='已发货']"
                         )
                         if await shipped.count() == 0:
                             continue
