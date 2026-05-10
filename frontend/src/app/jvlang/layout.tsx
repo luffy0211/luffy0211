@@ -3,7 +3,7 @@
 import { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { LayoutDashboard, Download, Users, LogOut, Monitor, Key, LayoutGrid, Lightbulb } from "lucide-react";
+import { LayoutDashboard, Download, Users, LogOut, Monitor, Key, LayoutGrid, Lightbulb, BarChart3, Shield, Bell } from "lucide-react";
 import { AGENT_DOWNLOAD_URL, jvlangMe, jvlangRefresh, setToken, clearToken, type UserInfo } from "@/lib/jvlang-api";
 import { LoginForm } from "@/components/jvlang/LoginForm";
 
@@ -102,6 +102,18 @@ export default function JvlangLayout({ children }: { children: React.ReactNode }
         <Link href="/jvlang/platforms" className={`flex items-center gap-2 h-8 rounded-xl px-3 text-sm font-bold transition-colors ${pathname === "/jvlang/platforms" ? "dd-nav-button-active" : "text-neutral-500 hover:bg-[rgba(65,88,208,0.06)]"}`}>
           <Monitor className="w-4 h-4 shrink-0" />
           设备管理
+        </Link>
+        <Link href="/jvlang/kpi" className={`flex items-center gap-2 h-8 rounded-xl px-3 text-sm font-bold transition-colors ${pathname === "/jvlang/kpi" ? "dd-nav-button-active" : "text-neutral-500 hover:bg-[rgba(65,88,208,0.06)]"}`}>
+          <BarChart3 className="w-4 h-4 shrink-0" />
+          KPI
+        </Link>
+        <Link href="/jvlang/monitor" className={`flex items-center gap-2 h-8 rounded-xl px-3 text-sm font-bold transition-colors ${pathname === "/jvlang/monitor" ? "dd-nav-button-active" : "text-neutral-500 hover:bg-[rgba(65,88,208,0.06)]"}`}>
+          <Shield className="w-4 h-4 shrink-0" />
+          风控
+        </Link>
+        <Link href="/jvlang/notifications" className={`flex items-center gap-2 h-8 rounded-xl px-3 text-sm font-bold transition-colors ${pathname === "/jvlang/notifications" ? "dd-nav-button-active" : "text-neutral-500 hover:bg-[rgba(65,88,208,0.06)]"}`}>
+          <Bell className="w-4 h-4 shrink-0" />
+          通知
         </Link>
         {user.role === "admin" && (
           <Link href="/jvlang/users" className={`flex items-center gap-2 h-8 rounded-xl px-3 text-sm font-bold transition-colors ${pathname === "/jvlang/users" ? "dd-nav-button-active" : "text-neutral-500 hover:bg-[rgba(65,88,208,0.06)]"}`}>

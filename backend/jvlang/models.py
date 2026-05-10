@@ -328,3 +328,19 @@ class ChildwearTaxonomy(Base):
     typical_sale_low: Mapped[float] = mapped_column(Float, default=0.0)
     typical_sale_high: Mapped[float] = mapped_column(Float, default=0.0)
     notes: Mapped[str] = mapped_column(Text, default="")
+
+
+class SalesSnapshot(Base):
+    __tablename__ = "sales_snapshots"
+    __table_args__ = (
+        UniqueConstraint("product_id", "platform", "snapshot_date", name="uq_sales_product_platform_date"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    product_id: Mapped[int] = mapped_column(ForeignKey("products.id"), index=True)
+    platform: Mapped[str] = mapped_column(String(50), default="")
+    snapshot_date: Mapped[str] = mapped_column(String(10), default="")
+    sales_7d: Mapped[int] = mapped_column(Integer, default=0)
+    sales_30d: Mapped[int] = mapped_column(Integer, default=0)
+    stock: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)

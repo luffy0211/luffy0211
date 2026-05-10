@@ -430,3 +430,32 @@ export const optimizeTitle = (body: { product_id: number; platform_code: string 
 
 export const applyTitle = (body: { product_id: number; optimized_title: string }) =>
   req<{ message: string }>("POST", "/ai/apply-title", body);
+
+// ── KPI ──
+
+export interface KpiData {
+  efficiency: { total_products: number; listed_count: number; hot_count: number; delisted_count: number; hot_rate: number; hot_rate_target: number };
+  business: { month_gmv: number; month_gmv_target: number; return_rate: number; return_rate_target: number; avg_order_value: number; avg_order_value_target: number; sell_through_rate: number; sell_through_target: number };
+  platform_health: Record<string, { score?: number; target?: number | string; status: string }>;
+}
+
+export const getKpi = () => req<KpiData>("GET", "/kpi");
+
+// ── Monitor ──
+
+export interface RiskAudit {
+  timestamp: string;
+  login_states: Record<string, { exists: boolean; age_hours: number | null; healthy: boolean }>;
+  operation_frequency: Record<string, { ok: boolean; current: number; limit: number | null; remaining: number }>;
+  captcha_alerts: { alerts: number; details: unknown[] };
+  store_limit: { store_count: number; limit: number; ok: boolean };
+}
+
+export const getRiskAudit = () => req<RiskAudit>("GET", "/monitor/risk-audit");
+export const runDailyBatch = () => req<DailyBatchResult>("POST", "/monitor/daily-batch");
+export const getHotProducts = () => req<HotProduct[]>("GET", "/monitor/hot-products");
+export const getDelistCandidates = () => req<DelistCandidate[]>("GET", "/monitor/delist-candidates");
+
+export interface HotProduct { product_id: number; title: string; total_7d: number; platforms: Record<string, number> }
+export interface DelistCandidate { product_id: number; title: string; listed_at: string | null; total_7d: number; platforms: Record<string, number> }
+export interface DailyBatchResult { snapshots: { products_count: number; snapshots_count: number }; hot_triggered: number; delisted: number; archived: number; fallback: number }

@@ -1,0 +1,52 @@
+"""监控 API — 风控自检 + 日度闭环触发"""
+from fastapi import APIRouter, Depends
+from sqlalchemy.ext.asyncio import AsyncSession
+from pydantic import BaseModel
+from jvlang.database import get_db
+from jvlang.models import User
+from jvlang.routers.auth import get_current_user
+
+router = APIRouter(dependencies=[Depends(get_current_user)])
+
+
+@router.get("/risk-audit")
+async def get_risk_audit(user: User = Depends(get_current_user)):
+    from jvlang.services.risk_monitor import run_full_risk_audit
+    return await run_full_risk_audit()
+
+
+@router.post("/daily-batch")
+async def run_daily_batch(db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
+    from jvlang.services.sales_monitor import take_all_snapshots, check_delist_candidates
+    from jvlang.services.hot_product_service import scan_and_trigger
+    from jvlang.services.delist_service import batch_delist, archive_old_delisted
+    from jvlang.services.dispatch_fallback import run_daily_fallback_check
+
+    snapshots = await take_all_snapshots(db)
+    hot_result = await scan_and_trigger(db)
+    delist_candidates = await check_delist_candidates(db)
+
+    stats_map = {d["product_id"]: d for d in delist_candidates}
+    delist_result = await batch_delist(db, [d["product_id"] for d in delist_candidates], stats_map)
+    archived = await archive_old_delisted(db)
+    fallback = await run_daily_fallback_check(db)
+
+    return {
+        "snapshots": snapshots,
+        "hot_triggered": hot_result["triggered"],
+        "delisted": delist_result["success"],
+        "archived": archived,
+        "fallback": fallback["fallback_count"],
+    }
+
+
+@router.get("/hot-products")
+async def get_hot_products(db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
+    from jvlang.services.sales_monitor import check_hot_products
+    return await check_hot_products(db)
+
+
+@router.get("/delist-candidates")
+async def get_delist_candidates(db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
+    from jvlang.services.sales_monitor import check_delist_candidates
+    return await check_delist_candidates(db)

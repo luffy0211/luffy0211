@@ -1,0 +1,169 @@
+"""
+Content scheduler — 内容排期调度
+
+规则（SOP 第三节）：
+  - 每批次上架后发 10 图文 + 1 视频，3 天内按平台黄金时段分布
+  - 每个时段窗口最多发 1 条，避免账号被判垃圾
+  - 同一商品内容跨平台至少错开 2 小时
+
+黄金时段（按宝妈生活节奏）：
+  抖音:   07:00-09:00 / 20:00-22:00, 单店日上限 4 条
+  小红书: 12:00-14:00 / 21:00-23:00, 单店日上限 4 条
+  拼多多: 09:00-11:00 / 19:00-21:00, 单店日上限 3 条
+"""
+import logging
+from datetime import datetime, timedelta
+from typing import Optional
+
+from apscheduler.triggers.date import DateTrigger
+
+logger = logging.getLogger("content_scheduler")
+
+GOLDEN_HOURS: dict[str, list[tuple[int, int]]] = {
+    "doudian": [(7, 9), (20, 22)],
+    "xhs": [(12, 14), (21, 23)],
+    "pinduoduo": [(9, 11), (19, 21)],
+}
+
+DAILY_LIMITS: dict[str, int] = {
+    "doudian": 4,
+    "xhs": 4,
+    "pinduoduo": 3,
+}
+
+CONTENT_BATCH = {"image_text": 10, "video": 1}
+CROSS_PLATFORM_GAP_HOURS = 2
+
+
+def get_golden_slots(platform: str) -> list[datetime]:
+    slots = []
+    now = datetime.now()
+    hours = GOLDEN_HOURS.get(platform, [(9, 11)])
+
+    for day_offset in range(3):
+        day = now + timedelta(days=day_offset)
+        for start_h, end_h in hours:
+            slot = day.replace(hour=start_h, minute=30, second=0, microsecond=0)
+            if slot > now:
+                slots.append(slot)
+
+    return slots
+
+
+def distribute_content(platform: str, product_count: int) -> list[dict]:
+    slots = get_golden_slots(platform)
+    daily_limit = DAILY_LIMITS.get(platform, 3)
+    plans = []
+    total_image_text = product_count * CONTENT_BATCH["image_text"]
+
+    slot_idx = 0
+    day_counts: dict[str, int] = {}
+
+    for i in range(total_image_text):
+        while slot_idx < len(slots):
+            slot = slots[slot_idx]
+            day_key = slot.strftime("%Y-%m-%d")
+            if day_counts.get(day_key, 0) < daily_limit:
+                break
+            slot_idx += 1
+
+        if slot_idx >= len(slots):
+            logger.warning(f"{platform} 槽位不足，已分配 {len(plans)} 条")
+            break
+
+        slot = slots[slot_idx]
+        day_key = slot.strftime("%Y-%m-%d")
+        day_counts[day_key] = day_counts.get(day_key, 0) + 1
+
+        plans.append({
+            "product_index": i % product_count,
+            "scheduled_at": slot,
+            "content_type": "image_text",
+            "platform": platform,
+        })
+        slot_idx += 1
+
+    # 视频：每天 1 条，放在当天第二个时段
+    for day_offset in range(3):
+        day = datetime.now() + timedelta(days=day_offset)
+        evening_hours = GOLDEN_HOURS.get(platform, [(9, 11)])[-1]
+        video_slot = day.replace(hour=evening_hours[0] + 1, minute=0, second=0, microsecond=0)
+        if video_slot > datetime.now():
+            plans.append({
+                "product_index": 0,
+                "scheduled_at": video_slot,
+                "content_type": "video",
+                "platform": platform,
+            })
+
+    return plans
+
+
+def stagger_cross_platform(plans: list[dict]) -> list[dict]:
+    from collections import defaultdict
+
+    by_product: dict[int, list[dict]] = defaultdict(list)
+    for p in plans:
+        by_product[p["product_index"]].append(p)
+
+    for product_idx, entries in by_product.items():
+        entries.sort(key=lambda x: x["scheduled_at"])
+        for i in range(1, len(entries)):
+            prev_time = entries[i - 1]["scheduled_at"]
+            min_gap = timedelta(hours=CROSS_PLATFORM_GAP_HOURS)
+            if entries[i]["scheduled_at"] - prev_time < min_gap:
+                entries[i]["scheduled_at"] = prev_time + min_gap
+
+    return plans
+
+
+class ContentScheduler:
+    def __init__(self):
+        self.jobs: dict[str, dict] = {}
+
+    async def schedule_batch(self, product_ids: list[int], platforms: Optional[list[str]] = None) -> list[dict]:
+        if platforms is None:
+            platforms = ["doudian", "xhs", "pinduoduo"]
+
+        all_plans = []
+        for platform in platforms:
+            plans = distribute_content(platform, len(product_ids))
+            all_plans.extend(plans)
+
+        all_plans = stagger_cross_platform(all_plans)
+        logger.info(f"排期完成: {len(all_plans)} 条内容待发布")
+        return all_plans
+
+    async def publish_at_time(self, product_id: int, platform: str, content_type: str):
+        from jvlang.services.notify_service import notify_error
+
+        logger.info(f"[{platform}] 发布 {content_type} product={product_id}")
+        try:
+            if platform == "xhs":
+                from jvlang.uploader.xhs_note_publisher import publish_note
+                await publish_note({"product_id": product_id, "content_type": content_type})
+            elif platform == "doudian":
+                from jvlang.services.content_publisher import publish_doudian_content
+                await publish_doudian_content(product_id, content_type)
+            elif platform == "pinduoduo":
+                from jvlang.services.content_publisher import publish_pinduoduo_content
+                await publish_pinduoduo_content(product_id, content_type)
+        except Exception as e:
+            logger.error(f"发布失败: {e}")
+            await notify_error("content_scheduler", str(e), {"product_id": product_id, "platform": platform})
+
+    def register_jobs(self, plans: list[dict]):
+        from jvlang.services.scheduler_service import scheduler
+
+        for plan in plans:
+            job_id = f"content_{plan['platform']}_{plan['product_index']}_{plan['content_type']}_{plan['scheduled_at'].timestamp()}"
+            scheduler.add_job(
+                self.publish_at_time,
+                trigger=DateTrigger(run_date=plan["scheduled_at"]),
+                args=[plan["product_index"], plan["platform"], plan["content_type"]],
+                id=job_id,
+                replace_existing=True,
+            )
+            self.jobs[job_id] = plan
+
+        logger.info(f"已注册 {len(plans)} 个定时发布任务")

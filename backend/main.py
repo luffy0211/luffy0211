@@ -37,7 +37,29 @@ async def lifespan(app: FastAPI):
         from jvlang.services.scheduler_service import scheduler
         if not scheduler.running:
             scheduler.start()
-        print("[startup] jvlang scheduler started")
+        from jvlang.services.risk_monitor import register_risk_jobs
+        register_risk_jobs()
+
+        from apscheduler.triggers.cron import CronTrigger
+
+        async def daily_batch_wrapper():
+            from jvlang.database import async_session
+            from jvlang.services.sales_monitor import take_all_snapshots, check_delist_candidates
+            from jvlang.services.hot_product_service import scan_and_trigger
+            from jvlang.services.delist_service import batch_delist, archive_old_delisted
+            from jvlang.services.dispatch_fallback import run_daily_fallback_check
+
+            async with async_session() as db:
+                await take_all_snapshots(db)
+                hot = await scan_and_trigger(db)
+                candidates = await check_delist_candidates(db)
+                stats = {d["product_id"]: d for d in candidates}
+                await batch_delist(db, [d["product_id"] for d in candidates], stats)
+                await archive_old_delisted(db)
+                await run_daily_fallback_check(db)
+
+        scheduler.add_job(daily_batch_wrapper, trigger=CronTrigger(hour=2, minute=0), id="daily_batch", replace_existing=True)
+        print("[startup] jvlang scheduler + risk monitor + daily batch started")
     except Exception as e:
         print(f"[startup] jvlang scheduler failed: {e}")
 

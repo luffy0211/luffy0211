@@ -45,6 +45,7 @@ def get_state_file(platform_code, account_name=None):
         "xhs": XHS_STATE_FILE,
         "xhs_note": XHS_NOTE_STATE_FILE,
         "qianniu": QIANNIU_STATE_FILE,
+        "pinduoduo": PINDUODUO_STATE_FILE,
         "3e3e": E3E3_STATE_FILE,
     }
     return defaults.get(platform_code, os.path.join(STATE_DIR, f"{platform_code}_state.json"))
@@ -171,6 +172,27 @@ DOUDIAN_UPLOAD_COLUMNS = {
     "sale_price": 16,        # P列：售价
     "color_image_paths": 18, # R列：颜色图片路径（空格分隔）
     "sizes": 19,             # S列：尺码（空格分隔，只取数字）
+}
+
+# ==================== 拼多多上架配置 ====================
+PINDUODUO_STATE_FILE = os.path.join(STATE_DIR, "pinduoduo_state.json")
+PINDUODUO_GOODS_URL = "https://mms.pinduoduo.com/goods/create"
+PINDUODUO_LOGIN_URL = "https://mms.pinduoduo.com/login"
+PINDUODUO_UPLOAD_EXCEL = os.path.join(DESKTOP_PATH, "影刀上架参数.xlsx")
+
+PINDUODUO_UPLOAD_COLUMNS = {
+    "price": 3,
+    "style": 6,
+    "color": 7,
+    "season": 8,
+    "material_composition": 9,
+    "fabric": 10,
+    "safety_level": 11,
+    "image_path": 14,
+    "title": 15,
+    "sale_price": 16,
+    "color_image_paths": 18,
+    "sizes": 19,
 }
 
 # ==================== 下载配置 ====================

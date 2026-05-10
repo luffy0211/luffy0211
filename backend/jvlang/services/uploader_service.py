@@ -20,6 +20,7 @@ if TYPE_CHECKING:
 from jvlang.utils.browser import launch_browser, create_context, handle_popups
 from jvlang.config import (
     WEIXIN_STATE_FILE, SHIPINHAO_STATE_FILE, XHS_STATE_FILE, DOUDIAN_STATE_FILE,
+    PINDUODUO_STATE_FILE, PINDUODUO_GOODS_URL,
     BROWSER_CHANNEL,
     WEIXIN_GOODS_URL, WEIXIN_MICRO_APP,
     SHIPINHAO_GOODS_URL, SHIPINHAO_MICRO_APP,
@@ -53,6 +54,12 @@ PLATFORM_CONFIG = {
         "goods_url": DOUDIAN_GOODS_URL,
         "micro_app": None,
         "module": "jvlang.uploader.doudian_uploader",
+    },
+    "pinduoduo": {
+        "state_file": PINDUODUO_STATE_FILE,
+        "goods_url": PINDUODUO_GOODS_URL,
+        "micro_app": None,
+        "module": "jvlang.uploader.pinduoduo_uploader",
     },
 }
 
