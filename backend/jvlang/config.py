@@ -195,6 +195,12 @@ PINDUODUO_UPLOAD_COLUMNS = {
     "sizes": 19,
 }
 
+# ==================== 抖店开放平台配置 ====================
+DOUDIAN_APP_KEY = os.getenv("DOUDIAN_APP_KEY", "")
+DOUDIAN_APP_SECRET = os.getenv("DOUDIAN_APP_SECRET", "")
+DOUDIAN_SHOP_ID = os.getenv("DOUDIAN_SHOP_ID", "")
+DOUDIAN_TEST_MODE = os.getenv("DOUDIAN_TEST_MODE", "false").lower() == "true"
+
 # ==================== 下载配置 ====================
 DOWNLOAD_HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",

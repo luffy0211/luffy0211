@@ -109,16 +109,35 @@ async def launch_browser(
     args: Optional[list] = None,
     headless: bool = False,
     foreground: bool = False,
+    use_cloakbrowser: bool = False,
+    use_stealth: bool = False,
 ) -> Browser:
+    """
+    use_stealth=True: 自动选用最佳反检测（CloakBrowser > Camoufox > 裸Playwright）。
+    小红书/拼多多等强风控平台建议开启。
+    """
     if args is None:
         args = DEFAULT_BROWSER_ARGS
 
-    browser = await playwright.chromium.launch(
-        headless=headless,
-        channel=channel,
-        args=args,
-    )
-    logger.info(f"浏览器已启动 (channel={channel})")
+    stealth_mode = use_cloakbrowser or use_stealth
+
+    if stealth_mode:
+        try:
+            import cloakbrowser
+            browser = await cloakbrowser.launch_async(headless=headless, args=args, stealth_args=True, humanize=True)
+            logger.info("浏览器已启动 (CloakBrowser, 49 C++ 反检测补丁)")
+        except ImportError:
+            try:
+                from camoufox import Camoufox
+                browser = Camoufox(headless=headless, humanize=True)
+                logger.info("浏览器已启动 (Camoufox Firefox 反检测)")
+            except ImportError:
+                logger.warning("无反检测方案，使用裸 Playwright（风控风险高）")
+                browser = await playwright.chromium.launch(headless=headless, channel=channel, args=args)
+    else:
+        browser = await playwright.chromium.launch(headless=headless, channel=channel, args=args)
+        logger.info(f"浏览器已启动 (channel={channel})")
+
     if foreground:
         await asyncio.sleep(0.8)
         _bring_browser_to_foreground()

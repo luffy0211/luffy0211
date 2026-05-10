@@ -21,9 +21,101 @@ logger = logging.getLogger("sales_monitor")
 PLATFORMS = ["doudian", "xhs", "pinduoduo"]
 
 
+_doudian_client = None
+
+
+def _get_doudian():
+    """懒加载抖店SDK客户端"""
+    global _doudian_client
+    if _doudian_client is not None:
+        return _doudian_client
+
+    from jvlang.config import DOUDIAN_APP_KEY, DOUDIAN_APP_SECRET, DOUDIAN_SHOP_ID, DOUDIAN_TEST_MODE
+
+    if not DOUDIAN_APP_KEY or not DOUDIAN_APP_SECRET:
+        logger.warning("抖店 SDK 未配置 (DOUDIAN_APP_KEY/DOUDIAN_APP_SECRET)，使用空数据")
+        return None
+
+    try:
+        from doudian import DouDian, AppType
+        _doudian_client = DouDian(
+            app_key=DOUDIAN_APP_KEY,
+            app_secret=DOUDIAN_APP_SECRET,
+            app_type=AppType.SELF,
+            shop_id=DOUDIAN_SHOP_ID,
+            test_mode=DOUDIAN_TEST_MODE,
+        )
+        logger.info("抖店 SDK 已初始化")
+        return _doudian_client
+    except ImportError:
+        logger.warning("doudian SDK 未安装，pip install doudian")
+        return None
+    except Exception as e:
+        logger.error(f"抖店 SDK 初始化失败: {e}")
+        return None
+
+
 async def fetch_doudian_sales(product_id: int) -> dict:
-    # TODO: 接入抖店开放平台 API (order/list)
-    return {"sales_7d": 0, "sales_30d": 0, "stock": 0}
+    """
+    抖店开放平台 API 获取销量
+
+    使用 order.searchList 接口（新版，2026）
+    签名: HMAC-SHA256, 协议: v=2
+    """
+    client = _get_doudian()
+    if client is None:
+        return {"sales_7d": 0, "sales_30d": 0, "stock": 0}
+
+    try:
+        import time
+        import asyncio
+
+        now = int(time.time())
+        seven_days_ago = now - 7 * 86400
+        thirty_days_ago = now - 30 * 86400
+
+        def fetch_range(start: int, end: int) -> int:
+            """同步调用抖店API统计订单数"""
+            total = 0
+            page = 0
+            while True:
+                params = {
+                    "create_time_start": start,
+                    "create_time_end": end,
+                    "page": page,
+                    "size": 100,
+                    "order_by": "create_time",
+                    "order_asc": False,
+                }
+                result = client.request(path="/order/searchList", params=params)
+                if result.get("code") != 10000:
+                    logger.error(f"抖店API错误: {result.get('msg', 'unknown')}")
+                    break
+
+                data = result.get("data", {})
+                shop_orders = data.get("shop_order_list", [])
+                total += len(shop_orders)
+
+                if len(shop_orders) < 100:
+                    break
+                page += 1
+
+                if page >= 500:  # 最多5万条限制
+                    break
+
+            return total
+
+        sales_7d = await asyncio.to_thread(fetch_range, seven_days_ago, now)
+        sales_30d = await asyncio.to_thread(fetch_range, thirty_days_ago, now)
+
+        # 库存需要单独查 product.getProduct 接口
+        stock = 0
+
+        return {"sales_7d": sales_7d, "sales_30d": sales_30d, "stock": stock}
+
+    except Exception as e:
+        logger.error(f"抖店销量拉取失败: {e}")
+        return {"sales_7d": 0, "sales_30d": 0, "stock": 0}
 
 
 async def fetch_xhs_sales(product_id: int) -> dict:

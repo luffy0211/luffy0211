@@ -350,7 +350,7 @@ async def run_uploader():
 
     results = []
     async with async_playwright() as p:
-        browser = await launch_browser(p, channel=BROWSER_CHANNEL)
+        browser = await launch_browser(p, channel=BROWSER_CHANNEL, use_stealth=True)
         context = await create_context(browser, state_file=PINDUODUO_STATE_FILE, no_viewport=True)
         page = await context.new_page()
 
