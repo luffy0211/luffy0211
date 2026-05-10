@@ -43,47 +43,57 @@ POPUP_JS = """
 
 DEFAULT_BROWSER_ARGS = [
     "--start-maximized",
+    "--window-position=0,0",
+    "--window-size=1920,1080",
     "--disable-blink-features=AutomationControlled",
+    "--disable-backgrounding-occluded-windows",
+    "--disable-features=CalculateNativeWinOcclusion",
     "--disable-dev-shm-usage",
     "--no-sandbox",
     "--disable-setuid-sandbox",
     "--disable-infobars",
-    "--window-size=1920,1080",
 ]
 
-def _bring_browser_to_foreground(delay: float = 0.3):
-    """等待窗口出现后将浏览器窗口置前（Windows 专属）。"""
+def _bring_browser_to_foreground():
+    """置顶并最大化浏览器窗口。ALT key trick 绕过 Windows 前台切换保护，避免任务栏闪烁。"""
     if sys.platform != "win32":
         return
     import time
     import ctypes
+
+    VK_RMENU = 0xA5
+    KEYEVENTF_KEYUP = 0x0002
+    SW_RESTORE = 9
+    SW_SHOWMAXIMIZED = 3
+
     try:
         user32 = ctypes.windll.user32
     except Exception:
         return
 
-    time.sleep(delay)
-
-    HWND_TOPMOST = -1
-    SWP_NOSIZE = 0x0001
-    SWP_NOMOVE = 0x0002
-    SW_SHOW = 5
-    SW_RESTORE = 9
-
-    for attempt in range(8):
-        user32.AllowSetForegroundWindow(-1)
+    # 重试循环：等待 Edge 窗口出现（最多 2s）
+    hwnd = None
+    for _ in range(20):
         hwnd = user32.FindWindowW("Chrome_WidgetWin_1", None)
         if hwnd:
-            user32.ShowWindow(hwnd, SW_RESTORE)
-            ctypes.windll.user32.SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOSIZE | SWP_NOMOVE)
-            ctypes.windll.user32.SetWindowPos(hwnd, -2, 0, 0, 0, 0, SWP_NOSIZE | SWP_NOMOVE)
-            user32.SetForegroundWindow(hwnd)
-            user32.BringWindowToTop(hwnd)
-            logger.info("浏览器窗口已置前")
-            return
-        time.sleep(0.5)
+            break
+        time.sleep(0.1)
 
-    logger.warning("未找到浏览器窗口")
+    if not hwnd:
+        return
+
+    # 最小化时先还原，否则 maximize 可能无效
+    if user32.IsIconic(hwnd):
+        user32.ShowWindow(hwnd, SW_RESTORE)
+        time.sleep(0.15)
+
+    # 最大化
+    user32.ShowWindow(hwnd, SW_SHOWMAXIMIZED)
+
+    # ALT key trick：绕过 Windows 前台切换保护后置顶
+    user32.keybd_event(VK_RMENU, 0, 0, 0)
+    user32.SetForegroundWindow(hwnd)
+    user32.keybd_event(VK_RMENU, 0, KEYEVENTF_KEYUP, 0)
 
 
 DEFAULT_USER_AGENT = (
@@ -98,6 +108,7 @@ async def launch_browser(
     channel: str = "msedge",
     args: Optional[list] = None,
     headless: bool = False,
+    foreground: bool = True,
 ) -> Browser:
     if args is None:
         args = DEFAULT_BROWSER_ARGS
@@ -108,7 +119,9 @@ async def launch_browser(
         args=args,
     )
     logger.info(f"浏览器已启动 (channel={channel})")
-    _bring_browser_to_foreground()
+    if foreground:
+        await asyncio.sleep(0.8)
+        _bring_browser_to_foreground()
     return browser
 
 

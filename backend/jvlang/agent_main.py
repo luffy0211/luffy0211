@@ -672,7 +672,6 @@ async def rpc_tracking_export(params: dict) -> dict:
             )
             logger.info("[tracking] 正在打开抖店首页...")
             page = await context.new_page()
-            await page.bring_to_front()
             await page.goto(HOMEPAGE_URL, wait_until="domcontentloaded")
             await asyncio.sleep(3)
 
@@ -729,7 +728,7 @@ async def rpc_after_sale_query(params: dict) -> dict:
     HOMEPAGE_URL = "https://fxg.jinritemai.com/ffa/mshop/homepage/index"
     KEYWORDS = params.get("keywords") or ["惠馨", "王圣召", "王亚威"]
 
-    # 优先使用账号级登录态（doudian_虎虎_state.json），兜底用默认文件
+    # 优先使用账号级登录态，兜底用默认文件
     import glob as _g
     account_files = _g.glob(os.path.join(os.path.dirname(DOUDIAN_STATE_FILE), "doudian_*_state.json"))
     if account_files:
@@ -747,7 +746,7 @@ async def rpc_after_sale_query(params: dict) -> dict:
             browser = await launch_browser(p, channel=BROWSER_CHANNEL)
             context = await create_context(browser, state_file=state_file, no_viewport=True)
             page = await context.new_page()
-            await page.bring_to_front()
+            # 不调用 bring_to_front()，避免和系统置前逻辑冲突导致任务栏闪烁
 
             logger.info("[after-sale] 打开首页...")
             await page.goto(HOMEPAGE_URL, wait_until="domcontentloaded")
@@ -798,7 +797,7 @@ async def rpc_after_sale_query(params: dict) -> dict:
                             logger.info(f"[after-sale] 第{i+1}条 未检测到'已发货'，跳过")
                             continue
 
-                        # 检查倒计时是否 < 3 天，第一个 ≥3天 的订单出现→停止全部匹配
+                        # 检查倒计时 < 3 天，第一个 ≥3天 → 停止全部匹配
                         deadline_el = row_div.locator(
                             "xpath=ancestor::tr//span[contains(@class,'normalDeadline')]"
                         ).first
@@ -824,15 +823,23 @@ async def rpc_after_sale_query(params: dict) -> dict:
                         await shipped.first.click()
                         await asyncio.sleep(2)
 
-                        detail = page.locator(
-                            "xpath=//*[@id=\"root\"]/div/div/div[1]/div[2]/div[2]/div/div/ul/li[1]/div[3]/div/div[2]/div"
-                        )
+                        # 尝试多种方式抓取详情面板文字
                         text = ""
-                        try:
-                            await detail.wait_for(state="visible", timeout=5000)
-                            text = (await detail.text_content() or "").strip()
-                        except PlaywrightTimeoutError:
-                            pass
+                        selectors = [
+                            "xpath=//*[@id=\"root\"]/div/div/div[1]/div[2]/div[2]/div/div/ul/li[1]/div[3]/div/div[2]/div",
+                            "xpath=//div[contains(@class,'auxo-drawer-body')]",
+                            "xpath=//div[contains(@class,'auxo-drawer')]",
+                        ]
+                        for sel in selectors:
+                            try:
+                                el = page.locator(sel).first
+                                await el.wait_for(state="visible", timeout=3000)
+                                t = (await el.text_content() or "").strip()
+                                if t:
+                                    text = t
+                                    break
+                            except Exception:
+                                continue
 
                         hit_keywords = [kw for kw in KEYWORDS if kw in text]
                         refunded = False
@@ -915,7 +922,6 @@ async def rpc_after_sale_query(params: dict) -> dict:
                 next_btn = page.locator(
                     "xpath=//li[@title=\"下一页\"]/button[not(@disabled) and not(contains(@class,\"disabled\"))]"
                 )
-                logger.info(f"[after-sale] 下一页按钮: {await next_btn.count()} 个")
                 if await next_btn.count() > 0:
                     await next_btn.first.click()
                     await asyncio.sleep(3)
@@ -1180,20 +1186,33 @@ async def perform_self_update(download_url: str):
     new_path = exe_path + ".new"
     updater_path = os.path.join(os.path.dirname(exe_path), "updater.bat")
 
-    async with aiohttp.ClientSession() as session:
-        async with session.get(download_url, timeout=aiohttp.ClientTimeout(total=300)) as resp:
-            if resp.status != 200:
-                raise RuntimeError(f"下载失败: HTTP {resp.status}")
-            total = int(resp.headers.get("content-length", 0))
-            downloaded = 0
-            with open(new_path, "wb") as f:
-                async for chunk in resp.content.iter_chunked(1024 * 1024):
-                    f.write(chunk)
-                    downloaded += len(chunk)
-                    if total:
-                        pct = downloaded * 100 // total
-                        print(f"\r  下载进度: {pct}%", end="", flush=True)
-            print()
+    # 网络波动时重试 2 次
+    last_error = None
+    for attempt in range(3):
+        try:
+            timeout = aiohttp.ClientTimeout(total=300, connect=15, sock_connect=15)
+            async with aiohttp.ClientSession(timeout=timeout) as session:
+                async with session.get(download_url) as resp:
+                    if resp.status != 200:
+                        raise RuntimeError(f"HTTP {resp.status}")
+                    total = int(resp.headers.get("content-length", 0))
+                    downloaded = 0
+                    with open(new_path, "wb") as f:
+                        async for chunk in resp.content.iter_chunked(1024 * 1024):
+                            f.write(chunk)
+                            downloaded += len(chunk)
+                            if total:
+                                pct = downloaded * 100 // total
+                                print(f"\r  下载进度: {pct}%", end="", flush=True)
+                    print()
+            break
+        except Exception as e:
+            last_error = e
+            if attempt < 2:
+                logger.warning(f"下载失败(第{attempt+1}次): {e}，2秒后重试...")
+                await asyncio.sleep(2)
+            else:
+                raise RuntimeError(f"下载失败(已重试3次): {last_error}")
 
     with open(updater_path, "w", encoding="ascii") as f:
         f.write(UPDATER_BATCH_TEMPLATE)

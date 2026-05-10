@@ -4,6 +4,273 @@
 > 最新在顶部。用于下次启动时快速知道"上次做到哪"。
 
 
+## 2026-05-10 18:16
+
+**最后一条 commit**: c87d9ba chore: jvlang-agent.spec 更新 + 选品任务文档更新 + JOURNAL (2 hours ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/utils/browser.py
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M VERSION
+   M backend/jvlang/agent_main.py
+   M backend/jvlang/jvlang-agent.spec
+   M backend/jvlang/utils/browser.py
+  ?? "docs/\347\253\245\350\243\205\351\207\207\351\233\206\347\255\226\347\225\245\350\260\203\347\240\224.md"
+```
+
+---
+
+## 2026-05-10 18:02
+
+**最后一条 commit**: c87d9ba chore: jvlang-agent.spec 更新 + 选品任务文档更新 + JOURNAL (80 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/agent_main.py
+  - backend/jvlang/utils/browser.py
+  - backend/jvlang/version.py
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M VERSION
+   M backend/jvlang/agent_main.py
+   M backend/jvlang/jvlang-agent.spec
+   M backend/jvlang/utils/browser.py
+  ?? "docs/\347\253\245\350\243\205\351\207\207\351\233\206\347\255\226\347\225\245\350\260\203\347\240\224.md"
+```
+
+---
+
+## 2026-05-10 17:54
+
+**最后一条 commit**: c87d9ba chore: jvlang-agent.spec 更新 + 选品任务文档更新 + JOURNAL (72 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/utils/browser.py
+  - backend/jvlang/version.py
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M VERSION
+   M backend/jvlang/agent_main.py
+   M backend/jvlang/jvlang-agent.spec
+   M backend/jvlang/utils/browser.py
+  ?? "docs/\347\253\245\350\243\205\351\207\207\351\233\206\347\255\226\347\225\245\350\260\203\347\240\224.md"
+```
+
+---
+
+## 2026-05-10 17:41
+
+**最后一条 commit**: c87d9ba chore: jvlang-agent.spec 更新 + 选品任务文档更新 + JOURNAL (59 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/agent_main.py
+  - backend/jvlang/version.py
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M VERSION
+   M backend/jvlang/agent_main.py
+   M backend/jvlang/jvlang-agent.spec
+   M backend/jvlang/utils/browser.py
+  ?? "docs/\347\253\245\350\243\205\351\207\207\351\233\206\347\255\226\347\225\245\350\260\203\347\240\224.md"
+```
+
+---
+
+## 2026-05-10 17:33
+
+**最后一条 commit**: c87d9ba chore: jvlang-agent.spec 更新 + 选品任务文档更新 + JOURNAL (50 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/agent_main.py
+  - backend/jvlang/utils/browser.py
+  - backend/jvlang/version.py
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M VERSION
+   M backend/jvlang/agent_main.py
+   M backend/jvlang/jvlang-agent.spec
+   M backend/jvlang/utils/browser.py
+  ?? "docs/\347\253\245\350\243\205\351\207\207\351\233\206\347\255\226\347\225\245\350\260\203\347\240\224.md"
+```
+
+---
+
+## 2026-05-10 17:31
+
+**最后一条 commit**: c87d9ba chore: jvlang-agent.spec 更新 + 选品任务文档更新 + JOURNAL (49 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/agent_main.py
+  - backend/jvlang/utils/browser.py
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M VERSION
+   M backend/jvlang/agent_main.py
+   M backend/jvlang/jvlang-agent.spec
+   M backend/jvlang/utils/browser.py
+  ?? "docs/\347\253\245\350\243\205\351\207\207\351\233\206\347\255\226\347\225\245\350\260\203\347\240\224.md"
+```
+
+---
+
+## 2026-05-10 17:19
+
+**最后一条 commit**: c87d9ba chore: jvlang-agent.spec 更新 + 选品任务文档更新 + JOURNAL (37 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/agent_main.py
+  - backend/jvlang/utils/browser.py
+  - backend/jvlang/version.py
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M VERSION
+   M backend/jvlang/agent_main.py
+   M backend/jvlang/jvlang-agent.spec
+   M backend/jvlang/utils/browser.py
+  ?? "docs/\347\253\245\350\243\205\351\207\207\351\233\206\347\255\226\347\225\245\350\260\203\347\240\224.md"
+```
+
+---
+
+## 2026-05-10 17:18
+
+**最后一条 commit**: c87d9ba chore: jvlang-agent.spec 更新 + 选品任务文档更新 + JOURNAL (35 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/agent_main.py
+  - backend/jvlang/utils/browser.py
+  - backend/jvlang/version.py
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/jvlang/agent_main.py
+   M backend/jvlang/jvlang-agent.spec
+   M backend/jvlang/utils/browser.py
+  ?? "docs/\347\253\245\350\243\205\351\207\207\351\233\206\347\255\226\347\225\245\350\260\203\347\240\224.md"
+```
+
+---
+
+## 2026-05-10 17:12
+
+**最后一条 commit**: c87d9ba chore: jvlang-agent.spec 更新 + 选品任务文档更新 + JOURNAL (30 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/agent_main.py
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/jvlang/agent_main.py
+  ?? "docs/\347\253\245\350\243\205\351\207\207\351\233\206\347\255\226\347\225\245\350\260\203\347\240\224.md"
+```
+
+---
+
+## 2026-05-10 17:05
+
+**最后一条 commit**: c87d9ba chore: jvlang-agent.spec 更新 + 选品任务文档更新 + JOURNAL (22 minutes ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+  ?? "docs/\347\253\245\350\243\205\351\207\207\351\233\206\347\255\226\347\225\245\350\260\203\347\240\224.md"
+```
+
+---
+
+## 2026-05-10 17:04
+
+**最后一条 commit**: c87d9ba chore: jvlang-agent.spec 更新 + 选品任务文档更新 + JOURNAL (22 minutes ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+  ?? "docs/\347\253\245\350\243\205\351\207\207\351\233\206\347\255\226\347\225\245\350\260\203\347\240\224.md"
+```
+
+---
+
+## 2026-05-10 17:02
+
+**最后一条 commit**: c87d9ba chore: jvlang-agent.spec 更新 + 选品任务文档更新 + JOURNAL (19 minutes ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+  ?? "docs/\347\253\245\350\243\205\351\207\207\351\233\206\347\255\226\347\225\245\350\260\203\347\240\224.md"
+```
+
+---
+
+## 2026-05-10 16:57
+
+**最后一条 commit**: c87d9ba chore: jvlang-agent.spec 更新 + 选品任务文档更新 + JOURNAL (15 minutes ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+  ?? "docs/\347\253\245\350\243\205\351\207\207\351\233\206\347\255\226\347\225\245\350\260\203\347\240\224.md"
+```
+
+---
+
+## 2026-05-10 16:57
+
+**最后一条 commit**: c87d9ba chore: jvlang-agent.spec 更新 + 选品任务文档更新 + JOURNAL (14 minutes ago)
+
+**未提交改动**:
+```
+   M JOURNAL.md
+  ?? "docs/\347\253\245\350\243\205\351\207\207\351\233\206\347\255\226\347\225\245\350\260\203\347\240\224.md"
+```
+
+---
+
+## 2026-05-10 16:46
+
+**最后一条 commit**: c87d9ba chore: jvlang-agent.spec 更新 + 选品任务文档更新 + JOURNAL (4 minutes ago)
+
+**未提交改动**:
+```
+  ?? "docs/\347\253\245\350\243\205\351\207\207\351\233\206\347\255\226\347\225\245\350\260\203\347\240\224.md"
+```
+
+---
+
 ## 2026-05-10 16:00
 
 **最后一条 commit**: dd10285 fix: 已发货选择器去掉 CSS 类名依赖，纯文本匹配 (8 seconds ago)
@@ -2731,270 +2998,3 @@
 
 **本次会话改动的文件**:
   - backend/jvlang/routers/products.py
-  - backend/jvlang/utils/oss_upload.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M backend/jvlang/jvlang-agent.spec
-   M backend/jvlang/routers/products.py
-   M backend/jvlang/services/task_executor.py
-   M backend/jvlang/utils/oss_upload.py
-   M frontend/src/components/jvlang/AfterSalesPanel.tsx
-```
-
----
-
-## 2026-05-06 13:44
-
-**最后一条 commit**: 96b4c17 fix: oss_upload 函数名修正 upload_image → upload_first_image (2 days ago)
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M backend/jvlang/jvlang-agent.spec
-   M backend/jvlang/services/task_executor.py
-   M frontend/src/components/jvlang/AfterSalesPanel.tsx
-```
-
----
-
-## 2026-05-06 13:21
-
-**最后一条 commit**: 96b4c17 fix: oss_upload 函数名修正 upload_image → upload_first_image (2 days ago)
-
-**本次会话改动的文件**:
-  - .claude/settings.local.json
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M backend/jvlang/jvlang-agent.spec
-   M backend/jvlang/services/task_executor.py
-```
-
----
-
-## 2026-05-06 13:18
-
-**最后一条 commit**: 96b4c17 fix: oss_upload 函数名修正 upload_image → upload_first_image (2 days ago)
-
-**本次会话改动的文件**:
-  - .claude/settings.local.json
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M backend/jvlang/jvlang-agent.spec
-   M backend/jvlang/services/task_executor.py
-```
-
----
-
-## 2026-05-06 10:52
-
-**最后一条 commit**: 96b4c17 fix: oss_upload 函数名修正 upload_image → upload_first_image (34 hours ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M backend/jvlang/jvlang-agent.spec
-   M backend/jvlang/services/task_executor.py
-```
-
----
-
-## 2026-05-06 10:49
-
-**最后一条 commit**: 96b4c17 fix: oss_upload 函数名修正 upload_image → upload_first_image (34 hours ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M backend/jvlang/jvlang-agent.spec
-   M backend/jvlang/services/task_executor.py
-```
-
----
-
-## 2026-05-06 10:46
-
-**最后一条 commit**: 96b4c17 fix: oss_upload 函数名修正 upload_image → upload_first_image (34 hours ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M backend/jvlang/jvlang-agent.spec
-   M backend/jvlang/services/task_executor.py
-```
-
----
-
-## 2026-05-06 10:45
-
-**最后一条 commit**: 96b4c17 fix: oss_upload 函数名修正 upload_image → upload_first_image (34 hours ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M backend/jvlang/jvlang-agent.spec
-   M backend/jvlang/services/task_executor.py
-```
-
----
-
-## 2026-05-06 10:44
-
-**最后一条 commit**: 96b4c17 fix: oss_upload 函数名修正 upload_image → upload_first_image (34 hours ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M backend/jvlang/jvlang-agent.spec
-   M backend/jvlang/services/task_executor.py
-```
-
----
-
-## 2026-05-06 10:43
-
-**最后一条 commit**: 96b4c17 fix: oss_upload 函数名修正 upload_image → upload_first_image (34 hours ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M backend/jvlang/jvlang-agent.spec
-   M backend/jvlang/services/task_executor.py
-```
-
----
-
-## 2026-05-06 10:39
-
-**最后一条 commit**: 96b4c17 fix: oss_upload 函数名修正 upload_image → upload_first_image (34 hours ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M backend/jvlang/jvlang-agent.spec
-   M backend/jvlang/services/task_executor.py
-```
-
----
-
-## 2026-05-06 10:33
-
-**最后一条 commit**: 96b4c17 fix: oss_upload 函数名修正 upload_image → upload_first_image (34 hours ago)
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M backend/jvlang/jvlang-agent.spec
-   M backend/jvlang/services/task_executor.py
-```
-
----
-
-## 2026-05-05 13:25
-
-**最后一条 commit**: 96b4c17 fix: oss_upload 函数名修正 upload_image → upload_first_image (13 hours ago)
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M backend/jvlang/jvlang-agent.spec
-   M backend/jvlang/services/task_executor.py
-```
-
----
-
-## 2026-05-04 23:08
-
-**最后一条 commit**: 6aafcc1 fix: 3e3e 登录 URL 更新 — /login → /user/login，匹配"请登录"文字 (26 seconds ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/crawler/3e3e.py
-  - backend/jvlang/login/e3e3_login.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-```
-
----
-
-## 2026-05-04 23:07
-
-**最后一条 commit**: ce53357 fix: OSS 凭证持久化到 ECS + 下载链接恢复走 OSS CDN (15 minutes ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/crawler/3e3e.py
-  - backend/jvlang/login/e3e3_login.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M backend/jvlang/crawler/3e3e.py
-   M backend/jvlang/login/e3e3_login.py
-```
-
----
-
-## 2026-05-04 23:05
-
-**最后一条 commit**: ce53357 fix: OSS 凭证持久化到 ECS + 下载链接恢复走 OSS CDN (14 minutes ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/crawler/3e3e.py
-  - backend/jvlang/login/e3e3_login.py
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M backend/jvlang/crawler/3e3e.py
-   M backend/jvlang/login/e3e3_login.py
-```
-
----
-
-## 2026-05-04 22:52
-
-**最后一条 commit**: ce53357 fix: OSS 凭证持久化到 ECS + 下载链接恢复走 OSS CDN (12 seconds ago)
-
----
-
-## 2026-05-04 22:37
-
-**最后一条 commit**: 5342137 fix: 下载代理链接改为 jvlangai.com 直连，不再走 OSS (72 seconds ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/agent_main.py
-  - backend/jvlang/routers/agent.py
-  - backend/jvlang/version.py
-  - frontend/src/lib/jvlang-api.ts
-  - JOURNAL.md
