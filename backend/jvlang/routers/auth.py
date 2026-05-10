@@ -10,7 +10,7 @@ from datetime import datetime, timedelta
 import jwt
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.security import OAuth2PasswordBearer
-from passlib.hash import bcrypt
+import bcrypt as _bcrypt
 from pydantic import BaseModel, EmailStr
 from sqlalchemy import select, or_
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -122,12 +122,12 @@ def _send_email(to: str, subject: str, html: str) -> bool:
 
 
 def _hash_password(password: str) -> str:
-    return bcrypt.hash(password)
+    return _bcrypt.hashpw(password.encode(), _bcrypt.gensalt()).decode()
 
 
 def _verify_password(password: str, stored: str) -> bool:
     try:
-        return bcrypt.verify(password, stored)
+        return _bcrypt.checkpw(password.encode(), stored.encode())
     except ValueError:
         return _verify_password_legacy(password, stored)
 
@@ -245,7 +245,7 @@ class MessageOut(BaseModel):
 # ── Endpoints ──
 
 @router.post("/register", response_model=MessageOut)
-@limiter.limit("3/hour")
+@limiter.limit("10/hour")
 async def register(request: Request, body: RegisterBody, db: AsyncSession = Depends(get_db)):
     if len(body.username) < 3:
         raise HTTPException(400, "用户名至少3个字符")

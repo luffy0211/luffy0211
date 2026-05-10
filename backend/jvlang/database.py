@@ -103,7 +103,7 @@ async def _migrate_luffy_users():
 
 
 async def init_db():
-    from jvlang.models import Product, Task, TaskItem, Platform, DevicePair, User, ShopAccount  # noqa: F401
+    from jvlang.models import Product, Task, TaskItem, Platform, DevicePair, User, ShopAccount, SelectionTask, PendingRegistration  # noqa: F401
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
 

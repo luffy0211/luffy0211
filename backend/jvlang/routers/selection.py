@@ -1,5 +1,6 @@
 """选品模块 REST API — 3e3e 选品"""
 import asyncio
+import json
 from datetime import datetime
 from typing import Optional
 
@@ -8,7 +9,7 @@ from pydantic import BaseModel
 from sqlalchemy import select, func, desc
 
 from jvlang.database import async_session
-from jvlang.models import SelectionTask, User
+from jvlang.models import SelectionTask, User, Product
 from jvlang.routers.auth import get_current_user
 
 router = APIRouter()
@@ -97,6 +98,30 @@ async def get_task(task_id: int, user: User = Depends(get_current_user)):
         if not task or task.user_id != user.id:
             raise HTTPException(404, "任务不存在")
     return task
+
+
+@router.get("/tasks/{task_id}/products")
+async def get_task_products(task_id: int, user: User = Depends(get_current_user)):
+    from jvlang.routers.products import ProductOut
+
+    async with async_session() as session:
+        task = await session.get(SelectionTask, task_id)
+        if not task or task.user_id != user.id:
+            raise HTTPException(404, "任务不存在")
+
+        result = json.loads(task.result_json or "{}")
+        product_ids = result.get("product_ids", [])
+
+        if not product_ids:
+            return []
+
+        products = (await session.execute(
+            select(Product)
+            .where(Product.id.in_(product_ids), Product.user_id == user.id)
+            .order_by(desc(Product.created_at))
+        )).scalars().all()
+
+    return list(products)
 
 
 @router.delete("/tasks/{task_id}")
