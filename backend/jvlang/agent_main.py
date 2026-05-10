@@ -699,15 +699,22 @@ async def rpc_after_sale_query(params: dict) -> dict:
     HOMEPAGE_URL = "https://fxg.jinritemai.com/ffa/mshop/homepage/index"
     KEYWORDS = params.get("keywords") or ["惠馨", "王圣召", "王亚威"]
 
-    if not os.path.exists(DOUDIAN_STATE_FILE):
-        return {"ok": False, "error": "未登录抖店，请先登录", "matched": []}
+    state_file = DOUDIAN_STATE_FILE
+    if not os.path.exists(state_file):
+        import glob as _g
+        candidates = _g.glob(os.path.join(os.path.dirname(DOUDIAN_STATE_FILE), "doudian_*_state.json"))
+        if candidates:
+            state_file = candidates[0]
+            logger.info(f"[after-sale] 使用账号级 state: {state_file}")
+        else:
+            return {"ok": False, "error": "未登录抖店，请先登录", "matched": []}
 
     matched: list[dict] = []
 
     try:
         async with async_playwright() as p:
             browser = await launch_browser(p, channel=BROWSER_CHANNEL)
-            context = await create_context(browser, state_file=DOUDIAN_STATE_FILE, no_viewport=True)
+            context = await create_context(browser, state_file=state_file, no_viewport=True)
             page = await context.new_page()
 
             logger.info("[after-sale] 打开首页...")
