@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Loader2, LogOut, QrCode, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
-import { getPlatforms, getDevices, triggerLogin, triggerLogout, type Platform } from "@/lib/jvlang-api";
+import { getPlatforms, getDevices, getAgentStatus, triggerLogin, triggerLogout, type Platform } from "@/lib/jvlang-api";
 
 const PLATFORM_NAMES: Record<string, string> = {
   taobao: "淘宝/天猫",
@@ -39,8 +39,8 @@ export default function PlatformLoginBar({ codes }: Props) {
 
   const checkAgent = useCallback(async () => {
     try {
-      const { data } = await getDevices();
-      setAgentOnline(data.length > 0);
+      const { data } = await getAgentStatus();
+      setAgentOnline(data.connected);
     } catch {
       setAgentOnline(false);
     }

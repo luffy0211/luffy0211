@@ -170,7 +170,7 @@ export default function Products({ onTaskCreated }: { onTaskCreated?: () => void
     (async () => {
       for (const item of selectedItems) {
         try {
-          const res = await optimizeTitle(item.id, titlePlatform);
+          const res = await optimizeTitle({ product_id: item.id, platform_code: titlePlatform });
           setTitleResults((prev) => prev.map((r) =>
             r.id === item.id ? { ...r, optimized: res.data.optimized_title, loading: false } : r
           ));
@@ -190,7 +190,7 @@ export default function Products({ onTaskCreated }: { onTaskCreated?: () => void
     for (const r of titleResults) {
       if (!r.optimized) continue;
       try {
-        await applyTitle(r.id, r.optimized);
+        await applyTitle({ product_id: r.id, optimized_title: r.optimized });
         applied++;
       } catch { /* skip failed */ }
     }

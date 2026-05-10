@@ -10,7 +10,7 @@ import {
   getProducts,
   getPlatforms,
   triggerLogin,
-  getDevices,
+  getAgentStatus,
   type Product,
   type NoteHistoryItem,
 } from "@/lib/jvlang-api";
@@ -58,8 +58,8 @@ export default function Notes() {
 
   const checkAgent = useCallback(async () => {
     try {
-      const { data } = await getDevices();
-      setAgentOnline(data.length > 0);
+      const { data } = await getAgentStatus();
+      setAgentOnline(data.connected);
     } catch {
       setAgentOnline(false);
     }
