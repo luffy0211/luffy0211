@@ -108,7 +108,7 @@ async def launch_browser(
     channel: str = "msedge",
     args: Optional[list] = None,
     headless: bool = False,
-    foreground: bool = True,
+    foreground: bool = False,
 ) -> Browser:
     if args is None:
         args = DEFAULT_BROWSER_ARGS
