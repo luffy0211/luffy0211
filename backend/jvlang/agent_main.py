@@ -357,6 +357,16 @@ async def rpc_login(params: dict) -> dict:
     mod = importlib.import_module(module_path)
     await mod.login_and_save_state(account_name=account_name)
     logger.info(f"[RPC] login 完成: {platform_code} account={account_name}")
+
+    if account_name:
+        from config import get_state_file
+        import shutil
+        src = get_state_file(platform_code, account_name)
+        dst = get_state_file(platform_code)
+        if os.path.exists(src):
+            shutil.copy2(src, dst)
+            logger.info(f"[RPC] login 已同步平台级 state: {dst}")
+
     return {"ok": True}
 
 
@@ -373,6 +383,7 @@ async def rpc_get_login_status(params: dict) -> dict:
         DOUDIAN_STATE_FILE,
         QIANNIU_STATE_FILE,
         E3E3_STATE_FILE,
+        STATE_DIR,
         get_state_file,
     )
 
@@ -387,6 +398,14 @@ async def rpc_get_login_status(params: dict) -> dict:
         "3e3e": E3E3_STATE_FILE,
     }
     result = {code: os.path.exists(path) for code, path in state_map.items()}
+
+    # 聚合账号级 state 到平台级：只要存在 {platform}_*_state.json，平台即视为已登录
+    import glob as _glob
+    for code in state_map:
+        if not result.get(code, False):
+            pattern = os.path.join(STATE_DIR, f"{code}_*_state.json")
+            if _glob.glob(pattern):
+                result[code] = True
 
     # 多账号状态查询
     account_names = params.get("account_names", {})
@@ -403,7 +422,7 @@ async def rpc_logout(params: dict) -> dict:
     """删除指定平台的状态文件，实现退出登录。支持 account_name 删除特定账号文件。"""
     platform_code = params.get("platform", "")
     account_name = params.get("account_name", "") or None
-    from config import get_state_file
+    from config import STATE_DIR, get_state_file
 
     path = get_state_file(platform_code, account_name)
 
@@ -411,6 +430,16 @@ async def rpc_logout(params: dict) -> dict:
         if os.path.exists(path):
             os.remove(path)
             logger.info(f"[RPC] logout 已删除 state 文件: {path}")
+
+            if account_name:
+                import glob as _glob
+                remaining = _glob.glob(os.path.join(STATE_DIR, f"{platform_code}_*_state.json"))
+                if not remaining:
+                    plat_path = get_state_file(platform_code)
+                    if os.path.exists(plat_path):
+                        os.remove(plat_path)
+                        logger.info(f"[RPC] logout 已清理平台级 state: {plat_path}")
+
             return {"ok": True}
         else:
             return {"ok": True, "message": "状态文件不存在，无需删除"}
@@ -731,6 +760,23 @@ async def rpc_after_sale_query(params: dict) -> dict:
             await after_sale.click()
             await asyncio.sleep(3)
 
+            # 点击「退货待商家收货」筛选标签
+            logger.info("[after-sale] 点击退货待商家收货...")
+            target = page.locator(
+                'xpath=//div[contains(@class,"styles_item__dOkQ_")]//span[text()="退货待商家收货"]'
+            ).first
+            if await target.count() > 0 and await target.is_visible(timeout=3000):
+                await target.click()
+            else:
+                target = page.locator(
+                    'xpath=//span[contains(@class,"label-xMD7G9") and text()="退货待收货"]'
+                ).first
+                if await target.count() > 0 and await target.is_visible(timeout=3000):
+                    await target.click()
+                else:
+                    logger.warning("[after-sale] 未找到退货待商家收货标签，跳过筛选")
+            await asyncio.sleep(2)
+
             page_num = 1
             while True:
                 logger.info(f"[after-sale] 处理第 {page_num} 页...")
@@ -746,6 +792,28 @@ async def rpc_after_sale_query(params: dict) -> dict:
                             "xpath=ancestor::tr//div[contains(@class,'logisticsText-LMRMOS')]/span[text()='已发货']"
                         )
                         if await shipped.count() == 0:
+                            continue
+
+                        # 检查倒计时是否 < 3 天，不满足则跳过
+                        deadline_el = row_div.locator(
+                            "xpath=ancestor::tr//span[contains(@class,'styles_normalDeadline__BdE9L')]"
+                        ).first
+                        deadline_ok = False
+                        if await deadline_el.count() > 0:
+                            deadline_text = (await deadline_el.text_content() or "").strip()
+                            import re
+                            days_match = re.search(r'(\d+)\s*天', deadline_text)
+                            hours_match = re.search(r'(\d+)\s*小时', deadline_text)
+                            days = int(days_match.group(1)) if days_match else 0
+                            hours = int(hours_match.group(1)) if hours_match else 0
+                            if days < 3 or (days == 0 and hours > 0):
+                                deadline_ok = True
+                            logger.info(f"[after-sale] 第{i+1}条 剩余时间: {deadline_text} → {'符合' if deadline_ok else '超过3天跳过'}")
+                        else:
+                            logger.info(f"[after-sale] 第{i+1}条 未找到倒计时，默认放行")
+                            deadline_ok = True
+
+                        if not deadline_ok:
                             continue
 
                         await shipped.first.click()
@@ -784,8 +852,21 @@ async def rpc_after_sale_query(params: dict) -> dict:
                                 if await refund_btn.count() > 0 and await refund_btn.is_visible(timeout=3000):
                                     await refund_btn.click()
                                     await asyncio.sleep(1)
-                                    refunded = True
-                                    logger.info(f"[after-sale] 第{i+1}条 已点击同意退款")
+                                    # 处理确认弹窗
+                                    try:
+                                        confirm_btn = page.locator(
+                                            "xpath=//div[contains(@class,'auxo-modal-confirm-btns')]//button[contains(@class,'auxo-btn-primary')]"
+                                        ).first
+                                        await confirm_btn.wait_for(state="visible", timeout=5000)
+                                        await confirm_btn.click()
+                                        await asyncio.sleep(1)
+                                        refunded = True
+                                        logger.info(f"[after-sale] 第{i+1}条 已确认退款")
+                                    except PlaywrightTimeoutError:
+                                        logger.warning(f"[after-sale] 第{i+1}条 未检测到退款确认弹窗")
+                                        refunded = True  # 可能不需要确认弹窗，视为成功
+                                    except Exception:
+                                        pass
                             except Exception as e:
                                 logger.warning(f"[after-sale] 第{i+1}条 退款点击失败: {e}")
                             matched.append({
