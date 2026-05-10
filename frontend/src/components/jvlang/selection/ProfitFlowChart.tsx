@@ -1,6 +1,0 @@
-"use client";
-import { Bar, BarChart, XAxis, YAxis, ResponsiveContainer, Cell, LabelList } from "recharts";
-export function ProfitFlowChart({ breakdown }: { breakdown: any }) {
-  const data = [{ label: "终端价", value: breakdown.sale_price, color: "#4158d0" },{ label: "- 货源价", value: -breakdown.cost_price, color: "#94a3b8" },{ label: "- 平台佣金", value: -breakdown.platform_fee, color: "#94a3b8" },{ label: "- 支付费", value: -breakdown.payment_fee, color: "#94a3b8" },{ label: "- 运费", value: -breakdown.shipping_cost, color: "#94a3b8" },{ label: "- 退货损耗", value: -(breakdown.return_shipping_loss + breakdown.return_pack_loss), color: "#ef4444" },{ label: "= 净利润", value: breakdown.net_profit, color: "#10b981" }];
-  return (<div className="h-56"><ResponsiveContainer width="100%" height="100%"><BarChart data={data} layout="vertical" margin={{ left: 70, right: 30, top: 5, bottom: 5 }}><XAxis type="number" hide /><YAxis type="category" dataKey="label" tick={{ fontSize: 11, fill: "#4b5563" }} /><Bar dataKey="value" radius={[4, 4, 4, 4]}>{data.map((d, i) => <Cell key={i} fill={d.color} />)}<LabelList dataKey="value" position="right" formatter={(v: number) => `¥${v.toFixed(2)}`} style={{ fontSize: 11, fill: "#374151" }} /></Bar></BarChart></ResponsiveContainer></div>);
-}

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { Sparkles, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { createSelectionTask, getSelectionTasks, deleteSelectionTask, type SelectionTask } from "@/lib/jvlang-api";
@@ -84,8 +85,16 @@ export function SelectionPanel() {
               {tasks.map(t => (
                 <tr key={t.id} className="border-b border-neutral-50 hover:bg-neutral-50/50 transition-colors">
                   <td className="px-4 py-3">
-                    <span className="dd-badge dd-badge-gradient text-[11px] mr-2">3e3e 选品</span>
-                    <span className="font-medium text-xs">#{t.id}</span>
+                    <Link href={`/jvlang/selection/${t.id}`} className="dd-badge dd-badge-gradient text-[11px] mr-2 hover:opacity-80 transition-opacity">3e3e 选品</Link>
+                    <Link href={`/jvlang/selection/${t.id}`} className="font-medium text-xs text-[#4158d0] hover:underline">
+                      #{t.id}
+                    </Link>
+                    {t.status === "done" && (() => {
+                      try {
+                        const r = JSON.parse(t.result_json || "{}");
+                        return r.total ? <span className="text-xs text-neutral-400 ml-1">({r.total}件)</span> : null;
+                      } catch { return null; }
+                    })()}
                   </td>
                   <td className="px-4 py-3">{statusBadge(t.status)}</td>
                   <td className="px-4 py-3">
