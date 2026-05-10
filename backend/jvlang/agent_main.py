@@ -643,6 +643,7 @@ async def rpc_tracking_export(params: dict) -> dict:
             )
             logger.info("[tracking] 正在打开抖店首页...")
             page = await context.new_page()
+            await page.bring_to_front()
             await page.goto(HOMEPAGE_URL, wait_until="domcontentloaded")
             await asyncio.sleep(3)
 
@@ -716,6 +717,7 @@ async def rpc_after_sale_query(params: dict) -> dict:
             browser = await launch_browser(p, channel=BROWSER_CHANNEL)
             context = await create_context(browser, state_file=state_file, no_viewport=True)
             page = await context.new_page()
+            await page.bring_to_front()
 
             logger.info("[after-sale] 打开首页...")
             await page.goto(HOMEPAGE_URL, wait_until="domcontentloaded")

@@ -57,17 +57,33 @@ def _bring_browser_to_foreground(delay: float = 0.3):
         return
     import time
     import ctypes
-    time.sleep(delay)
     try:
         user32 = ctypes.windll.user32
+    except Exception:
+        return
+
+    time.sleep(delay)
+
+    HWND_TOPMOST = -1
+    SWP_NOSIZE = 0x0001
+    SWP_NOMOVE = 0x0002
+    SW_SHOW = 5
+    SW_RESTORE = 9
+
+    for attempt in range(8):
         user32.AllowSetForegroundWindow(-1)
         hwnd = user32.FindWindowW("Chrome_WidgetWin_1", None)
         if hwnd:
-            user32.ShowWindow(hwnd, 9)
+            user32.ShowWindow(hwnd, SW_RESTORE)
+            ctypes.windll.user32.SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOSIZE | SWP_NOMOVE)
+            ctypes.windll.user32.SetWindowPos(hwnd, -2, 0, 0, 0, 0, SWP_NOSIZE | SWP_NOMOVE)
             user32.SetForegroundWindow(hwnd)
+            user32.BringWindowToTop(hwnd)
             logger.info("浏览器窗口已置前")
-    except Exception as e:
-        logger.warning(f"置前窗口失败: {e}")
+            return
+        time.sleep(0.5)
+
+    logger.warning("未找到浏览器窗口")
 
 
 DEFAULT_USER_AGENT = (
