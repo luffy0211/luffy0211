@@ -202,7 +202,7 @@ export default function AfterSalesPanel() {
     for (const id of refundShopIds) {
       const acct = accounts.find((a) => a.id === id);
       try {
-        await afterSaleQuery({ keywords: keywordList });
+        await afterSaleQuery({ keywords: keywordList, account_id: id });
         toast.success(`${acct?.account_name || id}: 退款任务已创建`);
       } catch (err: unknown) {
         toast.error(`${acct?.account_name || id}: ${(err as Error).message || "创建失败"}`);

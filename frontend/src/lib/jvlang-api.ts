@@ -1,6 +1,11 @@
-const API_BASE_RAW =
-  process.env.NEXT_PUBLIC_API_URL ||
-  (typeof window !== "undefined" ? window.location.origin : "http://localhost:8000");
+const isLocalDev =
+  typeof window !== "undefined" &&
+  (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1");
+
+const API_BASE_RAW = isLocalDev
+  ? (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000")
+  : (typeof window !== "undefined" ? window.location.origin : "http://localhost:8000");
+
 export const API_BASE = API_BASE_RAW.replace(/\/+$/, "");
 
 export const AGENT_DOWNLOAD_URL =
@@ -115,6 +120,8 @@ export interface Product {
   id: number;
   title: string;
   price: string;
+  sale_price: string;
+  sale_title: string;
   url: string;
   style: string;
   color: string;
@@ -212,6 +219,8 @@ export const createUploadTask = (data: {
   platforms: string[];
   schedule_type?: string;
   scheduled_at?: string;
+  auto_pricing?: boolean;
+  auto_title?: boolean;
 }) => req<Task>("POST", "/tasks/upload", data);
 
 export const cancelTask = (id: number) => req("PUT", `/tasks/${id}/cancel`);
@@ -227,6 +236,7 @@ export const exportTracking = (data?: {
 export const afterSaleQuery = (data?: {
   keywords?: string[];
   schedule_type?: string;
+  account_id?: number;
 }) => req<Task>("POST", "/tasks/after-sale-query", data || {});
 
 export const getDashboardStats = () => req<DashboardStats>("GET", "/dashboard/stats");
@@ -379,6 +389,9 @@ export const getSelectionTask = (id: number) =>
 
 export const deleteSelectionTask = (id: number) =>
   req<{ message: string }>("DELETE", `/selection/tasks/${id}`);
+
+export const getSelectionTaskProducts = (taskId: number) =>
+  req<Product[]>("GET", `/selection/tasks/${taskId}/products`);
 
 // ── Pricing ──
 

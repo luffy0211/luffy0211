@@ -205,6 +205,7 @@ class AfterSaleQueryCreate(BaseModel):
     schedule_type: str = "immediate"
     cron_expr: str = ""
     scheduled_at: Optional[datetime] = None
+    account_id: Optional[int] = None
 
 
 @router.post("/after-sale-query", response_model=TaskOut)
@@ -221,7 +222,7 @@ async def after_sale_query(
         schedule_type=body.schedule_type,
         cron_expr=body.cron_expr,
         scheduled_at=body.scheduled_at,
-        config_json=json.dumps({"keywords": body.keywords}, ensure_ascii=False),
+        config_json=json.dumps({"keywords": body.keywords, "account_id": body.account_id}, ensure_ascii=False),
     )
     db.add(task)
     await db.commit()
