@@ -28,6 +28,7 @@ const PLATFORM_CONFIG: Record<string, {
   xhs_note: { name: "小红书笔记",   icon: Camera,       color: "bg-red-500",    shadow: "shadow-red-100",    category: "上架" },
   qianniu:  { name: "千牛",         icon: Store,        color: "bg-orange-600", shadow: "shadow-orange-100", category: "上架" },
   doudian:  { name: "抖店",         icon: Video,        color: "bg-slate-900",  shadow: "shadow-slate-200",  category: "售后" },
+  pinduoduo:{ name: "拼多多",       icon: Store,        color: "bg-red-500",    shadow: "shadow-red-100",    category: "上架" },
 };
 
 const CATEGORIES = ["全部", "采集", "上架", "售后"];
@@ -74,7 +75,7 @@ export default function Accounts() {
   }, []);
 
   const loadAccounts = useCallback(async () => {
-    const codes = ["taobao", "doudian", "xhs", "xhs_note", "shipinhao", "qianniu", "3e3e"];
+    const codes = ["taobao", "doudian", "xhs", "xhs_note", "shipinhao", "qianniu", "3e3e", "pinduoduo"];
     const settled = await Promise.all(
       codes.map(async (code) => {
         try {

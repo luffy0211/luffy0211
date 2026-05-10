@@ -346,6 +346,7 @@ async def rpc_login(params: dict) -> dict:
         "3e3e": "login.e3e3_login",
         "xhs": "login.xiaohongshu_login",
         "xhs_note": "login.xhs_note_login",
+        "pinduoduo": "login.pinduoduo_login",
     }
 
     module_path = login_map.get(platform_code)
@@ -383,6 +384,7 @@ async def rpc_get_login_status(params: dict) -> dict:
         DOUDIAN_STATE_FILE,
         QIANNIU_STATE_FILE,
         E3E3_STATE_FILE,
+        PINDUODUO_STATE_FILE,
         STATE_DIR,
         get_state_file,
     )
@@ -396,6 +398,7 @@ async def rpc_get_login_status(params: dict) -> dict:
         "doudian": DOUDIAN_STATE_FILE,
         "qianniu": QIANNIU_STATE_FILE,
         "3e3e": E3E3_STATE_FILE,
+        "pinduoduo": PINDUODUO_STATE_FILE,
     }
     result = {code: os.path.exists(path) for code, path in state_map.items()}
 

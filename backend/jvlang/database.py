@@ -124,6 +124,7 @@ async def init_db():
                 Platform(name="抖店", code="doudian", login_active=False),
                 Platform(name="千牛", code="qianniu", login_active=False),
                 Platform(name="3e3e", code="3e3e", login_active=False),
+                Platform(name="拼多多", code="pinduoduo", login_active=False),
             ]
             session.add_all(defaults)
             await session.commit()
@@ -135,6 +136,10 @@ async def init_db():
             existing = await session.execute(select(Platform).where(Platform.code == "xhs_note"))
             if not existing.scalars().first():
                 session.add(Platform(name="小红书笔记", code="xhs_note", login_active=False))
+                await session.commit()
+            existing = await session.execute(select(Platform).where(Platform.code == "pinduoduo"))
+            if not existing.scalars().first():
+                session.add(Platform(name="拼多多", code="pinduoduo", login_active=False))
                 await session.commit()
 
 

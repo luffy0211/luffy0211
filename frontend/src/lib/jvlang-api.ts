@@ -431,6 +431,11 @@ export const optimizeTitle = (body: { product_id: number; platform_code: string 
 export const applyTitle = (body: { product_id: number; optimized_title: string }) =>
   req<{ message: string }>("POST", "/ai/apply-title", body);
 
+// ── Selection types (jvlang0211 compatibility) ──
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export type CandidateSummary = any;
+
 // ── KPI ──
 
 export interface KpiData {
