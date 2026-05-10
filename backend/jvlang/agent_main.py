@@ -755,7 +755,7 @@ async def rpc_after_sale_query(params: dict) -> dict:
 
             logger.info("[after-sale] 点击售后工作台...")
             after_sale = page.locator(
-                'xpath=(//div[@class="style_titleContainer__3ABSo"]/a[text()="售后工作台"])[1]'
+                'xpath=(//div[contains(@class,"titleContainer")]/a[text()="售后工作台"])[1]'
             )
             await after_sale.wait_for(state="visible", timeout=15000)
             await after_sale.click()
@@ -764,13 +764,13 @@ async def rpc_after_sale_query(params: dict) -> dict:
             # 点击「退货待商家收货」筛选标签
             logger.info("[after-sale] 点击退货待商家收货...")
             target = page.locator(
-                'xpath=//div[contains(@class,"styles_item__dOkQ_")]//span[text()="退货待商家收货"]'
+                'xpath=//div[contains(@class,"item__")]//span[text()="退货待商家收货"]'
             ).first
             if await target.count() > 0 and await target.is_visible(timeout=3000):
                 await target.click()
             else:
                 target = page.locator(
-                    'xpath=//span[contains(@class,"label-xMD7G9") and text()="退货待收货"]'
+                    'xpath=//span[contains(@class,"label-") and text()="退货待收货"]'
                 ).first
                 if await target.count() > 0 and await target.is_visible(timeout=3000):
                     await target.click()
@@ -780,12 +780,13 @@ async def rpc_after_sale_query(params: dict) -> dict:
 
             page_num = 1
             stopped = False
-            while True:
+            while page_num <= 50:
                 logger.info(f"[after-sale] 处理第 {page_num} 页...")
                 rows = page.locator(
                     "xpath=//tr[contains(@class,'auxo-table-row')]//div[text()='待商家收货']"
                 )
                 row_count = await rows.count()
+                logger.info(f"[after-sale] 找到 {row_count} 行待商家收货订单")
 
                 for i in range(row_count):
                     row_div = rows.nth(i)
@@ -794,6 +795,7 @@ async def rpc_after_sale_query(params: dict) -> dict:
                             "xpath=ancestor::tr//div[contains(@class,'logisticsText')]/span[text()='已发货']"
                         )
                         if await shipped.count() == 0:
+                            logger.info(f"[after-sale] 第{i+1}条 未检测到'已发货'，跳过")
                             continue
 
                         # 检查倒计时是否 < 3 天，第一个 ≥3天 的订单出现→停止全部匹配
@@ -911,14 +913,18 @@ async def rpc_after_sale_query(params: dict) -> dict:
 
                 # 翻页
                 next_btn = page.locator(
-                    "xpath=//li[@title=\"下一页\" and not(contains(@class,\"disabled\"))]/button"
+                    "xpath=//li[@title=\"下一页\"]/button[not(@disabled) and not(contains(@class,\"disabled\"))]"
                 )
+                logger.info(f"[after-sale] 下一页按钮: {await next_btn.count()} 个")
                 if await next_btn.count() > 0:
                     await next_btn.first.click()
                     await asyncio.sleep(3)
                     page_num += 1
                 else:
                     break
+
+            if page_num > 50:
+                logger.warning("[after-sale] 已翻 50 页，强制停止（安全检查）")
 
             await browser.close()
     except Exception as e:
