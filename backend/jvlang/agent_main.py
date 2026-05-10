@@ -792,7 +792,7 @@ async def rpc_after_sale_query(params: dict) -> dict:
                     row_div = rows.nth(i)
                     try:
                         shipped = row_div.locator(
-                            "xpath=ancestor::tr//div[contains(@class,'logisticsText')]/span[text()='已发货']"
+                            "xpath=ancestor::tr//span[text()='已发货']"
                         )
                         if await shipped.count() == 0:
                             logger.info(f"[after-sale] 第{i+1}条 未检测到'已发货'，跳过")
