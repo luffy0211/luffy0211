@@ -778,6 +778,7 @@ async def rpc_after_sale_query(params: dict) -> dict:
             await asyncio.sleep(2)
 
             page_num = 1
+            stopped = False
             while True:
                 logger.info(f"[after-sale] 处理第 {page_num} 页...")
                 rows = page.locator(
@@ -794,7 +795,7 @@ async def rpc_after_sale_query(params: dict) -> dict:
                         if await shipped.count() == 0:
                             continue
 
-                        # 检查倒计时是否 < 3 天，不满足则跳过
+                        # 检查倒计时是否 < 3 天，第一个 ≥3天 的订单出现→停止全部匹配
                         deadline_el = row_div.locator(
                             "xpath=ancestor::tr//span[contains(@class,'styles_normalDeadline__BdE9L')]"
                         ).first
@@ -808,13 +809,14 @@ async def rpc_after_sale_query(params: dict) -> dict:
                             hours = int(hours_match.group(1)) if hours_match else 0
                             if days < 3 or (days == 0 and hours > 0):
                                 deadline_ok = True
-                            logger.info(f"[after-sale] 第{i+1}条 剩余时间: {deadline_text} → {'符合' if deadline_ok else '超过3天跳过'}")
+                            logger.info(f"[after-sale] 第{i+1}条 剩余时间: {deadline_text} → {'符合' if deadline_ok else '≥3天，结束全部匹配'}")
                         else:
                             logger.info(f"[after-sale] 第{i+1}条 未找到倒计时，默认放行")
                             deadline_ok = True
 
                         if not deadline_ok:
-                            continue
+                            stopped = True
+                            break
 
                         await shipped.first.click()
                         await asyncio.sleep(2)
@@ -901,6 +903,10 @@ async def rpc_after_sale_query(params: dict) -> dict:
                     except Exception as e:
                         logger.warning(f"[after-sale] 第{i+1}条处理失败: {e}")
                         continue
+
+                if stopped:
+                    logger.info("[after-sale] 遇 ≥3天 订单，停止所有翻页")
+                    break
 
                 # 翻页
                 next_btn = page.locator(
