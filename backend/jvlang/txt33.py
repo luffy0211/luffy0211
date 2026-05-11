@@ -363,14 +363,17 @@ def download_images_http(img_urls: list[str], save_dir: str) -> list[str]:
     return saved
 
 
-def download_video_http(video_url: str, save_dir: str) -> str:
+def download_video_http(video_url: str, save_dir: str, filename: str = "") -> str:
     """下载视频到本地，返回保存路径"""
     os.makedirs(save_dir, exist_ok=True)
     try:
         ext = os.path.splitext(video_url.split("?")[0])[1].lower()
         if ext not in (".mp4", ".avi", ".mov", ".webm", ".flv"):
             ext = ".mp4"
-        fpath = os.path.join(save_dir, f"video{ext}")
+        fname = filename if filename else f"video{ext}"
+        if not fname.endswith(ext):
+            fname += ext
+        fpath = os.path.join(save_dir, fname)
         resp = requests.get(video_url, timeout=120, headers=HEADERS)
         if resp.status_code == 200:
             with open(fpath, "wb") as f:
@@ -446,8 +449,14 @@ async def main(headless: bool = False, limit: int = 0, parallel: int = 4):
             sku_imgs = detail.get("sku_images", [])
             sku_dir = os.path.join(product_dir, "sku")
             sku_paths = download_images_http(sku_imgs, sku_dir) if sku_imgs else []
+            # 视频下载到 videos/ 统一目录
             video_url = detail.get("video_url", "")
-            video_path = download_video_http(video_url, product_dir) if video_url else ""
+            video_dir = os.path.join(base_dir, "videos")
+            video_path = ""
+            if video_url:
+                # 用商品标题命名视频文件
+                safe_vname = safe_name[:30]
+                video_path = download_video_http(video_url, video_dir, f"{safe_vname}.mp4")
 
             return {
                 "index": idx,
@@ -539,6 +548,13 @@ async def main(headless: bool = False, limit: int = 0, parallel: int = 4):
         filtered.append(p)
 
     logger.info(f"[筛选] {len(products)} → {len(filtered)} 个（删除 {removed} 个 + 图片）")
+
+    # 清理不需要的字段
+    for p in filtered:
+        p.pop("colors", None)
+        p.pop("sizes", None)
+        p.pop("main_images", None)
+        p.pop("sku_images", None)
 
     # ── 第四步：保存 ──
     result = {

@@ -7,6 +7,7 @@
 - 开启联盟达人带货 + 佣金 20%
 """
 import asyncio
+import json
 import os
 import sys
 import re
@@ -254,8 +255,20 @@ async def process_single_item(page: Page, item: dict, index: int):
     # 10. 填写固定尺码 90-140
     await fill_sizes_fixed(page)
 
-    # 11. 填写商品属性
-    await fill_product_attributes(page, item)
+    # 11. 填写商品属性（从 raw_attributes 全部属性匹配填写，没有就跳过）
+    await fill_product_attributes(page, item)  # 品牌 + 材质成分
+    # 遍历所有属性，逐个尝试填写下拉属性
+    SKIP_ATTRS = {"颜色分类", "适用性别", "身高", "产地", "品牌", "货号", "材质成分", "类别"}
+    parsed_attrs = item.get("attrs", {})
+    for attr_name, attr_value in parsed_attrs.items():
+        if attr_name in SKIP_ATTRS:
+            continue
+        if not attr_value:
+            continue
+        try:
+            await fill_single_attribute(page, attr_name, str(attr_value))
+        except Exception:
+            pass
 
     # 12. 批量填写（价格固定39，库存19/29）
     await batch_fill_price_stock_fixed(page)
@@ -271,13 +284,75 @@ async def process_single_item(page: Page, item: dict, index: int):
     return True
 
 
+def load_txt33_data(json_path: str) -> list[dict]:
+    """从 txt33_products.json 读取采集数据，转换为上架格式"""
+    if not os.path.exists(json_path):
+        logger.error(f"未找到采集数据文件: {json_path}")
+        return []
+
+    with open(json_path, "r", encoding="utf-8") as f:
+        data = json.load(f)
+
+    items = data.get("items", [])
+    if not items:
+        logger.error("采集数据为空")
+        return []
+
+    def _parse_attrs(raw):
+        """解析所有属性为 {中文名: 值} 字典"""
+        attrs = {}
+        for text in raw:
+            if "：" in text:
+                k, v = text.split("：", 1)
+                attrs[k.strip()] = v.strip()
+        return attrs
+
+    result = []
+    for item in items:
+        raw = item.get("raw_attributes", [])
+        parsed = _parse_attrs(raw)
+        main_paths = item.get("main_image_paths", [])
+        sku_paths = item.get("sku_image_paths", [])
+
+        # 主图目录
+        image_path = os.path.dirname(main_paths[0]) if main_paths else ""
+
+        # SKU 图目录（多个时用空格分隔）
+        sku_dirs = set()
+        for p in sku_paths:
+            d = os.path.dirname(p)
+            if d:
+                sku_dirs.add(d)
+        color_image_paths = " ".join(sorted(sku_dirs))
+
+        result.append({
+            "title": item.get("title", ""),
+            "image_path": image_path,
+            "color": parsed.get("颜色分类", ""),
+            "color_image_paths": color_image_paths,
+            "attrs": parsed,                      # 全部属性
+            "material_composition": parsed.get("材质成分", ""),
+            "price": item.get("price", ""),
+            "sale_price": item.get("min_price", item.get("price", "")),
+        })
+
+    logger.info(f"从 {json_path} 加载 {len(result)} 条上架数据")
+    return result
+
+
 async def run_uploader():
     """抖店批量上架入口（改造版）"""
     if not os.path.exists(DOUDIAN_STATE_FILE):
         logger.error(f"未找到登录状态文件: {DOUDIAN_STATE_FILE}")
         return
 
-    data = read_upload_data(DOUDIAN_UPLOAD_EXCEL, DOUDIAN_UPLOAD_COLUMNS)
+    # 读取采集 JSON
+    json_path = os.path.join(os.path.dirname(__file__), "txt33_products.json")
+    if not os.path.exists(json_path):
+        logger.error(f"未找到采集数据: {json_path}")
+        return
+    data = load_txt33_data(json_path)
+
     if not data:
         logger.error("无可用上架数据")
         return

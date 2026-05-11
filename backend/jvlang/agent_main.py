@@ -767,8 +767,8 @@ async def rpc_after_sale_query(params: dict) -> dict:
                     logger.warning("[after-sale] 未找到退货待商家收货标签，跳过筛选")
             await asyncio.sleep(2)
 
-            # 选择每页100条
-            logger.info("[after-sale] 设置每页100条...")
+            # 选择每页20条
+            logger.info("[after-sale] 设置每页20条...")
             try:
                 page_size_btn = page.locator(
                     "xpath=//span[@class='auxo-select-selection-item' and contains(@title,'条/页')]"
@@ -776,13 +776,13 @@ async def rpc_after_sale_query(params: dict) -> dict:
                 if await page_size_btn.is_visible(timeout=3000):
                     await page_size_btn.click()
                     await asyncio.sleep(0.5)
-                    option_100 = page.locator(
-                        'xpath=//div[contains(@class,"auxo-select-item-option") and @title="100 条/页"]'
+                    option_20 = page.locator(
+                        'xpath=//div[contains(@class,"auxo-select-item-option") and @title="20 条/页"]'
                     ).first
-                    if await option_100.is_visible(timeout=2000):
-                        await option_100.click()
+                    if await option_20.is_visible(timeout=2000):
+                        await option_20.click()
                         await asyncio.sleep(2)
-                        logger.info("[after-sale] 已选择100条/页")
+                        logger.info("[after-sale] 已选择20条/页")
             except Exception as e:
                 logger.warning(f"[after-sale] 设置每页100条失败: {e}")
 
