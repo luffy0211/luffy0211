@@ -29,7 +29,7 @@ from pathlib import Path
 if sys.platform.startswith("win"):
     asyncio.set_event_loop_policy(asyncio.WindowsProactorEventLoopPolicy())
 
-VERSION = "1.0.46"
+VERSION = "1.0.47"
 BUILD_TIME = "dev"
 
 # ---------- 加载 .env 文件 ----------
@@ -794,14 +794,20 @@ async def rpc_after_sale_query(params: dict) -> dict:
                 rows = page.locator(
                     "xpath=//tr[contains(@class,'auxo-table-row')]//div[text()='待商家收货']"
                 )
-                row_count = await rows.count()
-                logger.info(f"[after-sale] 找到 {row_count} 行待商家收货订单")
-
                 page_matched = 0
                 i = 0
-                row_count = await rows.count()
-                logger.info(f"[after-sale] 找到 {row_count} 行")
-                while i < row_count:
+                logger.info("[after-sale] 开始逐条处理...")
+                while True:
+                    cur = await rows.count()
+                    if i >= cur:
+                        # 已到可见末尾，滚动加载更多
+                        await page.evaluate("window.scrollBy(0, 400)")
+                        await asyncio.sleep(0.8)
+                        new_cur = await rows.count()
+                        if new_cur <= cur:
+                            logger.info(f"[after-sale] 已处理全部 {cur} 行")
+                            break
+                        continue
                     row_div = rows.nth(i)
                     try:
                         shipped = row_div.locator(
