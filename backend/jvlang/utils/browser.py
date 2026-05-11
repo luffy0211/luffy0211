@@ -132,18 +132,23 @@ async def launch_browser(
                 logger.warning("无反检测方案，使用裸 Playwright（风控风险高）")
                 browser = await playwright.chromium.launch(headless=headless, channel=channel, args=args, chromium_sandbox=True)
     else:
-        # Edge 首次启动可能因 profile 初始化导致 DevTools 连接断开，重试一次
+        # Kill 残留 Edge 进程（旧 EXE 版本可能留下僵尸进程导致新启动冲突）
+        import subprocess as _sp
+        _sp.run(["taskkill", "/F", "/IM", "msedge.exe"], capture_output=True)
+        await asyncio.sleep(1)
+        # Edge 首次启动 DevTools 连接可能超时，重试最多3次
         last_err = None
-        for attempt in range(2):
+        for attempt in range(3):
             try:
                 browser = await playwright.chromium.launch(headless=headless, channel=channel, args=args, chromium_sandbox=True)
                 logger.info(f"浏览器已启动 (channel={channel})")
                 break
             except Exception as e:
                 last_err = e
-                if attempt == 0:
-                    logger.warning(f"浏览器启动失败，3秒后重试: {e}")
-                    await asyncio.sleep(3)
+                if attempt < 2:
+                    delay = 3 * (attempt + 1)
+                    logger.warning(f"浏览器启动失败，{delay}秒后重试({attempt+2}/3): {e}")
+                    await asyncio.sleep(delay)
                 else:
                     raise last_err
 
