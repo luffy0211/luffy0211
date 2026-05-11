@@ -29,7 +29,7 @@ from pathlib import Path
 if sys.platform.startswith("win"):
     asyncio.set_event_loop_policy(asyncio.WindowsProactorEventLoopPolicy())
 
-VERSION = "1.0.44"
+VERSION = "1.0.45"
 BUILD_TIME = "dev"
 
 # ---------- 加载 .env 文件 ----------
@@ -781,19 +781,8 @@ async def rpc_after_sale_query(params: dict) -> dict:
                     ).first
                     if await option_100.is_visible(timeout=2000):
                         await option_100.click()
-                        await asyncio.sleep(3)
-                        # 滚动页面加载全部 100 行（虚拟滚动只渲染可见区）
-                        prev = 0
-                        for sc in range(30):
-                            await page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
-                            await asyncio.sleep(0.5)
-                            cur = await page.locator(
-                                "xpath=//tr[contains(@class,'auxo-table-row')]//div[text()='待商家收货']"
-                            ).count()
-                            if cur == prev and cur > 0:
-                                break
-                            prev = cur
-                        logger.info(f"[after-sale] 已选择100条/页, 滚动加载: {prev} 行")
+                        await asyncio.sleep(7)
+                        logger.info("[after-sale] 已选择100条/页")
             except Exception as e:
                 logger.warning(f"[after-sale] 设置每页100条失败: {e}")
 
@@ -810,6 +799,8 @@ async def rpc_after_sale_query(params: dict) -> dict:
 
                 page_matched = 0
                 i = 0
+                row_count = await rows.count()
+                logger.info(f"[after-sale] 找到 {row_count} 行")
                 while i < row_count:
                     row_div = rows.nth(i)
                     try:
@@ -926,6 +917,17 @@ async def rpc_after_sale_query(params: dict) -> dict:
                         continue
 
                     i += 1
+
+                    # 处理完当前可见行 → 滚动加载更多
+                    if i >= row_count:
+                        old = row_count
+                        await page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
+                        await asyncio.sleep(1.5)
+                        row_count = await rows.count()
+                        if row_count > old:
+                            logger.info(f"[after-sale] 滚动加载: {old} → {row_count} 行")
+                        else:
+                            break
 
                 if stopped:
                     logger.info("[after-sale] 遇 ≥3天 订单，停止所有处理")
