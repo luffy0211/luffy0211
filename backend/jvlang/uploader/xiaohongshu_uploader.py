@@ -85,31 +85,6 @@ async def upload_main_images(page: Page, image_files: list[str]):
         return False
 
 
-async def generate_title_ai(page: Page):
-    """智能生成标题（XPath）"""
-    if await is_page_closed(page):
-        return False
-    
-    try:
-        # XPath: //*[@id="anchor-cell-itemName"]/div[2]/div[1]/button
-        generate_btn = page.locator('xpath=//*[@id="anchor-cell-itemName"]/div[2]/div[1]/button')
-        await generate_btn.wait_for(state="visible", timeout=10000)
-        await generate_btn.click()
-        logger.info("已点击智能生成标题")
-        await page.wait_for_timeout(4000)
-        
-        # XPath: //*[@id="anchor-cell-itemName"]/div[2]/div[2]/div/a
-        use_btn = page.locator('xpath=//*[@id="anchor-cell-itemName"]/div[2]/div[2]/div/a')
-        if await use_btn.is_visible(timeout=5000):
-            await use_btn.click()
-            logger.info("标题已应用")
-            return True
-        return False
-    except Exception as e:
-        logger.warning(f"智能生成标题失败: {e}")
-        return False
-
-
 async def wait_category_ready(page: Page, max_wait: int = 20):
     """等待类目加载"""
     if await is_page_closed(page):
@@ -172,23 +147,6 @@ async def fill_title_manual(page: Page, title: str):
         logger.error(f"填写标题失败: {e}")
         return False
 
-
-async def generate_short_title_ai(page: Page):
-    """生成导购短标题（XPath: //*[@id="anchor-cell-itemShortTitle"]/div[2]/div/button）"""
-    if await is_page_closed(page):
-        return False
-    
-    try:
-        short_title_btn = page.locator('xpath=//*[@id="anchor-cell-itemShortTitle"]/div[2]/div/button')
-        if await short_title_btn.is_visible(timeout=5000):
-            await short_title_btn.click()
-            logger.info("导购短标题已生成")
-            await page.wait_for_timeout(2000)
-            return True
-        return False
-    except Exception as e:
-        logger.warning(f"导购短标题生成失败: {e}")
-        return False
 
 
 async def set_presale_mode(page: Page, days: int = 15):
@@ -671,7 +629,6 @@ async def process_single_item(page: Page, item: dict, index: int):
     title = item.get("title")
     color = item.get("color")
     sale_price = item.get("sale_price")
-    price = item.get("price")
     color_image_paths = item.get("color_image_paths", "")
     sizes = item.get("sizes", "")
     
@@ -690,32 +647,26 @@ async def process_single_item(page: Page, item: dict, index: int):
         image_files = [crop_to_3x4(p) for p in image_files]
         await upload_main_images(page, image_files)
     
-    # 2. 智能生成标题
-    title_generated = await generate_title_ai(page)
-    
-    # 3. 等待类目加载
+    # 2. 等待类目加载
     await wait_category_ready(page)
-    
-    # 4. 点击下一步
+
+    # 3. 点击下一步
     await click_confirm_next(page)
-    
-    # 5. 填写标题（如果智能生成失败）
-    if not title_generated and title:
+
+    # 4. 填写标题（使用前端提供的标题）
+    if title:
         await fill_title_manual(page, title)
-    
-    # 6. 生成导购短标题
-    await generate_short_title_ai(page)
-    
-    # 7. 设置预售
+
+    # 5. 设置预售
     await set_presale_mode(page, 15)
-    
-    # 8. 选择尺码规格
+
+    # 6. 选择尺码规格
     await select_size_spec(page)
-    
-    # 9. 处理尺码信息模板（如果存在）
+
+    # 7. 处理尺码信息模板（如果存在）
     await handle_size_template(page, "90-140")
-    
-    # 10. 填写颜色
+
+    # 8. 填写颜色
     if color:
         colors = [c.strip() for c in str(color).split() if c.strip()]
         await fill_colors(page, colors)
@@ -746,10 +697,9 @@ async def process_single_item(page: Page, item: dict, index: int):
     # 12. 填写商品属性（风格、季节、材质成分、面料、安全等级）
     await fill_product_attributes(page, item)
     
-    # 14. 批量填写价格库存
-    if sale_price and price:
-        market_price = str(round(float(price) * 3, 2))
-        await batch_fill_price_stock(page, str(sale_price), market_price, 10)
+    # 12. 批量填写价格库存
+    if sale_price:
+        await batch_fill_price_stock(page, str(sale_price), str(sale_price), 10)
     
     # 15. 提交商品
     try:

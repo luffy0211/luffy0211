@@ -880,16 +880,20 @@ async def rpc_after_sale_query(params: dict) -> dict:
                                         await confirm_btn.click()
                                         refunded = True
                                         logger.info(f"[after-sale] 第{i+1}条 已确认退款，等待页面刷新...")
-                                        # 等确认弹窗消失 + 页面列表刷新
+                                        # 等确认弹窗消失
                                         try:
                                             await confirm_btn.wait_for(state="hidden", timeout=5000)
                                         except Exception:
                                             pass
-                                        await asyncio.sleep(3)
+                                        # 等页面网络请求完成（退款 API + 列表刷新），比硬 sleep 更可靠
+                                        try:
+                                            await page.wait_for_load_state("networkidle", timeout=15000)
+                                        except Exception:
+                                            await asyncio.sleep(3)
                                     except PlaywrightTimeoutError:
                                         logger.warning(f"[after-sale] 第{i+1}条 未检测到退款确认弹窗")
                                         refunded = True  # 可能不需要确认弹窗，视为成功
-                                        await asyncio.sleep(3)
+                                        await page.wait_for_load_state("networkidle", timeout=15000)
                                     except Exception:
                                         pass
                             except Exception as e:
