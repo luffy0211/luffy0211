@@ -138,9 +138,28 @@ async def launch_browser(
         try:
             browser = await playwright.chromium.launch(headless=headless, channel=channel, args=args)
         except Exception:
-            logger.warning("浏览器启动失败，5秒后重试...")
-            await asyncio.sleep(5)
-            browser = await playwright.chromium.launch(headless=headless, channel=channel, args=args)
+            logger.warning("launch 失败，尝试 connect_over_cdp 方式...")
+            # 手动启动 Edge 带调试端口，然后 Playwright 连接上去
+            import subprocess as _sp
+            import os as _os
+            _sp.run(["taskkill", "/F", "/IM", "msedge.exe"], capture_output=True)
+            await asyncio.sleep(1)
+            edge_path = "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe"
+            if not _os.path.exists(edge_path):
+                edge_path = "C:/Program Files/Microsoft/Edge/Application/msedge.exe"
+            port = 9222
+            _sp.Popen([edge_path, f"--remote-debugging-port={port}", "--no-first-run",
+                       "--user-data-dir=" + _os.path.join(_os.environ.get("TEMP", "."), "jvlang_edge_cdp")],
+                      stdout=_sp.DEVNULL, stderr=_sp.DEVNULL)
+            for _ in range(15):
+                await asyncio.sleep(1)
+                try:
+                    browser = await playwright.chromium.connect_over_cdp(f"http://127.0.0.1:{port}")
+                    break
+                except Exception:
+                    continue
+            else:
+                raise RuntimeError("connect_over_cdp 超时")
         logger.info(f"浏览器已启动 (channel={channel})")
 
     if foreground:
