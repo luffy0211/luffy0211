@@ -80,40 +80,74 @@ async def fill_sizes_fixed(page: Page):
 
 
 async def batch_fill_price_stock_fixed(page: Page):
-    """批量填写 — 价格固定39，价格1=19，价格2=29，库存不变"""
+    """批量填写价格39+库存10，然后按颜色：第一个SKU=19，第二个SKU=29，其余不变"""
     if await is_page_closed(page):
         return False
 
     try:
-        # 售价固定 39
-        sale_price_input = page.locator('xpath=//div[contains(@class,"styles_inputBox__IyUnP")]//input[@placeholder="价格"]')
+        # 填写批量售价 39
+        sale_price_input = page.locator(
+            'xpath=//div[contains(@class,"styles_inputBox")]//input[@placeholder="价格"]'
+        )
         if await sale_price_input.is_visible(timeout=5000):
             await sale_price_input.click()
             await sale_price_input.fill("39")
-            logger.info("已填写售价: 39")
+            logger.info("已填写批量售价: 39")
 
-        # 点击批量设置
-        batch_set_btn = page.locator('xpath=//button[contains(@class,"styles_setting__") and .//span[text()="批量设置"]]').first
-        try:
-            if await batch_set_btn.is_visible(timeout=5000):
-                await batch_set_btn.click()
-                logger.info("已点击批量设置按钮")
-                await page.wait_for_timeout(2000)
-        except Exception as e:
-            logger.warning(f"点击批量设置按钮失败: {e}")
+        # 填写批量库存 10
+        stock_input = page.locator(
+            'xpath=//div[contains(@class,"styles_inputBox")]//input[@placeholder="现货库存"]'
+        )
+        if await stock_input.count() > 0 and await stock_input.is_visible(timeout=3000):
+            await stock_input.click()
+            await stock_input.fill("10")
+            logger.info("已填写批量库存: 10")
 
-        # 批量设置后，价格1=19, 价格2=29（ecom-g-input-number-input）
-        price_inputs = page.locator('xpath=//div[contains(@class,"ecom-g-input-number-input-wrap")]//input[contains(@class,"ecom-g-input-number-input")]')
-        price_count = await price_inputs.count()
-        logger.info(f"找到 {price_count} 个价格输入框")
-        if price_count >= 1:
-            await price_inputs.nth(0).click()
-            await price_inputs.nth(0).fill("19")
-            logger.info("已填写价格1: 19")
-        if price_count >= 2:
-            await price_inputs.nth(1).click()
-            await price_inputs.nth(1).fill("29")
-            logger.info("已填写价格2: 29")
+        # 点击批量设置按钮
+        batch_set_btn = page.locator(
+            'xpath=//button[contains(@class,"styles_setting__") and .//span[text()="批量设置"]]'
+        ).first
+        if await batch_set_btn.is_visible(timeout=5000):
+            await batch_set_btn.click()
+            logger.info("已点击批量设置，等待生效...")
+            await page.wait_for_timeout(3000)
+        else:
+            logger.warning("批量设置按钮不可见，跳过")
+
+        # 按颜色分组修改价格：每色第1个→19，第2个→29
+        # 找到所有颜色分组（通过 ecom-g-table-row-extra 中的 rowspan 单元格）
+        color_groups = page.locator(
+            'xpath=//tr[contains(@class,"ecom-g-table-row-extra")]/td[@rowspan]'
+        )
+        group_count = await color_groups.count()
+        logger.info(f"找到 {group_count} 个颜色分组")
+
+        # 所有 SKU 价格输入框
+        price_inputs = page.locator(
+            'xpath=//td[contains(@class,"attr-column-field_price")]//input[contains(@class,"ecom-g-input-number-input")]'
+        )
+        total_inputs = await price_inputs.count()
+        logger.info(f"共 {total_inputs} 个 SKU 价格输入框")
+
+        price_idx = 0
+        for gi in range(group_count):
+            rs = int(await color_groups.nth(gi).get_attribute("rowspan") or 1)
+            color_name = ""
+            try:
+                name_el = color_groups.nth(gi).locator('xpath=.//div[contains(@class,"styles_specName")]')
+                if await name_el.count() > 0:
+                    color_name = (await name_el.first.text_content() or "").strip()
+            except Exception:
+                pass
+            if rs >= 1 and price_idx < total_inputs:
+                await price_inputs.nth(price_idx).click()
+                await price_inputs.nth(price_idx).fill("19")
+                logger.info(f"  {color_name} 第1个 → 19")
+            if rs >= 2 and price_idx + 1 < total_inputs:
+                await price_inputs.nth(price_idx + 1).click()
+                await price_inputs.nth(price_idx + 1).fill("29")
+                logger.info(f"  {color_name} 第2个 → 29")
+            price_idx += rs
 
         await page.wait_for_timeout(1000)
         return True
@@ -129,7 +163,7 @@ async def setup_alliance(page: Page):
 
     try:
         # 找到联盟达人带货开关并点击
-        switch = page.locator('xpath=//button[@role="switch" and contains(@placeholder,"联盟达人带货")]').first
+        switch = page.locator('xpath=//button[contains(@dropdownclassname,"支持联盟达人带货") and @role="switch"]').first
         if await switch.is_visible(timeout=5000):
             # 检查是否已开启
             is_checked = await switch.get_attribute("aria-checked")
@@ -229,14 +263,8 @@ async def process_single_item(page: Page, item: dict, index: int):
     # 13. 联盟达人带货
     await setup_alliance(page)
 
-    # 14. 提交商品
-    try:
-        submit_btn = page.locator('xpath=//button[span[text()="发布商品"]]').first
-        await submit_btn.click()
-        logger.info("已点击提交商品")
-        await page.wait_for_timeout(3000)
-    except Exception as e:
-        logger.error(f"提交商品失败: {e}")
+    # 14. 提交商品（测试模式：跳过提交）
+    logger.info("测试模式：跳过提交商品")
 
     await page.wait_for_timeout(2000)
     logger.info(f"第 {index} 条处理完成")

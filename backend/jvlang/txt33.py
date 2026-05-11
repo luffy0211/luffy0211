@@ -24,7 +24,7 @@ from jvlang.utils.logger import setup_logger
 
 logger = setup_logger("txt33")
 
-START_URL = "https://www.3e3e.cn/newstyle/page1.html?sort=defaultSort&cid=73"
+START_URL = f"https://www.3e3e.cn/newstyle/page1.html?sort=defaultSort&fromTime={datetime.now().strftime('%Y%m%d')}&cid=73"
 OUTPUT_FILE = os.path.join(os.path.dirname(__file__), "txt33_products.json")
 HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
@@ -385,7 +385,7 @@ def download_video_http(video_url: str, save_dir: str) -> str:
 # 主流程
 # ═══════════════════════════════════════════════════════════════
 
-async def main(headless: bool = False, limit: int = 0):
+async def main(headless: bool = False, limit: int = 0, parallel: int = 4):
     if not os.path.exists(E3E3_STATE_FILE):
         logger.error(f"未找到 3e3e 登录状态: {E3E3_STATE_FILE}")
         return
@@ -420,39 +420,36 @@ async def main(headless: bool = False, limit: int = 0):
     async with async_playwright() as p:
         browser = await launch_browser(p, channel=BROWSER_CHANNEL, headless=headless)
         context = await create_context(browser, state_file=E3E3_STATE_FILE, no_viewport=True)
-        page = await context.new_page()
 
-        for idx, item in enumerate(links, 1):
+        # 并行 tab 数
+        n_tabs = max(1, min(6, parallel))
+        pages = [await context.new_page() for _ in range(n_tabs)]
+        logger.info(f"使用 {n_tabs} 个 tab 并行抓取详情")
+
+        async def process_one(page, idx: int, item: dict):
+            """单页处理一个商品，返回结果 dict"""
             url = item.get("url", "")
             if not url:
-                continue
+                return None
             logger.info(f"[{idx}/{len(links)}] {item.get('title', '?')[:40]}...")
 
             detail = await fetch_detail_playwright(page, url, item)
             if not detail:
-                products.append({**item, "detail_error": True})
-                continue
+                return {**item, "detail_error": True}
 
             product_name = detail.get("title", f"product_{idx}")
             safe_name = re.sub(r'[\\/*?:"<>|]', "_", product_name)[:50]
             product_dir = os.path.join(base_dir, safe_name)
 
-            # 下载主图 → product_dir/
             main_imgs = detail.get("main_images", [])
             main_paths = download_images_http(main_imgs, product_dir) if main_imgs else []
-
-            # 下载 SKU 图 → product_dir/sku/
             sku_imgs = detail.get("sku_images", [])
             sku_dir = os.path.join(product_dir, "sku")
             sku_paths = download_images_http(sku_imgs, sku_dir) if sku_imgs else []
-
-            # 下载视频 → product_dir/
             video_url = detail.get("video_url", "")
-            video_path = ""
-            if video_url:
-                video_path = download_video_http(video_url, product_dir)
+            video_path = download_video_http(video_url, product_dir) if video_url else ""
 
-            products.append({
+            return {
                 "index": idx,
                 "title": detail.get("title", ""),
                 "price": detail.get("price", ""),
@@ -472,9 +469,20 @@ async def main(headless: bool = False, limit: int = 0):
                 "sku_images": sku_imgs,
                 "main_image_paths": main_paths,
                 "sku_image_paths": sku_paths,
-            })
+            }
 
-            await asyncio.sleep(1)
+        # 分批并行处理
+        batch_size = n_tabs
+        for batch_start in range(0, len(links), batch_size):
+            batch = links[batch_start:batch_start + batch_size]
+            tasks = []
+            for j, item in enumerate(batch):
+                idx = batch_start + j + 1
+                page = pages[j % n_tabs]
+                tasks.append(process_one(page, idx, item))
+            results = await asyncio.gather(*tasks)
+            products.extend(r for r in results if r is not None)
+            await asyncio.sleep(0.5)
 
         await browser.close()
 
@@ -505,11 +513,11 @@ async def main(headless: bool = False, limit: int = 0):
         for src in [height, " ".join(p.get("sizes", []))]:
             size_nums.update(int(n) for n in re.findall(r'\d+', str(src)))
 
-        # 小童 90-140：至少有一个尺码在这个范围内
+        # 小童 90-140：所有尺码必须 ≤ 140，且至少有一个 ≥ 90
         if size_nums:
-            in_range = [n for n in size_nums if 90 <= n <= 140]
-            if not in_range:
-                logger.info(f"  跳过(尺码不在90-140): sizes={sorted(size_nums)}")
+            too_big = [n for n in size_nums if n > 140]
+            if too_big:
+                logger.info(f"  跳过(尺码超过140): sizes={sorted(size_nums)}")
                 skip = True
 
         if skip:
@@ -554,5 +562,6 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--headless", action="store_true", default=False)
     ap.add_argument("--limit", type=int, default=0)
+    ap.add_argument("--parallel", type=int, default=4, help="并行 tab 数 (1-6)")
     args = ap.parse_args()
-    asyncio.run(main(headless=args.headless, limit=args.limit))
+    asyncio.run(main(headless=args.headless, limit=args.limit, parallel=args.parallel))

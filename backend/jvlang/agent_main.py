@@ -767,6 +767,25 @@ async def rpc_after_sale_query(params: dict) -> dict:
                     logger.warning("[after-sale] 未找到退货待商家收货标签，跳过筛选")
             await asyncio.sleep(2)
 
+            # 选择每页100条
+            logger.info("[after-sale] 设置每页100条...")
+            try:
+                page_size_btn = page.locator(
+                    "xpath=//span[@class='auxo-select-selection-item' and contains(@title,'条/页')]"
+                ).first
+                if await page_size_btn.is_visible(timeout=3000):
+                    await page_size_btn.click()
+                    await asyncio.sleep(0.5)
+                    option_100 = page.locator(
+                        'xpath=//div[contains(@class,"auxo-select-item-option") and @title="100 条/页"]'
+                    ).first
+                    if await option_100.is_visible(timeout=2000):
+                        await option_100.click()
+                        await asyncio.sleep(2)
+                        logger.info("[after-sale] 已选择100条/页")
+            except Exception as e:
+                logger.warning(f"[after-sale] 设置每页100条失败: {e}")
+
             page_num = 1
             stopped = False
             while page_num <= 50:
@@ -777,10 +796,9 @@ async def rpc_after_sale_query(params: dict) -> dict:
                 row_count = await rows.count()
                 logger.info(f"[after-sale] 找到 {row_count} 行待商家收货订单")
 
+                page_matched = 0
                 i = 0
                 while i < row_count:
-                    if i > 0:
-                        row_count = await rows.count()  # 退款后 DOM 变化，刷新数量
                     row_div = rows.nth(i)
                     try:
                         shipped = row_div.locator(
@@ -828,7 +846,7 @@ async def rpc_after_sale_query(params: dict) -> dict:
                             continue
                         logger.info(f"[after-sale] 第{i+1}条 已签收符合条件")
 
-                        # 尝试多种方式抓取详情面板文字
+                        # 抓取详情面板文字
                         text = ""
                         selectors = [
                             "xpath=//*[@id=\"root\"]/div/div/div[1]/div[2]/div[2]/div/div/ul/li[1]/div[3]/div/div[2]/div",
@@ -847,11 +865,9 @@ async def rpc_after_sale_query(params: dict) -> dict:
                                 continue
 
                         hit_keywords = [kw for kw in KEYWORDS if kw in text]
-                        refunded = False
                         if hit_keywords:
-                            # 任一关键字匹配 → 执行退款
-                            logger.info(f"[after-sale] 第{i+1}条 匹配: {' '.join(hit_keywords)}，执行退款...")
-                            # 先关闭详情弹窗
+                            logger.info(f"[after-sale] 第{i+1}条 匹配: {' '.join(hit_keywords)}，勾选复选框...")
+                            # 关闭详情弹窗
                             try:
                                 close_btn = page.locator(
                                     "xpath=//button[@class='auxo-drawer-close']"
@@ -861,46 +877,28 @@ async def rpc_after_sale_query(params: dict) -> dict:
                                     await asyncio.sleep(0.5)
                             except Exception:
                                 pass
-                            # 点击同一行的「同意退款」
+                            # 勾选该行的复选框（复选框在 level-0 行，和待商家收货不在同一个 tr）
                             try:
-                                refund_btn = row_div.locator(
-                                    "xpath=ancestor::tr//a[text()='同意退款']"
-                                ).first
-                                if await refund_btn.count() > 0 and await refund_btn.is_visible(timeout=3000):
-                                    await refund_btn.click()
-                                    await asyncio.sleep(1)
-                                    # 处理确认弹窗
-                                    try:
-                                        confirm_btn = page.locator(
-                                            "xpath=//div[contains(@class,'auxo-modal-confirm-btns')]//button[contains(@class,'auxo-btn-primary')]"
-                                        ).first
-                                        await confirm_btn.wait_for(state="visible", timeout=5000)
-                                        await confirm_btn.click()
-                                        refunded = True
-                                        logger.info(f"[after-sale] 第{i+1}条 已确认退款，等待页面刷新...")
-                                        try:
-                                            await confirm_btn.wait_for(state="hidden", timeout=5000)
-                                        except Exception:
-                                            pass
-                                        await asyncio.sleep(7)
-                                    except PlaywrightTimeoutError:
-                                        logger.warning(f"[after-sale] 第{i+1}条 未检测到退款确认弹窗")
-                                        refunded = True
-                                        await asyncio.sleep(7)
-                                    except Exception:
-                                        pass
+                                checkbox = page.locator(
+                                    "xpath=//tr[contains(@class,'auxo-table-row-level-0')]//label[contains(@class,'auxo-checkbox-wrapper')]"
+                                ).nth(i)
+                                if await checkbox.count() > 0 and await checkbox.is_visible(timeout=3000):
+                                    await checkbox.click()
+                                    await asyncio.sleep(0.3)
+                                    page_matched += 1
+                                    logger.info(f"[after-sale] 第{i+1}条 已勾选")
+                                    matched.append({
+                                        "index": len(matched) + 1,
+                                        "keywords": hit_keywords,
+                                        "text": text[:200],
+                                        "checked": True,
+                                    })
                             except Exception as e:
-                                logger.warning(f"[after-sale] 第{i+1}条 退款点击失败: {e}")
-                            matched.append({
-                                "index": len(matched) + 1,
-                                "keywords": hit_keywords,
-                                "text": text[:200],
-                                "refunded": refunded,
-                            })
+                                logger.warning(f"[after-sale] 第{i+1}条 勾选失败: {e}")
                         else:
                             logger.info(f"[after-sale] 第{i+1}条 未匹配 ({len(hit_keywords)}/{len(KEYWORDS)})，跳过")
 
-                        # 关闭详情弹窗（不管是否退款都要关，否则下一条读到旧面板文字）
+                        # 关闭详情弹窗（兜底）
                         try:
                             close_btn = page.locator(
                                 "xpath=//button[@class='auxo-drawer-close']"
@@ -910,52 +908,68 @@ async def rpc_after_sale_query(params: dict) -> dict:
                                 await asyncio.sleep(0.5)
                         except Exception:
                             pass
-                        try:
-                            close_btn = page.locator(
-                                "xpath=//button[contains(@class,'auxo-btn-primary') and .//span[normalize-space()='确定']]"
-                            ).first
-                            if await close_btn.count() > 0 and await close_btn.is_visible(timeout=2000):
-                                await close_btn.click()
-                                await asyncio.sleep(1)
-                        except Exception:
-                            pass
                     except Exception as e:
                         logger.warning(f"[after-sale] 第{i+1}条处理失败: {e}")
                         i += 1
                         continue
 
-                    if refunded:
-                        # DOM 变了，下一行滑到当前位置，不递增 i
-                        pass
-                    else:
-                        i += 1
+                    i += 1
 
                 if stopped:
-                    logger.info("[after-sale] 遇 ≥3天 订单，停止所有翻页")
+                    logger.info("[after-sale] 遇 ≥3天 订单，停止所有处理")
                     break
 
-                # 翻页
+                # 本页有勾选 → 批量同意退款 → 等页面刷新 → 重新扫描本页
+                if page_matched > 0:
+                    logger.info(f"[after-sale] 本页共勾选 {page_matched} 条，点击批量同意退款...")
+                    try:
+                        batch_btn = page.locator(
+                            'xpath=//div[contains(@class,"batch-")]//button[span[text()="批量同意退款"]]'
+                        ).first
+                        if await batch_btn.count() > 0 and await batch_btn.is_visible(timeout=5000):
+                            await batch_btn.click()
+                            await asyncio.sleep(1)
+                            # 点击「确认退款」
+                            try:
+                                confirm_btn = page.locator(
+                                    'xpath=//div[contains(@class,"aurora-modal-footer")]//button[span[text()="确认退款"]]'
+                                ).first
+                                await confirm_btn.wait_for(state="visible", timeout=5000)
+                                await confirm_btn.click()
+                                logger.info(f"[after-sale] 已确认退款，等待刷新...")
+                                await asyncio.sleep(7)
+                            except PlaywrightTimeoutError:
+                                logger.warning("[after-sale] 未检测到确认退款按钮")
+                                await asyncio.sleep(7)
+                    except Exception as e:
+                        logger.warning(f"[after-sale] 批量退款失败: {e}")
+                    # 页面刷新后重新扫描本页
+                    logger.info("[after-sale] 页面刷新，重新扫描本页...")
+                    continue
+
+                # 本页没有勾选 → 检查是否还有下一页（兜底）
                 next_btn = page.locator(
                     "xpath=//li[@title=\"下一页\"]/button[not(@disabled) and not(contains(@class,\"disabled\"))]"
                 )
                 if await next_btn.count() > 0:
+                    page_num += 1
+                    if page_num > 50:
+                        logger.warning("[after-sale] 已翻 50 页，强制停止")
+                        break
                     await next_btn.first.click()
                     await asyncio.sleep(3)
-                    page_num += 1
                 else:
+                    logger.info("[after-sale] 无下一页，处理完成")
                     break
-
-            if page_num > 50:
-                logger.warning("[after-sale] 已翻 50 页，强制停止（安全检查）")
 
             await browser.close()
     except Exception as e:
         logger.exception(f"[after-sale] 执行失败: {e}")
         return {"ok": False, "error": str(e)[:500], "matched": matched}
 
-    refunded_count = sum(1 for m in matched if m.get("refunded"))
-    logger.info(f"[after-sale] 完成: 匹配 {len(matched)} 条, 已退款 {refunded_count} 条")
-    return {"ok": True, "total_matched": len(matched), "refunded": refunded_count, "matched": matched, "keywords": KEYWORDS}
+    checked_count = sum(1 for m in matched if m.get("checked"))
+    logger.info(f"[after-sale] 完成: 匹配 {len(matched)} 条, 已勾选 {checked_count} 条（已批量退款）")
+    return {"ok": True, "total_matched": len(matched), "checked": checked_count, "matched": matched, "keywords": KEYWORDS}
 
 
 # RPC 方法路由表
