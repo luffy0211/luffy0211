@@ -29,7 +29,7 @@ from pathlib import Path
 if sys.platform.startswith("win"):
     asyncio.set_event_loop_policy(asyncio.WindowsProactorEventLoopPolicy())
 
-VERSION = "1.0.39"
+VERSION = "1.0.40"
 BUILD_TIME = "dev"
 
 # ---------- 加载 .env 文件 ----------
@@ -787,9 +787,10 @@ async def rpc_after_sale_query(params: dict) -> dict:
                 logger.warning(f"[after-sale] 设置每页100条失败: {e}")
 
             page_num = 1
+            total_checked = 0
             stopped = False
             while page_num <= 50:
-                logger.info(f"[after-sale] 处理第 {page_num} 页...")
+                logger.info(f"[after-sale] === 第 {page_num} 页 (已累计退款 {total_checked} 条) ===")
                 rows = page.locator(
                     "xpath=//tr[contains(@class,'auxo-table-row')]//div[text()='待商家收货']"
                 )
@@ -921,7 +922,7 @@ async def rpc_after_sale_query(params: dict) -> dict:
 
                 # 本页有勾选 → 批量同意退款 → 等页面刷新 → 重新扫描本页
                 if page_matched > 0:
-                    logger.info(f"[after-sale] 本页共勾选 {page_matched} 条，点击批量同意退款...")
+                    logger.info(f"[after-sale] 本页勾选 {page_matched} 条，批量退款...")
                     try:
                         batch_btn = page.locator(
                             'xpath=//div[contains(@class,"batch-")]//button[span[text()="批量同意退款"]]'
@@ -943,8 +944,8 @@ async def rpc_after_sale_query(params: dict) -> dict:
                                 await asyncio.sleep(7)
                     except Exception as e:
                         logger.warning(f"[after-sale] 批量退款失败: {e}")
-                    # 页面刷新后重新扫描本页
-                    logger.info("[after-sale] 页面刷新，重新扫描本页...")
+                    total_checked += page_matched
+                    logger.info(f"[after-sale] 退款完成 (本页{page_matched}条 / 累计{total_checked}条)，重新扫描本页...")
                     continue
 
                 # 本页没有勾选 → 检查是否还有下一页（兜底）
