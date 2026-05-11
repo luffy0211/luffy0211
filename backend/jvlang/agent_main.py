@@ -822,6 +822,14 @@ async def rpc_after_sale_query(params: dict) -> dict:
                         await shipped.first.click()
                         await asyncio.sleep(2)
 
+                        # 判断签收状态：必须是「已签收」才继续
+                        sign_el = page.locator(
+                            'xpath=//div[@class="auxo-timeline-item-content"]//h5[text()="已签收"]'
+                        ).first
+                        if await sign_el.count() == 0:
+                            logger.info(f"[after-sale] 第{i+1}条 未找到'已签收'，跳过")
+                            continue
+
                         # 尝试多种方式抓取详情面板文字
                         text = ""
                         selectors = [

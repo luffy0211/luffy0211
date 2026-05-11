@@ -1,24 +1,30 @@
 """
-3e3e 列表页+详情页完整采集 — 纯 HTTP 请求
-复用本地 Playwright 登录态 cookies
+3e3e 列表页+详情页完整采集
+- 列表页：纯 HTTP 请求（快速遍历分页）
+- 详情页：Playwright 自动化（抓取动态渲染的属性/SKU图/颜色/尺码/视频）
 """
 import os
 import sys
-import json
 import re
+import json
 import time
 import shutil
+import asyncio
 from datetime import datetime
-from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import requests
 from bs4 import BeautifulSoup
+from playwright.async_api import async_playwright
 
-from config import E3E3_STATE_FILE, IMAGE_ROOT
+from jvlang.config import E3E3_STATE_FILE, IMAGE_ROOT, BROWSER_CHANNEL
+from jvlang.utils.browser import launch_browser, create_context
+from jvlang.utils.logger import setup_logger
 
-START_URL = "https://www.3e3e.cn/newstyle/page1.html?sort=defaultSort&fromTime=20260509&cid=73"
+logger = setup_logger("txt33")
+
+START_URL = "https://www.3e3e.cn/newstyle/page1.html?sort=defaultSort&cid=73"
 OUTPUT_FILE = os.path.join(os.path.dirname(__file__), "txt33_products.json")
 HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
@@ -44,14 +50,14 @@ def get_session(cookies: dict) -> requests.Session:
     return s
 
 
-# ─── 列表页 ─────────────────────────────────────────────────────────────
+# ═══════════════════════════════════════════════════════════════
+# 列表页（纯 HTTP）
+# ═══════════════════════════════════════════════════════════════
 
 def parse_list(html: str) -> list[dict]:
-    """从列表页提取所有商品链接和基本信息"""
     soup = BeautifulSoup(html, "lxml")
     container = soup.select_one("#pjax-container > div:nth-of-type(1) > ul")
     if not container:
-        print("[警告] 未找到列表容器")
         return []
 
     items = []
@@ -72,12 +78,12 @@ def parse_list(html: str) -> list[dict]:
                 href = "https://www.3e3e.cn" + href
 
             items.append({"title": title, "price": price, "image": img_src, "url": href})
-        except Exception as e:
-            print(f"  列表解析失败: {e}")
+        except Exception:
+            pass
     return items
 
 
-def parse_pagination(html: str, current_url: str) -> tuple[str | None, int, int]:
+def parse_pagination(html: str, current_url: str) -> tuple:
     soup = BeautifulSoup(html, "lxml")
     pager = soup.select_one("#pjax-container > div:nth-of-type(2) > div")
     if not pager:
@@ -85,7 +91,6 @@ def parse_pagination(html: str, current_url: str) -> tuple[str | None, int, int]
 
     total_pages = 1
     current_page = 1
-
     for a in pager.find_all("a"):
         text = a.get_text(strip=True)
         classes = a.get("class", [])
@@ -94,39 +99,36 @@ def parse_pagination(html: str, current_url: str) -> tuple[str | None, int, int]
         if text.isdigit():
             total_pages = max(total_pages, int(text))
 
-    # 不光依赖 href（可能是 javascript:;），直接用页码构造
     if current_page < total_pages:
         next_page = current_page + 1
         next_url = re.sub(r'page\d+', f'page{next_page}', current_url)
         return next_url, current_page, total_pages
-
     return None, current_page, total_pages
 
 
-def fetch_all_links(session: requests.Session, start_url: str) -> list[dict]:
-    """遍历所有列表页，提取全部商品链接"""
+def fetch_all_links(session: requests.Session, start_url: str, max_links: int = 0) -> list[dict]:
+    """遍历列表页提取商品链接。max_links>0 时提前停止。"""
     all_links = []
     prev_titles = set()
     page = 1
 
     while True:
         url = re.sub(r'page\d+', f'page{page}', start_url)
-        print(f"\n[列表] 第 {page} 页: {url[:80]}...")
+        logger.info(f"[列表] 第 {page} 页: {url[:100]}...")
         resp = session.get(url, timeout=30)
         resp.encoding = "utf-8"
         if resp.status_code != 200:
-            print(f"[错误] HTTP {resp.status_code}")
+            logger.error(f"HTTP {resp.status_code}")
             break
 
         items = parse_list(resp.text)
         if not items:
-            print("  无商品，停止")
+            logger.info("无商品，停止")
             break
 
-        # 用标题集合判断是否跟上一页完全相同
         cur_titles = frozenset(i["title"] for i in items)
         if cur_titles == prev_titles:
-            print("  与上一页重复，已到末尾")
+            logger.info("与上一页重复，已到末尾")
             break
         prev_titles = cur_titles
 
@@ -134,12 +136,16 @@ def fetch_all_links(session: requests.Session, start_url: str) -> list[dict]:
             item["index"] = len(all_links) + 1
         all_links.extend(items)
 
-        # 从分页区获取总页数
         _, _, total = parse_pagination(resp.text, url)
-        print(f"  本页 {len(items)} 个，累计 {len(all_links)} 个，共约 {total} 页")
+        logger.info(f"  本页 {len(items)} 个，累计 {len(all_links)} 个，共约 {total} 页")
 
         if page >= total:
-            print("  已到最后一页")
+            logger.info("已到最后一页")
+            break
+
+        if max_links > 0 and len(all_links) >= max_links:
+            all_links = all_links[:max_links]
+            logger.info(f"已收集 {max_links} 个链接，停止列表爬取")
             break
 
         page += 1
@@ -148,96 +154,192 @@ def fetch_all_links(session: requests.Session, start_url: str) -> list[dict]:
     return all_links
 
 
-# ─── 详情页 ─────────────────────────────────────────────────────────────
+# ═══════════════════════════════════════════════════════════════
+# 详情页（Playwright 自动化）
+# ═══════════════════════════════════════════════════════════════
 
-def http_get_retry(session: requests.Session, url: str, max_retries: int = 2, timeout: int = 20, **kwargs):
-    """带重试的 GET 请求"""
-    for attempt in range(max_retries + 1):
-        try:
-            resp = session.get(url, timeout=timeout, **kwargs)
-            if "stream" not in kwargs:
-                resp.encoding = "utf-8"
-            return resp
-        except Exception as e:
-            if attempt < max_retries:
-                print(f"  请求失败({attempt+1}/{max_retries+1}): {e}，1秒后重试...")
-                time.sleep(1)
-            else:
-                raise e
-
-
-def fetch_detail(session: requests.Session, url: str) -> dict | None:
-    """进入商品详情页，提取全部数据和图片"""
+def extract_product_spec(html: str) -> list[dict]:
+    """从 HTML 中提取 productSpec JSON（SKU 结构化数据）"""
+    m = re.search(r"var productSpec\s*=\s*JSON\.parse\('(.*?)'\)", html)
+    if not m:
+        return []
+    raw = m.group(1)
+    raw = raw.replace(r"\/", "/")
     try:
-        resp = http_get_retry(session, url)
-        if resp.status_code != 200:
-            print(f"  HTTP {resp.status_code}，跳过")
-            return None
+        return json.loads(raw)
+    except json.JSONDecodeError:
+        return []
+
+
+async def fetch_detail_playwright(page, url: str, item: dict) -> dict | None:
+    """用 Playwright 打开详情页，提取完整数据"""
+    try:
+        await page.goto(url, wait_until="domcontentloaded", timeout=30000)
+        try:
+            await page.wait_for_selector(".product-details h5", timeout=15000)
+        except Exception:
+            await page.wait_for_timeout(3000)
     except Exception as e:
-        print(f"  请求失败: {e}，跳过")
+        logger.error(f"  页面加载失败: {e}")
         return None
 
-    soup = BeautifulSoup(resp.text, "lxml")
+    result = {"list_url": url}
 
-    # 标题
-    title_el = soup.select_one(".product-details h5, .detail-title, h1")
-    title = title_el.get_text(strip=True).replace("复制", "").strip() if title_el else ""
+    # —— 标题 ——
+    try:
+        title_el = page.locator(".product-details h5").first
+        if await title_el.count() > 0:
+            result["title"] = (await title_el.inner_text()).strip().replace("复制", "").strip()
+    except Exception:
+        pass
+    if not result.get("title"):
+        result["title"] = item.get("title", "")
 
-    # 价格
-    price_el = soup.select_one(".product-price-info strong i, .price i, .sale-price")
-    price = price_el.get_text(strip=True) if price_el else ""
+    # —— 价格 ——
+    try:
+        price_el = page.locator(".product-price-info strong i").first
+        if await price_el.count() > 0:
+            result["price"] = (await price_el.inner_text()).strip()
+    except Exception:
+        pass
+    if not result.get("price"):
+        result["price"] = item.get("price", "")
 
-    # 属性（品牌/风格/面料/季节/材质/安全等级/身高/性别/颜色）
-    attrs = {}
-    attr_els = soup.select(".details-attribute-item, .attr-item, .param-item")
-    for el in attr_els:
-        text = el.get_text(strip=True)
-        if "：" not in text:
-            continue
-        k, v = text.split("：", 1)
-        k, v = k.strip(), v.strip()
-        attr_map = {
-            "风格": "style", "面料": "fabric", "材质成分": "material",
-            "适用季节": "season", "安全类别": "safety_level", "安全等级": "safety_level",
-            "身高": "height", "适用性别": "gender", "颜色分类": "color",
-            "品牌": "brand", "货号": "item_no",
-        }
-        key = attr_map.get(k, k)
-        # 颜色用空格/换行分隔多个值，归一化为空格分隔
-        if key == "color":
-            v = " ".join(v.replace(",", " ").replace("，", " ").replace("\n", " ").split())
-        attrs[key] = v
+    # —— 商品 ID ——
+    try:
+        pid_el = page.locator(".product-collect-btn").first
+        if await pid_el.count() > 0:
+            result["product_id"] = (await pid_el.get_attribute("monitor-productid")) or ""
+    except Exception:
+        pass
 
-    # 供应商信息
-    shop_el = soup.select_one(".shop-name, .store-name, .supplier-name")
-    shop_name = shop_el.get_text(strip=True) if shop_el else ""
+    # —— 主图（small-img-list 里的 img） ——
+    main_images = []
+    try:
+        main_img_els = page.locator(".small-img-list img")
+        count = await main_img_els.count()
+        for i in range(count):
+            src = (await main_img_els.nth(i).get_attribute("data-url")) or ""
+            if src and src not in main_images:
+                main_images.append(src)
+    except Exception:
+        pass
+    result["main_images"] = main_images
 
-    # 所有图片 URL
-    img_urls = []
-    for img in soup.select(".small-img-list img, .sku-wrap img, .product-images img, .detail-img img"):
-        src = img.get("data-url") or img.get("data-src") or img.get("src") or ""
-        if src and src not in img_urls:
-            img_urls.append(src)
+    # —— SKU 图（ul.sku-wrap img） ——
+    sku_images = []
+    try:
+        sku_img_els = page.locator("ul.sku-wrap img")
+        count = await sku_img_els.count()
+        for i in range(count):
+            src = (await sku_img_els.nth(i).get_attribute("src")) or \
+                  (await sku_img_els.nth(i).get_attribute("data-url")) or ""
+            if src and src not in sku_images and src not in main_images:
+                sku_images.append(src)
+    except Exception:
+        pass
+    result["sku_images"] = sku_images
 
-    # 详情描述图片
-    for img in soup.select(".detail-content img, .product-description img, .desc-img"):
-        src = img.get("data-url") or img.get("src") or ""
-        if src and src not in img_urls:
-            img_urls.append(src)
+    # —— 收集所有图片 URL（主图 + SKU） ——
+    all_img_urls = list(main_images) + list(sku_images)
 
-    return {
-        "title": title,
-        "price": price,
-        "attrs": attrs,
-        "shop_name": shop_name,
-        "image_urls": img_urls,
-    }
+    # —— 视频（#video-flv） ——
+    try:
+        video_el = page.locator("#video-flv").first
+        if await video_el.count() > 0:
+            result["video_url"] = (await video_el.get_attribute("src")) or ""
+    except Exception:
+        result["video_url"] = ""
+
+    # —— 颜色（.sku-warp-li） ——
+    colors = []
+    try:
+        color_els = page.locator(".sku-warp-li")
+        count = await color_els.count()
+        for i in range(count):
+            color = (await color_els.nth(i).get_attribute("data-color")) or ""
+            if color and color not in colors:
+                colors.append(color)
+    except Exception:
+        pass
+    result["colors"] = colors
+
+    # —— 尺码（.sku-size） ——
+    sizes = []
+    try:
+        size_els = page.locator(".sku-size")
+        count = await size_els.count()
+        for i in range(count):
+            size_text = (await size_els.nth(i).inner_text()).strip()
+            if size_text and size_text not in sizes:
+                sizes.append(size_text)
+    except Exception:
+        pass
+    result["sizes"] = sizes
+
+    # —— 属性（.details-attribute-item） ——
+    attrs = []
+    try:
+        attr_els = page.locator(".details-attribute-item")
+        count = await attr_els.count()
+        for i in range(count):
+            text = (await attr_els.nth(i).inner_text()).strip()
+            if text:
+                attrs.append(text)
+    except Exception:
+        pass
+    result["attributes"] = attrs
+
+    # —— 店铺 ——
+    try:
+        shop_el = page.locator(".supplier-name a").first
+        if await shop_el.count() > 0:
+            result["shop_name"] = (await shop_el.inner_text()).strip()
+            result["shop_url"] = (await shop_el.get_attribute("href")) or ""
+    except Exception:
+        pass
+
+    try:
+        desc_el = page.locator(".desc").first
+        if await desc_el.count() > 0:
+            result["shop_address"] = (await desc_el.inner_text()).strip()
+    except Exception:
+        pass
+
+    # —— 从 HTML 提取 productSpec JSON ——
+    html_content = await page.content()
+    specs = extract_product_spec(html_content)
+
+    # 从 productSpec 补充尺码、颜色图片和价格，但不保留 product_specs 到最终输出
+    for spec in specs:
+        if spec.get("image") and spec["image"] not in all_img_urls:
+            all_img_urls.append(spec["image"])
+        for sku in spec.get("skus", []):
+            price_val = sku.get("price")
+            if price_val:
+                if "min_price" not in result or price_val < result["min_price"]:
+                    result["min_price"] = price_val
+                if "max_price" not in result or price_val > result["max_price"]:
+                    result["max_price"] = price_val
+            # 从 SKU 提取尺码补充到 sizes 列表
+            sku_size = str(sku.get("size", "")).strip()
+            if sku_size and sku_size not in sizes:
+                sizes.append(sku_size)
+    result["sizes"] = sizes
+    result["all_image_urls"] = all_img_urls
+
+    return result
 
 
-def download_images(session: requests.Session, img_urls: list[str], save_dir: str) -> list[str]:
-    """下载图片到本地目录，返回成功路径列表"""
+# ═══════════════════════════════════════════════════════════════
+# 图片下载（HTTP）
+# ═══════════════════════════════════════════════════════════════
+
+def download_images_http(img_urls: list[str], save_dir: str) -> list[str]:
     os.makedirs(save_dir, exist_ok=True)
     saved = []
+    session = requests.Session()
+    session.headers.update(HEADERS)
     for i, url in enumerate(img_urls):
         try:
             ext = os.path.splitext(url.split("?")[0])[1].lower()
@@ -245,105 +347,192 @@ def download_images(session: requests.Session, img_urls: list[str], save_dir: st
                 ext = ".jpg"
             fname = f"img_{i+1:02d}{ext}"
             fpath = os.path.join(save_dir, fname)
-            resp = http_get_retry(session, url, max_retries=2, timeout=30)
-            if resp.status_code == 200:
-                with open(fpath, "wb") as f:
-                    for chunk in resp.iter_content(8192):
-                        f.write(chunk)
-                saved.append(fpath)
-            else:
-                print(f"    下载失败 [{i+1}]: HTTP {resp.status_code}")
-        except Exception as e:
-            print(f"    下载异常 [{i+1}]: {e}，跳过")
+            for attempt in range(3):
+                try:
+                    resp = session.get(url, timeout=30)
+                    if resp.status_code == 200:
+                        with open(fpath, "wb") as f:
+                            f.write(resp.content)
+                        saved.append(fpath)
+                        break
+                except Exception:
+                    if attempt < 2:
+                        time.sleep(1)
+        except Exception:
+            pass
     return saved
 
 
-# ─── 主流程 ─────────────────────────────────────────────────────────────
+def download_video_http(video_url: str, save_dir: str) -> str:
+    """下载视频到本地，返回保存路径"""
+    os.makedirs(save_dir, exist_ok=True)
+    try:
+        ext = os.path.splitext(video_url.split("?")[0])[1].lower()
+        if ext not in (".mp4", ".avi", ".mov", ".webm", ".flv"):
+            ext = ".mp4"
+        fpath = os.path.join(save_dir, f"video{ext}")
+        resp = requests.get(video_url, timeout=120, headers=HEADERS)
+        if resp.status_code == 200:
+            with open(fpath, "wb") as f:
+                f.write(resp.content)
+            return fpath
+    except Exception as e:
+        logger.warning(f"  视频下载失败: {e}")
+    return ""
 
-def main():
+
+# ═══════════════════════════════════════════════════════════════
+# 主流程
+# ═══════════════════════════════════════════════════════════════
+
+async def main(headless: bool = False, limit: int = 0):
     if not os.path.exists(E3E3_STATE_FILE):
-        print(f"[错误] 未找到 3e3e 登录状态: {E3E3_STATE_FILE}")
+        logger.error(f"未找到 3e3e 登录状态: {E3E3_STATE_FILE}")
         return
 
     cookies = load_cookies(E3E3_STATE_FILE)
     session = get_session(cookies)
-    print(f"[0] 加载 {len(cookies)} 个 cookies")
+    logger.info(f"加载 {len(cookies)} 个 cookies")
 
-    # 1. 收集所有列表链接
-    print("\n" + "=" * 50)
-    print("  第一步：遍历列表页收集商品链接")
-    print("=" * 50)
-    links = fetch_all_links(session, START_URL)
+    if headless:
+        logger.info("模式: 无头浏览器")
+
+    # ── 第一步：HTTP 遍历列表页 ──
+    logger.info("=" * 50)
+    logger.info("  第一步：HTTP 遍历列表页收集商品链接")
+    logger.info("=" * 50)
+    links = fetch_all_links(session, START_URL, max_links=limit)
 
     if not links:
-        print("[错误] 列表为空")
+        logger.error("列表为空")
         return
+    logger.info(f"共 {len(links)} 个商品链接")
 
-    print(f"\n[汇总] 共 {len(links)} 个商品链接")
-
-    # 2. 逐个抓详情 + 下载图片
-    print("\n" + "=" * 50)
-    print("  第二步：进入详情页采集数据 + 下载图片")
-    print("=" * 50)
+    # ── 第二步：Playwright 抓详情 ──
+    logger.info("=" * 50)
+    logger.info("  第二步：Playwright 自动化抓取详情页")
+    logger.info("=" * 50)
 
     products = []
     base_dir = os.path.join(IMAGE_ROOT, f"3e3e_{datetime.now().strftime('%Y%m%d')}")
     os.makedirs(base_dir, exist_ok=True)
 
-    for idx, item in enumerate(links, 1):
-        url = item.get("url", "")
-        if not url:
-            continue
-        print(f"\n[{idx}/{len(links)}] {item.get('title', '?')[:40]}...")
+    async with async_playwright() as p:
+        browser = await launch_browser(p, channel=BROWSER_CHANNEL, headless=headless)
+        context = await create_context(browser, state_file=E3E3_STATE_FILE, no_viewport=True)
+        page = await context.new_page()
 
-        detail = fetch_detail(session, url)
-        if not detail:
-            products.append({**item, "detail_error": True})
-            continue
+        for idx, item in enumerate(links, 1):
+            url = item.get("url", "")
+            if not url:
+                continue
+            logger.info(f"[{idx}/{len(links)}] {item.get('title', '?')[:40]}...")
 
-        # 下载图片
-        product_dir = os.path.join(base_dir, re.sub(r'[\\/*?:"<>|]', "_", detail["title"])[:40])
-        img_paths = download_images(session, detail["image_urls"], product_dir)
+            detail = await fetch_detail_playwright(page, url, item)
+            if not detail:
+                products.append({**item, "detail_error": True})
+                continue
 
-        products.append({
-            "index": idx,
-            "title": detail["title"],
-            "price": detail["price"],
-            "shop_name": detail["shop_name"],
-            "attrs": detail["attrs"],
-            "list_url": url,
-            "image_urls": detail["image_urls"],
-            "image_paths": img_paths,
-        })
-        time.sleep(0.5)  # 礼貌等待
+            product_name = detail.get("title", f"product_{idx}")
+            safe_name = re.sub(r'[\\/*?:"<>|]', "_", product_name)[:50]
+            product_dir = os.path.join(base_dir, safe_name)
 
-    # 3. 后处理过滤
+            # 下载主图 → product_dir/
+            main_imgs = detail.get("main_images", [])
+            main_paths = download_images_http(main_imgs, product_dir) if main_imgs else []
+
+            # 下载 SKU 图 → product_dir/sku/
+            sku_imgs = detail.get("sku_images", [])
+            sku_dir = os.path.join(product_dir, "sku")
+            sku_paths = download_images_http(sku_imgs, sku_dir) if sku_imgs else []
+
+            # 下载视频 → product_dir/
+            video_url = detail.get("video_url", "")
+            video_path = ""
+            if video_url:
+                video_path = download_video_http(video_url, product_dir)
+
+            products.append({
+                "index": idx,
+                "title": detail.get("title", ""),
+                "price": detail.get("price", ""),
+                "min_price": detail.get("min_price"),
+                "max_price": detail.get("max_price"),
+                "product_id": detail.get("product_id", ""),
+                "shop_name": detail.get("shop_name", ""),
+                "shop_url": detail.get("shop_url", ""),
+                "shop_address": detail.get("shop_address", ""),
+                "raw_attributes": detail.get("attributes", []),
+                "colors": detail.get("colors", []),
+                "sizes": detail.get("sizes", []),
+                "video_url": video_url,
+                "video_path": video_path,
+                "list_url": url,
+                "main_images": main_imgs,
+                "sku_images": sku_imgs,
+                "main_image_paths": main_paths,
+                "sku_image_paths": sku_paths,
+            })
+
+            await asyncio.sleep(1)
+
+        await browser.close()
+
+    # ── 第三步：筛选（女童 + 小童 90-140cm） ──
+    def _attr_val(attrs_list, key):
+        """从 raw_attributes 列表中提取指定属性值"""
+        for text in attrs_list:
+            if key in text and "：" in text:
+                return text.split("：", 1)[1].strip()
+        return ""
+
     filtered = []
     removed = 0
     for p in products:
-        attrs = p.get("attrs", {})
-        gender = attrs.get("gender", "")
-        height = attrs.get("height", "")
+        raw = p.get("raw_attributes", [])
+        gender = _attr_val(raw, "适用性别")
+        height = _attr_val(raw, "身高")
+        colors = p.get("colors", [])
         skip = False
-        if "男童" in str(gender) or "男" == str(gender).strip():
+
+        # 过滤男童
+        all_text = f"{gender} {' '.join(colors)}"
+        if "男童" in all_text or "男" == str(gender).strip():
             skip = True
-        nums = re.findall(r'\d+', str(height))
-        if nums and any(int(n) > 90 for n in nums):
-            skip = True
+
+        # 收集所有尺码数字（从属性 + SKU 尺码列表）
+        size_nums = set()
+        for src in [height, " ".join(p.get("sizes", []))]:
+            size_nums.update(int(n) for n in re.findall(r'\d+', str(src)))
+
+        # 小童 90-140：至少有一个尺码在这个范围内
+        if size_nums:
+            in_range = [n for n in size_nums if 90 <= n <= 140]
+            if not in_range:
+                logger.info(f"  跳过(尺码不在90-140): sizes={sorted(size_nums)}")
+                skip = True
+
         if skip:
-            # 删除该商品图片目录
-            for img_path in p.get("image_paths", []):
-                img_dir = os.path.dirname(img_path)
-                if os.path.isdir(img_dir):
-                    shutil.rmtree(img_dir, ignore_errors=True)
+            # 删除整个商品图片目录
+            all_local = p.get("main_image_paths", []) + p.get("sku_image_paths", [])
+            if p.get("video_path"):
+                all_local.append(p["video_path"])
+            for fpath in all_local:
+                # 往上找到 product_dir（如 product_dir/sku/img_01.jpg → product_dir）
+                parent = os.path.dirname(fpath)
+                # 如果 parent 是 sku 子目录，再往上一层
+                if os.path.basename(parent) == "sku":
+                    parent = os.path.dirname(parent)
+                if os.path.isdir(parent):
+                    shutil.rmtree(parent, ignore_errors=True)
                     break
             removed += 1
             continue
         filtered.append(p)
 
-    print(f"\n[筛选] {len(products)} → {len(filtered)} 个（删除 {removed} 个 + 图片）")
+    logger.info(f"[筛选] {len(products)} → {len(filtered)} 个（删除 {removed} 个 + 图片）")
 
-    # 4. 保存
+    # ── 第四步：保存 ──
     result = {
         "start_url": START_URL,
         "total": len(filtered),
@@ -356,9 +545,14 @@ def main():
         json.dump(result, f, ensure_ascii=False, indent=2)
 
     success = sum(1 for p in products if not p.get("detail_error"))
-    print(f"\n[完成] {success}/{len(products)} 成功 → {OUTPUT_FILE}")
-    print(f"  图片目录: {base_dir}")
+    logger.info(f"[完成] {success}/{len(products)} 详情成功 → {OUTPUT_FILE}")
+    logger.info(f"  图片目录: {base_dir}")
 
 
 if __name__ == "__main__":
-    main()
+    import argparse
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--headless", action="store_true", default=False)
+    ap.add_argument("--limit", type=int, default=0)
+    args = ap.parse_args()
+    asyncio.run(main(headless=args.headless, limit=args.limit))
