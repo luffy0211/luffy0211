@@ -726,21 +726,12 @@ async def rpc_after_sale_query(params: dict) -> dict:
     """抖店售后工作台 — 查询待商家收货的已发货订单，匹配关键字"""
     from playwright.async_api import async_playwright, TimeoutError as PlaywrightTimeoutError
     from utils.browser import launch_browser, create_context
-    from config import DOUDIAN_STATE_FILE, BROWSER_CHANNEL
+    from config import get_state_file, BROWSER_CHANNEL
 
     HOMEPAGE_URL = "https://fxg.jinritemai.com/ffa/mshop/homepage/index"
     KEYWORDS = params.get("keywords") or ["惠馨", "王圣召", "王亚威"]
-
-    # 优先使用账号级登录态，兜底用默认文件
-    import glob as _g
-    account_files = _g.glob(os.path.join(os.path.dirname(DOUDIAN_STATE_FILE), "doudian_*_state.json"))
-    if account_files:
-        state_file = account_files[0]
-        logger.info(f"[after-sale] 使用账号级 state: {state_file}")
-    elif os.path.exists(DOUDIAN_STATE_FILE):
-        state_file = DOUDIAN_STATE_FILE
-    else:
-        return {"ok": False, "error": "未登录抖店，请先登录", "matched": []}
+    account_name = params.get("account_name", "") or None
+    state_file = get_state_file("doudian", account_name)
 
     matched: list[dict] = []
 

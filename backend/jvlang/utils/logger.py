@@ -24,10 +24,13 @@ def setup_logger(name: str = "app", level=logging.INFO) -> logging.Logger:
     console.setFormatter(formatter)
     logger.addHandler(console)
 
-    log_file = os.path.join(LOG_DIR, f"{name}_{datetime.now():%Y%m%d}.log")
-    fh = logging.FileHandler(log_file, encoding="utf-8")
-    fh.setLevel(level)
-    fh.setFormatter(formatter)
-    logger.addHandler(fh)
+    try:
+        log_file = os.path.join(LOG_DIR, f"{name}_{datetime.now():%Y%m%d}.log")
+        fh = logging.FileHandler(log_file, encoding="utf-8")
+        fh.setLevel(level)
+        fh.setFormatter(formatter)
+        logger.addHandler(fh)
+    except PermissionError:
+        pass
 
     return logger

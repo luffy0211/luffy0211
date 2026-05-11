@@ -276,18 +276,28 @@ async def _run_tracking_export(db, task):
 async def _run_after_sale_query(db, task):
     """抖店售后工作台 — 待商家收货订单关键字匹配"""
     from jvlang.agent_registry import agent_registry, AgentNotConnected, AgentCallError
+    from jvlang.models import ShopAccount
 
     await db.refresh(task)
     if task.status == "cancelled":
         return
 
-    config = json.loads(task.config_json) if task.config_json else {}
+    config = json.loads(task.config_json or "{}")
     keywords = config.get("keywords") or []
+    account_id = config.get("account_id")
+    account_name = None
+    if account_id:
+        acct = await db.get(ShopAccount, account_id)
+        if acct and acct.user_id == task.user_id:
+            account_name = acct.account_name
 
     try:
         conn = agent_registry.get_any_for_user(task.user_id) if task.user_id else agent_registry.get_any()
+        params = {"keywords": keywords}
+        if account_name:
+            params["account_name"] = account_name
         result = await agent_registry.call(conn.agent_id, "after_sale_query",
-                                           {"keywords": keywords}, timeout=600.0)
+                                           params, timeout=600.0)
         if task.status != "cancelled":
             task.status = "done"
             task.result_json = json.dumps(result, ensure_ascii=False)
