@@ -29,7 +29,7 @@ from pathlib import Path
 if sys.platform.startswith("win"):
     asyncio.set_event_loop_policy(asyncio.WindowsProactorEventLoopPolicy())
 
-VERSION = "1.0.40"
+VERSION = "1.0.41"
 BUILD_TIME = "dev"
 
 # ---------- 加载 .env 文件 ----------
@@ -781,7 +781,12 @@ async def rpc_after_sale_query(params: dict) -> dict:
                     ).first
                     if await option_100.is_visible(timeout=2000):
                         await option_100.click()
-                        await asyncio.sleep(2)
+                        await asyncio.sleep(1)
+                        # 等页面重新加载 100 条数据
+                        try:
+                            await page.wait_for_load_state("networkidle", timeout=15000)
+                        except Exception:
+                            await asyncio.sleep(5)
                         logger.info("[after-sale] 已选择100条/页")
             except Exception as e:
                 logger.warning(f"[after-sale] 设置每页100条失败: {e}")
@@ -937,11 +942,20 @@ async def rpc_after_sale_query(params: dict) -> dict:
                                 ).first
                                 await confirm_btn.wait_for(state="visible", timeout=5000)
                                 await confirm_btn.click()
-                                logger.info(f"[after-sale] 已确认退款，等待刷新...")
-                                await asyncio.sleep(7)
+                                logger.info(f"[after-sale] 已确认退款 (本页{page_matched}条)，等待页面处理...")
+                                # 等确认弹窗消失
+                                try:
+                                    await confirm_btn.wait_for(state="hidden", timeout=10000)
+                                except Exception:
+                                    pass
+                                # 等页面网络请求完成（批量退款 API 调用）
+                                try:
+                                    await page.wait_for_load_state("networkidle", timeout=30000)
+                                except Exception:
+                                    await asyncio.sleep(10)
                             except PlaywrightTimeoutError:
                                 logger.warning("[after-sale] 未检测到确认退款按钮")
-                                await asyncio.sleep(7)
+                                await asyncio.sleep(10)
                     except Exception as e:
                         logger.warning(f"[after-sale] 批量退款失败: {e}")
                     total_checked += page_matched
