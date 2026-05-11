@@ -154,10 +154,6 @@ async def launch_browser(
                 await asyncio.sleep(1)
                 try:
                     browser = await playwright.chromium.connect_over_cdp(f"http://127.0.0.1:{port}")
-                    # 关掉 Edge 自带的默认标签页，避免调用方 create_context 后出现双窗口
-                    for ctx in browser.contexts:
-                        for pg in ctx.pages:
-                            await pg.close()
                     break
                 except Exception:
                     continue
@@ -196,6 +192,14 @@ async def create_context(
 
     context = await browser.new_context(**kwargs)
     logger.info("浏览器上下文已创建")
+    # CDP 方式启动时 Edge 自带默认标签页，在创建我们的上下文后关掉避免双窗口
+    try:
+        for ctx in browser.contexts:
+            if ctx != context:
+                for pg in ctx.pages:
+                    await pg.close()
+    except Exception:
+        pass
     return context
 
 
