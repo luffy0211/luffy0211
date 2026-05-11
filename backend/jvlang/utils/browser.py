@@ -47,7 +47,10 @@ DEFAULT_BROWSER_ARGS = [
     "--window-size=1920,1080",
     "--disable-blink-features=AutomationControlled",
     "--disable-backgrounding-occluded-windows",
-    "--disable-features=CalculateNativeWinOcclusion,RendererCodeIntegrity",
+    "--disable-features=CalculateNativeWinOcclusion",
+    "--disable-dev-shm-usage",
+    "--no-sandbox",
+    "--disable-setuid-sandbox",
     "--disable-infobars",
 ]
 
@@ -132,38 +135,8 @@ async def launch_browser(
                 logger.warning("无反检测方案，使用裸 Playwright（风控风险高）")
                 browser = await playwright.chromium.launch(headless=headless, channel=channel, args=args, chromium_sandbox=True)
     else:
-        # Kill 残留 Edge 进程
-        import subprocess as _sp
-        import os as _os
-        _sp.run(["taskkill", "/F", "/IM", "msedge.exe"], capture_output=True)
-        await asyncio.sleep(1)
-        # PyInstaller 环境下 channel 检测可能失效，改用 executable_path
-        launch_kwargs = {"headless": headless, "args": args, "chromium_sandbox": True}
-        if channel == "msedge" and getattr(sys, "frozen", False):
-            edge_paths = [
-                "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
-                "C:/Program Files/Microsoft/Edge/Application/msedge.exe",
-            ]
-            for ep in edge_paths:
-                if _os.path.exists(ep):
-                    launch_kwargs["executable_path"] = ep
-                    break
-        else:
-            launch_kwargs["channel"] = channel
-        last_err = None
-        for attempt in range(3):
-            try:
-                browser = await playwright.chromium.launch(**launch_kwargs)
-                logger.info(f"浏览器已启动 ({launch_kwargs.get('executable_path', channel)})")
-                break
-            except Exception as e:
-                last_err = e
-                if attempt < 2:
-                    delay = 3 * (attempt + 1)
-                    logger.warning(f"浏览器启动失败，{delay}秒后重试({attempt+2}/3): {e}")
-                    await asyncio.sleep(delay)
-                else:
-                    raise last_err
+        browser = await playwright.chromium.launch(headless=headless, channel=channel, args=args)
+        logger.info(f"浏览器已启动 (channel={channel})")
 
     if foreground:
         await asyncio.sleep(0.8)
