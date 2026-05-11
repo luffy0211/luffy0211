@@ -29,7 +29,7 @@ from pathlib import Path
 if sys.platform.startswith("win"):
     asyncio.set_event_loop_policy(asyncio.WindowsProactorEventLoopPolicy())
 
-VERSION = "1.0.45"
+VERSION = "1.0.46"
 BUILD_TIME = "dev"
 
 # ---------- 加载 .env 文件 ----------
@@ -917,17 +917,6 @@ async def rpc_after_sale_query(params: dict) -> dict:
                         continue
 
                     i += 1
-
-                    # 处理完当前可见行 → 滚动加载更多
-                    if i >= row_count:
-                        old = row_count
-                        await page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
-                        await asyncio.sleep(1.5)
-                        row_count = await rows.count()
-                        if row_count > old:
-                            logger.info(f"[after-sale] 滚动加载: {old} → {row_count} 行")
-                        else:
-                            break
 
                 if stopped:
                     logger.info("[after-sale] 遇 ≥3天 订单，停止所有处理")
