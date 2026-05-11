@@ -29,7 +29,7 @@ from pathlib import Path
 if sys.platform.startswith("win"):
     asyncio.set_event_loop_policy(asyncio.WindowsProactorEventLoopPolicy())
 
-VERSION = "1.0.62"
+VERSION = "1.0.63"
 BUILD_TIME = "dev"
 
 # ---------- 加载 .env 文件 ----------
@@ -940,8 +940,8 @@ async def rpc_after_sale_query(params: dict) -> dict:
                     await asyncio.sleep(1)
                     # 可能有两种确认按钮，逐个尝试
                     confirm_xpaths = [
-                        'xpath=//div[contains(@class,"aurora-modal-footer")]//button[span[text()="确认退款"]]',
-                        'xpath=//div[contains(@class,"auxo-modal")]//button[span[text()="确定"]]',
+                        'xpath=//button[span[text()="确认退款"]]',
+                        'xpath=//button[span[text()="确定"]]',
                     ]
                     clicked = False
                     for cx in confirm_xpaths:
