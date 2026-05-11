@@ -29,7 +29,7 @@ from pathlib import Path
 if sys.platform.startswith("win"):
     asyncio.set_event_loop_policy(asyncio.WindowsProactorEventLoopPolicy())
 
-VERSION = "1.0.41"
+VERSION = "1.0.42"
 BUILD_TIME = "dev"
 
 # ---------- 加载 .env 文件 ----------
@@ -787,6 +787,25 @@ async def rpc_after_sale_query(params: dict) -> dict:
                             await page.wait_for_load_state("networkidle", timeout=15000)
                         except Exception:
                             await asyncio.sleep(5)
+                        # 滚动加载所有 100 行（虚拟滚动只渲染可见区域）
+                        try:
+                            table_body = page.locator(
+                                "xpath=//div[contains(@class,'auxo-table-body')]"
+                            ).first
+                            if await table_body.count() > 0:
+                                prev_count = 0
+                                for _ in range(20):
+                                    await table_body.evaluate("el => el.scrollTo(0, el.scrollHeight)")
+                                    await asyncio.sleep(0.5)
+                                    cur = await page.locator(
+                                        "xpath=//tr[contains(@class,'auxo-table-row')]//div[text()='待商家收货']"
+                                    ).count()
+                                    if cur == prev_count:
+                                        break
+                                    prev_count = cur
+                                logger.info(f"[after-sale] 滚动加载完成: {prev_count} 行")
+                        except Exception:
+                            pass
                         logger.info("[after-sale] 已选择100条/页")
             except Exception as e:
                 logger.warning(f"[after-sale] 设置每页100条失败: {e}")
