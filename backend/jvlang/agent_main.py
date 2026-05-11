@@ -29,7 +29,7 @@ from pathlib import Path
 if sys.platform.startswith("win"):
     asyncio.set_event_loop_policy(asyncio.WindowsProactorEventLoopPolicy())
 
-VERSION = "1.0.50"
+VERSION = "1.0.51"
 BUILD_TIME = "dev"
 
 # ---------- 加载 .env 文件 ----------
@@ -795,10 +795,10 @@ async def rpc_after_sale_query(params: dict) -> dict:
                     "xpath=//tr[contains(@class,'auxo-table-row')]//div[text()='待商家收货']"
                 )
                 page_matched = 0
-                i = 0
-                row_count = await rows.count()
-                logger.info(f"[after-sale] 共 {row_count} 行")
-                while i < row_count:
+                for i in range(100):
+                    if await rows.nth(i).count() == 0:
+                        logger.info(f"[after-sale] 第{i+1}条不存在，已处理 {i} 行")
+                        break
                     row_div = rows.nth(i)
                     try:
                         shipped = row_div.locator(
@@ -806,7 +806,6 @@ async def rpc_after_sale_query(params: dict) -> dict:
                         )
                         if await shipped.count() == 0:
                             logger.info(f"[after-sale] 第{i+1}条 未检测到'已发货'，跳过")
-                            i += 1
                             continue
 
                         # 检查倒计时 < 3 天，第一个 ≥3天 → 停止全部匹配
@@ -842,7 +841,15 @@ async def rpc_after_sale_query(params: dict) -> dict:
                         ).first
                         if await sign_el.count() == 0:
                             logger.info(f"[after-sale] 第{i+1}条 未找到'已签收'，跳过")
-                            i += 1
+                            try:
+                                close_btn = page.locator(
+                                    "xpath=//button[@class='auxo-drawer-close']"
+                                ).first
+                                if await close_btn.count() > 0 and await close_btn.is_visible(timeout=2000):
+                                    await close_btn.click()
+                                    await asyncio.sleep(0.5)
+                            except Exception:
+                                pass
                             continue
                         logger.info(f"[after-sale] 第{i+1}条 已签收符合条件")
 
@@ -910,10 +917,7 @@ async def rpc_after_sale_query(params: dict) -> dict:
                             pass
                     except Exception as e:
                         logger.warning(f"[after-sale] 第{i+1}条处理失败: {e}")
-                        i += 1
                         continue
-
-                    i += 1
 
                 if stopped:
                     logger.info("[after-sale] 遇 ≥3天 订单，停止所有处理")
