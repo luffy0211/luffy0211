@@ -29,7 +29,7 @@ from pathlib import Path
 if sys.platform.startswith("win"):
     asyncio.set_event_loop_policy(asyncio.WindowsProactorEventLoopPolicy())
 
-VERSION = "1.0.51"
+VERSION = "1.0.52"
 BUILD_TIME = "dev"
 
 # ---------- 加载 .env 文件 ----------
@@ -797,8 +797,12 @@ async def rpc_after_sale_query(params: dict) -> dict:
                 page_matched = 0
                 for i in range(100):
                     if await rows.nth(i).count() == 0:
-                        logger.info(f"[after-sale] 第{i+1}条不存在，已处理 {i} 行")
-                        break
+                        # 虚拟滚动：滚一下加载更多行
+                        await page.keyboard.press("PageDown")
+                        await asyncio.sleep(1)
+                        if await rows.nth(i).count() == 0:
+                            logger.info(f"[after-sale] 第{i+1}条不存在，已处理 {i} 行")
+                            break
                     row_div = rows.nth(i)
                     try:
                         shipped = row_div.locator(
