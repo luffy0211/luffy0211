@@ -29,7 +29,7 @@ from pathlib import Path
 if sys.platform.startswith("win"):
     asyncio.set_event_loop_policy(asyncio.WindowsProactorEventLoopPolicy())
 
-VERSION = "1.0.56"
+VERSION = "1.0.57"
 BUILD_TIME = "dev"
 
 # ---------- 加载 .env 文件 ----------
@@ -888,10 +888,10 @@ async def rpc_after_sale_query(params: dict) -> dict:
                                     await asyncio.sleep(0.5)
                             except Exception:
                                 pass
-                            # 勾选该行的复选框（从当前行向上找祖先 level-0 tr，不依赖全局 nth(i)）
+                            # 勾选复选框：div→ancestor::tr(level-1)→preceding-sibling::tr(level-0)
                             try:
                                 checkbox = row_div.locator(
-                                    "xpath=ancestor::tr[contains(@class,'auxo-table-row-level-0')]//label[contains(@class,'auxo-checkbox-wrapper')]"
+                                    "xpath=ancestor::tr[1]/preceding-sibling::tr[1]//label[contains(@class,'auxo-checkbox-wrapper')]"
                                 ).first
                                 if await checkbox.count() > 0 and await checkbox.is_visible(timeout=3000):
                                     await checkbox.click()
