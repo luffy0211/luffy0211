@@ -29,7 +29,7 @@ from pathlib import Path
 if sys.platform.startswith("win"):
     asyncio.set_event_loop_policy(asyncio.WindowsProactorEventLoopPolicy())
 
-VERSION = "1.0.55"
+VERSION = "1.0.56"
 BUILD_TIME = "dev"
 
 # ---------- 加载 .env 文件 ----------
@@ -733,17 +733,7 @@ async def rpc_after_sale_query(params: dict) -> dict:
 
     try:
         async with async_playwright() as p:
-            # Edge 首次启动可能因 profile 初始化失败，重试一次
-            for attempt in range(2):
-                try:
-                    browser = await launch_browser(p, channel=BROWSER_CHANNEL)
-                    break
-                except Exception:
-                    if attempt == 0:
-                        logger.warning("[after-sale] 浏览器启动失败，3秒后重试...")
-                        await asyncio.sleep(3)
-                    else:
-                        raise
+            browser = await launch_browser(p, channel=BROWSER_CHANNEL)
             context = await create_context(browser, state_file=state_file, no_viewport=True)
             page = await context.new_page()
             # 不调用 bring_to_front()，避免和系统置前逻辑冲突导致任务栏闪烁
