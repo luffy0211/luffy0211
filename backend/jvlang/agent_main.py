@@ -29,7 +29,7 @@ from pathlib import Path
 if sys.platform.startswith("win"):
     asyncio.set_event_loop_policy(asyncio.WindowsProactorEventLoopPolicy())
 
-VERSION = "1.0.42"
+VERSION = "1.0.44"
 BUILD_TIME = "dev"
 
 # ---------- 加载 .env 文件 ----------
@@ -781,32 +781,19 @@ async def rpc_after_sale_query(params: dict) -> dict:
                     ).first
                     if await option_100.is_visible(timeout=2000):
                         await option_100.click()
-                        await asyncio.sleep(1)
-                        # 等页面重新加载 100 条数据
-                        try:
-                            await page.wait_for_load_state("networkidle", timeout=15000)
-                        except Exception:
-                            await asyncio.sleep(5)
-                        # 滚动加载所有 100 行（虚拟滚动只渲染可见区域）
-                        try:
-                            table_body = page.locator(
-                                "xpath=//div[contains(@class,'auxo-table-body')]"
-                            ).first
-                            if await table_body.count() > 0:
-                                prev_count = 0
-                                for _ in range(20):
-                                    await table_body.evaluate("el => el.scrollTo(0, el.scrollHeight)")
-                                    await asyncio.sleep(0.5)
-                                    cur = await page.locator(
-                                        "xpath=//tr[contains(@class,'auxo-table-row')]//div[text()='待商家收货']"
-                                    ).count()
-                                    if cur == prev_count:
-                                        break
-                                    prev_count = cur
-                                logger.info(f"[after-sale] 滚动加载完成: {prev_count} 行")
-                        except Exception:
-                            pass
-                        logger.info("[after-sale] 已选择100条/页")
+                        await asyncio.sleep(3)
+                        # 滚动页面加载全部 100 行（虚拟滚动只渲染可见区）
+                        prev = 0
+                        for sc in range(30):
+                            await page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
+                            await asyncio.sleep(0.5)
+                            cur = await page.locator(
+                                "xpath=//tr[contains(@class,'auxo-table-row')]//div[text()='待商家收货']"
+                            ).count()
+                            if cur == prev and cur > 0:
+                                break
+                            prev = cur
+                        logger.info(f"[after-sale] 已选择100条/页, 滚动加载: {prev} 行")
             except Exception as e:
                 logger.warning(f"[after-sale] 设置每页100条失败: {e}")
 
@@ -962,19 +949,10 @@ async def rpc_after_sale_query(params: dict) -> dict:
                                 await confirm_btn.wait_for(state="visible", timeout=5000)
                                 await confirm_btn.click()
                                 logger.info(f"[after-sale] 已确认退款 (本页{page_matched}条)，等待页面处理...")
-                                # 等确认弹窗消失
-                                try:
-                                    await confirm_btn.wait_for(state="hidden", timeout=10000)
-                                except Exception:
-                                    pass
-                                # 等页面网络请求完成（批量退款 API 调用）
-                                try:
-                                    await page.wait_for_load_state("networkidle", timeout=30000)
-                                except Exception:
-                                    await asyncio.sleep(10)
+                                await asyncio.sleep(15)
                             except PlaywrightTimeoutError:
                                 logger.warning("[after-sale] 未检测到确认退款按钮")
-                                await asyncio.sleep(10)
+                                await asyncio.sleep(15)
                     except Exception as e:
                         logger.warning(f"[after-sale] 批量退款失败: {e}")
                     total_checked += page_matched
