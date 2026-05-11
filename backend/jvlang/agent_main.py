@@ -29,7 +29,7 @@ from pathlib import Path
 if sys.platform.startswith("win"):
     asyncio.set_event_loop_policy(asyncio.WindowsProactorEventLoopPolicy())
 
-VERSION = "1.0.58"
+VERSION = "1.0.60"
 BUILD_TIME = "dev"
 
 # ---------- 加载 .env 文件 ----------
@@ -930,27 +930,27 @@ async def rpc_after_sale_query(params: dict) -> dict:
                 # 本页有勾选 → 批量同意退款 → 等页面刷新 → 重新扫描本页
                 if page_matched > 0:
                     logger.info(f"[after-sale] 本页勾选 {page_matched} 条，批量退款...")
+                    batch_btn = page.locator(
+                        'xpath=//button[span[text()="批量同意退款"]]'
+                    ).first
+                    if await batch_btn.count() == 0:
+                        logger.error("[after-sale] 未找到批量同意退款按钮，退出")
+                        break
+                    await batch_btn.click()
+                    await asyncio.sleep(1)
+                    confirm_btn = page.locator(
+                        'xpath=//div[contains(@class,"aurora-modal-footer")]//button[span[text()="确认退款"]]'
+                    ).first
+                    if await confirm_btn.count() == 0:
+                        logger.error("[after-sale] 未找到确认退款按钮，退出")
+                        break
+                    await confirm_btn.click()
+                    logger.info(f"[after-sale] 已确认退款，等待7秒...")
                     try:
-                        batch_btn = page.locator(
-                            'xpath=//div[contains(@class,"batch-")]//button[span[text()="批量同意退款"]]'
-                        ).first
-                        if await batch_btn.count() > 0 and await batch_btn.is_visible(timeout=5000):
-                            await batch_btn.click()
-                            await asyncio.sleep(1)
-                            # 点击「确认退款」
-                            try:
-                                confirm_btn = page.locator(
-                                    'xpath=//div[contains(@class,"aurora-modal-footer")]//button[span[text()="确认退款"]]'
-                                ).first
-                                await confirm_btn.wait_for(state="visible", timeout=5000)
-                                await confirm_btn.click()
-                                logger.info(f"[after-sale] 已确认退款 (本页{page_matched}条)，等待页面处理...")
-                                await asyncio.sleep(15)
-                            except PlaywrightTimeoutError:
-                                logger.warning("[after-sale] 未检测到确认退款按钮")
-                                await asyncio.sleep(15)
-                    except Exception as e:
-                        logger.warning(f"[after-sale] 批量退款失败: {e}")
+                        await confirm_btn.wait_for(state="hidden", timeout=5000)
+                    except Exception:
+                        pass
+                    await asyncio.sleep(7)
                     total_checked += page_matched
                     logger.info(f"[after-sale] 退款完成 (本页{page_matched}条 / 累计{total_checked}条)，重新扫描本页...")
                     continue
