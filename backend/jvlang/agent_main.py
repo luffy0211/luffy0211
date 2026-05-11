@@ -29,7 +29,7 @@ from pathlib import Path
 if sys.platform.startswith("win"):
     asyncio.set_event_loop_policy(asyncio.WindowsProactorEventLoopPolicy())
 
-VERSION = "1.0.63"
+VERSION = "1.0.64"
 BUILD_TIME = "dev"
 
 # ---------- 加载 .env 文件 ----------
@@ -924,8 +924,11 @@ async def rpc_after_sale_query(params: dict) -> dict:
                         continue
 
                 if stopped:
-                    logger.info("[after-sale] 遇 ≥3天 订单，停止所有处理")
-                    break
+                    if page_matched > 0:
+                        logger.info(f"[after-sale] 遇 ≥3天，本页已勾选 {page_matched} 条，先批量退款再停止")
+                    else:
+                        logger.info("[after-sale] 遇 ≥3天 订单，停止所有处理")
+                        break
 
                 # 本页有勾选 → 批量同意退款 → 等页面刷新 → 重新扫描本页
                 if page_matched > 0:
@@ -961,6 +964,9 @@ async def rpc_after_sale_query(params: dict) -> dict:
                     await asyncio.sleep(7)
                     total_checked += page_matched
                     logger.info(f"[after-sale] 退款完成 (本页{page_matched}条 / 累计{total_checked}条)，重新扫描本页...")
+                    if stopped:
+                        logger.info("[after-sale] 已完成批量退款，停止处理")
+                        break
                     continue
 
                 # 本页没有勾选 → 检查是否还有下一页（兜底）
