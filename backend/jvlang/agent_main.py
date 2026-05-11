@@ -29,7 +29,7 @@ from pathlib import Path
 if sys.platform.startswith("win"):
     asyncio.set_event_loop_policy(asyncio.WindowsProactorEventLoopPolicy())
 
-VERSION = "1.0.61"
+VERSION = "1.0.62"
 BUILD_TIME = "dev"
 
 # ---------- 加载 .env 文件 ----------
@@ -931,7 +931,7 @@ async def rpc_after_sale_query(params: dict) -> dict:
                 if page_matched > 0:
                     logger.info(f"[after-sale] 本页勾选 {page_matched} 条，批量退款...")
                     batch_btn = page.locator(
-                        'xpath=/html/body/div[10]/div/div[2]/div/div[2]/div/div/div[2]/button[2]'
+                        'xpath=//button[span[text()="批量同意退款"]]'
                     ).first
                     if await batch_btn.count() == 0:
                         logger.error("[after-sale] 未找到批量同意退款按钮，退出")
