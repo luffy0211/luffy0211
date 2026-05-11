@@ -47,7 +47,7 @@ DEFAULT_BROWSER_ARGS = [
     "--window-size=1920,1080",
     "--disable-blink-features=AutomationControlled",
     "--disable-backgrounding-occluded-windows",
-    "--disable-features=CalculateNativeWinOcclusion",
+    "--disable-features=CalculateNativeWinOcclusion,RendererCodeIntegrity",
     "--disable-infobars",
 ]
 

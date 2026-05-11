@@ -29,7 +29,7 @@ from pathlib import Path
 if sys.platform.startswith("win"):
     asyncio.set_event_loop_policy(asyncio.WindowsProactorEventLoopPolicy())
 
-VERSION = "1.0.66"
+VERSION = "1.0.67"
 BUILD_TIME = "dev"
 
 # ---------- 加载 .env 文件 ----------
@@ -1296,6 +1296,15 @@ async def main():
 
     if not skip_update:
         await check_for_update(force=force_update)
+
+    # 预热 Playwright 驱动：首次运行需解压并初始化驱动文件，提前完成避免后续 RPC 调用超时
+    if getattr(sys, "frozen", False):
+        try:
+            from playwright.async_api import async_playwright
+            async with async_playwright() as p:
+                logger.info("Playwright 驱动预热完成")
+        except Exception:
+            pass
 
     while True:
         # 第一步：设备配对（或使用已保存的 token）
