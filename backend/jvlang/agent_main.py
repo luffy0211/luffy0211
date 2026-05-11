@@ -29,7 +29,7 @@ from pathlib import Path
 if sys.platform.startswith("win"):
     asyncio.set_event_loop_policy(asyncio.WindowsProactorEventLoopPolicy())
 
-VERSION = "1.0.60"
+VERSION = "1.0.61"
 BUILD_TIME = "dev"
 
 # ---------- 加载 .env 文件 ----------
@@ -931,20 +931,28 @@ async def rpc_after_sale_query(params: dict) -> dict:
                 if page_matched > 0:
                     logger.info(f"[after-sale] 本页勾选 {page_matched} 条，批量退款...")
                     batch_btn = page.locator(
-                        'xpath=//button[span[text()="批量同意退款"]]'
+                        'xpath=/html/body/div[10]/div/div[2]/div/div[2]/div/div/div[2]/button[2]'
                     ).first
                     if await batch_btn.count() == 0:
                         logger.error("[after-sale] 未找到批量同意退款按钮，退出")
                         break
                     await batch_btn.click()
                     await asyncio.sleep(1)
-                    confirm_btn = page.locator(
-                        'xpath=//div[contains(@class,"aurora-modal-footer")]//button[span[text()="确认退款"]]'
-                    ).first
-                    if await confirm_btn.count() == 0:
+                    # 可能有两种确认按钮，逐个尝试
+                    confirm_xpaths = [
+                        'xpath=//div[contains(@class,"aurora-modal-footer")]//button[span[text()="确认退款"]]',
+                        'xpath=//div[contains(@class,"auxo-modal")]//button[span[text()="确定"]]',
+                    ]
+                    clicked = False
+                    for cx in confirm_xpaths:
+                        confirm_btn = page.locator(cx).first
+                        if await confirm_btn.count() > 0 and await confirm_btn.is_visible(timeout=3000):
+                            await confirm_btn.click()
+                            clicked = True
+                            break
+                    if not clicked:
                         logger.error("[after-sale] 未找到确认退款按钮，退出")
                         break
-                    await confirm_btn.click()
                     logger.info(f"[after-sale] 已确认退款，等待7秒...")
                     try:
                         await confirm_btn.wait_for(state="hidden", timeout=5000)
