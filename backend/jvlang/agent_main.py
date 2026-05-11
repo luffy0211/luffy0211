@@ -29,12 +29,8 @@ from pathlib import Path
 if sys.platform.startswith("win"):
     asyncio.set_event_loop_policy(asyncio.WindowsProactorEventLoopPolicy())
 
-# ---------- 版本号（构建时由 build_agent.bat 生成 version.py 并打包） ----------
-try:
-    from version import VERSION, BUILD_TIME
-except ImportError:
-    VERSION = 999999
-    BUILD_TIME = "dev"
+VERSION = "1.0.36"
+BUILD_TIME = "dev"
 
 # ---------- 加载 .env 文件 ----------
 def _load_dotenv():
