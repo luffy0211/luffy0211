@@ -29,7 +29,7 @@ from pathlib import Path
 if sys.platform.startswith("win"):
     asyncio.set_event_loop_policy(asyncio.WindowsProactorEventLoopPolicy())
 
-VERSION = "1.0.38"
+VERSION = "1.0.39"
 BUILD_TIME = "dev"
 
 # ---------- 加载 .env 文件 ----------
@@ -867,8 +867,6 @@ async def rpc_after_sale_query(params: dict) -> dict:
                                     "xpath=ancestor::tr//a[text()='同意退款']"
                                 ).first
                                 if await refund_btn.count() > 0 and await refund_btn.is_visible(timeout=3000):
-                                    # 获取当前行的稳定元素引用（locator 是动态的，退款后新行滑入会导致 wait_for detached 失效）
-                                    row_handle = await rows.nth(i).element_handle()
                                     await refund_btn.click()
                                     await asyncio.sleep(1)
                                     # 处理确认弹窗
@@ -879,23 +877,16 @@ async def rpc_after_sale_query(params: dict) -> dict:
                                         await confirm_btn.wait_for(state="visible", timeout=5000)
                                         await confirm_btn.click()
                                         refunded = True
-                                        logger.info(f"[after-sale] 第{i+1}条 已确认退款，等待行从列表消失...")
+                                        logger.info(f"[after-sale] 第{i+1}条 已确认退款，等待页面刷新...")
                                         try:
                                             await confirm_btn.wait_for(state="hidden", timeout=5000)
                                         except Exception:
                                             pass
-                                        # 等当前行 DOM 元素消失（非 locator，是具体的 element handle）
-                                        try:
-                                            await row_handle.wait_for_element_state("detached", timeout=20000)
-                                        except Exception:
-                                            await asyncio.sleep(3)
+                                        await asyncio.sleep(7)
                                     except PlaywrightTimeoutError:
                                         logger.warning(f"[after-sale] 第{i+1}条 未检测到退款确认弹窗")
                                         refunded = True
-                                        try:
-                                            await row_handle.wait_for_element_state("detached", timeout=20000)
-                                        except Exception:
-                                            await asyncio.sleep(3)
+                                        await asyncio.sleep(7)
                                     except Exception:
                                         pass
                             except Exception as e:
