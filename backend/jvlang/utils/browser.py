@@ -135,22 +135,27 @@ async def launch_browser(
                 logger.warning("无反检测方案，使用裸 Playwright（风控风险高）")
                 browser = await playwright.chromium.launch(headless=headless, channel=channel, args=args)
     else:
+        # 先清理残留 Edge，避免第一次 launch 失败后留下僵尸进程导致双窗口
+        import subprocess as _sp
+        import os as _os
+        _sp.run(["taskkill", "/F", "/IM", "msedge.exe"], capture_output=True)
+        await asyncio.sleep(0.5)
         try:
             browser = await playwright.chromium.launch(headless=headless, channel=channel, args=args)
         except Exception:
-            logger.warning("launch 失败，尝试 connect_over_cdp 方式...")
-            # 手动启动 Edge 带调试端口，然后 Playwright 连接上去
-            import subprocess as _sp
-            import os as _os
+            logger.warning("launch 失败，使用 connect_over_cdp...")
             _sp.run(["taskkill", "/F", "/IM", "msedge.exe"], capture_output=True)
             await asyncio.sleep(1)
             edge_path = "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe"
             if not _os.path.exists(edge_path):
                 edge_path = "C:/Program Files/Microsoft/Edge/Application/msedge.exe"
             port = 9222
-            _sp.Popen([edge_path, f"--remote-debugging-port={port}", "--no-first-run",
-                       "--user-data-dir=" + _os.path.join(_os.environ.get("TEMP", "."), "jvlang_edge_cdp")],
-                      stdout=_sp.DEVNULL, stderr=_sp.DEVNULL)
+            cdp_args = [edge_path, f"--remote-debugging-port={port}", "--no-first-run"]
+            # 传同样的自定义参数给手动启动的 Edge
+            for a in args:
+                if a not in ("--remote-debugging-pipe", "--no-startup-window"):
+                    cdp_args.append(a)
+            _sp.Popen(cdp_args, stdout=_sp.DEVNULL, stderr=_sp.DEVNULL)
             for _ in range(15):
                 await asyncio.sleep(1)
                 try:
