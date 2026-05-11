@@ -781,7 +781,10 @@ async def rpc_after_sale_query(params: dict) -> dict:
                 row_count = await rows.count()
                 logger.info(f"[after-sale] 找到 {row_count} 行待商家收货订单")
 
-                for i in range(row_count):
+                i = 0
+                while i < row_count:
+                    if i > 0:
+                        row_count = await rows.count()  # 退款后 DOM 变化，刷新数量
                     row_div = rows.nth(i)
                     try:
                         shipped = row_div.locator(
@@ -789,6 +792,7 @@ async def rpc_after_sale_query(params: dict) -> dict:
                         )
                         if await shipped.count() == 0:
                             logger.info(f"[after-sale] 第{i+1}条 未检测到'已发货'，跳过")
+                            i += 1
                             continue
 
                         # 检查倒计时 < 3 天，第一个 ≥3天 → 停止全部匹配
@@ -796,6 +800,7 @@ async def rpc_after_sale_query(params: dict) -> dict:
                             "xpath=ancestor::tr//span[contains(@class,'normalDeadline')]"
                         ).first
                         deadline_ok = False
+                        order_snippet = (await row_div.locator("xpath=ancestor::tr").first.text_content() or "")[:60].replace("\n", " ")
                         if await deadline_el.count() > 0:
                             deadline_text = (await deadline_el.text_content() or "").strip()
                             import re
@@ -805,9 +810,9 @@ async def rpc_after_sale_query(params: dict) -> dict:
                             hours = int(hours_match.group(1)) if hours_match else 0
                             if days < 3 or (days == 0 and hours > 0):
                                 deadline_ok = True
-                            logger.info(f"[after-sale] 第{i+1}条 剩余时间: {deadline_text} → {'符合' if deadline_ok else '≥3天，结束全部匹配'}")
+                            logger.info(f"[after-sale] 第{i+1}条「{order_snippet}」剩余: {deadline_text} → {'符合' if deadline_ok else '≥3天，停止'}")
                         else:
-                            logger.info(f"[after-sale] 第{i+1}条 未找到倒计时，默认放行")
+                            logger.info(f"[after-sale] 第{i+1}条「{order_snippet}」未找到倒计时，默认放行")
                             deadline_ok = True
 
                         if not deadline_ok:
@@ -865,12 +870,18 @@ async def rpc_after_sale_query(params: dict) -> dict:
                                         ).first
                                         await confirm_btn.wait_for(state="visible", timeout=5000)
                                         await confirm_btn.click()
-                                        await asyncio.sleep(1)
                                         refunded = True
-                                        logger.info(f"[after-sale] 第{i+1}条 已确认退款")
+                                        logger.info(f"[after-sale] 第{i+1}条 已确认退款，等待页面刷新...")
+                                        # 等确认弹窗消失 + 页面列表刷新
+                                        try:
+                                            await confirm_btn.wait_for(state="hidden", timeout=5000)
+                                        except Exception:
+                                            pass
+                                        await asyncio.sleep(3)
                                     except PlaywrightTimeoutError:
                                         logger.warning(f"[after-sale] 第{i+1}条 未检测到退款确认弹窗")
                                         refunded = True  # 可能不需要确认弹窗，视为成功
+                                        await asyncio.sleep(3)
                                     except Exception:
                                         pass
                             except Exception as e:
@@ -884,17 +895,16 @@ async def rpc_after_sale_query(params: dict) -> dict:
                         else:
                             logger.info(f"[after-sale] 第{i+1}条 未匹配 ({len(hit_keywords)}/{len(KEYWORDS)})，跳过")
 
-                        # 关闭详情弹窗（兜底）
-                        if not refunded:
-                            try:
-                                close_btn = page.locator(
-                                    "xpath=//button[@class='auxo-drawer-close']"
-                                ).first
-                                if await close_btn.count() > 0 and await close_btn.is_visible(timeout=2000):
-                                    await close_btn.click()
-                                    await asyncio.sleep(0.5)
-                            except Exception:
-                                pass
+                        # 关闭详情弹窗（不管是否退款都要关，否则下一条读到旧面板文字）
+                        try:
+                            close_btn = page.locator(
+                                "xpath=//button[@class='auxo-drawer-close']"
+                            ).first
+                            if await close_btn.count() > 0 and await close_btn.is_visible(timeout=2000):
+                                await close_btn.click()
+                                await asyncio.sleep(0.5)
+                        except Exception:
+                            pass
                         try:
                             close_btn = page.locator(
                                 "xpath=//button[contains(@class,'auxo-btn-primary') and .//span[normalize-space()='确定']]"
@@ -906,7 +916,14 @@ async def rpc_after_sale_query(params: dict) -> dict:
                             pass
                     except Exception as e:
                         logger.warning(f"[after-sale] 第{i+1}条处理失败: {e}")
+                        i += 1
                         continue
+
+                    if refunded:
+                        # DOM 变了，下一行滑到当前位置，不递增 i
+                        pass
+                    else:
+                        i += 1
 
                 if stopped:
                     logger.info("[after-sale] 遇 ≥3天 订单，停止所有翻页")
