@@ -29,7 +29,7 @@ from pathlib import Path
 if sys.platform.startswith("win"):
     asyncio.set_event_loop_policy(asyncio.WindowsProactorEventLoopPolicy())
 
-VERSION = "1.0.39"
+VERSION = "1.0.57"
 BUILD_TIME = "dev"
 
 # ---------- 加载 .env 文件 ----------
@@ -784,21 +784,25 @@ async def rpc_after_sale_query(params: dict) -> dict:
                         await asyncio.sleep(2)
                         logger.info("[after-sale] 已选择20条/页")
             except Exception as e:
-                logger.warning(f"[after-sale] 设置每页100条失败: {e}")
+                logger.warning(f"[after-sale] 设置每页20条失败: {e}")
 
             page_num = 1
+            total_checked = 0
             stopped = False
             while page_num <= 50:
-                logger.info(f"[after-sale] 处理第 {page_num} 页...")
+                logger.info(f"[after-sale] === 第 {page_num} 页 (已累计退款 {total_checked} 条) ===")
                 rows = page.locator(
                     "xpath=//tr[contains(@class,'auxo-table-row')]//div[text()='待商家收货']"
                 )
-                row_count = await rows.count()
-                logger.info(f"[after-sale] 找到 {row_count} 行待商家收货订单")
-
                 page_matched = 0
-                i = 0
-                while i < row_count:
+                for i in range(100):
+                    # 每9行预加载：把当前行滚入视图触发虚拟滚动加载下一批
+                    if i > 0 and i % 9 == 0:
+                        await rows.nth(i - 1).scroll_into_view_if_needed()
+                        await asyncio.sleep(1)
+                    if await rows.nth(i).count() == 0:
+                        logger.info(f"[after-sale] 已处理全部 {i} 行")
+                        break
                     row_div = rows.nth(i)
                     try:
                         shipped = row_div.locator(
@@ -806,7 +810,6 @@ async def rpc_after_sale_query(params: dict) -> dict:
                         )
                         if await shipped.count() == 0:
                             logger.info(f"[after-sale] 第{i+1}条 未检测到'已发货'，跳过")
-                            i += 1
                             continue
 
                         # 检查倒计时 < 3 天，第一个 ≥3天 → 停止全部匹配
@@ -842,7 +845,15 @@ async def rpc_after_sale_query(params: dict) -> dict:
                         ).first
                         if await sign_el.count() == 0:
                             logger.info(f"[after-sale] 第{i+1}条 未找到'已签收'，跳过")
-                            i += 1
+                            try:
+                                close_btn = page.locator(
+                                    "xpath=//button[@class='auxo-drawer-close']"
+                                ).first
+                                if await close_btn.count() > 0 and await close_btn.is_visible(timeout=2000):
+                                    await close_btn.click()
+                                    await asyncio.sleep(0.5)
+                            except Exception:
+                                pass
                             continue
                         logger.info(f"[after-sale] 第{i+1}条 已签收符合条件")
 
@@ -877,11 +888,11 @@ async def rpc_after_sale_query(params: dict) -> dict:
                                     await asyncio.sleep(0.5)
                             except Exception:
                                 pass
-                            # 勾选该行的复选框（复选框在 level-0 行，和待商家收货不在同一个 tr）
+                            # 勾选复选框：div→ancestor::tr(level-1)→preceding-sibling::tr(level-0)
                             try:
-                                checkbox = page.locator(
-                                    "xpath=//tr[contains(@class,'auxo-table-row-level-0')]//label[contains(@class,'auxo-checkbox-wrapper')]"
-                                ).nth(i)
+                                checkbox = row_div.locator(
+                                    "xpath=ancestor::tr[1]/preceding-sibling::tr[1]//label[contains(@class,'auxo-checkbox-wrapper')]"
+                                ).first
                                 if await checkbox.count() > 0 and await checkbox.is_visible(timeout=3000):
                                     await checkbox.click()
                                     await asyncio.sleep(0.3)
@@ -910,10 +921,7 @@ async def rpc_after_sale_query(params: dict) -> dict:
                             pass
                     except Exception as e:
                         logger.warning(f"[after-sale] 第{i+1}条处理失败: {e}")
-                        i += 1
                         continue
-
-                    i += 1
 
                 if stopped:
                     logger.info("[after-sale] 遇 ≥3天 订单，停止所有处理")
@@ -921,7 +929,7 @@ async def rpc_after_sale_query(params: dict) -> dict:
 
                 # 本页有勾选 → 批量同意退款 → 等页面刷新 → 重新扫描本页
                 if page_matched > 0:
-                    logger.info(f"[after-sale] 本页共勾选 {page_matched} 条，点击批量同意退款...")
+                    logger.info(f"[after-sale] 本页勾选 {page_matched} 条，批量退款...")
                     try:
                         batch_btn = page.locator(
                             'xpath=//div[contains(@class,"batch-")]//button[span[text()="批量同意退款"]]'
@@ -936,15 +944,15 @@ async def rpc_after_sale_query(params: dict) -> dict:
                                 ).first
                                 await confirm_btn.wait_for(state="visible", timeout=5000)
                                 await confirm_btn.click()
-                                logger.info(f"[after-sale] 已确认退款，等待刷新...")
-                                await asyncio.sleep(7)
+                                logger.info(f"[after-sale] 已确认退款 (本页{page_matched}条)，等待页面处理...")
+                                await asyncio.sleep(15)
                             except PlaywrightTimeoutError:
                                 logger.warning("[after-sale] 未检测到确认退款按钮")
-                                await asyncio.sleep(7)
+                                await asyncio.sleep(15)
                     except Exception as e:
                         logger.warning(f"[after-sale] 批量退款失败: {e}")
-                    # 页面刷新后重新扫描本页
-                    logger.info("[after-sale] 页面刷新，重新扫描本页...")
+                    total_checked += page_matched
+                    logger.info(f"[after-sale] 退款完成 (本页{page_matched}条 / 累计{total_checked}条)，重新扫描本页...")
                     continue
 
                 # 本页没有勾选 → 检查是否还有下一页（兜底）
