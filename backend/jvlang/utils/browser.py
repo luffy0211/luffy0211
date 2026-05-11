@@ -133,9 +133,14 @@ async def launch_browser(
                 logger.info("浏览器已启动 (Camoufox Firefox 反检测)")
             except ImportError:
                 logger.warning("无反检测方案，使用裸 Playwright（风控风险高）")
-                browser = await playwright.chromium.launch(headless=headless, channel=channel, args=args, chromium_sandbox=True)
+                browser = await playwright.chromium.launch(headless=headless, channel=channel, args=args)
     else:
-        browser = await playwright.chromium.launch(headless=headless, channel=channel, args=args)
+        try:
+            browser = await playwright.chromium.launch(headless=headless, channel=channel, args=args)
+        except Exception:
+            logger.warning("浏览器启动失败，5秒后重试...")
+            await asyncio.sleep(5)
+            browser = await playwright.chromium.launch(headless=headless, channel=channel, args=args)
         logger.info(f"浏览器已启动 (channel={channel})")
 
     if foreground:

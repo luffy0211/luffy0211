@@ -29,7 +29,7 @@ from pathlib import Path
 if sys.platform.startswith("win"):
     asyncio.set_event_loop_policy(asyncio.WindowsProactorEventLoopPolicy())
 
-VERSION = "1.0.69"
+VERSION = "1.0.70"
 BUILD_TIME = "dev"
 
 # ---------- 加载 .env 文件 ----------
