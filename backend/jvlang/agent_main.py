@@ -1404,10 +1404,11 @@ if not exist "%OLD%" (
     goto retry
 )
 
-set "NEW_EXE=%OLD%"
-if exist "%OLD%\\jvlang-agent.exe" set "NEW_EXE=%OLD%\\jvlang-agent.exe"
-
-start "" "%NEW_EXE%" --skip-update %EXTRA%
+if exist "%OLD%\\jvlang-agent.exe" (
+    start "" "%OLD%\\jvlang-agent.exe" --skip-update
+) else (
+    start "" "%OLD%" --skip-update
+)
 del "%~f0" & exit
 """
 
