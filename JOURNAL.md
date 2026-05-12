@@ -4,6 +4,40 @@
 > 最新在顶部。用于下次启动时快速知道"上次做到哪"。
 
 
+## 2026-05-12 21:24
+
+**最后一条 commit**: bb74e73 test: 业务服务测试覆盖 + JOURNAL 会话快照 (13 minutes ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+```
+
+---
+
+## 2026-05-12 21:21
+
+**最后一条 commit**: bb74e73 test: 业务服务测试覆盖 + JOURNAL 会话快照 (10 minutes ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+```
+
+---
+
+## 2026-05-12 21:12
+
+**最后一条 commit**: bb74e73 test: 业务服务测试覆盖 + JOURNAL 会话快照 (73 seconds ago)
+
+---
+
 ## 2026-05-12 21:02
 
 **最后一条 commit**: 2d39be2 v1.1.0: 重写 Edge 启动 + 独立 profile + 预热 + 自愈 (2 minutes ago)
@@ -2964,37 +2998,3 @@
 
 ## 2026-05-10 19:03
 
-**最后一条 commit**: a82bc6e chore: bump version to 1.0.27 (fix infinite update loop - version.py was stale) (2 minutes ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/version.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-  ?? "docs/\347\253\245\350\243\205\351\207\207\351\233\206\347\255\226\347\225\245\350\260\203\347\240\224.md"
-```
-
----
-
-## 2026-05-10 19:01
-
-**最后一条 commit**: a82bc6e chore: bump version to 1.0.27 (fix infinite update loop - version.py was stale) (9 seconds ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/utils/browser.py
-  - backend/jvlang/version.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-  ?? "docs/\347\253\245\350\243\205\351\207\207\351\233\206\347\255\226\347\225\245\350\260\203\347\240\224.md"
-```
-
----
-
-## 2026-05-10 18:56
-
-**最后一条 commit**: 029b494 chore: bump version to 1.0.26 (12 seconds ago)

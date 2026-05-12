@@ -102,47 +102,27 @@ pip install crcmod-plus  # C 扩展 CRC64，上传速度从 0.4MB/s → 72MB/s
 
 ### 3b. Bump 版本号
 
+根和 `backend/jvlang/` 各有一份 VERSION，必须同步（服务端读根目录、exe 运行时读 `backend/jvlang/VERSION`、PyInstaller 打包时从 `backend/jvlang/VERSION` 带进 `_MEIPASS`）。
+
 ```bash
-cat VERSION && echo "1.0.7" > VERSION  # 递增
+cd /c/Users/Administrator/Desktop/ecom-image-optimizer
+cat VERSION  # 看当前
+echo "1.1.1" > VERSION                 # 递增
+echo "1.1.1" > backend/jvlang/VERSION  # 两份必须一致
 ```
 
-### 3c. 构建 EXE
+> ⚠️ 永远不要手写 `backend/jvlang/version.py` 或 `frontend/VERSION`，它们是历史遗留的脏文件，`agent_main.py::VERSION` v1.1.0 起已改为运行时读 `VERSION` 文件。
+
+### 3c. 构建 EXE（走 .spec）
 
 ```bash
 cd /c/Users/Administrator/Desktop/ecom-image-optimizer/backend/jvlang
-VER=$(cat ../../VERSION)
-cat > version.py << PYEOF
-VERSION = "$VER"
-BUILD_TIME = "$(date +%Y-%m-%dT%H:%M:%S)"
-PYEOF
-
-rm -rf build dist/jvlang-agent.exe 2>/dev/null
-python -m PyInstaller \
-    --onefile --name jvlang-agent --console --noconfirm --clean \
-    --hidden-import playwright --hidden-import playwright.async_api \
-    --hidden-import websockets --hidden-import aiohttp --hidden-import openpyxl \
-    --hidden-import config --hidden-import utils --hidden-import utils.browser \
-    --hidden-import utils.excel --hidden-import utils.image --hidden-import utils.logger \
-    --hidden-import login --hidden-import login.taobao_login --hidden-import login.weixin_login \
-    --hidden-import login.shipinhao_login --hidden-import login.doudian_login \
-    --hidden-import login.qianniu_login --hidden-import login.e3e3_login \
-    --hidden-import login.xiaohongshu_login --hidden-import login.xhs_note_login \
-    --hidden-import crawler --hidden-import crawler.tmall_crawler \
-    --hidden-import uploader --hidden-import uploader.weixin_uploader \
-    --hidden-import uploader.shipinhao_uploader --hidden-import uploader.doudian_uploader \
-    --hidden-import uploader.xiaohongshu_uploader --hidden-import uploader.qianniu_uploader \
-    --hidden-import uploader.xhs_note_publisher \
-    --hidden-import jvlang.services.crawler_service --hidden-import jvlang.services.uploader_service \
-    --hidden-import jvlang.ai.image_utils \
-    --add-data "config.py;." --add-data "utils;utils" --add-data "login;login" \
-    --add-data "crawler;crawler" --add-data "uploader;uploader" \
-    --add-data "services;jvlang\services" --add-data "ai;jvlang\ai" \
-    --add-data "state;state" \
-    agent_main.py 2>&1
-
-cp dist/jvlang-agent.exe ../../dist/jvlang-agent.exe
-ls -lh ../../dist/jvlang-agent.exe
+rm -rf build dist/jvlang-agent.exe dist/jvlang-agent/ 2>/dev/null
+pyinstaller --noconfirm --clean jvlang-agent.spec 2>&1 | tail -10
+ls -lh dist/jvlang-agent.exe
 ```
+
+产物 `dist/jvlang-agent.exe` 约 85M onefile。打包配置全部在 `jvlang-agent.spec`（含 `collect_submodules('playwright')` / `VERSION` 数据文件 / hidden imports 清单），**禁止再用裸 `--onefile ... --hidden-import ...` 命令行**——会绕过 spec 的 Playwright submodule 收集导致冻结态运行缺模块。
 
 ### 3d. 上传到 OSS
 
