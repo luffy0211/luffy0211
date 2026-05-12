@@ -60,7 +60,7 @@ async def archive_old_delisted(db: AsyncSession, days: int = 30) -> int:
 
     cutoff = datetime.now() - timedelta(days=days)
     result = await db.execute(select(Product).where(Product.status == "delisted"))
-    products = result.all()
+    products = result.scalars().all()
 
     count = 0
     for product in products:

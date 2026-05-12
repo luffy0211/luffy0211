@@ -365,3 +365,168 @@ python -m jvlang.crawler.<source> --keyword "童装套装" --category 套装 \
 ---
 
 任何问题群里说。
+
+---
+
+## 七、运营自动化任务（2026-05-10 追加）
+
+> 以下三个模块从 2EU55 转交给你。都是 Playwright 自动化的活，和爬虫类似。
+> 涉及 `services/` 目录的文件，这次作为例外直接改，不用协调。
+
+### 1. 尺码定价 `services/pricing.py`（1 天，无依赖）
+
+把 SOP 里的尺码定档逻辑封装成独立模块，三个 uploader 统一调用。
+
+```python
+# services/pricing.py — 接口约定
+
+SIZE_PRICE_MAP = {
+    "90":  ("19.9", 0),
+    "100": ("29.9", 0),
+    "110": ("39.9", 0),
+    "120": ("39.9", 0),
+    "130": ("39.9", 0),
+    "140": ("39.9", 0),
+}
+
+def apply_pricing(size: str, platform: str) -> dict:
+    """返回 {size, sale_price, platform, commission, presale_days}"""
+    ...
+
+def apply_pricing_batch(products: list[dict], platform: str) -> list[dict]:
+    """批量定价，返回带 sale_price 的 product 列表"""
+    ...
+```
+
+验收：`python -m jvlang.services.pricing --size 100 --platform doudian` 输出 `{"sale_price": "29.9", "commission": 6.0, "presale_days": 12}`
+
+### 2. 销量监控 `services/sales_monitor.py`（3-5 天，依赖拼多多 uploader）
+
+每日定时拉取三平台销量，写入 `sales_snapshot` 表。
+
+```
+三个平台各一个数据拉取模块：
+  - 抖店：开放平台 API（商家维度，合规）
+  - 小红书：Playwright 登商家后台抓订单数据
+  - 拼多多：Playwright 登商家后台抓订单数据
+```
+
+数据模型（在 `models.py` 新增，这次你也直接改）：
+```sql
+CREATE TABLE sales_snapshot (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    product_id INTEGER NOT NULL,
+    platform TEXT NOT NULL,        -- "doudian" / "xhs" / "pdd"
+    snapshot_date TEXT NOT NULL,   -- "2026-05-10"
+    sales_7d INTEGER DEFAULT 0,
+    sales_30d INTEGER DEFAULT 0,
+    stock INTEGER,
+    created_at TEXT DEFAULT (datetime('now')),
+    UNIQUE(product_id, platform, snapshot_date)
+);
+```
+
+核心函数：
+```python
+async def fetch_doudian_sales(product_ids: list[int]) -> list[dict]:
+    """抖店开放平台 API，按 product_id 批量查销量"""
+    ...
+
+async def fetch_xhs_sales(product_ids: list[int]) -> list[dict]:
+    """Playwright 登小红书商家后台，抓订单列表"""
+    ...
+
+async def fetch_pdd_sales(product_ids: list[int]) -> list[dict]:
+    """Playwright 登拼多多商家后台，抓订单列表"""
+    ...
+
+async def daily_snapshot():
+    """定时任务入口：遍历所有 listed 状态商品 → 拉三平台销量 → 写入 sales_snapshot"""
+    ...
+```
+
+风控注意：
+- 小红书商家后台操作 ≤ 5 次/小时（含上架+抓订单+下架）
+- 拼多多同设备不超过 3 个店铺账号
+- 登录态过期自动告警（复用现有 login 模块的 state 文件检测）
+
+验收：手动跑 `python -m jvlang.services.sales_monitor --once`，检查 `sales_snapshot` 表有当天数据写入。
+
+### 3. 下架/制作闭环 `services/delist_service.py` + `services/hot_product_service.py`（3-5 天，依赖 #2）
+
+读 `sales_snapshot` 数据，执行 SOP 第五、六章的下架和爆品制作逻辑。
+
+**下架逻辑**（`delist_service.py`）：
+```python
+async def find_underperformers() -> list[int]:
+    """找出上架满 7 天、三平台累计下单 < 100 的商品"""
+    ...
+
+async def delist_product(product_id: int):
+    """三平台下架 + 标记 status='delisted' + 记录原因 + 通知"""
+    ...
+```
+
+**爆品逻辑**（`hot_product_service.py`）：
+```python
+async def find_hot_products() -> list[int]:
+    """找出 7 天内三平台累计下单 >= 100 的商品（不等第 7 天，到了就触发）"""
+    ...
+
+async def promote_to_hot(product_id: int):
+    """标记 status='hot' + 前端弹窗 + 飞书通知 + 追加内容 + 延长预售"""
+    ...
+```
+
+每个 uploader 需新增两个方法（你直接在现有 uploader 文件里加）：
+```python
+async def delist_item(platform_item_id: str) -> bool:
+    """下架单个商品"""
+    ...
+
+async def extend_presale(platform_item_id: str, new_days: int) -> bool:
+    """延长预售天数（爆品触发后用到）"""
+    ...
+```
+
+定时任务注册到 `scheduler_service.py`（共享文件，改前群里说一声）：
+```python
+# 每日 08:00 跑一次
+scheduler.add_job(daily_snapshot, 'cron', hour=8)
+scheduler.add_job(find_underperformers, 'cron', hour=8, minute=30)
+scheduler.add_job(find_hot_products, 'cron', hour=8, minute=30)
+```
+
+验收：手动创建几条 `sales_snapshot` 测试数据（有的 >=100、有的 <100），跑 `find_underperformers()` 和 `find_hot_products()`，确认返回正确的 product_id 列表。
+
+---
+
+## 八、运营自动化验收标准
+
+| 模块 | 验收方式 | 通过条件 |
+|------|---------|---------|
+| `pricing.py` | CLI 传 size + platform | 输出正确的 price/commission/presale_days |
+| `sales_monitor.py` | `--once` 跑一次 | `sales_snapshot` 表有新数据 |
+| `delist_service.py` | Mock 7 天 < 100 的数据 | 返回正确 product_id + 状态变为 delisted |
+| `hot_product_service.py` | Mock >= 100 的数据 | 返回正确 product_id + 状态变为 hot |
+| uploader 新方法 | 对测试商品调 `delist_item` / `extend_presale` | 平台后台确认下架/预售天数变更 |
+
+---
+
+## 九、更新后的总优先级
+
+| # | 事项 | 预计 | 类型 |
+|---|------|------|------|
+| 1 | 3e3e 爬虫扩展 | 1-2 周 | 爬虫 |
+| 2 | `pricing.py` 尺码定价 | 1 天 | 运营自动化 |
+| 3 | `sales_monitor.py` + `SalesSnapshot` | 3-5 天 | 运营自动化 |
+| 4 | 下架/制作闭环 | 3-5 天 | 运营自动化 |
+| 5 | 1688 新建 | — | 爬虫 |
+| 6 | 抖音/抖店 新建 | — | 爬虫 |
+| 7 | 淘宝/天猫 扩展 | — | 爬虫 |
+| 8 | 小红书 新建 | — | 爬虫 |
+| 9 | 蝉妈妈 新建 | — | 爬虫 |
+| 10 | 拼多多 新建 | — | 爬虫 |
+| 11 | Agent RPC 扩展（10 个 handler） | — | 联调 |
+
+> 运营自动化的三个模块（#2-4）排到爬虫之后还是穿插做，你自己判断。SOP 全文见 `docs/童装运营SOP.md`。

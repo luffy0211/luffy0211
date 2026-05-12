@@ -192,14 +192,6 @@ async def create_context(
 
     context = await browser.new_context(**kwargs)
     logger.info("浏览器上下文已创建")
-    # CDP 方式启动时 Edge 自带默认标签页，在创建我们的上下文后关掉避免双窗口
-    try:
-        for ctx in browser.contexts:
-            if ctx != context:
-                for pg in ctx.pages:
-                    await pg.close()
-    except Exception:
-        pass
     return context
 
 

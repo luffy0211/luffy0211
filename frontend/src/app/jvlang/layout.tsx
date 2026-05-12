@@ -3,7 +3,7 @@
 import { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { LayoutDashboard, Download, Users, LogOut, Monitor, Key, LayoutGrid, Lightbulb, BarChart3, Shield, Bell } from "lucide-react";
+import { LayoutDashboard, Download, Users, LogOut, Monitor, Key, LayoutGrid, Lightbulb, BarChart3, Shield, Bell, Sparkles } from "lucide-react";
 import { AGENT_DOWNLOAD_URL, jvlangMe, jvlangRefresh, setToken, clearToken, type UserInfo } from "@/lib/jvlang-api";
 import { LoginForm } from "@/components/jvlang/LoginForm";
 
@@ -92,6 +92,17 @@ export default function JvlangLayout({ children }: { children: React.ReactNode }
         >
           <LayoutGrid className="w-4 h-4 shrink-0" />
           工作台
+        </Link>
+        <Link
+          href="/jvlang/workflow"
+          className={`flex items-center gap-1.5 h-8 rounded-xl px-3 text-sm font-bold transition-colors ${
+            pathname.startsWith("/jvlang/workflow")
+              ? "dd-nav-button-active"
+              : "text-neutral-500 hover:bg-[rgba(65,88,208,0.06)]"
+          }`}
+        >
+          <Sparkles className="w-4 h-4 shrink-0" />
+          流水线
         </Link>
         {jvlangNavs.map(({ href, label, icon: Icon }) => (
           <Link key={href} href={href} className={`flex items-center gap-2 h-8 rounded-xl px-3 text-sm font-bold transition-colors ${pathname === href ? "dd-nav-button-active" : "text-neutral-500 hover:bg-[rgba(65,88,208,0.06)]"}`}>

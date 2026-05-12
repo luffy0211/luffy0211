@@ -32,11 +32,11 @@
 | 阶段 | 状态 | 负责模块 |
 |------|------|---------|
 | 选品 | 🟡 开发中 | `crawler/3e3e.py`（jvlang0211） |
-| 上架 | 🟢 可复用 | `uploader_service.py` + 各 uploader |
-| 内容 | 🟢 可复用 | `note_pipeline.py` + `xhs_note_publisher.py` |
-| 监控 | 🔴 待开发 | 新建 `services/sales_monitor.py` |
-| 下架 | 🔴 待开发 | 新建，联动监控 |
-| 制作 | 🔴 待开发 | 新建，联动监控 |
+| 上架 | 🟢 已验证 | `uploader_service.py` + 抖店/小红书 uploader（已测试）；拼多多 uploader + pricing + shop_dispatcher + dispatch_fallback 已写待测 |
+| 内容 | 🟢 已验证 | `note_pipeline.py` + `xhs_note_publisher.py`（已测试）；content_publisher + content_scheduler 已写待测 |
+| 监控 | 🟡 已写待测 | `services/sales_monitor.py` + `SalesSnapshot` 表 + Playwright 商家后台（代码完成，未经端到端测试） |
+| 下架 | 🟡 已写待测 | `services/delist_service.py`（代码完成，未经端到端测试） |
+| 制作 | 🟡 已写待测 | `services/hot_product_service.py` + `notify_service.py`（代码完成，未经端到端测试） |
 
 ---
 
@@ -91,6 +91,9 @@ jvlang0211 正在扩展 `crawler/3e3e.py`，见 `docs/colleague-tasks-selection.
 - `fetch_detail(source_item_id)` — 补抓详情
 - `fetch_top_chart(category, age_range, top_n)` — 榜单
 
+爬虫返回的字段映射到 `SelectionCandidate` 表（`models.py:186-231`），评分后写入 `SelectionScore`，人工勾选后写入 `SelectionPick` →
+`shop_dispatcher.py` 分配到店铺 → 转为 `Product` 进入上架队列，形成从选品到上架的数据流闭环。
+
 ---
 
 ## 二、上架
@@ -127,39 +130,37 @@ jvlang0211 正在扩展 `crawler/3e3e.py`，见 `docs/colleague-tasks-selection.
 |------|-------------|------|
 | 抖店 | `uploader/doudian_uploader.py` | ✅ |
 | 小红书 | `uploader/xiaohongshu_uploader.py` | ✅ |
-| 拼多多 | 待新建 `uploader/pinduoduo_uploader.py` | 🔴 |
+| 拼多多 | `uploader/pinduoduo_uploader.py` | 🟡 已写待测 |
 
 ### 定价逻辑（两套并存）
 
 **默认走「尺码档定价」**（与成本解耦，自有工厂控成本）：
 
 ```python
-# 默认：按尺码定档，目标全网最低
-SIZE_PRICE_MAP = {
-    "90":  ("19.9", 0),
-    "100": ("29.9", 0),
-    "110": ("39.9", 0),
-    "120": ("39.9", 0),
-    "130": ("39.9", 0),
-    "140": ("39.9", 0),
-}
+# services/pricing.py — 已实现，两个入口函数：
+#   get_price_by_size(size) → 纯尺码查价
+#   apply_pricing(size, platform, pricing_mode, cost_price, pricing_rule) → 统一定价
 
-def apply_pricing(size: str, platform: str) -> dict:
-    price, _ = SIZE_PRICE_MAP.get(size, ("39.9", 0))
-    commission_rate = 0.20 if platform == "doudian" else 0
-    return {
-        "size": size,
-        "sale_price": price,
-        "platform": platform,
-        "commission": round(float(price) * commission_rate, 1),
-        "presale_days": 12,   # 12 天，不是 15 天
-    }
+def apply_pricing(size: str, platform: str, pricing_mode="size_based",
+                  cost_price=None, pricing_rule=None) -> dict:
+    if pricing_mode == "rule_based" and pricing_rule and cost_price is not None:
+        # 利润反推公式（见 services/pricing.py:60-72）
+        # 退货率超过 100% 或分母 <= 0 时自动回退到尺码档
+        ...
+    else:
+        # 默认尺码档：90→19.9 / 100→29.9 / 110-140→39.9
+        sale_price = get_price_by_size(size)
+
+    commission = round(float(sale_price) * 0.20, 1) if platform == "doudian" else 0
+    return {"size": size, "sale_price": sale_price, "market_price": ...,
+            "platform": platform, "commission": commission, "presale_days": 12}
 ```
 
 **特殊商品保留「PricingRule 利润反推」路径**（已有代码 `services/uploader_service._compute_sale_price`）：
 - 用于代发款、爆品追加款、季末清仓款等不适合走尺码档的场景
 - 数据库 `pricing_rules` 表保留，按用户/平台维度配置 `profit_rate / fee_rate / pre_return_rate / post_return_rate / shipping_cost / payment_fee`
 - 商品上架时：默认尺码档，若 `product.pricing_mode == "rule_based"` 则走 PricingRule
+- > 注意：`Product.pricing_mode` 字段尚未加入模型，需要在 `models.py` 中新增
 
 ### 履约链路
 
@@ -179,10 +180,10 @@ def apply_pricing(size: str, platform: str) -> dict:
 
 ### 待做
 
-- [ ] 新建 `uploader/pinduoduo_uploader.py`（拼多多上架）
-- [ ] `apply_pricing` 封装为 `services/pricing.py`，三个 uploader 统一调用
-- [ ] `services/shop_dispatcher.py` — 多店商品池随机分配
-- [ ] `services/dispatch_fallback.py` — 第 12 天 3e3e 代发兜底
+- [ ] 新建 `uploader/pinduoduo_uploader.py`（拼多多上架）— 代码已写，登录态获取后可测试
+- [ ] `apply_pricing` 封装为 `services/pricing.py`，三个 uploader 统一调用 — 代码已写，待联调
+- [ ] `services/shop_dispatcher.py` — 多店商品池随机分配 — 代码已写，待联调
+- [ ] `services/dispatch_fallback.py` — 第 12 天 3e3e 代发兜底 — 代码已写，待联调
 
 ---
 
@@ -210,9 +211,9 @@ def apply_pricing(size: str, platform: str) -> dict:
 | AI 文案 | `note_pipeline.py` — LLM 生成标题+正文+标签 | ✅ |
 | AI 图片 | `note_pipeline.py` — 图片后处理 | ✅ |
 | 小红书发布 | `uploader/xhs_note_publisher.py` | ✅ |
-| 抖店发布 | 待新建 | 🔴 |
-| 拼多多发布 | 待新建 | 🔴 |
-| 排期调度 | 待新建 | 🔴 |
+| 抖店发布 | `services/content_publisher.py` — Playwright 图文+短视频（代码已写） | 🟡 待测 |
+| 拼多多发布 | `services/content_publisher.py` — Playwright 图文（代码已写） | 🟡 待测 |
+| 排期调度 | `services/content_scheduler.py`（代码已写） | 🟡 待测 |
 
 ### 排期（按平台黄金时段）
 
@@ -231,10 +232,10 @@ def apply_pricing(size: str, platform: str) -> dict:
 
 ### 待做（内容）
 
-- [ ] 抖店内容发布（图文 + 短视频）
-- [ ] 拼多多内容发布（图文）
-- [ ] 视频生产管线：图片轮播 → mp4（ffmpeg 拼接即可，不依赖 AI 视频生成）
-- [ ] 内容排期器：按上表黄金时段分布，3 天内发完
+- [ ] 抖店内容发布（图文 + 短视频）→ `services/content_publisher.py` 代码已写，待测
+- [ ] 拼多多内容发布（图文）→ `services/content_publisher.py` 代码已写，待测
+- [ ] 视频生产管线：图片轮播 → mp4（ffmpeg 拼接）→ `content_publisher.make_video_from_images()` 代码已写
+- [ ] 内容排期器：按黄金时段分布，3 天内发完 → `services/content_scheduler.py` 代码已写
 - [ ] 三平台内容适配：抖音偏短视频风格，小红书偏种草文案，拼多多偏简洁直给
 
 ---
@@ -245,7 +246,7 @@ def apply_pricing(size: str, platform: str) -> dict:
 
 ```
 监控维度：每商品 × 三平台累计【下单数】（分平台记录，决策看加总）
-数据来源：各平台商家后台（抖店开放平台 / 小红书商家后台 / 拼多多商家后台）
+数据来源：各平台商家后台（抖店 Playwright / 小红书商家后台 / 拼多多商家后台）
 刷新频率：每日 1 次
 触发逻辑：每次刷新后检查累计下单数是否 ≥ 100，到了立刻通知前端，不等 7 天窗口结束
 ```
@@ -266,7 +267,7 @@ def apply_pricing(size: str, platform: str) -> dict:
 
 | 平台 | 数据获取方式 | 状态 |
 |------|------------|------|
-| 抖店 | 抖店开放平台 API（商家维度，合规） | 🔴 待开发 |
+| 抖店 | Playwright 登商家后台（fxg.jinritemai.com）抓订单总数 | 🟡 已写待测 |
 | 小红书 | Playwright 登商家后台抓订单数据 | 🔴 待开发 |
 | 拼多多 | Playwright 登商家后台抓订单数据 | 🔴 待开发 |
 
@@ -288,9 +289,9 @@ CREATE TABLE sales_snapshot (
 
 ### 待做
 
-- [ ] 新建 `services/sales_monitor.py` — 每日定时拉取三平台销量
-- [ ] 新建 `models.py` 中的 `SalesSnapshot` 表
-- [ ] 定时任务注册到 `scheduler_service.py`
+- [ ] 新建 `services/sales_monitor.py` — 代码已写（Playwright 商家后台 已集成），小红书/拼多多 Playwright 抓单待实现，整体未测试
+- [ ] 新建 `models.py` 中的 `SalesSnapshot` 表 — 已创建
+- [ ] 定时任务注册到 `scheduler_service.py` — `main.py` 已注册，待验证
 
 ---
 
@@ -319,9 +320,9 @@ CREATE TABLE sales_snapshot (
 
 ### 待做
 
-- [ ] 每个 uploader 新增 `delist_item(platform_item_id)` 方法
-- [ ] 新建 `services/delist_service.py` — 读监控数据 → 触发下架
-- [ ] 下架后通知（飞书 webhook 或前端标记）
+- [ ] 每个 uploader 新增 `delist_item(platform_item_id)` 方法 — 未实现
+- [ ] 新建 `services/delist_service.py` — 代码已写，依赖 uploader delist_item + 销量数据
+- [ ] 下架后通知 — `notify_service.py` 已写，待联调
 
 ---
 
@@ -383,11 +384,11 @@ CREATE TABLE sales_snapshot (
 
 ### 待做
 
-- [ ] 新建 `services/hot_product_service.py` — 爆品追加内容 + 通知 + 延长预售
-- [ ] 新建 `services/notify_service.py` — 前端 + 飞书双通道封装
+- [ ] 新建 `services/hot_product_service.py` — 代码已写，待测
+- [ ] 新建 `services/notify_service.py` — 代码已写（SSE + 飞书双通道），待测
 - [ ] 爆品内容模板（与常规图文有区分）
-- [ ] 各 uploader 加 `extend_presale(item_id, new_days)` 方法
-- [ ] 工厂端排产联动（阶段 1 飞书 webhook，阶段 2 做系统对接）
+- [ ] 各 uploader 加 `extend_presale(item_id, new_days)` 方法 — 未实现
+- [ ] 工厂端排产联动（阶段 1 飞书 webhook，阶段 2 做系统对接）— notify_service 已写
 
 ---
 
@@ -407,6 +408,9 @@ CREATE TABLE sales_snapshot (
 ---
 
 ## 八、商品状态机
+
+> **设计目标** — 以下为完整状态流转设计。当前 Product 模型已实现的状态：`pending` / `crawled` / `listed` / `hot` / `delisted` / `archived`。
+> `in_review` 状态 + `image_phash` + `pricing_mode` 字段尚未加入模型，属于待实现的设计项。
 
 一个商品从入库到下架，经历以下状态流转。每个状态对应明确的触发条件和系统动作。
 
@@ -564,25 +568,149 @@ CREATE TABLE sales_snapshot (
 
 ## 十二、当前优先级
 
-| # | 事项 | 负责 | 预计 | 依赖 |
+| # | 事项 | 负责 | 状态 | 依赖 |
 |---|------|------|------|------|
-| 1 | 3e3e 爬虫扩展（选品数据源） | jvlang0211 | 1-2 周 | — |
-| 2 | 拼多多 uploader | 2EU55 | 3-5 天 | — |
-| 3 | 尺码定价 `services/pricing.py` | jvlang0211 | 1 天 | — |
-| 4 | `sales_monitor.py` + `SalesSnapshot` 表 | jvlang0211 | 3-5 天 | 拼多多 uploader（需上架后才能拉销量） |
-| 5 | 下架/制作闭环逻辑 | jvlang0211 | 3-5 天 | #4 |
-| 6 | 抖店/拼多多内容发布 | 2EU55 | 3-5 天 | #2 |
-| 7 | 内容排期调度 `content_scheduler.py` | 2EU55 | 2-3 天 | #6 |
-| 8 | 异常告警串联 | 2EU55 | 1-2 天 | #4 |
-| 9 | `shop_dispatcher.py` 多店分配 | 2EU55 | 2-3 天 | #2 |
-| 10 | `dispatch_fallback.py` 3e3e 代发兜底 | 2EU55 | 3-5 天 | #4（需要先有销量数据） |
-| 11 | `notify_service.py` 前端+飞书双通道 | 2EU55 | 1-2 天 | — |
-| 12 | 风控自检定时任务 | 2EU55 | 2-3 天 | #2 #6 |
-| 13 | KPI 仪表盘（前端） | 2EU55 | 3-5 天 | #4 |
+| 1 | 3e3e 爬虫扩展（选品数据源） | jvlang0211 | 🔴 开发中 | — |
+| 2 | 拼多多 uploader | 2EU55 | 🟡 代码已写，待测 | 拼多多登录态 |
+| 3 | 尺码定价 `services/pricing.py` | 2EU55 | 🟡 代码已写，待测 | — |
+| 4 | `sales_monitor.py` + `SalesSnapshot` 表 | 2EU55 | 🟡 代码已写，待测 | 拼多多/小红书 Playwright 抓单 |
+| 5 | 下架/制作闭环逻辑 | 2EU55 | 🟡 代码已写，待测 | #4 + uploader delist_item |
+| 6 | 抖店/拼多多内容发布 | 2EU55 | 🟡 代码已写，待测 | 各平台登录态 |
+| 7 | 内容排期调度 `content_scheduler.py` | 2EU55 | 🟡 代码已写，待测 | #6 |
+| 8 | 异常告警串联 | 2EU55 | 🟡 notify_service 已写，待测 | #4 |
+| 9 | `shop_dispatcher.py` 多店分配 | 2EU55 | 🟡 代码已写，待测 | #2 |
+| 10 | `dispatch_fallback.py` 3e3e 代发兜底 | 2EU55 | 🟡 代码已写，待测 | #4 |
+| 11 | `notify_service.py` 前端+飞书双通道 | 2EU55 | 🟡 代码已写，待测 | — |
+| 12 | 风控自检定时任务 | 2EU55 | 🟡 代码已写，待测 | #2 #6 |
+| 13 | KPI 仪表盘（前端） | 2EU55 | 🟡 代码已写，待测 | #4 |
+| 14 | 监控面板（前端） | 2EU55 | 🟡 代码已写，待测 | #4 #12 |
+| 15 | 通知中心 SSE（前端） | 2EU55 | 🟡 代码已写，待测 | #11 |
+
+> 🟢 = 已验证通过　🟡 = 代码已完成，未经测试　🔴 = 开发中/未开始
 
 ---
 
-## 十三、相关文档
+## 十三、15 天 MVP 快速打通计划
+
+> 目标：砍掉非核心功能，最快速度跑通全流程，跑通后再完善。
+> 范围：选品 → 上架(仅抖店) → 监控(仅抖店) → 下架/爆品通知 → 内容(仅抖店)。
+> 启动日期：2026-05-12
+
+### MVP 范围 vs 完整范围
+
+| 环节 | MVP（15 天） | 完整版（后续） |
+|------|-------------|--------------|
+| 选品 | 3e3e 单源 / TMall 爬虫备用 | 5 源 + 5 策略 + 自动入池 |
+| 上架 | **仅抖店** | 抖店 + 小红书 + 拼多多 |
+| 监控 | **仅抖店** Playwright | 三平台 + API 混合 |
+| 判定 | 7 日累计 ≥ 100 爆品 / < 100 下架 | 同 MVP |
+| 内容 | **仅抖店** 图文（跳过视频） | 三平台 + 图文 + 视频 |
+| 通知 | SSE 前端 + 飞书 | 同 MVP |
+| 多店 | 单店 | shop_dispatcher 多店分配 |
+| 代发 | 跳过 | dispatch_fallback 3e3e 兜底 |
+| 风控 | 跳过 | risk_monitor 自检 |
+| KPI | 跳过 | KPI 仪表盘 |
+
+### 四阶段计划
+
+```
+Phase 1 (Day 1-4)       Phase 2 (Day 5-7)       Phase 3 (Day 8-11)      Phase 4 (Day 12-15)
+┌─────────────────┐    ┌─────────────────┐    ┌─────────────────┐    ┌─────────────────┐
+│ 选品 → 上架打通  │───→│ 监控打通         │───→│ 下架/爆品+内容   │───→│ 整合测试+修 bug  │
+│                 │    │                 │    │                 │    │                 │
+│ · 种子商品入库   │    │ · 抖店销量抓取   │    │ · 阈值判定逻辑   │    │ · 10 商品全链路  │
+│ · 抖店上架验证   │    │ · SalesSnapshot  │    │ · 通知双通道     │    │ · 状态转换验证   │
+│ · 定价集成       │    │ · 定时任务跑通   │    │ · 内容排期发布   │    │ · 操作手册       │
+└─────────────────┘    └─────────────────┘    └─────────────────┘    └─────────────────┘
+```
+
+### Phase 1 — 选品→上架打通（Day 1-4）
+
+**Day 1-2：准备商品数据**
+- [ ] 优先：如果 jvlang0211 的 3e3e `search_for_selection` 可用 → 直接对接 selection 管线
+- [ ] 备用：用 TMall 爬虫（`crawl_url` RPC，已验证）抓 10-20 个商品作为测试种子
+- [ ] 前端创建选品任务 → `SelectionCandidate` 入库 → 人工勾选 → `SelectionPick` → `Product`
+- [ ] 验证 `services/pricing.py` 尺码档定价与上架流程集成
+
+**Day 3-4：抖店上架端到端**
+- [ ] 从 Product 列表创建 upload task（platform=`doudian`）
+- [ ] Agent RPC → `doudian_uploader.py` 执行上架
+- [ ] 确认商品在抖店后台可见
+- [ ] 上架成功后 Product.status 变更为 `listed`
+
+> **里程碑 1**：从前端选商品 → 一键上架到抖店 → 后台可见
+
+### Phase 2 — 监控打通（Day 5-7）
+
+**Day 5-6：抖店销量抓取**
+- [ ] 确保障抖店登录态有效（`state/doudian_*_state.json`，24h 内新鲜）
+- [ ] 手动跑 `take_all_snapshots()` 一次，验证 `SalesSnapshot` 表有数据写入
+- [ ] 调低爆品阈值（`check_hot_products` 中 100 → 5，测试用）
+- [ ] 验证多店场景下 `_scrape_all_doudian_stores` 能遍历所有账号
+
+**Day 7：定时任务验证**
+- [ ] 确认 `main.py` daily_batch（`CronTrigger(hour=2, minute=0)`）正常触发
+- [ ] 测试期间临时改短间隔（如每 10 分钟）便于验证
+- [ ] 验证 `scan_and_trigger` + `check_delist_candidates` 能正确读取 SalesSnapshot
+
+> **里程碑 2**：定时自动拉抖店销量 → 写入 SalesSnapshot → 判定逻辑可用
+
+### Phase 3 — 下架/爆品 + 内容（Day 8-11）
+
+**Day 8-9：下架/爆品逻辑**
+- [ ] 手动造测试 SalesSnapshot 数据（有的 >=5 单、有的 <5 单）
+- [ ] 跑 `check_delist_candidates` → `batch_delist`，确认 status 变为 `delisted`
+- [ ] 跑 `scan_and_trigger` → `trigger_hot_product`，确认 status 变为 `hot`
+- [ ] 验证通知：前端 SSE `notify_service` 能收到事件
+- [ ] 验证通知：飞书 Webhook 能推送（如已配置 `FEISHU_WEBHOOK_URL`）
+
+**Day 10-11：内容排期 + 发布**
+- [ ] 爆品触发后自动调 `content_scheduler.schedule_batch`（仅 doudian）
+- [ ] 确认 APScheduler 注册了定时发布任务
+- [ ] 手动触发一次 `publish_at_time` → `publish_doudian_content`
+- [ ] 验证抖店内容后台可见发布的图文
+- [ ] 暂时跳过视频内容（`make_video_from_images`）
+
+> **里程碑 3**：7 日 < 100 自动下架 + >= 100 自动通知 + 内容排期
+
+### Phase 4 — 整合测试（Day 12-15）
+
+**Day 12-13：全链路跑通**
+- [ ] 用 5-10 个测试商品完整跑一轮
+- [ ] 验证链路：选品 → listed → 监控 → hot/delisted → 通知 → 内容排期
+- [ ] 确认所有状态转换正确
+
+**Day 14-15：修 bug + 补漏**
+- [ ] 整理 bug 清单，优先修阻塞性问题
+- [ ] 前端各页面确认流程可见（任务进度、监控面板、通知中心）
+- [ ] 写操作手册（就在本节补充实际操作步骤）
+
+> **里程碑 4**：完整闭环可演示 — 一个商品从选品到内容发布全自动跑通
+
+### 风险与缓解
+
+| 风险 | 概率 | 缓解 |
+|------|------|------|
+| jvlang0211 的 3e3e 爬虫 15 天内不可用 | 中 | 用 TMall 爬虫 + 手动录入种子商品，不走 selection 管线 |
+| 抖店登录态过期 | 中 | 每次测试前手动登录刷新 state 文件 |
+| 抖店后台改版导致监控抓取失败 | 低 | `sales_monitor.py` 已有 fallback 搜索逻辑 |
+| 飞书 Webhook 未配置 | 高 | 前端 SSE 是主要通知通道，飞书次要 |
+| 测试数据不满足判定条件（如不到 5 单） | 中 | 手动插入 SalesSnapshot 模拟数据 |
+
+### 跑通后再加的功能（按优先级）
+
+| # | 功能 | 原因 |
+|---|------|------|
+| 1 | 小红书 + 拼多多上架 | 已有代码，登录态拿到即可测 |
+| 2 | 小红书 + 拼多多监控 | 需要 Playwright 抓单，约 3-5 天 |
+| 3 | 视频内容生产 | `content_publisher.make_video_from_images` 已有 |
+| 4 | 多店分配 | `shop_dispatcher.py` 已有 |
+| 5 | 代发兜底 | 需要对接 3e3e API |
+| 6 | 风控自检 | `risk_monitor.py` 已有 |
+| 7 | KPI 仪表盘 | 前端已有 |
+
+---
+## 十四、相关文档
 
 - `docs/战略蓝图.md` — 为什么做、卖给谁、怎么赚钱
 - `docs/colleague-tasks-selection.md` — jvlang0211 爬虫开发任务

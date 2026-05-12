@@ -2,14 +2,16 @@
 Sales monitor — 每日拉取三平台销量，写入 SalesSnapshot
 
 数据来源（SOP 第四节）：
-  抖店:   开放平台 API
+  抖店:   Playwright 商家后台
   小红书: Playwright 商家后台
   拼多多: Playwright 商家后台
 
 刷新频率: 每日 1 次
 触发逻辑: 每次刷新后检查累计 >= 100 单触发爆品/下架判定
 """
+import asyncio
 import logging
+import os
 from datetime import datetime, timedelta
 from typing import Optional
 
@@ -20,102 +22,136 @@ logger = logging.getLogger("sales_monitor")
 
 PLATFORMS = ["doudian", "xhs", "pinduoduo"]
 
+# Module-level cache — cleared at start of each daily snapshot run
+_doudian_cache: Optional[dict] = None
 
-_doudian_client = None
+
+def invalidate_doudian_cache():
+    global _doudian_cache
+    _doudian_cache = None
 
 
-def _get_doudian():
-    """懒加载抖店SDK客户端"""
-    global _doudian_client
-    if _doudian_client is not None:
-        return _doudian_client
+async def _scrape_doudian_order_count(page, days: int) -> int:
+    """Navigate doudian order list, set date filter, scrape total count."""
+    try:
+        order_link = page.locator("text=订单管理").first
+        await order_link.click(timeout=10000)
+        await asyncio.sleep(2)
+    except Exception:
+        try:
+            order_link = page.locator("text=订单").first
+            await order_link.click(timeout=10000)
+            await asyncio.sleep(2)
+        except Exception:
+            logger.warning("无法找到订单管理入口")
+            return 0
 
-    from jvlang.config import DOUDIAN_APP_KEY, DOUDIAN_APP_SECRET, DOUDIAN_SHOP_ID, DOUDIAN_TEST_MODE
+    date_label = f"近{days}天"
+    try:
+        date_trigger = page.locator("text=近").first
+        await date_trigger.click(timeout=10000)
+        await asyncio.sleep(1)
 
-    if not DOUDIAN_APP_KEY or not DOUDIAN_APP_SECRET:
-        logger.warning("抖店 SDK 未配置 (DOUDIAN_APP_KEY/DOUDIAN_APP_SECRET)，使用空数据")
-        return None
+        option = page.locator(f"text={date_label}").first
+        await option.click(timeout=10000)
+        await asyncio.sleep(3)
+    except Exception:
+        logger.warning(f"无法选择日期筛选: {date_label}")
+        return 0
 
     try:
-        from doudian import DouDian, AppType
-        _doudian_client = DouDian(
-            app_key=DOUDIAN_APP_KEY,
-            app_secret=DOUDIAN_APP_SECRET,
-            app_type=AppType.SELF,
-            shop_id=DOUDIAN_SHOP_ID,
-            test_mode=DOUDIAN_TEST_MODE,
-        )
-        logger.info("抖店 SDK 已初始化")
-        return _doudian_client
-    except ImportError:
-        logger.warning("doudian SDK 未安装，pip install doudian")
-        return None
+        count_element = page.locator("text=共").first
+        await count_element.wait_for(state="visible", timeout=10000)
+        text = await count_element.text_content()
+        if text:
+            import re
+            match = re.search(r"共\s*(\d+)\s*条", text)
+            if match:
+                return int(match.group(1))
+
+        total_text = await page.text_content("body")
+        if total_text:
+            import re
+            matches = re.findall(r"共\s*(\d+)\s*条", total_text)
+            if matches:
+                return int(matches[0])
+        return 0
     except Exception as e:
-        logger.error(f"抖店 SDK 初始化失败: {e}")
-        return None
+        logger.warning(f"无法读取订单总数: {e}")
+        return 0
+
+
+async def _scrape_all_doudian_stores(db) -> dict:
+    """Discover doudian stores from ShopAccount, launch browser once, scrape all."""
+    import config
+    from jvlang.models import ShopAccount
+    from jvlang.utils.browser import launch_browser
+    from playwright.async_api import async_playwright
+
+    result = await db.execute(
+        select(ShopAccount).where(ShopAccount.platform_code == "doudian")
+    )
+    accounts = result.scalars().all()
+
+    if not accounts:
+        logger.info("没有配置抖店账号，返回空数据")
+        return {"sales_7d": 0, "sales_30d": 0, "stock": 0}
+
+    async with async_playwright() as p:
+        browser = await launch_browser(p, use_stealth=True)
+
+        total_7d = 0
+        total_30d = 0
+
+        try:
+            for account in accounts:
+                state_file = config.get_state_file("doudian", account.account_name)
+                if not os.path.exists(state_file):
+                    logger.warning(f"抖店账号 [{account.account_name}] 状态文件不存在，跳过: {state_file}")
+                    continue
+
+                logger.info(f"正在抓取抖店 [{account.account_name}] 销量...")
+                context = await browser.new_context(storage_state=state_file)
+                page = await context.new_page()
+
+                try:
+                    await page.goto("https://fxg.jinritemai.com/", wait_until="domcontentloaded", timeout=30000)
+                    await asyncio.sleep(3)
+
+                    count_7d = await _scrape_doudian_order_count(page, 7)
+                    total_7d += count_7d
+                    logger.info(f"抖店 [{account.account_name}] 近7天: {count_7d} 单")
+
+                    await asyncio.sleep(5)
+
+                    count_30d = await _scrape_doudian_order_count(page, 30)
+                    total_30d += count_30d
+                    logger.info(f"抖店 [{account.account_name}] 近30天: {count_30d} 单")
+
+                except Exception as e:
+                    logger.error(f"抖店 [{account.account_name}] 抓取失败: {e}")
+                finally:
+                    await context.close()
+                    await asyncio.sleep(5)
+
+        finally:
+            await browser.close()
+
+    logger.info(f"抖店汇总: 7d={total_7d}, 30d={total_30d}")
+    return {"sales_7d": total_7d, "sales_30d": total_30d, "stock": 0}
 
 
 async def fetch_doudian_sales(product_id: int) -> dict:
-    """
-    抖店开放平台 API 获取销量
+    """Fetch doudian sales (Playwright-based). product_id is ignored — returns store aggregate."""
+    global _doudian_cache
+    if _doudian_cache is not None:
+        return _doudian_cache
 
-    使用 order.searchList 接口（新版，2026）
-    签名: HMAC-SHA256, 协议: v=2
-    """
-    client = _get_doudian()
-    if client is None:
-        return {"sales_7d": 0, "sales_30d": 0, "stock": 0}
+    from jvlang.database import async_session
 
-    try:
-        import time
-        import asyncio
-
-        now = int(time.time())
-        seven_days_ago = now - 7 * 86400
-        thirty_days_ago = now - 30 * 86400
-
-        def fetch_range(start: int, end: int) -> int:
-            """同步调用抖店API统计订单数"""
-            total = 0
-            page = 0
-            while True:
-                params = {
-                    "create_time_start": start,
-                    "create_time_end": end,
-                    "page": page,
-                    "size": 100,
-                    "order_by": "create_time",
-                    "order_asc": False,
-                }
-                result = client.request(path="/order/searchList", params=params)
-                if result.get("code") != 10000:
-                    logger.error(f"抖店API错误: {result.get('msg', 'unknown')}")
-                    break
-
-                data = result.get("data", {})
-                shop_orders = data.get("shop_order_list", [])
-                total += len(shop_orders)
-
-                if len(shop_orders) < 100:
-                    break
-                page += 1
-
-                if page >= 500:  # 最多5万条限制
-                    break
-
-            return total
-
-        sales_7d = await asyncio.to_thread(fetch_range, seven_days_ago, now)
-        sales_30d = await asyncio.to_thread(fetch_range, thirty_days_ago, now)
-
-        # 库存需要单独查 product.getProduct 接口
-        stock = 0
-
-        return {"sales_7d": sales_7d, "sales_30d": sales_30d, "stock": stock}
-
-    except Exception as e:
-        logger.error(f"抖店销量拉取失败: {e}")
-        return {"sales_7d": 0, "sales_30d": 0, "stock": 0}
+    async with async_session() as db:
+        _doudian_cache = await _scrape_all_doudian_stores(db)
+    return _doudian_cache
 
 
 async def fetch_xhs_sales(product_id: int) -> dict:
@@ -163,6 +199,8 @@ async def take_snapshot(db: AsyncSession, product_id: int, platform: str) -> Opt
 
 async def take_all_snapshots(db: AsyncSession) -> dict:
     from jvlang.models import Product
+
+    invalidate_doudian_cache()
 
     result = await db.execute(
         select(Product.id).where(Product.status == "listed")

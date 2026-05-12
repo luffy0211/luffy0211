@@ -36,14 +36,36 @@ class PlatformOut(BaseModel):
 
 @router.get("", response_model=list[PlatformOut])
 async def list_platforms(db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
+    from collections import defaultdict
+    from jvlang.models import ShopAccount
+
     result = await db.execute(select(Platform))
     platforms = result.scalars().all()
 
-    # 向 agent 查各平台登录状态；agent 离线时全部显示未登录
+    # 查该用户的 ShopAccount，构建 account_names_by_platform
+    acct_result = await db.execute(
+        select(ShopAccount).where(ShopAccount.user_id == user.id)
+    )
+    accounts = acct_result.scalars().all()
+    account_names_by_platform: dict[str, list[str]] = defaultdict(list)
+    for a in accounts:
+        account_names_by_platform[a.platform_code].append(a.account_name)
+
+    # 向 agent 查各账号登录状态，聚合为平台级状态
     status_map: dict[str, bool] = {}
     try:
         conn = agent_registry.get_any_for_user(user.id)
-        status_map = await conn.call("get_login_status", {}, timeout=5.0)
+        if account_names_by_platform:
+            raw = await conn.call("get_login_status", {"account_names": dict(account_names_by_platform)}, timeout=5.0)
+            # raw keys: "doudian_店铺A", "doudian_店铺B", ...
+            # aggregate: platform login_active = any account is logged in
+            for key, active in raw.items():
+                if active:
+                    platform_code = key.rsplit("_", 1)[0] if "_" in key else key
+                    status_map[platform_code] = True
+        else:
+            raw = await conn.call("get_login_status", {}, timeout=5.0)
+            status_map = raw
     except AgentNotConnected:
         pass
     except Exception:

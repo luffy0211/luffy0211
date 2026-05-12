@@ -29,7 +29,7 @@ from pathlib import Path
 if sys.platform.startswith("win"):
     asyncio.set_event_loop_policy(asyncio.WindowsProactorEventLoopPolicy())
 
-VERSION = "1.0.75"
+VERSION = "1.0.82"
 BUILD_TIME = "dev"
 
 # ---------- 加载 .env 文件 ----------
@@ -218,6 +218,125 @@ async def rpc_crawl_url(params: dict) -> dict:
     result["oss_image_b64"] = oss_b64
 
     return result
+
+
+async def rpc_3e3e_selection(params: dict) -> dict:
+    """在本地执行 3e3e 选品爬取 — 全流程走 Playwright 反检测浏览器"""
+    import re, shutil, time as _time
+    from datetime import datetime
+    from bs4 import BeautifulSoup
+    from jvlang.txt33 import parse_list, fetch_detail_playwright, download_images_http, START_URL
+    from jvlang.config import E3E3_STATE_FILE, IMAGE_ROOT
+    from jvlang.utils.browser import launch_browser
+    from playwright.async_api import async_playwright
+
+    if not os.path.exists(E3E3_STATE_FILE):
+        return {"ok": False, "error": "3e3e 未登录，请先在账号管理中登录"}
+
+    max_items = params.get("max_items", 10)
+    logger.info(f"[3e3e-selection] 启动反检测浏览器抓取列表（上限 {max_items} 件）...")
+    base_dir = os.path.join(IMAGE_ROOT, f"3e3e_{datetime.now().strftime('%Y%m%d_%H%M%S')}")
+    os.makedirs(base_dir, exist_ok=True)
+
+    async with async_playwright() as p:
+        browser = await launch_browser(p, use_stealth=True)
+        context = await browser.new_context(storage_state=E3E3_STATE_FILE)
+        page = await context.new_page()
+
+        # ── 列表页采集（Playwright 替代 HTTP）──
+        all_links = []
+        page_num = 1
+        while True:
+            list_url = re.sub(r'page\d+', f'page{page_num}', START_URL)
+            logger.info(f"[3e3e-selection] 列表第 {page_num} 页...")
+            try:
+                await page.goto(list_url, wait_until="domcontentloaded", timeout=30000)
+                await asyncio.sleep(2)
+            except Exception as e:
+                logger.warning(f"[3e3e-selection] 列表页加载失败: {e}")
+                break
+
+            html = await page.content()
+            links = parse_list(html)
+            if not links:
+                logger.info(f"[3e3e-selection] 第 {page_num} 页无数据，列表结束")
+                break
+
+            all_links.extend(links)
+            logger.info(f"[3e3e-selection] 第 {page_num} 页 {len(links)} 条，累计 {len(all_links)} 条")
+            if len(all_links) >= max_items:
+                all_links = all_links[:max_items]
+                logger.info(f"[3e3e-selection] 已达上限 {max_items}，停止翻页")
+                break
+            page_num += 1
+            _time.sleep(1)
+
+        if not all_links:
+            await browser.close()
+            return {"ok": False, "error": "列表为空，未获取到商品"}
+
+        logger.info(f"[3e3e-selection] 列表共 {len(all_links)} 条，开始抓详情...")
+
+        # ── 详情页采集 ──
+        products = []
+        for idx, item in enumerate(all_links):
+            url = item.get("url", "")
+            if not url:
+                continue
+
+            logger.info(f"[3e3e-selection] [{idx+1}/{len(all_links)}] {url[:60]}")
+            try:
+                detail = await fetch_detail_playwright(page, url, item)
+            except Exception as e:
+                logger.warning(f"[3e3e-selection] 详情失败: {e}")
+                continue
+
+            if not detail:
+                continue
+
+            attrs = detail.get("attrs", {})
+            gender_str = str(attrs.get("gender", ""))
+            if "男童" in gender_str or gender_str.strip() == "男":
+                logger.info(f"[3e3e-selection] 跳过男童: {detail['title'][:30]}")
+                continue
+
+            safe_title = re.sub(r'[\\/*?:"<>|]', "_", detail["title"])[:40]
+            product_dir = os.path.join(base_dir, f"{idx+1:03d}_{safe_title}")
+            img_paths = download_images_http(detail.get("image_urls", []), product_dir)
+
+            # 首图 base64，传给服务端上传 OSS
+            oss_b64 = ""
+            if img_paths:
+                first_path = img_paths[0]
+                if os.path.isfile(first_path):
+                    try:
+                        import base64
+                        with open(first_path, "rb") as f:
+                            oss_b64 = base64.b64encode(f.read()).decode()
+                    except Exception:
+                        pass
+
+            products.append({
+                "title": detail["title"],
+                "price": detail.get("price", ""),
+                "url": url,
+                "style": attrs.get("style", "") or "",
+                "color": attrs.get("color", "") or "",
+                "season": attrs.get("season", "") or "",
+                "material": attrs.get("material", "") or "",
+                "fabric": attrs.get("fabric", "") or "",
+                "safety_level": attrs.get("safety_level", "") or "",
+                "height": attrs.get("height", "") or "",
+                "gender": attrs.get("gender", "") or "",
+                "main_images": ";".join(img_paths),
+                "oss_image_b64": oss_b64,
+            })
+            _time.sleep(0.5)
+
+        await browser.close()
+
+    logger.info(f"[3e3e-selection] 完成: {len(products)} 件商品")
+    return {"ok": True, "products": products, "image_dir": base_dir, "total": len(products)}
 
 
 async def rpc_upload_batch(params: dict) -> dict:
@@ -997,6 +1116,7 @@ async def rpc_after_sale_query(params: dict) -> dict:
 # RPC 方法路由表
 RPC_METHODS: dict[str, callable] = {
     "crawl_url": rpc_crawl_url,
+    "3e3e_selection": rpc_3e3e_selection,
     "upload_batch": rpc_upload_batch,
     "login": rpc_login,
     "get_login_status": rpc_get_login_status,
