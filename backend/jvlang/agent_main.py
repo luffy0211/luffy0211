@@ -1576,13 +1576,14 @@ async def perform_self_update(download_url: str):
     logger.info(f"[update] exe_path={exe_path}")
     logger.info(f"[update] old_target={old_target}  new_target={new_target}")
     updater_path = os.path.join(os.path.dirname(exe_path), "updater.bat")
-    with open(updater_path, "w", encoding="utf-8-sig") as f:
+    with open(updater_path, "w", encoding="utf-8") as f:
         f.write(UPDATER_BATCH_TEMPLATE)
 
     args_str = " ".join(f'"{a}"' for a in sys.argv[1:] if a != "--force-update")
+    cmdline = f'""{updater_path}" "{old_target}" "{new_target}" {args_str}"'
 
     subprocess.Popen(
-        ["cmd", "/c", updater_path, old_target, new_target, args_str],
+        ["cmd", "/c", cmdline],
         creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP,
         close_fds=True,
     )
