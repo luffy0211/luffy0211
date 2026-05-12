@@ -279,7 +279,7 @@ async def rpc_3e3e_selection(params: dict) -> dict:
     base_dir = os.path.join(IMAGE_ROOT, f"3e3e_{datetime.now().strftime('%Y%m%d')}")
     os.makedirs(base_dir, exist_ok=True)
 
-    WORKERS = 5
+    WORKERS = 10
     queue = asyncio.Queue()
     for idx, item in enumerate(links):
         await queue.put((idx, item))
