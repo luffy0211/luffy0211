@@ -273,62 +273,84 @@ async def rpc_3e3e_selection(params: dict) -> dict:
     if not links:
         return {"ok": False, "error": "列表为空"}
 
-    logger.info(f"[3e3e-selection] 列表 {len(links)} 条，抓详情...")
+    logger.info(f"[3e3e-selection] 列表 {len(links)} 条，抓详情（5 并发）...")
 
-    # ── 第二步：Playwright 抓详情（同事 fetch_detail_playwright）──
+    # ── 第二步：Playwright 抓详情（5 worker 并发）──
     base_dir = os.path.join(IMAGE_ROOT, f"3e3e_{datetime.now().strftime('%Y%m%d')}")
     os.makedirs(base_dir, exist_ok=True)
 
+    WORKERS = 5
+    queue = asyncio.Queue()
+    for idx, item in enumerate(links):
+        await queue.put((idx, item))
+
     raw_results = []
+    results_lock = asyncio.Lock()
+    total = len(links)
+    done_count = 0
+
+    async def worker(worker_id: int, context):
+        nonlocal done_count
+        page = await context.new_page()
+        try:
+            while True:
+                try:
+                    idx, item = queue.get_nowait()
+                except asyncio.QueueEmpty:
+                    break
+                url = item.get("url", "")
+                if not url:
+                    queue.task_done()
+                    continue
+                logger.info(f"[3e3e-selection] w{worker_id} [{idx+1}/{total}] {item.get('title', url)[:40]}")
+                try:
+                    detail = await fetch_detail_playwright(page, url, item)
+                except Exception as e:
+                    logger.warning(f"[3e3e-selection] w{worker_id} 详情失败: {e}")
+                    queue.task_done()
+                    continue
+                if not detail:
+                    queue.task_done()
+                    continue
+
+                product_name = detail.get("title", f"product_{idx+1}")
+                safe_name = re.sub(r'[\\/*?:"<>|]', "_", product_name)[:50]
+                product_dir = os.path.join(base_dir, safe_name)
+
+                main_imgs = detail.get("all_image_urls", [])
+                main_paths = download_images_http(main_imgs, product_dir) if main_imgs else []
+                sku_imgs = detail.get("sku_images", [])
+                sku_paths = download_images_http(sku_imgs, os.path.join(product_dir, "sku")) if sku_imgs else []
+                video_url = detail.get("video_url", "")
+                video_path = download_video_http(video_url, os.path.join(product_dir, "video"), "video.mp4") if video_url else ""
+
+                oss_b64 = ""
+                if main_paths and os.path.isfile(main_paths[0]):
+                    try:
+                        import base64
+                        with open(main_paths[0], "rb") as f:
+                            oss_b64 = base64.b64encode(f.read()).decode()
+                    except Exception:
+                        pass
+
+                async with results_lock:
+                    done_count += 1
+                    raw_results.append({
+                        "detail": detail,
+                        "main_image_urls": main_imgs,
+                        "main_image_paths": main_paths,
+                        "oss_image_b64": oss_b64,
+                        "list_url": url,
+                    })
+                queue.task_done()
+                await asyncio.sleep(0.3)
+        finally:
+            await page.close()
+
     async with async_playwright() as p:
         browser = await launch_browser(p, channel=BROWSER_CHANNEL)
         context = await create_context(browser, state_file=E3E3_STATE_FILE, no_viewport=True)
-        page = await context.new_page()
-
-        for idx, item in enumerate(links):
-            url = item.get("url", "")
-            if not url:
-                continue
-
-            logger.info(f"[3e3e-selection] [{idx+1}/{len(links)}] {item.get('title', url)[:40]}")
-            try:
-                detail = await fetch_detail_playwright(page, url, item)
-            except Exception as e:
-                logger.warning(f"[3e3e-selection] 详情失败: {e}")
-                continue
-
-            if not detail:
-                continue
-
-            product_name = detail.get("title", f"product_{idx+1}")
-            safe_name = re.sub(r'[\\/*?:"<>|]', "_", product_name)[:50]
-            product_dir = os.path.join(base_dir, safe_name)
-
-            main_imgs = detail.get("all_image_urls", [])
-            main_paths = download_images_http(main_imgs, product_dir) if main_imgs else []
-            sku_imgs = detail.get("sku_images", [])
-            sku_paths = download_images_http(sku_imgs, os.path.join(product_dir, "sku")) if sku_imgs else []
-            video_url = detail.get("video_url", "")
-            video_path = download_video_http(video_url, os.path.join(product_dir, "video"), "video.mp4") if video_url else ""
-
-            oss_b64 = ""
-            if main_paths and os.path.isfile(main_paths[0]):
-                try:
-                    import base64
-                    with open(main_paths[0], "rb") as f:
-                        oss_b64 = base64.b64encode(f.read()).decode()
-                except Exception:
-                    pass
-
-            raw_results.append({
-                "detail": detail,
-                "main_image_urls": main_imgs,
-                "main_image_paths": main_paths,
-                "oss_image_b64": oss_b64,
-                "list_url": url,
-            })
-            _time.sleep(0.3)
-
+        await asyncio.gather(*[worker(i + 1, context) for i in range(WORKERS)])
         await browser.close()
 
     # ── 第三步：筛选（同事的过滤逻辑：女童 + 小童 90-140cm）──
@@ -1509,6 +1531,8 @@ async def perform_self_update(download_url: str):
                 shutil.rmtree(new_dir, ignore_errors=True)
                 os.rename(promoted, new_dir)
 
+    logger.info(f"[update] exe_path={exe_path}")
+    logger.info(f"[update] old_target={old_target}  new_target={new_target}")
     updater_path = os.path.join(os.path.dirname(exe_path), "updater.bat")
     with open(updater_path, "w", encoding="utf-8-sig") as f:
         f.write(UPDATER_BATCH_TEMPLATE)
