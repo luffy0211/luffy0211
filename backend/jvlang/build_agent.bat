@@ -9,7 +9,7 @@ set "PIP_EXE=%VENV_DIR%\Scripts\pip.exe"
 set "SYS_PYTHON=C:\Users\Administrator\AppData\Local\Programs\Python\Python311\python.exe"
 
 echo ============================================
-echo   Jvlang Agent Build
+echo   Jvlang Agent Build (v1.1.0 onedir)
 echo ============================================
 echo.
 
@@ -26,30 +26,34 @@ if not exist "%PYTHON_EXE%" (
 )
 
 echo [1/4] Installing dependencies...
-"%PIP_EXE%" install -q pyinstaller "websockets>=12.0,<16.0" aiohttp openpyxl "playwright==1.45.0" -i https://mirrors.aliyun.com/pypi/simple/
+"%PIP_EXE%" install -q pyinstaller "websockets>=12.0,<16.0" aiohttp openpyxl requests beautifulsoup4 lxml "playwright==1.45.0" -i https://mirrors.aliyun.com/pypi/simple/
 echo   Done
 
 echo [2/4] Installing Playwright browsers...
 "%VENV_DIR%\Scripts\playwright.exe" install chromium 2>nul
 echo   Done
 
-echo [3/4] Cleaning old build...
-if exist "%JVLANG_DIR%build" rd /s /q "%JVLANG_DIR%build"
-if exist "%JVLANG_DIR%dist\jvlang-agent.exe" del /q "%JVLANG_DIR%dist\jvlang-agent.exe"
-
-rem [3.5] Replace VERSION in agent_main.py
-rem VERSION 由用户手动递增；构建只读取当前值，不自动 +1
-set "VERSION_FILE=%JVLANG_DIR%..\..\VERSION"
-if not exist "%VERSION_FILE%" echo 1>"%VERSION_FILE%"
+echo [3/4] Reading VERSION and cleaning old build...
+rem VERSION 唯一真相源：backend/jvlang/VERSION
+rem 不再 powershell replace agent_main.py —— 运行时由 _read_version_at_startup() 读文件
+set "VERSION_FILE=%JVLANG_DIR%VERSION"
+if not exist "%VERSION_FILE%" (
+    echo [ERR] VERSION file not found: %VERSION_FILE%
+    pause
+    exit /b 1
+)
 set /p CURRENT_VERSION=<"%VERSION_FILE%"
-powershell -Command "(Get-Content '%JVLANG_DIR%agent_main.py') -replace 'VERSION = \".*\"', 'VERSION = \"%CURRENT_VERSION%\"' | Set-Content '%JVLANG_DIR%agent_main.py'"
-
 echo   Version: %CURRENT_VERSION%
 
-echo [4/4] Building jvlang-agent.exe ...
+if exist "%JVLANG_DIR%build" rd /s /q "%JVLANG_DIR%build"
+if exist "%JVLANG_DIR%dist\jvlang-agent" rd /s /q "%JVLANG_DIR%dist\jvlang-agent"
+if exist "%JVLANG_DIR%dist\jvlang-agent.exe" del /q "%JVLANG_DIR%dist\jvlang-agent.exe"
+if exist "%JVLANG_DIR%dist\jvlang-agent-v%CURRENT_VERSION%.zip" del /q "%JVLANG_DIR%dist\jvlang-agent-v%CURRENT_VERSION%.zip"
+
+echo [4/4] Building jvlang-agent (onedir) via spec ...
 cd /d "%JVLANG_DIR%"
 
-"%PYTHON_EXE%" -m PyInstaller --onefile --name jvlang-agent --console --noconfirm --clean --hidden-import playwright --hidden-import playwright.async_api --hidden-import websockets --hidden-import aiohttp --hidden-import openpyxl --hidden-import config --hidden-import utils --hidden-import utils.browser --hidden-import utils.excel --hidden-import utils.image --hidden-import utils.logger --hidden-import login --hidden-import login.taobao_login --hidden-import login.weixin_login --hidden-import login.shipinhao_login --hidden-import login.doudian_login --hidden-import login.qianniu_login --hidden-import login.e3e3_login --hidden-import login.xiaohongshu_login --hidden-import login.xhs_note_login --hidden-import login.pinduoduo_login --hidden-import crawler --hidden-import crawler.tmall_crawler --hidden-import uploader --hidden-import uploader.weixin_uploader --hidden-import uploader.shipinhao_uploader --hidden-import uploader.doudian_uploader --hidden-import uploader.xiaohongshu_uploader --hidden-import uploader.qianniu_uploader --hidden-import uploader.xhs_note_publisher --hidden-import jvlang.services.crawler_service --hidden-import jvlang.services.uploader_service --hidden-import jvlang.ai.image_utils --add-data "config.py;." --add-data "utils;utils" --add-data "login;login" --add-data "crawler;crawler" --add-data "uploader;uploader" --add-data "services;jvlang\services" --add-data "ai;jvlang\ai" --add-data "state;state" agent_main.py
+"%PYTHON_EXE%" -m PyInstaller --noconfirm --clean jvlang-agent.spec
 
 if errorlevel 1 (
     echo.
@@ -58,18 +62,34 @@ if errorlevel 1 (
     exit /b 1
 )
 
-if exist "%JVLANG_DIR%dist\jvlang-agent.exe" (
-    copy /Y "%JVLANG_DIR%dist\jvlang-agent.exe" "%JVLANG_DIR%jvlang-agent.exe" >nul
-    copy /Y "%JVLANG_DIR%dist\jvlang-agent.exe" "%JVLANG_DIR%..\..\dist\jvlang-agent.exe" >nul
-    echo.
-    echo ============================================
-    echo   Build OK! Version: %CURRENT_VERSION%
-    echo   Output: dist\jvlang-agent.exe
-    echo   Deploy EXE + bump VERSION to trigger updates
-    echo ============================================
-) else (
-    echo [ERR] Output file not found
+if not exist "%JVLANG_DIR%dist\jvlang-agent\jvlang-agent.exe" (
+    echo [ERR] Output not found: dist\jvlang-agent\jvlang-agent.exe
+    pause
+    exit /b 1
 )
+
+echo [5/5] Creating update zip...
+rem v1.1.0 onedir：打 zip 供客户端自动更新下载
+set "ZIP_OUT=%JVLANG_DIR%dist\jvlang-agent-v%CURRENT_VERSION%.zip"
+powershell -NoProfile -Command "Compress-Archive -Path '%JVLANG_DIR%dist\jvlang-agent\*' -DestinationPath '%ZIP_OUT%' -Force"
+if not exist "%ZIP_OUT%" (
+    echo [ERR] Zip not created
+    pause
+    exit /b 1
+)
+
+rem 复制主 exe 到惯用位置（老脚本期望 jvlang-agent.exe 和根 dist）
+copy /Y "%JVLANG_DIR%dist\jvlang-agent\jvlang-agent.exe" "%JVLANG_DIR%jvlang-agent.exe" >nul 2>&1
+if not exist "%JVLANG_DIR%..\..\dist" mkdir "%JVLANG_DIR%..\..\dist" >nul 2>&1
+copy /Y "%ZIP_OUT%" "%JVLANG_DIR%..\..\dist\" >nul 2>&1
+
+echo.
+echo ============================================
+echo   Build OK! Version: %CURRENT_VERSION%
+echo   EXE   : dist\jvlang-agent\jvlang-agent.exe
+echo   Zip   : %ZIP_OUT%
+echo   Deploy: upload zip, bump %VERSION_FILE%, server /agent/version returns zip URL
+echo ============================================
 
 echo.
 pause

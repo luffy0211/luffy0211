@@ -29,7 +29,32 @@ from pathlib import Path
 if sys.platform.startswith("win"):
     asyncio.set_event_loop_policy(asyncio.WindowsProactorEventLoopPolicy())
 
-VERSION = "1.0.82"
+def _read_version_at_startup() -> str:
+    """运行时从 VERSION 文件读取版本号。EXE：从 _MEIPASS 或 exe 同级；dev：从脚本目录。"""
+    candidates = []
+    if getattr(sys, "frozen", False):
+        mei = getattr(sys, "_MEIPASS", None)
+        if mei:
+            candidates.append(os.path.join(mei, "VERSION"))
+        candidates.append(os.path.join(os.path.dirname(sys.executable), "VERSION"))
+    else:
+        here = os.path.dirname(os.path.abspath(__file__))
+        candidates.append(os.path.join(here, "VERSION"))
+        candidates.append(os.path.join(os.path.dirname(here), "VERSION"))
+        candidates.append(os.path.join(os.path.dirname(os.path.dirname(here)), "VERSION"))
+    for p in candidates:
+        try:
+            if os.path.isfile(p):
+                with open(p, "r", encoding="utf-8") as f:
+                    v = f.read().strip()
+                if v:
+                    return v
+        except Exception:
+            continue
+    return "0.0.0"
+
+
+VERSION = _read_version_at_startup()
 BUILD_TIME = "dev"
 
 # ---------- 加载 .env 文件 ----------
@@ -221,70 +246,48 @@ async def rpc_crawl_url(params: dict) -> dict:
 
 
 async def rpc_3e3e_selection(params: dict) -> dict:
-    """在本地执行 3e3e 选品爬取 — 全流程走 Playwright 反检测浏览器"""
-    import re, shutil, time as _time
+    """3e3e 选品 — 调用 txt33.py 同事代码"""
+    import re, time as _time
     from datetime import datetime
-    from bs4 import BeautifulSoup
-    from jvlang.txt33 import parse_list, fetch_detail_playwright, download_images_http, START_URL
-    from jvlang.config import E3E3_STATE_FILE, IMAGE_ROOT
-    from jvlang.utils.browser import launch_browser
+    from jvlang.txt33 import (
+        load_cookies, get_session, fetch_all_links, fetch_detail_playwright,
+        download_images_http, download_video_http, START_URL,
+    )
+    from jvlang.config import E3E3_STATE_FILE, IMAGE_ROOT, BROWSER_CHANNEL
+    from jvlang.utils.browser import launch_browser, create_context
     from playwright.async_api import async_playwright
 
     if not os.path.exists(E3E3_STATE_FILE):
         return {"ok": False, "error": "3e3e 未登录，请先在账号管理中登录"}
 
     max_items = params.get("max_items", 10)
-    logger.info(f"[3e3e-selection] 启动反检测浏览器抓取列表（上限 {max_items} 件）...")
-    base_dir = os.path.join(IMAGE_ROOT, f"3e3e_{datetime.now().strftime('%Y%m%d_%H%M%S')}")
+    logger.info(f"[3e3e-selection] 开始采集（上限 {max_items} 件）...")
+
+    # ── 第一步：HTTP 遍历列表（同事 fetch_all_links）──
+    cookies = load_cookies(E3E3_STATE_FILE)
+    session = get_session(cookies)
+    links = fetch_all_links(session, START_URL, max_links=max_items)
+    if not links:
+        return {"ok": False, "error": "列表为空"}
+
+    logger.info(f"[3e3e-selection] 列表 {len(links)} 条，抓详情...")
+
+    # ── 第二步：Playwright 抓详情（同事 fetch_detail_playwright）──
+    base_dir = os.path.join(IMAGE_ROOT, f"3e3e_{datetime.now().strftime('%Y%m%d')}")
     os.makedirs(base_dir, exist_ok=True)
 
+    raw_results = []
     async with async_playwright() as p:
-        browser = await launch_browser(p, use_stealth=True)
-        context = await browser.new_context(storage_state=E3E3_STATE_FILE)
+        browser = await launch_browser(p, channel=BROWSER_CHANNEL)
+        context = await create_context(browser, state_file=E3E3_STATE_FILE, no_viewport=True)
         page = await context.new_page()
 
-        # ── 列表页采集（Playwright 替代 HTTP）──
-        all_links = []
-        page_num = 1
-        while True:
-            list_url = re.sub(r'page\d+', f'page{page_num}', START_URL)
-            logger.info(f"[3e3e-selection] 列表第 {page_num} 页...")
-            try:
-                await page.goto(list_url, wait_until="domcontentloaded", timeout=30000)
-                await asyncio.sleep(2)
-            except Exception as e:
-                logger.warning(f"[3e3e-selection] 列表页加载失败: {e}")
-                break
-
-            html = await page.content()
-            links = parse_list(html)
-            if not links:
-                logger.info(f"[3e3e-selection] 第 {page_num} 页无数据，列表结束")
-                break
-
-            all_links.extend(links)
-            logger.info(f"[3e3e-selection] 第 {page_num} 页 {len(links)} 条，累计 {len(all_links)} 条")
-            if len(all_links) >= max_items:
-                all_links = all_links[:max_items]
-                logger.info(f"[3e3e-selection] 已达上限 {max_items}，停止翻页")
-                break
-            page_num += 1
-            _time.sleep(1)
-
-        if not all_links:
-            await browser.close()
-            return {"ok": False, "error": "列表为空，未获取到商品"}
-
-        logger.info(f"[3e3e-selection] 列表共 {len(all_links)} 条，开始抓详情...")
-
-        # ── 详情页采集 ──
-        products = []
-        for idx, item in enumerate(all_links):
+        for idx, item in enumerate(links):
             url = item.get("url", "")
             if not url:
                 continue
 
-            logger.info(f"[3e3e-selection] [{idx+1}/{len(all_links)}] {url[:60]}")
+            logger.info(f"[3e3e-selection] [{idx+1}/{len(links)}] {item.get('title', url)[:40]}")
             try:
                 detail = await fetch_detail_playwright(page, url, item)
             except Exception as e:
@@ -294,48 +297,82 @@ async def rpc_3e3e_selection(params: dict) -> dict:
             if not detail:
                 continue
 
-            attrs = detail.get("attrs", {})
-            gender_str = str(attrs.get("gender", ""))
-            if "男童" in gender_str or gender_str.strip() == "男":
-                logger.info(f"[3e3e-selection] 跳过男童: {detail['title'][:30]}")
-                continue
+            product_name = detail.get("title", f"product_{idx+1}")
+            safe_name = re.sub(r'[\\/*?:"<>|]', "_", product_name)[:50]
+            product_dir = os.path.join(base_dir, safe_name)
 
-            safe_title = re.sub(r'[\\/*?:"<>|]', "_", detail["title"])[:40]
-            product_dir = os.path.join(base_dir, f"{idx+1:03d}_{safe_title}")
-            img_paths = download_images_http(detail.get("image_urls", []), product_dir)
+            main_imgs = detail.get("all_image_urls", [])
+            main_paths = download_images_http(main_imgs, product_dir) if main_imgs else []
+            sku_imgs = detail.get("sku_images", [])
+            sku_paths = download_images_http(sku_imgs, os.path.join(product_dir, "sku")) if sku_imgs else []
+            video_url = detail.get("video_url", "")
+            video_path = download_video_http(video_url, os.path.join(product_dir, "video"), "video.mp4") if video_url else ""
 
-            # 首图 base64，传给服务端上传 OSS
             oss_b64 = ""
-            if img_paths:
-                first_path = img_paths[0]
-                if os.path.isfile(first_path):
-                    try:
-                        import base64
-                        with open(first_path, "rb") as f:
-                            oss_b64 = base64.b64encode(f.read()).decode()
-                    except Exception:
-                        pass
+            if main_paths and os.path.isfile(main_paths[0]):
+                try:
+                    import base64
+                    with open(main_paths[0], "rb") as f:
+                        oss_b64 = base64.b64encode(f.read()).decode()
+                except Exception:
+                    pass
 
-            products.append({
-                "title": detail["title"],
-                "price": detail.get("price", ""),
-                "url": url,
-                "style": attrs.get("style", "") or "",
-                "color": attrs.get("color", "") or "",
-                "season": attrs.get("season", "") or "",
-                "material": attrs.get("material", "") or "",
-                "fabric": attrs.get("fabric", "") or "",
-                "safety_level": attrs.get("safety_level", "") or "",
-                "height": attrs.get("height", "") or "",
-                "gender": attrs.get("gender", "") or "",
-                "main_images": ";".join(img_paths),
+            raw_results.append({
+                "detail": detail,
+                "main_image_urls": main_imgs,
+                "main_image_paths": main_paths,
                 "oss_image_b64": oss_b64,
+                "list_url": url,
             })
-            _time.sleep(0.5)
+            _time.sleep(0.3)
 
         await browser.close()
 
-    logger.info(f"[3e3e-selection] 完成: {len(products)} 件商品")
+    # ── 第三步：筛选（同事的过滤逻辑：女童 + 小童 90-140cm）──
+    def _attr_val(attrs_list, key):
+        for text in attrs_list:
+            if key in text and "：" in text:
+                return text.split("：", 1)[1].strip()
+        return ""
+
+    products = []
+    for r in raw_results:
+        detail = r["detail"]
+        attrs_list = detail.get("attrs", [])
+
+        gender = _attr_val(attrs_list, "性别")
+        if "男" in gender:
+            logger.info(f"[3e3e-selection] 跳过男童: {detail.get('title', '')[:30]}")
+            continue
+
+        height = _attr_val(attrs_list, "身高")
+        try:
+            h_nums = re.findall(r'\d+', height)
+            h_min = int(h_nums[0]) if h_nums else 0
+        except Exception:
+            h_min = 0
+        if h_min > 140:
+            logger.info(f"[3e3e-selection] 跳过大童 (>140cm): {detail.get('title', '')[:30]}")
+            continue
+
+        products.append({
+            "title": detail.get("title", ""),
+            "price": detail.get("price", ""),
+            "url": r.get("list_url", ""),
+            "style": _attr_val(attrs_list, "款式") or _attr_val(attrs_list, "风格"),
+            "color": _attr_val(attrs_list, "颜色"),
+            "season": _attr_val(attrs_list, "季节"),
+            "material": _attr_val(attrs_list, "材质"),
+            "fabric": _attr_val(attrs_list, "面料"),
+            "safety_level": _attr_val(attrs_list, "安全类别"),
+            "height": height,
+            "gender": gender,
+            "main_images": ";".join(r.get("main_image_paths", [])),
+            "image_urls": r.get("main_image_urls", []),
+            "oss_image_b64": r.get("oss_image_b64", ""),
+        })
+
+    logger.info(f"[3e3e-selection] 完成: {len(products)}/{len(raw_results)} 件（过滤 {len(raw_results)-len(products)} 件）")
     return {"ok": True, "products": products, "image_dir": base_dir, "total": len(products)}
 
 
@@ -1237,6 +1274,14 @@ async def _heartbeat(ws):
         pass
 
 
+_BROWSER_DEAD_MARKERS = (
+    "Target page, context or browser has been closed",
+    "Browser closed",
+    "Target closed",
+    "Connection closed",
+)
+
+
 async def _handle_rpc(ws, req_id: int, method: str, params: dict):
     """执行单个 RPC 调用并回传结果"""
     handler = RPC_METHODS.get(method)
@@ -1253,6 +1298,16 @@ async def _handle_rpc(ws, req_id: int, method: str, params: dict):
         )
         logger.info(f"RPC 完成: method={method}, req_id={req_id}")
     except Exception as e:
+        msg = str(e)
+        if any(m in msg for m in _BROWSER_DEAD_MARKERS):
+            logger.error(f"[rpc] 检测到浏览器已死，触发 BrowserSession 重建: {msg}")
+            try:
+                from utils.browser import BrowserSession
+                sess = await BrowserSession.get()
+                await sess._hard_restart()
+                logger.info("[rpc] 浏览器已重建，下一次 RPC 将使用新 context")
+            except Exception:
+                logger.exception("[rpc] 浏览器重建失败")
         logger.error(f"RPC 执行失败: method={method}, error={e}")
         logger.error(traceback.format_exc())
         await ws.send(
@@ -1293,25 +1348,39 @@ def _version_newer(server: str, local: str) -> bool:
 
 
 UPDATER_BATCH_TEMPLATE = """@echo off
+rem v1.1.0 目录替换版 updater：支持 onedir 和 onefile 两种产物
+rem 参数：%1=旧产物路径(exe 或 目录)  %2=新产物路径  %3=额外启动参数
 set "OLD=%~1"
 set "NEW=%~2"
+set "EXTRA=%~3"
 
 timeout /t 2 /nobreak >nul
 
 :retry
 if not exist "%NEW%" exit /b 0
-del /f /q "%OLD%" 2>nul
+
+rem 如果旧产物是目录 —— 删目录
+if exist "%OLD%\\*" (
+    rd /s /q "%OLD%" 2>nul
+) else (
+    del /f /q "%OLD%" 2>nul
+)
 if exist "%OLD%" (
     timeout /t 1 /nobreak >nul
     goto retry
 )
+
 move /y "%NEW%" "%OLD%" 2>nul
 if not exist "%OLD%" (
     timeout /t 1 /nobreak >nul
     goto retry
 )
 
-start "" "%OLD%" --skip-update %~3
+rem 定位新 exe：onedir 下是 %OLD%\\jvlang-agent.exe，onefile 下 %OLD% 本身就是 exe
+set "NEW_EXE=%OLD%"
+if exist "%OLD%\\jvlang-agent.exe" set "NEW_EXE=%OLD%\\jvlang-agent.exe"
+
+start "" "%NEW_EXE%" --skip-update %EXTRA%
 del "%~f0" & exit
 """
 
@@ -1351,14 +1420,44 @@ async def check_for_update(force: bool = False):
 
 
 async def perform_self_update(download_url: str):
-    """下载新 EXE，写 updater.bat，启动替换脚本后退出。"""
+    """下载新版本，写 updater.bat，启动替换脚本后退出。
+
+    支持两种下载产物：
+    - .zip：onedir 打包产物（v1.1.0+），解压后整目录替换
+    - .exe 或其他：onefile 产物（兼容 v1.0.x），直接替换文件
+    """
     import aiohttp
+    import zipfile
 
     exe_path = sys.executable
-    new_path = exe_path + ".new"
-    updater_path = os.path.join(os.path.dirname(exe_path), "updater.bat")
+    exe_dir = os.path.dirname(exe_path)
 
-    # 网络波动时重试 2 次
+    is_zip = download_url.lower().split("?")[0].endswith(".zip")
+
+    if is_zip:
+        # onedir 目录升级：exe 所在目录整体替换
+        new_dir = exe_dir + ".new"
+        zip_path = exe_dir + ".new.zip"
+        old_target = exe_dir
+        new_target = new_dir
+        # 清理历史残留
+        for p in (zip_path, new_dir):
+            try:
+                if os.path.isdir(p):
+                    import shutil
+                    shutil.rmtree(p, ignore_errors=True)
+                elif os.path.isfile(p):
+                    os.remove(p)
+            except Exception:
+                pass
+    else:
+        new_path = exe_path + ".new"
+        zip_path = None
+        old_target = exe_path
+        new_target = new_path
+
+    # 下载（最多重试 3 次）
+    download_target = zip_path if is_zip else new_target
     last_error = None
     for attempt in range(3):
         try:
@@ -1369,7 +1468,7 @@ async def perform_self_update(download_url: str):
                         raise RuntimeError(f"HTTP {resp.status}")
                     total = int(resp.headers.get("content-length", 0))
                     downloaded = 0
-                    with open(new_path, "wb") as f:
+                    with open(download_target, "wb") as f:
                         async for chunk in resp.content.iter_chunked(1024 * 1024):
                             f.write(chunk)
                             downloaded += len(chunk)
@@ -1386,13 +1485,33 @@ async def perform_self_update(download_url: str):
             else:
                 raise RuntimeError(f"下载失败(已重试3次): {last_error}")
 
+    if is_zip:
+        # 解压到 new_dir
+        try:
+            with zipfile.ZipFile(zip_path, "r") as zf:
+                zf.extractall(new_dir)
+            os.remove(zip_path)
+        except Exception as e:
+            raise RuntimeError(f"解压新版本失败: {e}")
+        # 如果 zip 根目录是 jvlang-agent/，提升一层
+        entries = os.listdir(new_dir)
+        if len(entries) == 1:
+            inner = os.path.join(new_dir, entries[0])
+            if os.path.isdir(inner) and os.path.isfile(os.path.join(inner, "jvlang-agent.exe")):
+                import shutil
+                promoted = new_dir + ".promoted"
+                shutil.move(inner, promoted)
+                shutil.rmtree(new_dir, ignore_errors=True)
+                os.rename(promoted, new_dir)
+
+    updater_path = os.path.join(os.path.dirname(exe_path), "updater.bat")
     with open(updater_path, "w", encoding="ascii") as f:
         f.write(UPDATER_BATCH_TEMPLATE)
 
     args_str = " ".join(f'"{a}"' for a in sys.argv[1:] if a != "--force-update")
 
     subprocess.Popen(
-        [updater_path, exe_path, new_path, args_str],
+        [updater_path, old_target, new_target, args_str],
         creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP,
         close_fds=True,
     )
@@ -1416,6 +1535,18 @@ async def main():
 
     if not skip_update:
         await check_for_update(force=force_update)
+
+    # 浏览器预热：一次性付清 Playwright driver + Edge 冷启动成本
+    # 消除"首次启动不可用、关掉重开才正常"问题
+    try:
+        from utils.browser import BrowserSession
+        logger.info("[main] 正在预热浏览器（独立 Edge profile）...")
+        await asyncio.wait_for(BrowserSession.get(), timeout=90)
+        logger.info("[main] 浏览器预热完成")
+    except asyncio.TimeoutError:
+        logger.warning("[main] 浏览器预热 90 秒超时，RPC 时会自动重试")
+    except Exception as e:
+        logger.warning(f"[main] 浏览器预热失败（RPC 时会自动重试）: {e}")
 
     while True:
         # 第一步：设备配对（或使用已保存的 token）
@@ -1463,3 +1594,10 @@ if __name__ == "__main__":
         logger.error(f"Agent 异常退出: {e}")
         traceback.print_exc()
         input("按回车键退出...")
+    finally:
+        # 优雅关闭 BrowserSession，避免 Edge 进程残留导致下次启动 SingletonLock
+        try:
+            from utils.browser import BrowserSession
+            asyncio.run(BrowserSession.close_if_started())
+        except Exception:
+            pass

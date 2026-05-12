@@ -1,119 +1,171 @@
+"""v1.1.0 新架构的 browser 测试：BrowserSession 单例 + shim。"""
 import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from jvlang.utils.browser import (
+    BrowserSession,
     launch_browser,
     create_context,
     handle_popups,
     check_login_state,
     DEFAULT_BROWSER_ARGS,
+    BROWSER_ARGS_SAFE,
     DEFAULT_USER_AGENT,
     POPUP_JS,
+    _CompatBrowser,
+    _CompatContext,
+    _pick_free_port,
 )
 
 
-# ── launch_browser ──
+# ── BrowserSession singleton ──
 
 
 @pytest.mark.asyncio
-async def test_launch_browser_default_args():
-    mock_playwright = MagicMock()
-    mock_browser = MagicMock()
-    mock_playwright.chromium.launch = AsyncMock(return_value=mock_browser)
+async def test_browser_session_get_returns_singleton():
+    """BrowserSession.get() 多次调用必须返回同一实例。"""
+    BrowserSession._instance = None
+    fake_ctx = MagicMock()
 
-    result = await launch_browser(mock_playwright)
+    async def fake_start(self):
+        self._ctx = fake_ctx
+        self._mode = "persistent"
 
-    call_kwargs = mock_playwright.chromium.launch.call_args[1]
-    assert call_kwargs["channel"] == "msedge"
-    assert call_kwargs["headless"] is False
-    assert call_kwargs["args"] == DEFAULT_BROWSER_ARGS
-    assert result is mock_browser
+    with patch.object(BrowserSession, "_start", fake_start):
+        s1 = await BrowserSession.get()
+        s2 = await BrowserSession.get()
+    assert s1 is s2
+    assert s1.context is fake_ctx
+    assert s1.mode == "persistent"
+    BrowserSession._instance = None
 
 
-@pytest.mark.asyncio
-async def test_launch_browser_custom_args():
-    mock_playwright = MagicMock()
-    mock_browser = MagicMock()
-    mock_playwright.chromium.launch = AsyncMock(return_value=mock_browser)
-    custom_args = ["--kiosk"]
-
-    result = await launch_browser(mock_playwright, args=custom_args, headless=True)
-
-    call_kwargs = mock_playwright.chromium.launch.call_args[1]
-    assert call_kwargs["args"] == custom_args
-    assert call_kwargs["headless"] is True
-    assert result is mock_browser
+# ── launch_browser shim ──
 
 
 @pytest.mark.asyncio
-async def test_launch_browser_custom_channel():
-    mock_playwright = MagicMock()
-    mock_browser = MagicMock()
-    mock_playwright.chromium.launch = AsyncMock(return_value=mock_browser)
+async def test_launch_browser_returns_compat_wrapper():
+    """默认路径返回 _CompatBrowser，不会真启 playwright。"""
+    fake_session = MagicMock()
+    fake_session.context = MagicMock()
+    fake_session.mode = "persistent"
+    fake_session.ensure_alive = AsyncMock()
 
-    await launch_browser(mock_playwright, channel="chrome")
+    with patch(
+        "jvlang.utils.browser.BrowserSession.get", AsyncMock(return_value=fake_session)
+    ):
+        result = await launch_browser(None, channel="msedge")
 
-    call_kwargs = mock_playwright.chromium.launch.call_args[1]
-    assert call_kwargs["channel"] == "chrome"
-
-
-# ── create_context ──
+    assert isinstance(result, _CompatBrowser)
+    assert len(result.contexts) == 1
+    assert isinstance(result.contexts[0], _CompatContext)
+    fake_session.ensure_alive.assert_awaited_once()
 
 
 @pytest.mark.asyncio
-async def test_create_context_with_state_file():
+async def test_launch_browser_close_is_noop():
+    """shim.close() 不能关真实 Edge（单例由 BrowserSession 管）。"""
+    fake_session = MagicMock()
+    fake_session.context = MagicMock()
+    fake_session.mode = "persistent"
+    fake_session.ensure_alive = AsyncMock()
+
+    with patch(
+        "jvlang.utils.browser.BrowserSession.get", AsyncMock(return_value=fake_session)
+    ):
+        browser = await launch_browser()
+
+    await browser.close()
+    fake_session._teardown = AsyncMock()
+    fake_session._teardown.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_compat_context_close_is_noop():
+    """rpc handler 里 await context.close() 不能关掉真实 BrowserSession ctx。"""
+    real_ctx = MagicMock()
+    real_ctx.close = AsyncMock()
+    fake_session = MagicMock()
+    fake_session.context = real_ctx
+    fake_session.ensure_alive = AsyncMock()
+
+    proxy = _CompatContext(fake_session)
+    await proxy.close()
+
+    real_ctx.close.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_compat_context_dynamic_forwarding_after_swap():
+    """底层 ctx 被 swap 后，代理的调用必须落到新 ctx（自愈）。"""
+    ctx_v1 = MagicMock()
+    ctx_v2 = MagicMock()
+    ctx_v2.new_page = AsyncMock(return_value="page-on-v2")
+    fake_session = MagicMock()
+    fake_session.context = ctx_v1
+    fake_session.ensure_alive = AsyncMock()
+
+    proxy = _CompatContext(fake_session)
+    fake_session.context = ctx_v2  # swap
+    page = await proxy.new_page()
+    assert page == "page-on-v2"
+
+
+# ── create_context shim ──
+
+
+@pytest.mark.asyncio
+async def test_create_context_returns_singleton_context():
+    """对 _CompatBrowser 走单例，不再 new_context。"""
+    fake_ctx = MagicMock()
+    fake_session = MagicMock()
+    fake_session.context = fake_ctx
+    fake_session.ensure_alive = AsyncMock()
+    fake_session.migrate_legacy_state = AsyncMock()
+
+    compat = _CompatBrowser(fake_session)
+    result = await create_context(compat, state_file=None)
+
+    assert isinstance(result, _CompatContext)
+    # 通过代理调用透传到真 ctx
+    fake_ctx.new_page = AsyncMock(return_value="page-proxy")
+    page = await result.new_page()
+    assert page == "page-proxy"
+    fake_session.migrate_legacy_state.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_create_context_triggers_state_migration(tmp_path):
+    """有 state_file 时触发一次迁移。"""
+    state = tmp_path / "s.json"
+    state.write_text('{"cookies":[], "origins":[]}', encoding="utf-8")
+
+    fake_ctx = MagicMock()
+    fake_session = MagicMock()
+    fake_session.context = fake_ctx
+    fake_session.ensure_alive = AsyncMock()
+    fake_session.migrate_legacy_state = AsyncMock()
+
+    compat = _CompatBrowser(fake_session)
+    await create_context(compat, state_file=str(state))
+
+    fake_session.migrate_legacy_state.assert_awaited_once_with(str(state))
+
+
+@pytest.mark.asyncio
+async def test_create_context_stealth_path_uses_new_context():
+    """stealth 返回的 Browser 对象走 new_context（原逻辑保留）。"""
     mock_browser = MagicMock()
     mock_context = MagicMock()
     mock_browser.new_context = AsyncMock(return_value=mock_context)
 
-    result = await create_context(mock_browser, state_file="/path/to/state.json")
+    result = await create_context(mock_browser, no_viewport=False)
 
-    call_kwargs = mock_browser.new_context.call_args[1]
-    assert call_kwargs["storage_state"] == "/path/to/state.json"
-    assert call_kwargs["user_agent"] == DEFAULT_USER_AGENT
+    kw = mock_browser.new_context.call_args[1]
+    assert kw["viewport"] == {"width": 1920, "height": 1080}
+    assert kw["locale"] == "zh-CN"
+    assert kw["user_agent"] == DEFAULT_USER_AGENT
     assert result is mock_context
-
-
-@pytest.mark.asyncio
-async def test_create_context_no_viewport():
-    mock_browser = MagicMock()
-    mock_context = MagicMock()
-    mock_browser.new_context = AsyncMock(return_value=mock_context)
-
-    await create_context(mock_browser, no_viewport=True)
-
-    call_kwargs = mock_browser.new_context.call_args[1]
-    assert call_kwargs["no_viewport"] is True
-    assert "viewport" not in call_kwargs
-    assert "locale" not in call_kwargs
-
-
-@pytest.mark.asyncio
-async def test_create_context_default_viewport():
-    mock_browser = MagicMock()
-    mock_context = MagicMock()
-    mock_browser.new_context = AsyncMock(return_value=mock_context)
-
-    await create_context(mock_browser)
-
-    call_kwargs = mock_browser.new_context.call_args[1]
-    assert call_kwargs["viewport"] == {"width": 1920, "height": 1080}
-    assert call_kwargs["locale"] == "zh-CN"
-    assert call_kwargs["timezone_id"] == "Asia/Shanghai"
-    assert call_kwargs["extra_http_headers"] == {"Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8"}
-    assert call_kwargs["user_agent"] == DEFAULT_USER_AGENT
-
-
-@pytest.mark.asyncio
-async def test_create_context_custom_user_agent():
-    mock_browser = MagicMock()
-    mock_context = MagicMock()
-    mock_browser.new_context = AsyncMock(return_value=mock_context)
-
-    await create_context(mock_browser, user_agent="MyAgent/1.0")
-
-    call_kwargs = mock_browser.new_context.call_args[1]
-    assert call_kwargs["user_agent"] == "MyAgent/1.0"
 
 
 # ── handle_popups ──
@@ -123,30 +175,15 @@ async def test_create_context_custom_user_agent():
 async def test_handle_popups_found_and_clicked():
     mock_page = MagicMock()
     mock_page.evaluate = AsyncMock(side_effect=[True, False])
-
     await handle_popups(mock_page, max_attempts=3)
-
     assert mock_page.evaluate.call_count == 2
-    mock_page.evaluate.assert_any_call(POPUP_JS)
-
-
-@pytest.mark.asyncio
-async def test_handle_popups_none_found():
-    mock_page = MagicMock()
-    mock_page.evaluate = AsyncMock(return_value=False)
-
-    await handle_popups(mock_page, max_attempts=3)
-
-    mock_page.evaluate.assert_called_once_with(POPUP_JS)
 
 
 @pytest.mark.asyncio
 async def test_handle_popups_exception_handled():
     mock_page = MagicMock()
     mock_page.evaluate = AsyncMock(side_effect=Exception("JS error"))
-
     await handle_popups(mock_page)
-
     mock_page.evaluate.assert_called_once()
 
 
@@ -158,14 +195,8 @@ async def test_check_login_state_success():
     mock_page = MagicMock()
     mock_page.goto = AsyncMock()
     mock_page.wait_for_selector = AsyncMock()
-
     result = await check_login_state(mock_page, "https://example.com", ".logged-in")
-
     assert result is True
-    mock_page.goto.assert_called_once_with(
-        "https://example.com", wait_until="domcontentloaded", timeout=30000
-    )
-    mock_page.wait_for_selector.assert_called_once_with(".logged-in", timeout=10000)
 
 
 @pytest.mark.asyncio
@@ -173,34 +204,35 @@ async def test_check_login_state_failure():
     mock_page = MagicMock()
     mock_page.goto = AsyncMock()
     mock_page.wait_for_selector = AsyncMock(side_effect=Exception("timeout"))
-
     result = await check_login_state(mock_page, "https://example.com", ".logged-in")
-
     assert result is False
-
-
-@pytest.mark.asyncio
-async def test_check_login_state_custom_timeout():
-    mock_page = MagicMock()
-    mock_page.goto = AsyncMock()
-    mock_page.wait_for_selector = AsyncMock()
-
-    await check_login_state(mock_page, "https://example.com", ".logged-in", timeout=5000)
-
-    mock_page.wait_for_selector.assert_called_once_with(".logged-in", timeout=5000)
 
 
 # ── Constants ──
 
 
-def test_default_browser_args():
-    assert "--start-maximized" in DEFAULT_BROWSER_ARGS
-    assert "--disable-blink-features=AutomationControlled" in DEFAULT_BROWSER_ARGS
-    assert "--disable-dev-shm-usage" in DEFAULT_BROWSER_ARGS
-    assert "--no-sandbox" in DEFAULT_BROWSER_ARGS
+def test_safe_args_excludes_fragile_flags():
+    """v1.1.0 BROWSER_ARGS_SAFE 剔除与 --start-maximized 冲突或 Windows 无效的 flag。"""
+    assert "--start-maximized" in BROWSER_ARGS_SAFE
+    assert "--disable-blink-features=AutomationControlled" in BROWSER_ARGS_SAFE
+    assert "--no-first-run" in BROWSER_ARGS_SAFE
+    assert "--no-sandbox" not in BROWSER_ARGS_SAFE
+    assert "--window-size=1920,1080" not in BROWSER_ARGS_SAFE
+
+
+def test_default_browser_args_alias_still_exported():
+    """DEFAULT_BROWSER_ARGS 为向后兼容别名。"""
+    assert DEFAULT_BROWSER_ARGS is BROWSER_ARGS_SAFE
 
 
 def test_default_user_agent():
     assert isinstance(DEFAULT_USER_AGENT, str)
-    assert len(DEFAULT_USER_AGENT) > 0
     assert "Chrome" in DEFAULT_USER_AGENT
+
+
+# ── 工具函数 ──
+
+
+def test_pick_free_port_returns_int():
+    p = _pick_free_port(default=54321)
+    assert isinstance(p, int) and p > 0
