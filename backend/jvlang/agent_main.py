@@ -346,17 +346,19 @@ async def rpc_3e3e_selection(params: dict) -> dict:
             continue
 
         height = _attr_val(attrs_list, "身高")
-        try:
-            h_nums = re.findall(r'\d+', height)
-            h_min = int(h_nums[0]) if h_nums else None
-        except Exception:
-            h_min = None
-        if h_min is None:
-            logger.info(f"[3e3e-selection] 跳过无尺码: {detail.get('title', '')[:30]}")
-            continue
-        if h_min > 90:
-            logger.info(f"[3e3e-selection] 跳过非小童 (最小尺码{h_min}cm>90): {detail.get('title', '')[:30]}")
-            continue
+        sizes_raw = detail.get("sizes", [])
+        size_nums = set()
+        for src in [height, " ".join(sizes_raw)]:
+            size_nums.update(int(n) for n in re.findall(r'\d+', str(src)))
+
+        if size_nums:
+            too_big = [n for n in size_nums if n > 140]
+            if too_big:
+                logger.info(f"[3e3e-selection] 跳过(尺码超过140): sizes={sorted(size_nums)} {detail.get('title', '')[:30]}")
+                continue
+            if not any(n <= 90 for n in size_nums):
+                logger.info(f"[3e3e-selection] 跳过(无90及以下尺码): sizes={sorted(size_nums)} {detail.get('title', '')[:30]}")
+                continue
 
         products.append({
             "title": detail.get("title", ""),
