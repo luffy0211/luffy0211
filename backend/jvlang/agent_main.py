@@ -30,13 +30,13 @@ if sys.platform.startswith("win"):
     asyncio.set_event_loop_policy(asyncio.WindowsProactorEventLoopPolicy())
 
 def _read_version_at_startup() -> str:
-    """运行时从 VERSION 文件读取版本号。EXE：从 _MEIPASS 或 exe 同级；dev：从脚本目录。"""
+    """运行时从 VERSION 文件读取版本号。EXE：只从 _MEIPASS 读（打包时嵌入）；dev：从脚本目录向上找。"""
     candidates = []
     if getattr(sys, "frozen", False):
         mei = getattr(sys, "_MEIPASS", None)
         if mei:
             candidates.append(os.path.join(mei, "VERSION"))
-        candidates.append(os.path.join(os.path.dirname(sys.executable), "VERSION"))
+        # 不读 exe 同级目录的 VERSION——那是服务端部署用的，不是 exe 自身版本
     else:
         here = os.path.dirname(os.path.abspath(__file__))
         candidates.append(os.path.join(here, "VERSION"))
