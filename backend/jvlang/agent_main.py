@@ -1593,8 +1593,7 @@ async def perform_self_update(download_url: str):
     args_str = " ".join(f'"{a}"' for a in sys.argv[1:] if a != "--force-update")
 
     subprocess.Popen(
-        f'cmd /c start "" "{updater_path}" "{old_target}" "{new_target}" {args_str}',
-        shell=True,
+        ["cmd", "/c", updater_path, old_target, new_target, args_str],
         creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP,
         close_fds=True,
     )
