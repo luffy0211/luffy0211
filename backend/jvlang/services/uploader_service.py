@@ -84,13 +84,13 @@ def _build_item_dict(product: Product, pricing_rule=None, optimized_title: str =
     image_folder = ""
     if main_images:
         first_path = main_images.split(";")[0].strip()
-        if first_path and os.path.exists(first_path):
+        if first_path:
             image_folder = os.path.dirname(first_path)
 
     sku_folder = ""
     if sku_images:
         first_sku = sku_images.split(";")[0].strip()
-        if first_sku and os.path.exists(first_sku):
+        if first_sku:
             sku_folder = os.path.dirname(first_sku)
 
     if pricing_rule:
