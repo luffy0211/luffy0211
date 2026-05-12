@@ -1,0 +1,180 @@
+"""DB-dependent tests for delist_service, hot_product_service, sales_monitor."""
+import pytest
+from datetime import datetime, timedelta
+from sqlalchemy import select
+from jvlang.models import Product, SalesSnapshot, User
+
+
+async def _add_listed_product(db_session, title="Test Product", created_days_ago=0):
+    result = await db_session.execute(select(User).where(User.username == "testuser"))
+    user = result.scalars().first()
+    if user is None:
+        from jvlang.routers.auth import _hash_password
+        user = User(
+            username="testuser",
+            email="test@example.com",
+            password_hash=_hash_password("testpass123"),
+            email_verified=True,
+            role="admin",
+            is_active=True,
+        )
+        db_session.add(user)
+        await db_session.commit()
+        await db_session.refresh(user)
+    created_at = datetime.now() - timedelta(days=created_days_ago)
+    product = Product(
+        user_id=user.id,
+        title=title,
+        price="29.9",
+        source="selection",
+        status="listed",
+        created_at=created_at,
+    )
+    db_session.add(product)
+    await db_session.commit()
+    await db_session.refresh(product)
+    return product
+
+
+async def _add_snapshot(db_session, product_id, platform, sales_7d, days_ago=0):
+    snap_date = (datetime.now() - timedelta(days=days_ago)).strftime("%Y-%m-%d")
+    snap = SalesSnapshot(
+        product_id=product_id,
+        platform=platform,
+        snapshot_date=snap_date,
+        sales_7d=sales_7d,
+    )
+    db_session.add(snap)
+    await db_session.commit()
+
+
+class TestDelistService:
+    @pytest.mark.asyncio
+    async def test_delist_single_product(self, db_session):
+        from jvlang.services.delist_service import delist_product
+        p = await _add_listed_product(db_session, title="Delist Me")
+        result = await delist_product(db_session, p.id, reason="7d_total=45")
+        assert result["success"] is True
+        assert result["status"] == "delisted"
+        # verify in DB
+        await db_session.refresh(p)
+        assert p.status == "delisted"
+
+    @pytest.mark.asyncio
+    async def test_delist_nonexistent_product(self, db_session):
+        from jvlang.services.delist_service import delist_product
+        result = await delist_product(db_session, 99999, reason="test")
+        assert result["success"] is False
+
+    @pytest.mark.asyncio
+    async def test_batch_delist(self, db_session):
+        from jvlang.services.delist_service import batch_delist
+        p1 = await _add_listed_product(db_session, title="Batch A")
+        p2 = await _add_listed_product(db_session, title="Batch B")
+        stats_map = {
+            p1.id: {"total_7d": 30, "platforms": {"doudian": 30}, "title": "Batch A"},
+            p2.id: {"total_7d": 50, "platforms": {"xhs": 50}, "title": "Batch B"},
+        }
+        result = await batch_delist(db_session, [p1.id, p2.id], stats_map)
+        assert result["success"] == 2
+
+    @pytest.mark.asyncio
+    async def test_archive_old_delisted(self, db_session):
+        from jvlang.services.delist_service import archive_old_delisted
+        p = await _add_listed_product(db_session, title="Archive Me", created_days_ago=35)
+        p.status = "delisted"
+        await db_session.commit()
+        count = await archive_old_delisted(db_session, days=30)
+        await db_session.refresh(p)
+        assert p.status == "archived"
+        assert count >= 1
+
+
+class TestSalesMonitor:
+    @pytest.mark.asyncio
+    async def test_get_7day_total_empty(self, db_session):
+        from jvlang.services.sales_monitor import get_7day_total
+        p = await _add_listed_product(db_session, title="No Sales")
+        stats = await get_7day_total(db_session, p.id)
+        assert stats["product_id"] == p.id
+        assert stats["total_7d"] == 0
+
+    @pytest.mark.asyncio
+    async def test_get_7day_total_with_data(self, db_session):
+        from jvlang.services.sales_monitor import get_7day_total
+        p = await _add_listed_product(db_session, title="Has Sales")
+        await _add_snapshot(db_session, p.id, "doudian", 80, days_ago=0)
+        await _add_snapshot(db_session, p.id, "xhs", 30, days_ago=1)
+        stats = await get_7day_total(db_session, p.id)
+        assert stats["total_7d"] == 110
+
+    @pytest.mark.asyncio
+    async def test_check_hot_products(self, db_session):
+        from jvlang.services.sales_monitor import check_hot_products
+        p_hot = await _add_listed_product(db_session, title="Hot Product")
+        p_cold = await _add_listed_product(db_session, title="Cold Product")
+        # hot: >= 100 sales
+        await _add_snapshot(db_session, p_hot.id, "doudian", 120, days_ago=0)
+        # cold: < 100
+        await _add_snapshot(db_session, p_cold.id, "doudian", 20, days_ago=0)
+        hot_list = await check_hot_products(db_session)
+        hot_ids = [h["product_id"] for h in hot_list]
+        assert p_hot.id in hot_ids
+        assert p_cold.id not in hot_ids
+
+    @pytest.mark.asyncio
+    async def test_check_delist_candidates(self, db_session):
+        from jvlang.services.sales_monitor import check_delist_candidates
+        p_old = await _add_listed_product(db_session, title="Old Product", created_days_ago=10)
+        p_new = await _add_listed_product(db_session, title="New Product", created_days_ago=2)
+        await _add_snapshot(db_session, p_old.id, "doudian", 30, days_ago=0)
+        await _add_snapshot(db_session, p_new.id, "doudian", 10, days_ago=0)
+        candidates = await check_delist_candidates(db_session)
+        cand_ids = [c["product_id"] for c in candidates]
+        # p_old is >7 days old and <100 sales → candidate
+        assert p_old.id in cand_ids
+        # p_new is <7 days old → not candidate
+        assert p_new.id not in cand_ids
+
+    @pytest.mark.asyncio
+    async def test_take_snapshot_unknown_platform(self, db_session):
+        from jvlang.services.sales_monitor import take_snapshot
+        p = await _add_listed_product(db_session, title="Test")
+        result = await take_snapshot(db_session, p.id, "nonexistent")
+        assert result is None
+
+
+class TestHotProductService:
+    @pytest.mark.asyncio
+    async def test_trigger_nonexistent_product(self, db_session):
+        from jvlang.services.hot_product_service import trigger_hot_product
+        result = await trigger_hot_product(db_session, 99999, 150, {"doudian": 150})
+        assert result["success"] is False
+        assert "error" in result
+
+    @pytest.mark.asyncio
+    async def test_trigger_hot_product_updates_status(self, db_session):
+        from jvlang.services.hot_product_service import trigger_hot_product
+        p = await _add_listed_product(db_session, title="Going Hot")
+        await _add_snapshot(db_session, p.id, "doudian", 150, days_ago=0)
+        result = await trigger_hot_product(db_session, p.id, 150, {"doudian": 150})
+        assert result["success"] is True
+        assert result["status"] == "hot"
+        await db_session.refresh(p)
+        assert p.status == "hot"
+
+
+class TestDispatchFallback:
+    @pytest.mark.asyncio
+    async def test_trigger_fallback_returns_success(self, db_session):
+        from jvlang.services.dispatch_fallback import trigger_dispatch_fallback
+        result = await trigger_dispatch_fallback(db_session, "ORD-001", "Test Product")
+        assert result["success"] is True
+        assert result["method"] == "3e3e"
+
+    @pytest.mark.asyncio
+    async def test_run_daily_fallback_check_empty(self, db_session):
+        from jvlang.services.dispatch_fallback import run_daily_fallback_check
+        result = await run_daily_fallback_check(db_session)
+        assert "products_checked" in result
+        assert "fallback_count" in result
