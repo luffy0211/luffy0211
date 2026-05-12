@@ -42,7 +42,7 @@ async def run_selection(task_id: int):
 
     try:
         result = await agent_registry.call(
-            conn.agent_id, "3e3e_selection", {"max_items": 100}, timeout=600.0,
+            conn.agent_id, "3e3e_selection", {"max_items": 9999}, timeout=3600.0,
         )
     except Exception as e:
         async with async_session() as db:
