@@ -376,22 +376,12 @@ async def rpc_3e3e_selection(params: dict) -> dict:
                     if video_url:
                         video_path = gathered[i] or ""
 
-                oss_b64 = ""
-                if main_paths and os.path.isfile(main_paths[0]):
-                    try:
-                        import base64
-                        with open(main_paths[0], "rb") as f:
-                            oss_b64 = base64.b64encode(f.read()).decode()
-                    except Exception:
-                        pass
-
                 async with results_lock:
                     done_count += 1
                     raw_results.append({
                         "detail": detail,
                         "main_image_urls": main_imgs,
                         "main_image_paths": main_paths,
-                        "oss_image_b64": oss_b64,
                         "list_url": url,
                     })
                 queue.task_done()
@@ -451,7 +441,6 @@ async def rpc_3e3e_selection(params: dict) -> dict:
             "gender": gender,
             "main_images": ";".join(r.get("main_image_paths", [])),
             "image_urls": r.get("main_image_urls", []),
-            "oss_image_b64": r.get("oss_image_b64", ""),
         })
 
     logger.info(f"[3e3e-selection] 完成: {len(products)}/{len(raw_results)} 件（过滤 {len(raw_results)-len(products)} 件）")
