@@ -24,7 +24,7 @@ from jvlang.utils.logger import setup_logger
 
 logger = setup_logger("txt33")
 
-START_URL = f"https://www.3e3e.cn/newstyle/page1.html?sort=defaultSort&fromTime={datetime.now().strftime('%Y%m%d')}&cid=73"
+START_URL = "https://www.3e3e.cn/newstyle/page1.html?sort=shelvesTime&cid=73"
 OUTPUT_FILE = os.path.join(os.path.dirname(__file__), "txt33_products.json")
 HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
@@ -449,14 +449,12 @@ async def main(headless: bool = False, limit: int = 0, parallel: int = 4):
             sku_imgs = detail.get("sku_images", [])
             sku_dir = os.path.join(product_dir, "sku")
             sku_paths = download_images_http(sku_imgs, sku_dir) if sku_imgs else []
-            # 视频下载到 videos/ 统一目录
+            # 视频下载到 product_dir/video/
             video_url = detail.get("video_url", "")
-            video_dir = os.path.join(base_dir, "videos")
+            video_dir = os.path.join(product_dir, "video")
             video_path = ""
             if video_url:
-                # 用商品标题命名视频文件
-                safe_vname = safe_name[:30]
-                video_path = download_video_http(video_url, video_dir, f"{safe_vname}.mp4")
+                video_path = download_video_http(video_url, video_dir, f"video.mp4")
 
             return {
                 "index": idx,
