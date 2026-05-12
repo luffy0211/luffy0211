@@ -1348,8 +1348,7 @@ def _version_newer(server: str, local: str) -> bool:
 
 
 UPDATER_BATCH_TEMPLATE = """@echo off
-rem v1.1.0 目录替换版 updater：支持 onedir 和 onefile 两种产物
-rem 参数：%1=旧产物路径(exe 或 目录)  %2=新产物路径  %3=额外启动参数
+rem updater: %1=old path (exe or dir)  %2=new path  %3=extra args
 set "OLD=%~1"
 set "NEW=%~2"
 set "EXTRA=%~3"
@@ -1359,7 +1358,6 @@ timeout /t 2 /nobreak >nul
 :retry
 if not exist "%NEW%" exit /b 0
 
-rem 如果旧产物是目录 —— 删目录
 if exist "%OLD%\\*" (
     rd /s /q "%OLD%" 2>nul
 ) else (
@@ -1376,7 +1374,6 @@ if not exist "%OLD%" (
     goto retry
 )
 
-rem 定位新 exe：onedir 下是 %OLD%\\jvlang-agent.exe，onefile 下 %OLD% 本身就是 exe
 set "NEW_EXE=%OLD%"
 if exist "%OLD%\\jvlang-agent.exe" set "NEW_EXE=%OLD%\\jvlang-agent.exe"
 
