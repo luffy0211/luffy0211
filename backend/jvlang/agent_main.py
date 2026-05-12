@@ -263,10 +263,13 @@ async def rpc_3e3e_selection(params: dict) -> dict:
     max_items = params.get("max_items", 10)
     logger.info(f"[3e3e-selection] 开始采集（上限 {max_items} 件）...")
 
-    # ── 第一步：HTTP 遍历列表（同事 fetch_all_links）──
+    # ── 第一步：HTTP 遍历列表（同事 fetch_all_links，放线程池避免阻塞事件循环）──
     cookies = load_cookies(E3E3_STATE_FILE)
     session = get_session(cookies)
-    links = fetch_all_links(session, START_URL, max_links=max_items)
+    loop = asyncio.get_event_loop()
+    links = await loop.run_in_executor(
+        None, lambda: fetch_all_links(session, START_URL, max_links=max_items)
+    )
     if not links:
         return {"ok": False, "error": "列表为空"}
 
