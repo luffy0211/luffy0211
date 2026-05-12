@@ -413,7 +413,7 @@ async def rpc_upload_batch(params: dict) -> dict:
             "state_file": DOUDIAN_STATE_FILE,
             "goods_url": DOUDIAN_GOODS_URL,
             "micro_app": None,
-            "module": "uploader.doudian_uploader",
+            "module": "txt33update",
         },
         "qianniu": {
             "state_file": QIANNIU_STATE_FILE,
