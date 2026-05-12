@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import {
   Sparkles, CheckCircle2, ShoppingCart, BarChart3,
   Loader2, AlertCircle, ChevronRight, Play, Send, ArrowRight,
-  Eye, Store, Package, TrendingUp, AlertTriangle,
+  Eye, Store, Package, TrendingUp, AlertTriangle, X,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -381,18 +381,14 @@ function StepUpload({ onDone }: { onDone: () => void }) {
     setSelectedIds(ids);
 
     if (ids.length > 0) {
-      getProducts({ page_size: 100 })
+      getProducts({ page_size: ids.length > 100 ? ids.length : 100 })
         .then(r => {
           setProducts(r.data.items.filter(p => ids.includes(p.id)));
         })
+        .catch(() => {})
         .finally(() => setLoading(false));
     } else {
-      getProducts({ page_size: 50, status: "crawled" })
-        .then(r => {
-          setProducts(r.data.items || []);
-          setSelectedIds(r.data.items?.map((p: Product) => p.id) || []);
-        })
-        .finally(() => setLoading(false));
+      setLoading(false);
     }
 
     getShopAccounts("doudian")
@@ -439,6 +435,15 @@ function StepUpload({ onDone }: { onDone: () => void }) {
     setSelectedShops(prev => { const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n; });
   };
 
+  const removeProduct = (id: number) => {
+    setProducts(prev => prev.filter(p => p.id !== id));
+    setSelectedIds(prev => {
+      const next = prev.filter(pid => pid !== id);
+      sessionStorage.setItem("workflow_selected", JSON.stringify(next));
+      return next;
+    });
+  };
+
   const statusBadge = (s: string) => {
     const map: Record<string, { label: string; cls: string }> = {
       pending: { label: "等待中", cls: "bg-amber-100 text-amber-700" },
@@ -480,6 +485,13 @@ function StepUpload({ onDone }: { onDone: () => void }) {
       {loading ? (
         <div className="dd-panel p-8 text-center text-sm text-neutral-400">
           <Loader2 className="w-5 h-5 animate-spin mx-auto mb-2" />加载商品...
+        </div>
+      ) : products.length === 0 ? (
+        <div className="dd-panel p-10 text-center space-y-3">
+          <Package className="w-10 h-10 text-neutral-300 mx-auto" />
+          <p className="text-sm text-neutral-500">还没有选择商品</p>
+          <p className="text-xs text-neutral-400">请先在「审核」步骤勾选要上架的商品，确认后再进入此步骤</p>
+          <p className="text-xs text-neutral-400">点击上方「审核」标签返回</p>
         </div>
       ) : (
         <>
@@ -523,17 +535,24 @@ function StepUpload({ onDone }: { onDone: () => void }) {
             </h3>
             <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2">
               {products.map(p => (
-                <div key={p.id} className="flex items-center gap-2 p-2 rounded-lg bg-neutral-50 text-xs">
+                <div key={p.id} className="flex items-center gap-2 p-2 rounded-lg bg-neutral-50 text-xs group relative">
                   <div className="w-8 h-8 rounded bg-neutral-200 shrink-0 overflow-hidden">
                     {(p.oss_image_urls || p.main_images) ? (
                       <img src={(p.oss_image_urls || p.main_images).split(";")[0]} alt="" className="w-full h-full object-cover"
                         onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }} />
                     ) : null}
                   </div>
-                  <div className="min-w-0 flex-1">
+                  <div className="min-w-0 flex-1 pr-5">
                     <p className="truncate font-medium text-neutral-700">{p.title || "未命名"}</p>
                     <p className="text-[10px] text-neutral-400">{p.price ? `¥${p.price}` : ""} {p.source}</p>
                   </div>
+                  <button
+                    onClick={() => removeProduct(p.id)}
+                    className="absolute top-1 right-1 w-4 h-4 rounded-full bg-white/80 hover:bg-red-50 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
+                    title="移出上架列表"
+                  >
+                    <X className="w-3 h-3 text-neutral-400 hover:text-red-500" />
+                  </button>
                 </div>
               ))}
             </div>

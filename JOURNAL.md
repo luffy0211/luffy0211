@@ -4,6 +4,108 @@
 > 最新在顶部。用于下次启动时快速知道"上次做到哪"。
 
 
+## 2026-05-12 23:20
+
+**最后一条 commit**: ffd79e6 feat(agent): v1.1.1 抖店路由到 txt33update (51 seconds ago)
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M frontend/src/app/jvlang/workflow/page.tsx
+```
+
+---
+
+## 2026-05-12 22:43
+
+**最后一条 commit**: a3e5fec test(oss_upload): patch _get_credentials instead of 已删除的 OSS_KEY 常量 (12 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/services/task_executor.py
+  - backend/jvlang/services/uploader_service.py
+  - frontend/src/app/jvlang/workflow/page.tsx
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/jvlang/services/task_executor.py
+   M backend/jvlang/services/uploader_service.py
+   M frontend/src/app/jvlang/workflow/page.tsx
+```
+
+---
+
+## 2026-05-12 22:40
+
+**最后一条 commit**: a3e5fec test(oss_upload): patch _get_credentials instead of 已删除的 OSS_KEY 常量 (9 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/services/task_executor.py
+  - backend/jvlang/services/uploader_service.py
+  - frontend/src/app/jvlang/workflow/page.tsx
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/jvlang/services/task_executor.py
+   M backend/jvlang/services/uploader_service.py
+   M frontend/src/app/jvlang/workflow/page.tsx
+```
+
+---
+
+## 2026-05-12 22:37
+
+**最后一条 commit**: a3e5fec test(oss_upload): patch _get_credentials instead of 已删除的 OSS_KEY 常量 (5 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/tests/test_oss_upload.py
+  - frontend/src/app/jvlang/workflow/page.tsx
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M frontend/src/app/jvlang/workflow/page.tsx
+```
+
+---
+
+## 2026-05-12 22:23
+
+**最后一条 commit**: bc7a647 docs(skill): ecom-deploy 3b/3c 对齐 v1.1.0 打包流程 (45 minutes ago)
+
+**未提交改动**:
+```
+   M JOURNAL.md
+```
+
+---
+
+## 2026-05-12 21:49
+
+**最后一条 commit**: bc7a647 docs(skill): ecom-deploy 3b/3c 对齐 v1.1.0 打包流程 (11 minutes ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+```
+
+---
+
+## 2026-05-12 21:39
+
+**最后一条 commit**: bc7a647 docs(skill): ecom-deploy 3b/3c 对齐 v1.1.0 打包流程 (61 seconds ago)
+
+**本次会话改动的文件**:
+  - skills/ecom-deploy/SKILL.md
+
+---
+
 ## 2026-05-12 21:24
 
 **最后一条 commit**: bb74e73 test: 业务服务测试覆盖 + JOURNAL 会话快照 (13 minutes ago)
@@ -2896,105 +2998,3 @@
    M JOURNAL.md
    D docs/ai-xuanping.md
   ?? "docs/\347\253\245\350\243\205\350\277\220\350\220\245SOP.md"
-```
-
----
-
-## 2026-05-10 19:43
-
-**最后一条 commit**: a82bc6e chore: bump version to 1.0.27 (fix infinite update loop - version.py was stale) (42 minutes ago)
-
-**本次会话改动的文件**:
-  - docs/童装运营SOP.md
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   D docs/ai-xuanping.md
-  ?? "docs/\347\253\245\350\243\205\350\277\220\350\220\245SOP.md"
-```
-
----
-
-## 2026-05-10 19:41
-
-**最后一条 commit**: a82bc6e chore: bump version to 1.0.27 (fix infinite update loop - version.py was stale) (40 minutes ago)
-
-**本次会话改动的文件**:
-  - docs/童装运营SOP.md
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   D docs/ai-xuanping.md
-  ?? "docs/\347\253\245\350\243\205\350\277\220\350\220\245SOP.md"
-```
-
----
-
-## 2026-05-10 19:34
-
-**最后一条 commit**: a82bc6e chore: bump version to 1.0.27 (fix infinite update loop - version.py was stale) (33 minutes ago)
-
-**本次会话改动的文件**:
-  - docs/童装运营SOP.md
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   D docs/ai-xuanping.md
-  ?? "docs/\347\253\245\350\243\205\350\277\220\350\220\245SOP.md"
-```
-
----
-
-## 2026-05-10 19:33
-
-**最后一条 commit**: a82bc6e chore: bump version to 1.0.27 (fix infinite update loop - version.py was stale) (32 minutes ago)
-
-**本次会话改动的文件**:
-  - docs/童装运营SOP.md
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   D docs/ai-xuanping.md
-  ?? "docs/\347\253\245\350\243\205\350\277\220\350\220\245SOP.md"
-```
-
----
-
-## 2026-05-10 19:29
-
-**最后一条 commit**: a82bc6e chore: bump version to 1.0.27 (fix infinite update loop - version.py was stale) (28 minutes ago)
-
-**未提交改动**:
-```
-   M JOURNAL.md
-  ?? "docs/\347\253\245\350\243\205\351\207\207\351\233\206\347\255\226\347\225\245\350\260\203\347\240\224.md"
-```
-
----
-
-## 2026-05-10 19:04
-
-**最后一条 commit**: a82bc6e chore: bump version to 1.0.27 (fix infinite update loop - version.py was stale) (3 minutes ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/version.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-  ?? "docs/\347\253\245\350\243\205\351\207\207\351\233\206\347\255\226\347\225\245\350\260\203\347\240\224.md"
-```
-
----
-
-## 2026-05-10 19:03
-
