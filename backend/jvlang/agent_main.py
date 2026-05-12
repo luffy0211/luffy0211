@@ -1505,7 +1505,7 @@ async def perform_self_update(download_url: str):
                 os.rename(promoted, new_dir)
 
     updater_path = os.path.join(os.path.dirname(exe_path), "updater.bat")
-    with open(updater_path, "w", encoding="ascii") as f:
+    with open(updater_path, "w", encoding="utf-8-sig") as f:
         f.write(UPDATER_BATCH_TEMPLATE)
 
     args_str = " ".join(f'"{a}"' for a in sys.argv[1:] if a != "--force-update")
