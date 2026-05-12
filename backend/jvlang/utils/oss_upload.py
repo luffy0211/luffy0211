@@ -1,23 +1,31 @@
 """OSS 图片上传 — 仅上传第一张主图到 OSS CDN，7天自动清理。"""
+import logging
 import os
 import oss2
 from datetime import datetime, timedelta
 
-OSS_KEY = os.getenv("OSS_ACCESS_KEY_ID", "")
-OSS_SECRET = os.getenv("OSS_ACCESS_KEY_SECRET", "")
-OSS_BUCKET_NAME = os.getenv("OSS_BUCKET", "jvlangai-images")
+logger = logging.getLogger("oss_upload")
+
+OSS_BUCKET_NAME = os.getenv("OSS_BUCKET", "jvlangai-downloads")
 OSS_ENDPOINT = os.getenv("OSS_ENDPOINT", "https://oss-cn-hangzhou.aliyuncs.com")
 OSS_PREFIX = "products"
 
 
+def _get_credentials():
+    return os.getenv("OSS_ACCESS_KEY_ID", ""), os.getenv("OSS_ACCESS_KEY_SECRET", "")
+
+
 def _bucket():
-    auth = oss2.Auth(OSS_KEY, OSS_SECRET)
+    key, secret = _get_credentials()
+    auth = oss2.Auth(key, secret)
     return oss2.Bucket(auth, OSS_ENDPOINT, OSS_BUCKET_NAME)
 
 
 def upload_first_image(local_path: str, product_id: int) -> str | None:
     """上传第一张主图到 OSS，覆盖同名文件。返回公网 URL。"""
-    if not OSS_KEY or not OSS_SECRET:
+    key, secret = _get_credentials()
+    if not key or not secret:
+        logger.warning("OSS credentials not configured, skipping upload")
         return None
     if not local_path or not os.path.isfile(local_path):
         return None
@@ -25,14 +33,18 @@ def upload_first_image(local_path: str, product_id: int) -> str | None:
         ext = os.path.splitext(local_path)[1] or ".jpg"
         oss_key = f"{OSS_PREFIX}/{product_id}/main{ext}"
         _bucket().put_object_from_file(oss_key, local_path)
-        return f"https://{OSS_BUCKET_NAME}.oss-cn-hangzhou.aliyuncs.com/{oss_key}"
-    except Exception:
+        url = f"https://{OSS_BUCKET_NAME}.oss-cn-hangzhou.aliyuncs.com/{oss_key}"
+        logger.info(f"OSS upload ok: product={product_id}")
+        return url
+    except Exception as e:
+        logger.error(f"OSS upload failed: product={product_id}, {e}")
         return None
 
 
 def cleanup_old_images(before_days: int = 7) -> int:
     """清理 OSS 中超过 N 天的商品图片目录。返回删除的目录数。"""
-    if not OSS_KEY or not OSS_SECRET:
+    key, secret = _get_credentials()
+    if not key or not secret:
         return 0
     cutoff = datetime.now() - timedelta(days=before_days)
     deleted = 0
