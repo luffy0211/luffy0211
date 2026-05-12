@@ -254,8 +254,9 @@ function ProductDetailModal({ product, onClose }: { product: Product; onClose: (
               onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }}
             />
           ) : (
-            <div className="w-full h-full flex items-center justify-center">
-              <Package className="w-12 h-12 text-neutral-300" />
+            <div className="w-full h-full flex flex-col items-center justify-center gap-1 bg-neutral-100">
+              <Package className="w-10 h-10 text-neutral-300" />
+              <span className="text-[10px] text-neutral-400">暂无图片</span>
             </div>
           )}
           <button
@@ -407,8 +408,9 @@ function StepReview({ onDone }: { onDone: () => void }) {
                         onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }}
                       />
                     ) : (
-                      <div className="w-full h-full flex items-center justify-center">
+                      <div className="w-full h-full flex flex-col items-center justify-center gap-1">
                         <Package className="w-8 h-8 text-neutral-300" />
+                        <span className="text-[10px] text-neutral-400">暂无图片</span>
                       </div>
                     )}
                     <div className={`absolute top-2 right-2 w-5 h-5 rounded-full border-2 flex items-center justify-center transition-all ${
@@ -625,11 +627,13 @@ function StepUpload({ onDone }: { onDone: () => void }) {
             <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2">
               {products.map(p => (
                 <div key={p.id} className="flex items-center gap-2 p-2 rounded-lg bg-neutral-50 text-xs group relative">
-                  <div className="w-8 h-8 rounded bg-neutral-200 shrink-0 overflow-hidden">
+                  <div className="w-8 h-8 rounded bg-neutral-200 shrink-0 overflow-hidden flex items-center justify-center">
                     {(p.oss_image_urls || p.main_images) ? (
                       <img src={(p.oss_image_urls || p.main_images).split(";")[0]} alt="" className="w-full h-full object-cover"
                         onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }} />
-                    ) : null}
+                    ) : (
+                      <Package className="w-4 h-4 text-neutral-400" />
+                    )}
                   </div>
                   <div className="min-w-0 flex-1 pr-5">
                     <p className="truncate font-medium text-neutral-700">{p.title || "未命名"}</p>
