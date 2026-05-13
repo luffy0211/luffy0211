@@ -18,6 +18,7 @@ from jvlang.config import (
     IMAGE_ROOT, TMALL_SELECTORS, PARAM_FIELDS,
     DOWNLOAD_HEADERS, MAX_CONCURRENT_DOWNLOADS,
 )
+from jvlang.crawler.tmall_crawler import extract_params
 
 import logging
 logger = logging.getLogger("crawler_service")
@@ -81,39 +82,7 @@ async def crawl_tmall_url(url: str, source: str = "tmall") -> dict:
                     price = (await price_el.inner_text()).strip()
                     break
 
-            params = {}
-            param_els = await page.query_selector_all(TMALL_SELECTORS["param_general"])
-            for el in param_els:
-                try:
-                    t = await el.query_selector(TMALL_SELECTORS["param_general_title"])
-                    v = await el.query_selector(TMALL_SELECTORS["param_general_value"])
-                    if t and v:
-                        tk = (await t.inner_text()).strip()
-                        vv = (await v.inner_text()).strip()
-                        for field in PARAM_FIELDS:
-                            if field in tk:
-                                params[field] = vv
-                                break
-                except Exception:
-                    continue
-
-            emphasis_els = await page.query_selector_all(TMALL_SELECTORS["param_emphasis"])
-            for el in emphasis_els:
-                try:
-                    t = await el.query_selector(TMALL_SELECTORS["param_emphasis_title"])
-                    v = await el.query_selector(TMALL_SELECTORS["param_emphasis_value"])
-                    if not t or not v:
-                        t = await el.query_selector(TMALL_SELECTORS["param_emphasis_value"])
-                        v = await el.query_selector(TMALL_SELECTORS["param_emphasis_title"])
-                    if t and v:
-                        tk = (await t.inner_text()).strip()
-                        vv = (await v.inner_text()).strip()
-                        for field in PARAM_FIELDS:
-                            if field in tk:
-                                params[field] = vv
-                                break
-                except Exception:
-                    continue
+            params = await extract_params(page, TMALL_SELECTORS, PARAM_FIELDS)
 
             image_paths = await download_images_batch(
                 page, title, IMAGE_ROOT, TMALL_SELECTORS,
