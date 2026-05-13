@@ -30,17 +30,18 @@ if sys.platform.startswith("win"):
     asyncio.set_event_loop_policy(asyncio.WindowsProactorEventLoopPolicy())
 
 def _read_version_at_startup() -> str:
-    """运行时从 VERSION 文件读取版本号。EXE：只从 _MEIPASS 读（打包时嵌入）；dev：从脚本目录向上找。"""
+    """运行时从 VERSION 文件读取版本号。
+
+    EXE（frozen）：只从 _MEIPASS 读（PyInstaller 打包时嵌入的根 VERSION）。
+    dev 模式：从仓库根目录读（agent_main.py 向上 2 级 = 项目根）。
+    """
     candidates = []
     if getattr(sys, "frozen", False):
         mei = getattr(sys, "_MEIPASS", None)
         if mei:
             candidates.append(os.path.join(mei, "VERSION"))
-        # 不读 exe 同级目录的 VERSION——那是服务端部署用的，不是 exe 自身版本
     else:
         here = os.path.dirname(os.path.abspath(__file__))
-        candidates.append(os.path.join(here, "VERSION"))
-        candidates.append(os.path.join(os.path.dirname(here), "VERSION"))
         candidates.append(os.path.join(os.path.dirname(os.path.dirname(here)), "VERSION"))
     for p in candidates:
         try:
@@ -249,7 +250,7 @@ async def rpc_3e3e_selection(params: dict) -> dict:
     """3e3e 选品 — 调用 txt33.py 同事代码"""
     import re, time as _time
     from datetime import datetime
-    from jvlang.txt33 import (
+    from jvlang.agent_scripts.txt33 import (
         load_cookies, get_session, fetch_all_links, fetch_detail_playwright,
         download_images_http, download_video_http, START_URL,
     )
@@ -261,7 +262,7 @@ async def rpc_3e3e_selection(params: dict) -> dict:
     if not os.path.exists(E3E3_STATE_FILE):
         return {"ok": False, "error": "3e3e 未登录，请先在账号管理中登录"}
 
-    max_items = params.get("max_items", 10)
+    max_items = params.get("max_items", 200)
     logger.info(f"[3e3e-selection] 开始采集（上限 {max_items} 件）...")
 
     # ── 第一步：HTTP 遍历列表（同事 fetch_all_links，放线程池避免阻塞事件循环）──
@@ -280,7 +281,7 @@ async def rpc_3e3e_selection(params: dict) -> dict:
     base_dir = os.path.join(IMAGE_ROOT, f"3e3e_{datetime.now().strftime('%Y%m%d')}")
     os.makedirs(base_dir, exist_ok=True)
 
-    WORKERS = 10
+    WORKERS = 4
     queue = asyncio.Queue()
     for idx, item in enumerate(links):
         await queue.put((idx, item))
@@ -406,7 +407,7 @@ async def rpc_3e3e_selection(params: dict) -> dict:
     products = []
     for r in raw_results:
         detail = r["detail"]
-        attrs_list = detail.get("attrs", [])
+        attrs_list = detail.get("attributes", [])
 
         gender = _attr_val(attrs_list, "性别")
         if "男" in gender:
@@ -446,6 +447,39 @@ async def rpc_3e3e_selection(params: dict) -> dict:
         })
 
     logger.info(f"[3e3e-selection] 完成: {len(products)}/{len(raw_results)} 件（过滤 {len(raw_results)-len(products)} 件）")
+
+    # 写本地 DB
+    user_id = params.get("user_id")
+    if user_id and products:
+        try:
+            from jvlang.database import async_session
+            from jvlang.models import Product as ProductModel
+            async with async_session() as db:
+                for p in products:
+                    db.add(ProductModel(
+                        user_id=user_id,
+                        title=p.get("title", ""),
+                        price=p.get("price", ""),
+                        url=p.get("url", ""),
+                        style=p.get("style", ""),
+                        color=p.get("color", ""),
+                        season=p.get("season", ""),
+                        material=p.get("material", ""),
+                        fabric=p.get("fabric", ""),
+                        safety_level=p.get("safety_level", ""),
+                        height=p.get("height", ""),
+                        gender=p.get("gender", ""),
+                        main_images=p.get("main_images", ""),
+                        sku_images=p.get("sku_images", ""),
+                        source="3e3e",
+                        status="crawled",
+                        crawled_at=datetime.now(),
+                    ))
+                await db.commit()
+            logger.info(f"[3e3e-selection] 已写入本地 DB: {len(products)} 件")
+        except Exception as e:
+            logger.warning(f"[3e3e-selection] 写本地 DB 失败（不影响采集）: {e}")
+
     return {"ok": True, "products": products, "image_dir": base_dir, "total": len(products)}
 
 
@@ -486,7 +520,7 @@ async def rpc_upload_batch(params: dict) -> dict:
             "state_file": DOUDIAN_STATE_FILE,
             "goods_url": DOUDIAN_GOODS_URL,
             "micro_app": None,
-            "module": "txt33update",
+            "module": "jvlang.agent_scripts.txt33update",
         },
         "qianniu": {
             "state_file": QIANNIU_STATE_FILE,
@@ -512,6 +546,8 @@ async def rpc_upload_batch(params: dict) -> dict:
 
     mod = importlib.import_module(config["module"])
     process_func = mod.process_single_item
+    check_and_relogin = getattr(mod, "check_and_relogin", None)
+    is_page_closed = getattr(mod, "is_page_closed", None)
     goods_url = config["goods_url"]
     micro_app = config.get("micro_app")
 
@@ -521,32 +557,75 @@ async def rpc_upload_batch(params: dict) -> dict:
         context = await create_context(browser, state_file=state_file, no_viewport=True)
 
         for idx, item_dict in enumerate(items, 1):
-            page = await context.new_page()
-            try:
-                await page.goto(goods_url, wait_until="domcontentloaded")
-                await asyncio.sleep(3)
-                await handle_popups(page)
+            max_retries = 2
 
-                if micro_app:
+            for retry in range(max_retries + 1):
+                page = await context.new_page()
+                try:
+                    await page.goto(goods_url, wait_until="domcontentloaded")
+                    await asyncio.sleep(3)
+
+                    if check_and_relogin:
+                        login_ok = await check_and_relogin(page, context)
+                        if not login_ok:
+                            logger.error(f"[RPC] upload [{idx}] 登录失败，终止上架")
+                            results.append({"ok": False, "error": "登录已过期，重新登录失败"})
+                            break
+
+                    await handle_popups(page)
+
+                    if micro_app:
+                        try:
+                            await page.wait_for_selector(micro_app, timeout=20000)
+                        except Exception:
+                            pass
+
+                    ret = await process_func(page, item_dict, idx)
+                    if ret is None:
+                        if retry < max_retries:
+                            logger.warning(f"[RPC] upload [{idx}] 返回 None，第 {retry+1} 次重试...")
+                            await page.close()
+                            await browser.close()
+                            browser = await launch_browser(p, channel=BROWSER_CHANNEL)
+                            context = await create_context(browser, state_file=state_file, no_viewport=True)
+                            continue
+                        results.append({"ok": False, "error": "process_single_item 返回 None"})
+                    elif ret is False:
+                        results.append({"ok": False, "error": "process_single_item 返回失败"})
+                    else:
+                        results.append({"ok": True})
+                        logger.info(f"[RPC] upload [{idx}/{len(items)}] {item_dict.get('title', '?')} → 成功")
+                    break
+                except Exception as e:
+                    logger.error(f"[RPC] upload [{idx}/{len(items)}] 失败: {e}")
+                    if is_page_closed:
+                        try:
+                            if await is_page_closed(page):
+                                logger.info(f"[RPC] upload [{idx}] 浏览器已被关闭，停止执行")
+                                results.append({"ok": False, "error": "浏览器被关闭"})
+                                break
+                        except Exception:
+                            pass
+                    if retry < max_retries:
+                        logger.warning(f"[RPC] upload [{idx}] 异常，第 {retry+1} 次重试...")
+                        try:
+                            await page.close()
+                        except Exception:
+                            pass
+                        try:
+                            await browser.close()
+                        except Exception:
+                            pass
+                        browser = await launch_browser(p, channel=BROWSER_CHANNEL)
+                        context = await create_context(browser, state_file=state_file, no_viewport=True)
+                        continue
+                    results.append({"ok": False, "error": str(e)[:300]})
+                    break
+                finally:
                     try:
-                        await page.wait_for_selector(micro_app, timeout=20000)
+                        await page.close()
                     except Exception:
                         pass
-
-                ret = await process_func(page, item_dict, idx)
-                if ret is False or ret is None:
-                    results.append({"ok": False, "error": "process_single_item 返回失败"})
-                else:
-                    results.append({"ok": True})
-                logger.info(f"[RPC] upload [{idx}/{len(items)}] {item_dict.get('title', '?')} → 成功")
-            except Exception as e:
-                logger.error(f"[RPC] upload [{idx}/{len(items)}] 失败: {e}")
-                results.append({"ok": False, "error": str(e)[:300]})
-            finally:
-                try:
-                    await page.close()
-                except Exception:
-                    pass
 
             if idx < len(items):
                 await asyncio.sleep(2)
@@ -771,7 +850,7 @@ async def rpc_publish_note(params: dict) -> dict:
 async def rpc_tracking_export(params: dict) -> dict:
     """导出抖店物流单号（基于 txt1.py 逻辑），结果写入桌面历史文件"""
     from playwright.async_api import async_playwright, TimeoutError as PlaywrightTimeoutError
-    from utils.browser import launch_browser, create_context
+    from utils.browser import launch_browser
     from config import get_state_file, BROWSER_CHANNEL
     from datetime import datetime as _dt
 
@@ -894,43 +973,44 @@ async def rpc_tracking_export(params: dict) -> dict:
         async with async_playwright() as p:
             logger.info("[tracking] 正在启动浏览器...")
             browser = await launch_browser(p, channel=BROWSER_CHANNEL)
-            logger.info("[tracking] 正在创建上下文...")
-            context = await create_context(
-                browser, state_file=state_file, no_viewport=True
+            logger.info("[tracking] 正在创建隔离上下文...")
+            context = await browser.new_isolated_context(
+                storage_state=state_file, no_viewport=True
             )
-            logger.info("[tracking] 正在打开抖店首页...")
-            page = await context.new_page()
-            await page.goto(HOMEPAGE_URL, wait_until="domcontentloaded")
-            await asyncio.sleep(3)
+            try:
+                logger.info("[tracking] 正在打开抖店首页...")
+                page = await context.new_page()
+                await page.goto(HOMEPAGE_URL, wait_until="domcontentloaded")
+                await asyncio.sleep(3)
 
-            order_link = page.locator('xpath=(//a[text()="订单管理"])[1]')
-            await order_link.wait_for(state="visible", timeout=15000)
-            await order_link.click()
-            await asyncio.sleep(3)
+                order_link = page.locator('xpath=(//a[text()="订单管理"])[1]')
+                await order_link.wait_for(state="visible", timeout=15000)
+                await order_link.click()
+                await asyncio.sleep(3)
 
-            filter_btn = page.locator('xpath=//span[text()="24h需发货及揽收"]')
-            await filter_btn.wait_for(state="visible", timeout=15000)
-            await filter_btn.click()
-            await asyncio.sleep(3)
+                filter_btn = page.locator('xpath=//span[text()="24h需发货及揽收"]')
+                await filter_btn.wait_for(state="visible", timeout=15000)
+                await filter_btn.click()
+                await asyncio.sleep(3)
 
-            page_num = 1
-            while True:
-                logger.info(f"[tracking] 第 {page_num} 页")
-                cnt = await process_page(page, seen, new_numbers)
-                total_new += cnt
-                logger.info(f"[tracking] 第 {page_num} 页新增 {cnt} 条")
+                page_num = 1
+                while True:
+                    logger.info(f"[tracking] 第 {page_num} 页")
+                    cnt = await process_page(page, seen, new_numbers)
+                    total_new += cnt
+                    logger.info(f"[tracking] 第 {page_num} 页新增 {cnt} 条")
 
-                next_btn = page.locator(
-                    'xpath=//li[@title="下一页" and not(contains(@class,"disabled"))]/button'
-                )
-                if await next_btn.count() > 0 and await next_btn.first.is_visible(timeout=3000):
-                    await next_btn.first.click()
-                    await asyncio.sleep(3)
-                    page_num += 1
-                else:
-                    break
-
-            await browser.close()
+                    next_btn = page.locator(
+                        'xpath=//li[@title="下一页" and not(contains(@class,"disabled"))]/button'
+                    )
+                    if await next_btn.count() > 0 and await next_btn.first.is_visible(timeout=3000):
+                        await next_btn.first.click()
+                        await asyncio.sleep(3)
+                        page_num += 1
+                    else:
+                        break
+            finally:
+                await context.close()
     except Exception as e:
         logger.exception(f"[tracking] 执行失败: {e}")
         return {"ok": False, "error": str(e)[:500], "tracking_numbers": new_numbers}
@@ -949,8 +1029,8 @@ async def rpc_tracking_export(params: dict) -> dict:
 
 async def rpc_after_sale_query(params: dict) -> dict:
     """抖店售后工作台 — 查询待商家收货的已发货订单，匹配关键字"""
-    from playwright.async_api import async_playwright, TimeoutError as PlaywrightTimeoutError
-    from utils.browser import launch_browser, create_context
+    from playwright.async_api import TimeoutError as PlaywrightTimeoutError
+    from utils.browser import launch_browser
     from config import get_state_file, BROWSER_CHANNEL
 
     HOMEPAGE_URL = "https://fxg.jinritemai.com/ffa/mshop/homepage/index"
@@ -961,11 +1041,12 @@ async def rpc_after_sale_query(params: dict) -> dict:
     matched: list[dict] = []
 
     try:
-        async with async_playwright() as p:
-            browser = await launch_browser(p, channel=BROWSER_CHANNEL)
-            context = await create_context(browser, state_file=state_file, no_viewport=True)
+        browser = await launch_browser(None, channel=BROWSER_CHANNEL)
+        context = await browser.new_isolated_context(
+            storage_state=state_file, no_viewport=True
+        )
+        try:
             page = await context.new_page()
-            # 不调用 bring_to_front()，避免和系统置前逻辑冲突导致任务栏闪烁
 
             logger.info("[after-sale] 打开首页...")
             await page.goto(HOMEPAGE_URL, wait_until="domcontentloaded")
@@ -1213,7 +1294,8 @@ async def rpc_after_sale_query(params: dict) -> dict:
                     logger.info("[after-sale] 无下一页，处理完成")
                     break
 
-            await browser.close()
+        finally:
+            await context.close()
     except Exception as e:
         logger.exception(f"[after-sale] 执行失败: {e}")
         return {"ok": False, "error": str(e)[:500], "matched": matched}
@@ -1491,44 +1573,15 @@ async def check_for_update(force: bool = False):
 
 
 async def perform_self_update(download_url: str):
-    """下载新版本，写 updater.bat，启动替换脚本后退出。
-
-    支持两种下载产物：
-    - .zip：onedir 打包产物（v1.1.0+），解压后整目录替换
-    - .exe 或其他：onefile 产物（兼容 v1.0.x），直接替换文件
-    """
+    """下载新版本 exe，写 updater.bat，启动替换脚本后退出。"""
     import aiohttp
-    import zipfile
 
     exe_path = sys.executable
-    exe_dir = os.path.dirname(exe_path)
-
-    is_zip = download_url.lower().split("?")[0].endswith(".zip")
-
-    if is_zip:
-        # onedir 目录升级：exe 所在目录整体替换
-        new_dir = exe_dir + ".new"
-        zip_path = exe_dir + ".new.zip"
-        old_target = exe_dir
-        new_target = new_dir
-        # 清理历史残留
-        for p in (zip_path, new_dir):
-            try:
-                if os.path.isdir(p):
-                    import shutil
-                    shutil.rmtree(p, ignore_errors=True)
-                elif os.path.isfile(p):
-                    os.remove(p)
-            except Exception:
-                pass
-    else:
-        new_path = exe_path + ".new"
-        zip_path = None
-        old_target = exe_path
-        new_target = new_path
+    new_path = exe_path + ".new"
+    old_target = exe_path
+    new_target = new_path
 
     # 下载（最多重试 3 次）
-    download_target = zip_path if is_zip else new_target
     last_error = None
     for attempt in range(3):
         try:
@@ -1539,7 +1592,7 @@ async def perform_self_update(download_url: str):
                         raise RuntimeError(f"HTTP {resp.status}")
                     total = int(resp.headers.get("content-length", 0))
                     downloaded = 0
-                    with open(download_target, "wb") as f:
+                    with open(new_path, "wb") as f:
                         async for chunk in resp.content.iter_chunked(1024 * 1024):
                             f.write(chunk)
                             downloaded += len(chunk)
@@ -1555,25 +1608,6 @@ async def perform_self_update(download_url: str):
                 await asyncio.sleep(2)
             else:
                 raise RuntimeError(f"下载失败(已重试3次): {last_error}")
-
-    if is_zip:
-        # 解压到 new_dir
-        try:
-            with zipfile.ZipFile(zip_path, "r") as zf:
-                zf.extractall(new_dir)
-            os.remove(zip_path)
-        except Exception as e:
-            raise RuntimeError(f"解压新版本失败: {e}")
-        # 如果 zip 根目录是 jvlang-agent/，提升一层
-        entries = os.listdir(new_dir)
-        if len(entries) == 1:
-            inner = os.path.join(new_dir, entries[0])
-            if os.path.isdir(inner) and os.path.isfile(os.path.join(inner, "jvlang-agent.exe")):
-                import shutil
-                promoted = new_dir + ".promoted"
-                shutil.move(inner, promoted)
-                shutil.rmtree(new_dir, ignore_errors=True)
-                os.rename(promoted, new_dir)
 
     logger.info(f"[update] exe_path={exe_path}")
     logger.info(f"[update] old_target={old_target}  new_target={new_target}")
@@ -1657,6 +1691,19 @@ if __name__ == "__main__":
                 print(f"已清除: {f}")
         else:
             print("本地无 token 或缓存文件，无需重置")
+        sys.exit(0)
+
+    if "--check" in sys.argv:
+        print(f"jvlang-agent v{VERSION}")
+        print("check: imports...", end=" ")
+        try:
+            from utils.browser import BrowserSession
+            from config import BROWSER_CHANNEL
+            print("OK")
+        except Exception as e:
+            print(f"FAIL: {e}")
+            sys.exit(1)
+        print("check: PASS")
         sys.exit(0)
 
     try:

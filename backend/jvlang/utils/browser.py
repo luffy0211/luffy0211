@@ -494,6 +494,30 @@ class _CompatBrowser:
         await self._session.ensure_alive()
         return _CompatContext(self._session)
 
+    async def new_isolated_context(self, storage_state=None, **kwargs):
+        """创建独立 BrowserContext（非单例），用于多店铺隔离。
+
+        每个店铺的 login state 通过 storage_state 注入独立 context，
+        互不污染。调用方负责 finally 中 await context.close()。
+        """
+        await self._session.ensure_alive()
+        ctx = self._session.context
+        if ctx is None:
+            raise RuntimeError("BrowserSession context 不可用")
+        browser = ctx.browser
+        if browser is None:
+            # CDP 模式下兜底用 _browser_for_cdp
+            if self._session._mode == "cdp" and self._session._browser_for_cdp is not None:
+                browser = self._session._browser_for_cdp
+            else:
+                raise RuntimeError("无法获取底层 browser 用于创建隔离 context")
+        kwargs.setdefault("locale", "zh-CN")
+        kwargs.setdefault("timezone_id", "Asia/Shanghai")
+        kwargs.setdefault("user_agent", DEFAULT_USER_AGENT)
+        return await browser.new_context(
+            storage_state=storage_state, **kwargs
+        )
+
     @property
     def contexts(self):
         ctx = self._session.context

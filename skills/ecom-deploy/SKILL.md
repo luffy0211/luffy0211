@@ -102,16 +102,15 @@ pip install crcmod-plus  # C 扩展 CRC64，上传速度从 0.4MB/s → 72MB/s
 
 ### 3b. Bump 版本号
 
-根和 `backend/jvlang/` 各有一份 VERSION，必须同步（服务端读根目录、exe 运行时读 `backend/jvlang/VERSION`、PyInstaller 打包时从 `backend/jvlang/VERSION` 带进 `_MEIPASS`）。
+项目根目录只有一个 `VERSION` 文件，服务端 API 和 exe 打包都读它。
 
 ```bash
 cd /c/Users/Administrator/Desktop/ecom-image-optimizer
 cat VERSION  # 看当前
-echo "1.1.1" > VERSION                 # 递增
-echo "1.1.1" > backend/jvlang/VERSION  # 两份必须一致
+echo "1.1.16" > VERSION  # 递增
 ```
 
-> ⚠️ 永远不要手写 `backend/jvlang/version.py` 或 `frontend/VERSION`，它们是历史遗留的脏文件，`agent_main.py::VERSION` v1.1.0 起已改为运行时读 `VERSION` 文件。
+> 规则：小改动 `1.1.15→1.1.16`，大改动 `1.1→1.2`，破坏性 `1.x→2.0`
 
 ### 3c. 构建 EXE（走 .spec）
 
@@ -124,6 +123,22 @@ ls -lh dist/jvlang-agent.exe
 
 产物 `dist/jvlang-agent.exe` 约 85M onefile。打包配置全部在 `jvlang-agent.spec`（含 `collect_submodules('playwright')` / `VERSION` 数据文件 / hidden imports 清单），**禁止再用裸 `--onefile ... --hidden-import ...` 命令行**——会绕过 spec 的 Playwright submodule 收集导致冻结态运行缺模块。
 
+### 3c-2. 冒烟测试（构建后必须）
+
+```bash
+cd /c/Users/Administrator/Desktop/ecom-image-optimizer/backend/jvlang
+./dist/jvlang-agent.exe --check
+```
+
+期望输出：
+```
+jvlang-agent v1.1.16
+check: imports... OK
+check: PASS
+```
+
+非 0 退出码或 `FAIL` → 停止，不要上传。
+
 ### 3d. 上传到 OSS
 
 ```bash
@@ -131,8 +146,7 @@ cd /c/Users/Administrator/Desktop/ecom-image-optimizer
 python upload_agent.py
 ```
 
-本地运行时会自动 SCP 到 ECS → ECS 内网上传 OSS（~11秒: SCP 10s + 上传 1s）。
-ECS 上直接运行时走内网 endpoint，1 秒传完。
+ECS 上走内网 endpoint (~1s)；本地走公网 endpoint (~3-5s)。不再 SCP 中转。
 
 成功输出：`Done in 1.1s (72.6MB/s)` + `Upload complete!`
 
@@ -178,13 +192,7 @@ asyncio.run(m())
 "'
 ```
 
-### 5d. 更新 ECS 上的 VERSION 文件（仅在发了新 EXE 时需要）
-
-```bash
-ssh -i C:/Users/Administrator/.ssh/ZS.pem root@47.118.16.115 "echo '1.0.6' > /opt/ecom-image-optimizer/VERSION"
-```
-
-### 5e. 重启 + 健康检查
+### 5d. 重启 + 健康检查
 
 ```bash
 ssh -i C:/Users/Administrator/.ssh/ZS.pem root@47.118.16.115 "systemctl restart ecom-backend && sleep 3 && curl -s http://127.0.0.1:8001/api/health"
@@ -237,5 +245,6 @@ rm -f /tmp/ecom-deploy.tar.gz /tmp/ecom-deploy-test.tar.gz
 
 - 部署过程中后端有 2-3 秒中断
 - `*db` / `.env` / `.venv` 均不会上传，ECS 数据安全
-- EXE 默认 VERSION bump 规则：小改动 `1.0.5→1.0.6`，大改动 `1.0→1.1`，破坏性 `1.x→2.0`
-- `upload_agent.py` 已优化（CRC 关闭 + 连接池 8 + 3 线程分片），47MB 秒级完成
+- VERSION bump 规则：小改动 `1.1.15→1.1.16`，大改动 `1.1→1.2`，破坏性 `1.x→2.0`
+- `upload_agent.py` 已优化（CRC 关闭），本地自动 SCP 到 ECS 走内网上传 OSS
+- 冒烟测试（`--check`）必须在每次构建后执行，确认 exe 能正常启动再上传
