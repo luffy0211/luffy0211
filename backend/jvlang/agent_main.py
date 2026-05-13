@@ -30,17 +30,18 @@ if sys.platform.startswith("win"):
     asyncio.set_event_loop_policy(asyncio.WindowsProactorEventLoopPolicy())
 
 def _read_version_at_startup() -> str:
-    """运行时从 VERSION 文件读取版本号。EXE：只从 _MEIPASS 读（打包时嵌入）；dev：从脚本目录向上找。"""
+    """运行时从 VERSION 文件读取版本号。
+
+    EXE（frozen）：只从 _MEIPASS 读（PyInstaller 打包时嵌入的根 VERSION）。
+    dev 模式：从仓库根目录读（agent_main.py 向上 2 级 = 项目根）。
+    """
     candidates = []
     if getattr(sys, "frozen", False):
         mei = getattr(sys, "_MEIPASS", None)
         if mei:
             candidates.append(os.path.join(mei, "VERSION"))
-        # 不读 exe 同级目录的 VERSION——那是服务端部署用的，不是 exe 自身版本
     else:
         here = os.path.dirname(os.path.abspath(__file__))
-        candidates.append(os.path.join(here, "VERSION"))
-        candidates.append(os.path.join(os.path.dirname(here), "VERSION"))
         candidates.append(os.path.join(os.path.dirname(os.path.dirname(here)), "VERSION"))
     for p in candidates:
         try:
@@ -1494,44 +1495,15 @@ async def check_for_update(force: bool = False):
 
 
 async def perform_self_update(download_url: str):
-    """下载新版本，写 updater.bat，启动替换脚本后退出。
-
-    支持两种下载产物：
-    - .zip：onedir 打包产物（v1.1.0+），解压后整目录替换
-    - .exe 或其他：onefile 产物（兼容 v1.0.x），直接替换文件
-    """
+    """下载新版本 exe，写 updater.bat，启动替换脚本后退出。"""
     import aiohttp
-    import zipfile
 
     exe_path = sys.executable
-    exe_dir = os.path.dirname(exe_path)
-
-    is_zip = download_url.lower().split("?")[0].endswith(".zip")
-
-    if is_zip:
-        # onedir 目录升级：exe 所在目录整体替换
-        new_dir = exe_dir + ".new"
-        zip_path = exe_dir + ".new.zip"
-        old_target = exe_dir
-        new_target = new_dir
-        # 清理历史残留
-        for p in (zip_path, new_dir):
-            try:
-                if os.path.isdir(p):
-                    import shutil
-                    shutil.rmtree(p, ignore_errors=True)
-                elif os.path.isfile(p):
-                    os.remove(p)
-            except Exception:
-                pass
-    else:
-        new_path = exe_path + ".new"
-        zip_path = None
-        old_target = exe_path
-        new_target = new_path
+    new_path = exe_path + ".new"
+    old_target = exe_path
+    new_target = new_path
 
     # 下载（最多重试 3 次）
-    download_target = zip_path if is_zip else new_target
     last_error = None
     for attempt in range(3):
         try:
@@ -1542,7 +1514,7 @@ async def perform_self_update(download_url: str):
                         raise RuntimeError(f"HTTP {resp.status}")
                     total = int(resp.headers.get("content-length", 0))
                     downloaded = 0
-                    with open(download_target, "wb") as f:
+                    with open(new_path, "wb") as f:
                         async for chunk in resp.content.iter_chunked(1024 * 1024):
                             f.write(chunk)
                             downloaded += len(chunk)
@@ -1558,25 +1530,6 @@ async def perform_self_update(download_url: str):
                 await asyncio.sleep(2)
             else:
                 raise RuntimeError(f"下载失败(已重试3次): {last_error}")
-
-    if is_zip:
-        # 解压到 new_dir
-        try:
-            with zipfile.ZipFile(zip_path, "r") as zf:
-                zf.extractall(new_dir)
-            os.remove(zip_path)
-        except Exception as e:
-            raise RuntimeError(f"解压新版本失败: {e}")
-        # 如果 zip 根目录是 jvlang-agent/，提升一层
-        entries = os.listdir(new_dir)
-        if len(entries) == 1:
-            inner = os.path.join(new_dir, entries[0])
-            if os.path.isdir(inner) and os.path.isfile(os.path.join(inner, "jvlang-agent.exe")):
-                import shutil
-                promoted = new_dir + ".promoted"
-                shutil.move(inner, promoted)
-                shutil.rmtree(new_dir, ignore_errors=True)
-                os.rename(promoted, new_dir)
 
     logger.info(f"[update] exe_path={exe_path}")
     logger.info(f"[update] old_target={old_target}  new_target={new_target}")
@@ -1660,6 +1613,19 @@ if __name__ == "__main__":
                 print(f"已清除: {f}")
         else:
             print("本地无 token 或缓存文件，无需重置")
+        sys.exit(0)
+
+    if "--check" in sys.argv:
+        print(f"jvlang-agent v{VERSION}")
+        print("check: imports...", end=" ")
+        try:
+            from utils.browser import BrowserSession
+            from config import BROWSER_CHANNEL
+            print("OK")
+        except Exception as e:
+            print(f"FAIL: {e}")
+            sys.exit(1)
+        print("check: PASS")
         sys.exit(0)
 
     try:

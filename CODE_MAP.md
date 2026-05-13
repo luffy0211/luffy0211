@@ -41,7 +41,7 @@ backend/
 ├── main.py                          ← uvicorn 入口 (uvicorn main:app)
 └── jvlang/
     ├── start.py                     ← 开发用启动器
-    ├── version.py                   ← VERSION="1.0.87", BUILD_TIME
+    ├── VERSION                      ← 1.1.15（项目根，唯一版本真相源）
     └── router.py                    ← 聚合 15 个子路由, 挂载到 /api/jvlang
 ```
 
