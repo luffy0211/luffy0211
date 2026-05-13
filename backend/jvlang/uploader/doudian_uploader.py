@@ -218,7 +218,7 @@ async def handle_size_template(page: Page, size_format: str = "通用"):
         return False
 
     try:
-        template_selector = 'xpath=(//div[@attr-field-id="尺码表"]//div[text()="尺码模板"]/following::input[@role="combobox"])[1]'
+        template_selector = 'xpath=(//div[text()="模板"]/following::input[@role="combobox"])[1]'
         template_element = page.locator(template_selector)
         
 

@@ -279,6 +279,16 @@ async def process_single_item(page: Page, item: dict, index: int):
         except Exception:
             pass
 
+    # 11c. 点击"从主图填入"（属性全部填写完后）
+    try:
+        fill_from_main_btn = page.locator('xpath=//button[span[text()="从主图填入"]]')
+        if await fill_from_main_btn.is_visible(timeout=3000):
+            await fill_from_main_btn.click()
+            logger.info("已点击'从主图填入'")
+            await page.wait_for_timeout(1500)
+    except Exception as e:
+        logger.warning(f"点击'从主图填入'失败: {e}")
+
     # 12. 批量填写（价格固定39，库存19/29）
     await batch_fill_price_stock_fixed(page)
 
@@ -356,7 +366,7 @@ async def run_uploader():
         return
 
     # 读取采集 JSON
-    json_path = os.path.join(os.path.dirname(__file__), "txt33_products.json")
+    json_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), "txt33_products.json")
     if not os.path.exists(json_path):
         logger.error(f"未找到采集数据: {json_path}")
         return
