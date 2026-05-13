@@ -34,7 +34,7 @@ from jvlang.uploader.doudian_uploader import (
     fill_title_manual, set_presale_mode, handle_size_template,
     fill_colors, upload_spec_images, fill_product_attributes,
     select_brand, dismiss_guide_overlay, fill_single_attribute,
-    fill_material_composition, parse_materials,
+    fill_material_composition, parse_materials, fill_age_range,
 )
 
 
@@ -257,8 +257,17 @@ async def process_single_item(page: Page, item: dict, index: int):
 
     # 11. 填写商品属性（从 raw_attributes 全部属性匹配填写，没有就跳过）
     await fill_product_attributes(page, item)  # 品牌 + 材质成分
+
+    # 11b. 适用年龄固定选择四个年龄段
+    age_text = item.get("attrs", {}).get("适用年龄", "")
+    if age_text:
+        await fill_age_range(page, age_text)
+    else:
+        # 没有采集到适用年龄也固定填写
+        await fill_age_range(page, "3周岁以上 3周岁以下 6周岁以上 8周岁以上")
+
     # 遍历所有属性，逐个尝试填写下拉属性
-    SKIP_ATTRS = {"颜色分类", "适用性别", "身高", "产地", "品牌", "货号", "材质成分", "类别"}
+    SKIP_ATTRS = {"颜色分类", "适用性别", "身高", "产地", "品牌", "货号", "材质成分", "类别", "适用年龄"}
     parsed_attrs = item.get("attrs", {})
     for attr_name, attr_value in parsed_attrs.items():
         if attr_name in SKIP_ATTRS:
@@ -356,6 +365,9 @@ async def run_uploader():
     if not data:
         logger.error("无可用上架数据")
         return
+
+    # 只处理第一条商品（糖果泡泡&12307）
+    data = data[:1]
 
     logger.info(f"共 {len(data)} 条商品待上架到抖店（改造版：尺码90-140/价格39/库存19+29/佣金20%）")
 

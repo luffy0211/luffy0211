@@ -478,55 +478,178 @@ async def dismiss_guide_overlay(page: Page):
 
 
 async def fill_single_attribute(page: Page, attr_name: str, value: str):
-    """填写单个下拉属性：输入 → 下拉选择，无数据则新建"""
+    """填写单个属性：搜索下拉 或 tree-checkbox 两种类型自动适配"""
     try:
-        xpath = f'//div[@attr-field-id="{attr_name}"]//input[contains(@class,"ecom-g-select-selection-search-input")]'
-        input_field = page.locator(f'xpath={xpath}')
-
-        if not await input_field.is_visible(timeout=3000):
-            logger.warning(f"未找到属性输入框: {attr_name}")
-            return False
-
         await dismiss_guide_overlay(page)
 
-        await input_field.click(force=True)
-        await page.wait_for_timeout(500)
-        await page.keyboard.type(str(value), delay=50)
-        await page.wait_for_timeout(1200)
+        # 先检测是否搜索输入框类型
+        search_xpath = f'//div[@attr-field-id="{attr_name}"]//input[contains(@class,"ecom-g-select-selection-search-input")]'
+        search_input = page.locator(f'xpath={search_xpath}')
 
-        # 尝试从下拉框选择
-        option = page.locator(f'xpath=//div[@class="ecom-g-select-item-option-content" and text()="{value}"]')
-        if await option.is_visible(timeout=1500):
-            await option.click()
-            logger.info(f"已选择{attr_name}: {value}")
-            await page.wait_for_timeout(500)
-            return True
+        if await search_input.is_visible(timeout=2000):
+            # ── 搜索下拉类型 ──
+            await search_input.click(force=True)
+            await page.wait_for_timeout(800)
+            await search_input.click(force=True)
+            await page.keyboard.press("Control+a")
+            await page.keyboard.press("Backspace")
+            await page.wait_for_timeout(300)
+            await page.keyboard.type(str(value), delay=80)
+            await page.wait_for_timeout(1500)
 
-        # 检查是否暂无数据
-        no_data = page.locator('xpath=//div[contains(@class,"ecom-g-select-dropdown")]//div[text()="暂无数据"]')
-        if await no_data.is_visible(timeout=800):
-            logger.info(f"{attr_name} 暂无数据，新建")
-            new_btn = page.locator(f'xpath=//span[contains(@class,"styles_newSKU") and contains(.,"新建{attr_name}")]')
-            await new_btn.wait_for(state="visible", timeout=3000)
-            
-            await new_btn.click()
-            await page.wait_for_timeout(500)
+            # 精确匹配
+            option = page.locator(f'xpath=//div[@class="ecom-g-select-item-option-content" and text()="{value}"]')
+            if await option.is_visible(timeout=2000):
+                await option.click()
+                logger.info(f"已选择{attr_name}: {value}")
+                return True
 
-            await page.keyboard.type(str(value), delay=50)
-            await page.wait_for_timeout(500)
+            # 模糊匹配
+            fuzzy_option = page.locator(
+                f'xpath=//div[contains(@class,"ecom-g-select-item-option-content") and contains(text(),"{value}")]'
+            ).first
+            if await fuzzy_option.is_visible(timeout=1500):
+                fuzzy_text = await fuzzy_option.text_content()
+                await fuzzy_option.click()
+                logger.info(f"模糊匹配选择{attr_name}: {fuzzy_text}（输入: {value}）")
+                return True
 
-            confirm_icon = page.locator('xpath=//div[contains(@class,"styles_addSKUNameEditWrapper")]//img[@alt="确认"]')
-            await confirm_icon.wait_for(state="visible", timeout=3000)
-            await confirm_icon.click()
-            logger.info(f"已新建{attr_name}: {value}")
-            await page.wait_for_timeout(500)
-            return True
+            # 暂无数据 → 新建
+            no_data = page.locator('xpath=//div[contains(@class,"ecom-g-select-dropdown")]//div[text()="暂无数据"]')
+            if await no_data.is_visible(timeout=3000):
+                logger.info(f"{attr_name} 暂无数据，新建")
+                new_btn = page.locator(f'xpath=//span[contains(@class,"styles_newSKU") and contains(.,"新建{attr_name}")]')
+                await new_btn.wait_for(state="visible", timeout=5000)
+                await new_btn.click()
+                await page.wait_for_timeout(800)
+                await page.keyboard.type(str(value), delay=80)
+                await page.wait_for_timeout(800)
+                confirm_icon = page.locator('xpath=//div[contains(@class,"styles_addSKUNameEditWrapper")]//img[@alt="确认"]')
+                await confirm_icon.wait_for(state="visible", timeout=5000)
+                await confirm_icon.click()
+                logger.info(f"已新建{attr_name}: {value}")
+                return True
+
+            # 搜索下拉没匹配 → 回退到 tree-checkbox
+            logger.info(f"搜索下拉未匹配{attr_name}，尝试 tree-checkbox...")
+
+        # ── tree-checkbox 分支（无搜索输入框，或在搜索后回退）──
+        # 确保下拉已打开
+        any_input = page.locator(f'xpath=//div[@attr-field-id="{attr_name}"]//input').last
+        if await any_input.is_visible(timeout=1000):
+            await any_input.click(force=True)
+            await page.wait_for_timeout(1000)
+
+        # 用 JS 在 tree 中勾选（带滚动）
+        for attempt in range(5):
+            result = await page.evaluate(f"""
+                (() => {{
+                    const titles = document.querySelectorAll('.ecom-g-select-tree-title');
+                    for (const t of titles) {{
+                        if (t.textContent.trim() === '{value}') {{
+                            const cb = t.closest('.ecom-g-select-tree-treenode')
+                                .querySelector('.ecom-g-select-tree-checkbox');
+                            if (cb) {{ cb.click(); return 'exact'; }}
+                        }}
+                    }}
+                    for (const t of titles) {{
+                        if (t.textContent.includes('{value}')) {{
+                            const cb = t.closest('.ecom-g-select-tree-treenode')
+                                .querySelector('.ecom-g-select-tree-checkbox');
+                            if (cb) {{ cb.click(); return 'contains:' + t.textContent.trim(); }}
+                        }}
+                    }}
+                    return 'not found';
+                }})()
+            """)
+            if result != 'not found':
+                logger.info(f"已勾选{attr_name}: {value} ({result})")
+                await page.wait_for_timeout(500)
+                return True
+            # 滚动 tree
+            tree_holder = page.locator('xpath=//div[contains(@class,"ecom-g-select-tree-list-holder")]').first
+            if await tree_holder.is_visible(timeout=500):
+                await tree_holder.hover()
+                await page.mouse.wheel(0, 100)
+                await page.wait_for_timeout(500)
 
         logger.warning(f"填写{attr_name}未匹配到选项: {value}")
         return False
 
     except Exception as e:
         logger.warning(f"填写属性 {attr_name} 失败: {e}")
+        return False
+
+
+async def fill_age_range(page: Page, age_text: str):
+    """适用年龄：tree-select checkbox 多选，固定勾选 3周岁以下 + 3-6 + 6-9"""
+    if await is_page_closed(page):
+        return False
+
+    target_labels = ["3周岁以下", "3周岁以上", "6周岁以上", "8周岁以上"]
+    logger.info(f"适用年龄固定勾选: {target_labels}")
+
+    try:
+        # 点击适用年龄输入框打开 tree 下拉
+        age_input = page.locator(
+            'xpath=//div[@attr-field-id="适用年龄"]//input'
+        ).last
+        if await age_input.is_visible(timeout=3000):
+            await age_input.click(force=True)
+            await page.wait_for_timeout(1500)
+        else:
+            logger.warning("未找到适用年龄输入框")
+            return False
+
+        # 虚拟列表渲染，需要滚动让选项进入 DOM
+        tree_holder = page.locator('xpath=//div[contains(@class,"ecom-g-select-tree-list-holder")]').first
+
+        # 先滚到顶部
+        if await tree_holder.is_visible(timeout=2000):
+            await tree_holder.hover()
+            await page.mouse.wheel(0, -3000)
+            await page.wait_for_timeout(800)
+
+        remaining = list(target_labels)
+        for scroll_pass in range(6):  # 最多滚6轮
+            if not remaining:
+                break
+            for label in list(remaining):
+                result = await page.evaluate(f"""
+                    (() => {{
+                        const titles = document.querySelectorAll('.ecom-g-select-tree-title');
+                        for (const t of titles) {{
+                            if (t.textContent.trim() === '{label}') {{
+                                const cb = t.closest('.ecom-g-select-tree-treenode')
+                                    .querySelector('.ecom-g-select-tree-checkbox');
+                                if (cb) {{ cb.click(); return 'exact'; }}
+                            }}
+                        }}
+                        return 'not found';
+                    }})()
+                """)
+                if result != 'not found':
+                    logger.info(f"已勾选适用年龄: {label}")
+                    remaining.remove(label)
+                    await page.wait_for_timeout(400)
+
+            if remaining:
+                # 向下滚动让更多选项渲染
+                if await tree_holder.is_visible(timeout=500):
+                    await tree_holder.hover()
+                    await page.mouse.wheel(0, 120)
+                    await page.wait_for_timeout(600)
+
+        if remaining:
+            logger.warning(f"适用年龄未勾选: {remaining}")
+
+        # 点击空白处关闭下拉
+        await page.keyboard.press("Escape")
+        await page.wait_for_timeout(500)
+        return True
+
+    except Exception as e:
+        logger.warning(f"填写适用年龄失败: {e}")
         return False
 
 
