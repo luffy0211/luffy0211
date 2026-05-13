@@ -1,0 +1,269 @@
+"""
+抖店商品列表抓取器 — 从 fxg.jinritemai.com/ffa/g/list 抓取全部商品。
+支持分页翻页 + 虚拟滚动中间位置采集 + 标题去重。
+"""
+import asyncio
+from typing import Optional
+
+from playwright.async_api import async_playwright, Page
+
+try:
+    from jvlang.utils.logger import setup_logger
+    import jvlang.config as config
+except ImportError:
+    from utils.logger import setup_logger
+    import config
+
+logger = setup_logger("doudian_crawler")
+
+PRODUCT_LIST_URL = "https://fxg.jinritemai.com/ffa/g/list"
+
+
+class DoudianProductCrawler:
+    def __init__(self, state_file: Optional[str] = None):
+        self.state_file = state_file
+        self._page: Optional[Page] = None
+
+    async def run(self) -> list[dict]:
+        """抓取单个店铺的全部商品，返回商品列表。"""
+        if not self.state_file or not __import__("os").path.exists(self.state_file):
+            logger.warning(f"state_file 不存在: {self.state_file}")
+
+        playwright = await async_playwright().start()
+        browser = await playwright.chromium.launch(
+            headless=False,
+            channel=config.BROWSER_CHANNEL,
+            args=["--start-maximized"],
+        )
+
+        context_kwargs = {
+            "no_viewport": True,
+            "user_agent": (
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+            ),
+        }
+        if self.state_file and __import__("os").path.exists(self.state_file):
+            context_kwargs["storage_state"] = self.state_file
+
+        context = await browser.new_context(**context_kwargs)
+        self._page = await context.new_page()
+        products = []
+
+        try:
+            logger.info("正在打开抖店商品列表...")
+            await self._page.goto(PRODUCT_LIST_URL, wait_until="domcontentloaded", timeout=30000)
+            await self._page.wait_for_timeout(3000)
+
+            await self._dismiss_popups()
+            await self._switch_page_size(target="10")
+            products = await self._paginate_and_collect()
+
+        finally:
+            if self._page and not self._page.is_closed():
+                await self._page.close()
+            await browser.close()
+            await playwright.stop()
+
+        logger.info(f"共抓取 {len(products)} 件商品")
+        return products
+
+    async def _switch_page_size(self, target: str = "10"):
+        """切到 10条/页（参考 agent_main.py 退款功能）。"""
+        try:
+            btn = self._page.locator(
+                'xpath=//span[contains(@class,"select-selection-item") and contains(@title,"条/页")]'
+            )
+            if not await btn.is_visible(timeout=2000):
+                btn = self._page.locator('xpath=//*[contains(@class,"select-selector")]').first
+            if await btn.is_visible(timeout=1000):
+                await btn.click()
+                await self._page.wait_for_timeout(800)
+
+                option = self._page.locator(
+                    f'xpath=//div[contains(@class,"select-item-option") and @title="{target} 条/页"]'
+                )
+                if not await option.is_visible(timeout=800):
+                    option = self._page.locator(f'xpath=//*[@title="{target} 条/页"]').first
+                if await option.is_visible(timeout=1000):
+                    await option.click()
+                    await self._page.wait_for_timeout(2000)
+                    logger.info(f"已切换到 {target}条/页")
+        except Exception as e:
+            logger.debug(f"切换分页大小失败: {e}")
+
+    async def _paginate_and_collect(self) -> list[dict]:
+        """翻页 + 每页中间滚动采集。"""
+        seen_titles: set = set()
+        products: list[dict] = []
+
+        for page_num in range(50):
+            products_before = len(products)
+
+            # 在当前页中间上下微调，触发虚拟表格渲染全部行
+            for offset_pct in [0.22, 0.30, 0.26]:
+                await self._page.evaluate(
+                    f"window.scrollTo(0, document.body.scrollHeight * {offset_pct})"
+                )
+                await self._page.wait_for_timeout(500)
+                await self._parse_visible_rows(seen_titles, products)
+
+            page_new = len(products) - products_before
+            logger.info(f"第 {page_num + 1} 页: +{page_new}, 累计 {len(products)}")
+
+            # 翻页
+            if not await self._click_next_page():
+                break
+
+        return products
+
+    async def _parse_visible_rows(self, seen_titles: set, products: list):
+        """解析当前可见行，标题去重。"""
+        rows = self._page.locator(
+            'xpath=//tr[contains(@class,"ecom-g-table-row")]'
+            '//div[contains(@class,"style_productNameNew__")]'
+            '/ancestor::tr[contains(@class,"ecom-g-table-row")]'
+        )
+        row_count = await rows.count()
+        for i in range(row_count):
+            try:
+                row = rows.nth(i)
+                title_el = row.locator('xpath=.//div[contains(@class,"style_productNameNew__")]')
+                if not await title_el.is_visible(timeout=500):
+                    continue
+                title = (await title_el.text_content() or "").strip()
+                if not title or title in seen_titles:
+                    continue
+                seen_titles.add(title)
+                product = await self._parse_row(row, title)
+                products.append(product)
+            except Exception:
+                continue
+
+    async def _click_next_page(self) -> bool:
+        """点击下一页，返回 False 表示已到最后一页。"""
+        selectors = [
+            'xpath=//li[contains(@class,"ecom-g-pagination-next") and not(contains(@class,"disabled"))]',
+            'xpath=//li[contains(@class,"next") and not(contains(@class,"disabled"))]',
+            'xpath=//button[contains(text(),"下一页") and not(@disabled)]',
+            'xpath=//li[contains(text(),"下一页")]',
+            'xpath=//*[contains(@class,"pagination-next") and not(contains(@class,"disabled"))]',
+            'xpath=//*[@title="下一页"]',
+            'xpath=//*[text()="下一页"]',
+        ]
+        for sel in selectors:
+            btn = self._page.locator(sel).first
+            try:
+                if await btn.is_visible(timeout=300):
+                    cls = await btn.get_attribute("class") or ""
+                    disabled = await btn.get_attribute("disabled") or ""
+                    if "disabled" in cls or disabled in ("true", "disabled"):
+                        continue
+                    await btn.click()
+                    await self._page.wait_for_timeout(2000)
+                    return True
+            except Exception:
+                continue
+
+        # JS 兜底
+        clicked = await self._page.evaluate("""() => {
+            const all = document.querySelectorAll('li');
+            for (const li of all) {
+                const text = (li.innerText || li.textContent || '').trim();
+                if (text === '下一页') {
+                    if (!li.classList.contains('disabled') && !li.classList.contains('ecom-g-pagination-disabled')) {
+                        li.click();
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }""")
+        if clicked:
+            await self._page.wait_for_timeout(2000)
+        return clicked
+
+    @staticmethod
+    async def _parse_row(row, title: str) -> dict:
+        """从商品行提取价格、销量、库存、主图。"""
+        product = {"title": title, "sales_30d": 0, "sales_7d": 0, "price": "", "stock": 0, "image_url": ""}
+
+        # 销量
+        try:
+            sales_el = row.locator(
+                'xpath=.//td[contains(@class,"style_newSellTitle__")]'
+                '//div[@style="margin-right: 4px;"]/div'
+            )
+            if await sales_el.is_visible(timeout=500):
+                sales_text = (await sales_el.text_content() or "").strip()
+                product["sales_30d"] = DoudianProductCrawler._parse_number(sales_text)
+        except Exception:
+            pass
+
+        # 价格
+        try:
+            price_el = row.locator(
+                'xpath=.//td[contains(@class,"price") or contains(@class,"Price")]'
+            ).first
+            if not await price_el.is_visible(timeout=300):
+                price_el = row.locator('xpath=.//*[contains(text(),"¥") or contains(text(),"￥")]').first
+            if await price_el.is_visible(timeout=500):
+                price_text = (await price_el.text_content() or "").strip()
+                product["price"] = price_text.replace("¥", "").replace("￥", "").strip()
+        except Exception:
+            pass
+
+        # 库存
+        try:
+            stock_el = row.locator(
+                'xpath=.//td[contains(@class,"stock") or contains(@class,"Stock") '
+                'or contains(@class,"inventory")]'
+            ).first
+            if await stock_el.is_visible(timeout=300):
+                stock_text = (await stock_el.text_content() or "").strip()
+                product["stock"] = DoudianProductCrawler._parse_number(stock_text)
+        except Exception:
+            pass
+
+        # 主图
+        try:
+            img_el = row.locator('xpath=.//img').first
+            if await img_el.is_visible(timeout=500):
+                product["image_url"] = (await img_el.get_attribute("src") or "").strip()
+        except Exception:
+            pass
+
+        return product
+
+    async def _dismiss_popups(self):
+        try:
+            await self._page.evaluate("""
+                () => {
+                    const btns = document.querySelectorAll('button');
+                    for (const btn of btns) {
+                        const text = btn.innerText || '';
+                        if (text.includes('我知道了') || text.includes('确定')) {
+                            btn.click();
+                        }
+                    }
+                }
+            """)
+            await self._page.wait_for_timeout(500)
+        except Exception:
+            pass
+
+    @staticmethod
+    def _parse_number(text: str) -> int:
+        """从文本中提取数字，支持 '1.2万' 格式。"""
+        text = text.strip().replace(",", "").replace("+", "")
+        if "万" in text:
+            num = float(text.replace("万", "").strip())
+            return int(num * 10000)
+        try:
+            return int(float(text))
+        except ValueError:
+            nums = "".join(ch for ch in text if ch.isdigit() or ch == ".")
+            try:
+                return int(float(nums)) if nums else 0
+            except ValueError:
+                return 0
