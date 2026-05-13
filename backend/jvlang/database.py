@@ -26,11 +26,16 @@ async def _migrate_db():
             if "user_id" not in columns:
                 await conn.execute(text(f"ALTER TABLE {table} ADD COLUMN user_id INTEGER REFERENCES jvlang_users(id)"))
 
-        # products: oss_image_urls
+        # products: new columns
         result = await conn.execute(text("PRAGMA table_info(products)"))
         product_cols = [row[1] for row in result.fetchall()]
-        if "oss_image_urls" not in product_cols:
-            await conn.execute(text("ALTER TABLE products ADD COLUMN oss_image_urls TEXT DEFAULT ''"))
+        for col_name, col_type in [
+            ("oss_image_urls", "TEXT DEFAULT ''"),
+            ("sale_price", "VARCHAR(50) DEFAULT ''"),
+            ("sale_title", "VARCHAR(500) DEFAULT ''"),
+        ]:
+            if col_name not in product_cols:
+                await conn.execute(text(f"ALTER TABLE products ADD COLUMN {col_name} {col_type}"))
 
         # User table new columns for email + lockout
         result = await conn.execute(text("PRAGMA table_info(jvlang_users)"))

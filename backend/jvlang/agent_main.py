@@ -262,7 +262,7 @@ async def rpc_3e3e_selection(params: dict) -> dict:
     if not os.path.exists(E3E3_STATE_FILE):
         return {"ok": False, "error": "3e3e 未登录，请先在账号管理中登录"}
 
-    max_items = params.get("max_items", 10)
+    max_items = params.get("max_items", 200)
     logger.info(f"[3e3e-selection] 开始采集（上限 {max_items} 件）...")
 
     # ── 第一步：HTTP 遍历列表（同事 fetch_all_links，放线程池避免阻塞事件循环）──
@@ -281,7 +281,7 @@ async def rpc_3e3e_selection(params: dict) -> dict:
     base_dir = os.path.join(IMAGE_ROOT, f"3e3e_{datetime.now().strftime('%Y%m%d')}")
     os.makedirs(base_dir, exist_ok=True)
 
-    WORKERS = 10
+    WORKERS = 4
     queue = asyncio.Queue()
     for idx, item in enumerate(links):
         await queue.put((idx, item))
@@ -407,7 +407,7 @@ async def rpc_3e3e_selection(params: dict) -> dict:
     products = []
     for r in raw_results:
         detail = r["detail"]
-        attrs_list = detail.get("attrs", [])
+        attrs_list = detail.get("attributes", [])
 
         gender = _attr_val(attrs_list, "性别")
         if "男" in gender:
@@ -447,6 +447,39 @@ async def rpc_3e3e_selection(params: dict) -> dict:
         })
 
     logger.info(f"[3e3e-selection] 完成: {len(products)}/{len(raw_results)} 件（过滤 {len(raw_results)-len(products)} 件）")
+
+    # 写本地 DB
+    user_id = params.get("user_id")
+    if user_id and products:
+        try:
+            from jvlang.database import async_session
+            from jvlang.models import Product as ProductModel
+            async with async_session() as db:
+                for p in products:
+                    db.add(ProductModel(
+                        user_id=user_id,
+                        title=p.get("title", ""),
+                        price=p.get("price", ""),
+                        url=p.get("url", ""),
+                        style=p.get("style", ""),
+                        color=p.get("color", ""),
+                        season=p.get("season", ""),
+                        material=p.get("material", ""),
+                        fabric=p.get("fabric", ""),
+                        safety_level=p.get("safety_level", ""),
+                        height=p.get("height", ""),
+                        gender=p.get("gender", ""),
+                        main_images=p.get("main_images", ""),
+                        sku_images=p.get("sku_images", ""),
+                        source="3e3e",
+                        status="crawled",
+                        crawled_at=datetime.now(),
+                    ))
+                await db.commit()
+            logger.info(f"[3e3e-selection] 已写入本地 DB: {len(products)} 件")
+        except Exception as e:
+            logger.warning(f"[3e3e-selection] 写本地 DB 失败（不影响采集）: {e}")
+
     return {"ok": True, "products": products, "image_dir": base_dir, "total": len(products)}
 
 
@@ -513,6 +546,8 @@ async def rpc_upload_batch(params: dict) -> dict:
 
     mod = importlib.import_module(config["module"])
     process_func = mod.process_single_item
+    check_and_relogin = getattr(mod, "check_and_relogin", None)
+    is_page_closed = getattr(mod, "is_page_closed", None)
     goods_url = config["goods_url"]
     micro_app = config.get("micro_app")
 
@@ -522,32 +557,75 @@ async def rpc_upload_batch(params: dict) -> dict:
         context = await create_context(browser, state_file=state_file, no_viewport=True)
 
         for idx, item_dict in enumerate(items, 1):
-            page = await context.new_page()
-            try:
-                await page.goto(goods_url, wait_until="domcontentloaded")
-                await asyncio.sleep(3)
-                await handle_popups(page)
+            max_retries = 2
 
-                if micro_app:
+            for retry in range(max_retries + 1):
+                page = await context.new_page()
+                try:
+                    await page.goto(goods_url, wait_until="domcontentloaded")
+                    await asyncio.sleep(3)
+
+                    if check_and_relogin:
+                        login_ok = await check_and_relogin(page, context)
+                        if not login_ok:
+                            logger.error(f"[RPC] upload [{idx}] 登录失败，终止上架")
+                            results.append({"ok": False, "error": "登录已过期，重新登录失败"})
+                            break
+
+                    await handle_popups(page)
+
+                    if micro_app:
+                        try:
+                            await page.wait_for_selector(micro_app, timeout=20000)
+                        except Exception:
+                            pass
+
+                    ret = await process_func(page, item_dict, idx)
+                    if ret is None:
+                        if retry < max_retries:
+                            logger.warning(f"[RPC] upload [{idx}] 返回 None，第 {retry+1} 次重试...")
+                            await page.close()
+                            await browser.close()
+                            browser = await launch_browser(p, channel=BROWSER_CHANNEL)
+                            context = await create_context(browser, state_file=state_file, no_viewport=True)
+                            continue
+                        results.append({"ok": False, "error": "process_single_item 返回 None"})
+                    elif ret is False:
+                        results.append({"ok": False, "error": "process_single_item 返回失败"})
+                    else:
+                        results.append({"ok": True})
+                        logger.info(f"[RPC] upload [{idx}/{len(items)}] {item_dict.get('title', '?')} → 成功")
+                    break
+                except Exception as e:
+                    logger.error(f"[RPC] upload [{idx}/{len(items)}] 失败: {e}")
+                    if is_page_closed:
+                        try:
+                            if await is_page_closed(page):
+                                logger.info(f"[RPC] upload [{idx}] 浏览器已被关闭，停止执行")
+                                results.append({"ok": False, "error": "浏览器被关闭"})
+                                break
+                        except Exception:
+                            pass
+                    if retry < max_retries:
+                        logger.warning(f"[RPC] upload [{idx}] 异常，第 {retry+1} 次重试...")
+                        try:
+                            await page.close()
+                        except Exception:
+                            pass
+                        try:
+                            await browser.close()
+                        except Exception:
+                            pass
+                        browser = await launch_browser(p, channel=BROWSER_CHANNEL)
+                        context = await create_context(browser, state_file=state_file, no_viewport=True)
+                        continue
+                    results.append({"ok": False, "error": str(e)[:300]})
+                    break
+                finally:
                     try:
-                        await page.wait_for_selector(micro_app, timeout=20000)
+                        await page.close()
                     except Exception:
                         pass
-
-                ret = await process_func(page, item_dict, idx)
-                if ret is False or ret is None:
-                    results.append({"ok": False, "error": "process_single_item 返回失败"})
-                else:
-                    results.append({"ok": True})
-                logger.info(f"[RPC] upload [{idx}/{len(items)}] {item_dict.get('title', '?')} → 成功")
-            except Exception as e:
-                logger.error(f"[RPC] upload [{idx}/{len(items)}] 失败: {e}")
-                results.append({"ok": False, "error": str(e)[:300]})
-            finally:
-                try:
-                    await page.close()
-                except Exception:
-                    pass
 
             if idx < len(items):
                 await asyncio.sleep(2)
