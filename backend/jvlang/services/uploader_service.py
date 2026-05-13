@@ -81,17 +81,24 @@ def _build_item_dict(product: Product, pricing_rule=None, optimized_title: str =
     main_images = product.main_images or ""
     sku_images = product.sku_images or ""
 
-    image_folder = ""
-    if main_images:
-        first_path = main_images.split(";")[0].strip()
-        if first_path:
-            image_folder = os.path.dirname(first_path)
+    def _dirname(path: str) -> str:
+        """取目录名，兼容 Windows/Linux 路径分隔符"""
+        sep = '\\' if '\\' in path else '/'
+        if sep in path:
+            return path.rsplit(sep, 1)[0]
+        return ''
 
-    sku_folder = ""
+    image_folder = ''
+    if main_images:
+        first_path = main_images.split(';')[0].strip()
+        if first_path:
+            image_folder = _dirname(first_path)
+
+    sku_folder = ''
     if sku_images:
-        first_sku = sku_images.split(";")[0].strip()
+        first_sku = sku_images.split(';')[0].strip()
         if first_sku:
-            sku_folder = os.path.dirname(first_sku)
+            sku_folder = _dirname(first_sku)
 
     if pricing_rule:
         try:
