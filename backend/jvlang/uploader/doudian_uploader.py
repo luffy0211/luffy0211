@@ -750,11 +750,7 @@ async def fill_material_composition(page: Page, material_str: str):
                 new_btn = page.locator(
                     'xpath=//div[contains(@class,"ecom-g-select-dropdown")]'
                     '//span[contains(@class,"styles_newSKU") and contains(.,"新建")]'
-                )
-                if not await new_btn.is_visible(timeout=2000):
-                    new_btn = page.locator(
-                        'xpath=//span[contains(@class,"styles_newSKU") and contains(.,"新建")]'
-                    ).first
+                ).first
                 await new_btn.wait_for(state="visible", timeout=3000)
                 await new_btn.click()
                 await page.wait_for_timeout(300)
