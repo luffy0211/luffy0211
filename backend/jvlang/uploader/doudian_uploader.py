@@ -746,10 +746,9 @@ async def fill_material_composition(page: Page, material_str: str):
                 await option.click()
                 logger.info(f"已选择材质: {mat['name']}")
             else:
-                # 暂无数据，点击新建（第二个新建才是面料材质的）
-                new_btn = page.locator(
-                    'xpath=(//span[contains(@class,"styles_newSKU") and contains(.,"新建")])[2]'
-                )
+                # 暂无数据，点击第 i+1 个新建按钮（每个材质输入框对应一个新建按钮）
+                nth = i + 1
+                new_btn = page.locator(f'xpath=(//span[@class="styles_newSKU__Ow_yh"])[{nth}]')
                 await new_btn.wait_for(state="visible", timeout=3000)
                 await new_btn.click()
                 await page.wait_for_timeout(300)
