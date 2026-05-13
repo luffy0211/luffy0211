@@ -249,7 +249,7 @@ async def rpc_3e3e_selection(params: dict) -> dict:
     """3e3e 选品 — 调用 txt33.py 同事代码"""
     import re, time as _time
     from datetime import datetime
-    from jvlang.txt33 import (
+    from jvlang.agent_scripts.txt33 import (
         load_cookies, get_session, fetch_all_links, fetch_detail_playwright,
         download_images_http, download_video_http, START_URL,
     )
@@ -486,7 +486,7 @@ async def rpc_upload_batch(params: dict) -> dict:
             "state_file": DOUDIAN_STATE_FILE,
             "goods_url": DOUDIAN_GOODS_URL,
             "micro_app": None,
-            "module": "txt33update",
+            "module": "jvlang.agent_scripts.txt33update",
         },
         "qianniu": {
             "state_file": QIANNIU_STATE_FILE,
@@ -771,7 +771,7 @@ async def rpc_publish_note(params: dict) -> dict:
 async def rpc_tracking_export(params: dict) -> dict:
     """导出抖店物流单号（基于 txt1.py 逻辑），结果写入桌面历史文件"""
     from playwright.async_api import async_playwright, TimeoutError as PlaywrightTimeoutError
-    from utils.browser import launch_browser, create_context
+    from utils.browser import launch_browser
     from config import get_state_file, BROWSER_CHANNEL
     from datetime import datetime as _dt
 
@@ -894,43 +894,44 @@ async def rpc_tracking_export(params: dict) -> dict:
         async with async_playwright() as p:
             logger.info("[tracking] 正在启动浏览器...")
             browser = await launch_browser(p, channel=BROWSER_CHANNEL)
-            logger.info("[tracking] 正在创建上下文...")
-            context = await create_context(
-                browser, state_file=state_file, no_viewport=True
+            logger.info("[tracking] 正在创建隔离上下文...")
+            context = await browser.new_isolated_context(
+                storage_state=state_file, no_viewport=True
             )
-            logger.info("[tracking] 正在打开抖店首页...")
-            page = await context.new_page()
-            await page.goto(HOMEPAGE_URL, wait_until="domcontentloaded")
-            await asyncio.sleep(3)
+            try:
+                logger.info("[tracking] 正在打开抖店首页...")
+                page = await context.new_page()
+                await page.goto(HOMEPAGE_URL, wait_until="domcontentloaded")
+                await asyncio.sleep(3)
 
-            order_link = page.locator('xpath=(//a[text()="订单管理"])[1]')
-            await order_link.wait_for(state="visible", timeout=15000)
-            await order_link.click()
-            await asyncio.sleep(3)
+                order_link = page.locator('xpath=(//a[text()="订单管理"])[1]')
+                await order_link.wait_for(state="visible", timeout=15000)
+                await order_link.click()
+                await asyncio.sleep(3)
 
-            filter_btn = page.locator('xpath=//span[text()="24h需发货及揽收"]')
-            await filter_btn.wait_for(state="visible", timeout=15000)
-            await filter_btn.click()
-            await asyncio.sleep(3)
+                filter_btn = page.locator('xpath=//span[text()="24h需发货及揽收"]')
+                await filter_btn.wait_for(state="visible", timeout=15000)
+                await filter_btn.click()
+                await asyncio.sleep(3)
 
-            page_num = 1
-            while True:
-                logger.info(f"[tracking] 第 {page_num} 页")
-                cnt = await process_page(page, seen, new_numbers)
-                total_new += cnt
-                logger.info(f"[tracking] 第 {page_num} 页新增 {cnt} 条")
+                page_num = 1
+                while True:
+                    logger.info(f"[tracking] 第 {page_num} 页")
+                    cnt = await process_page(page, seen, new_numbers)
+                    total_new += cnt
+                    logger.info(f"[tracking] 第 {page_num} 页新增 {cnt} 条")
 
-                next_btn = page.locator(
-                    'xpath=//li[@title="下一页" and not(contains(@class,"disabled"))]/button'
-                )
-                if await next_btn.count() > 0 and await next_btn.first.is_visible(timeout=3000):
-                    await next_btn.first.click()
-                    await asyncio.sleep(3)
-                    page_num += 1
-                else:
-                    break
-
-            await browser.close()
+                    next_btn = page.locator(
+                        'xpath=//li[@title="下一页" and not(contains(@class,"disabled"))]/button'
+                    )
+                    if await next_btn.count() > 0 and await next_btn.first.is_visible(timeout=3000):
+                        await next_btn.first.click()
+                        await asyncio.sleep(3)
+                        page_num += 1
+                    else:
+                        break
+            finally:
+                await context.close()
     except Exception as e:
         logger.exception(f"[tracking] 执行失败: {e}")
         return {"ok": False, "error": str(e)[:500], "tracking_numbers": new_numbers}
@@ -949,8 +950,8 @@ async def rpc_tracking_export(params: dict) -> dict:
 
 async def rpc_after_sale_query(params: dict) -> dict:
     """抖店售后工作台 — 查询待商家收货的已发货订单，匹配关键字"""
-    from playwright.async_api import async_playwright, TimeoutError as PlaywrightTimeoutError
-    from utils.browser import launch_browser, create_context
+    from playwright.async_api import TimeoutError as PlaywrightTimeoutError
+    from utils.browser import launch_browser
     from config import get_state_file, BROWSER_CHANNEL
 
     HOMEPAGE_URL = "https://fxg.jinritemai.com/ffa/mshop/homepage/index"
@@ -961,11 +962,12 @@ async def rpc_after_sale_query(params: dict) -> dict:
     matched: list[dict] = []
 
     try:
-        async with async_playwright() as p:
-            browser = await launch_browser(p, channel=BROWSER_CHANNEL)
-            context = await create_context(browser, state_file=state_file, no_viewport=True)
+        browser = await launch_browser(None, channel=BROWSER_CHANNEL)
+        context = await browser.new_isolated_context(
+            storage_state=state_file, no_viewport=True
+        )
+        try:
             page = await context.new_page()
-            # 不调用 bring_to_front()，避免和系统置前逻辑冲突导致任务栏闪烁
 
             logger.info("[after-sale] 打开首页...")
             await page.goto(HOMEPAGE_URL, wait_until="domcontentloaded")
@@ -1213,7 +1215,8 @@ async def rpc_after_sale_query(params: dict) -> dict:
                     logger.info("[after-sale] 无下一页，处理完成")
                     break
 
-            await browser.close()
+        finally:
+            await context.close()
     except Exception as e:
         logger.exception(f"[after-sale] 执行失败: {e}")
         return {"ok": False, "error": str(e)[:500], "matched": matched}

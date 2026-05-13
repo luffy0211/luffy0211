@@ -19,7 +19,8 @@ hidden = (
         "uploader.doudian_uploader", "uploader.xiaohongshu_uploader",
         "uploader.qianniu_uploader", "uploader.xhs_note_publisher",
         "jvlang.services.crawler_service", "jvlang.services.uploader_service",
-        "txt33update",
+        "jvlang.agent_scripts.txt33update",
+        "jvlang.agent_scripts.txt33",
         "jvlang.ai.image_utils",
     ]
 )
@@ -37,7 +38,7 @@ a = Analysis(
         ('uploader', 'uploader'),
         ('services', 'jvlang\\services'),
         ('ai', 'jvlang\\ai'),
-        ('txt33update.py', '.'),
+        ('agent_scripts', 'agent_scripts'),
         ('VERSION', '.'),
     ],
     hiddenimports=hidden,
