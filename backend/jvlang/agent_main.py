@@ -1581,11 +1581,10 @@ async def perform_self_update(download_url: str):
     with open(updater_path, "w", encoding="utf-8") as f:
         f.write(UPDATER_BATCH_TEMPLATE)
 
-    args_str = " ".join(f'"{a}"' for a in sys.argv[1:] if a != "--force-update")
-    cmdline = f'""{updater_path}" "{old_target}" "{new_target}" {args_str}"'
+    args_extra = [a for a in sys.argv[1:] if a != "--force-update"]
 
     subprocess.Popen(
-        ["cmd", "/c", cmdline],
+        ["cmd", "/c", updater_path, old_target, new_target] + args_extra,
         creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP,
         close_fds=True,
     )
