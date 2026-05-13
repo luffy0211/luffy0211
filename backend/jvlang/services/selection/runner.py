@@ -99,6 +99,7 @@ async def run_selection(task_id: int):
                 height=age_range or pdata.get("height", ""),
                 gender=pdata.get("gender", ""),
                 main_images=pdata.get("main_images", ""),
+                sku_images=pdata.get("sku_images", ""),
                 source="3e3e",
                 status="crawled",
                 crawled_at=datetime.now(),

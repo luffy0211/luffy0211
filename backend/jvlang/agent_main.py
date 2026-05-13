@@ -382,6 +382,7 @@ async def rpc_3e3e_selection(params: dict) -> dict:
                         "detail": detail,
                         "main_image_urls": main_imgs,
                         "main_image_paths": main_paths,
+                        "sku_image_paths": sku_paths,
                         "list_url": url,
                     })
                 queue.task_done()
@@ -440,6 +441,7 @@ async def rpc_3e3e_selection(params: dict) -> dict:
             "height": height,
             "gender": gender,
             "main_images": ";".join(r.get("main_image_paths", [])),
+            "sku_images": ";".join(r.get("sku_image_paths", [])),
             "image_urls": r.get("main_image_urls", []),
         })
 

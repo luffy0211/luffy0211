@@ -109,6 +109,14 @@ def _build_item_dict(product: Product, pricing_rule=None, optimized_title: str =
     else:
         sale_price = product.sale_price or product.price or ""
 
+    attrs = {}
+    for key, label in [("style", "风格"), ("season", "适用季节"), ("fabric", "面料"),
+                        ("safety_level", "安全等级"), ("gender", "适用性别"),
+                        ("material", "材质成分"), ("color", "颜色分类"), ("height", "身高")]:
+        v = getattr(product, key, "") or ""
+        if v:
+            attrs[label] = v
+
     return {
         "title": optimized_title or product.sale_title or product.title or "",
         "price": product.price or "",
@@ -126,6 +134,7 @@ def _build_item_dict(product: Product, pricing_rule=None, optimized_title: str =
         "source_url": product.url or "",
         "main_image_urls": product.main_images or "",
         "sku_image_urls": product.sku_images or "",
+        "attrs": attrs,
     }
 
 
