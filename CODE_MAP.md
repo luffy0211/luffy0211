@@ -1,6 +1,6 @@
 # CODE MAP — ecom-image-optimizer (Jvlang 商品分发系统)
 
-> 生成时间：2026-05-13 | 版本：1.1.13 | 分支：main
+> 最后更新：2026-05-13 | 已完成三轮代码整理
 
 ---
 
@@ -41,7 +41,6 @@ backend/
 ├── main.py                          ← uvicorn 入口 (uvicorn main:app)
 └── jvlang/
     ├── start.py                     ← 开发用启动器
-    ├── VERSION                      ← 1.1.15（项目根，唯一版本真相源）
     └── router.py                    ← 聚合 15 个子路由, 挂载到 /api/jvlang
 ```
 
@@ -168,7 +167,7 @@ jvlang/crawler/
 └── 3e3e.py                    ← 3e3e 同步 Playwright 爬虫
 ```
 
-- **`tmall_crawler.py`**：`run_crawler()` 批量爬，`crawl_single_product()` 单商品爬。提取标题/价格/参数(风格/面料/季节/材质/安全/身高/性别)/主图/SKU图
+- **`tmall_crawler.py`**：`run_crawler()` 批量爬，`crawl_single_product()` 单商品爬，`extract_params()` 提取参数。`crawler_service.py` 复用其 `extract_params` 消除重复代码。
 - **`3e3e.py`**：`crawl_3e3e_product(url)` + `login_and_save_state()` + `download_images()` + `write_to_excel()`
 
 ---
@@ -237,7 +236,11 @@ jvlang/ai/
 ```
 jvlang/
 ├── agent_main.py              ← 桌面 Agent (PyInstaller -> jvlang-agent.exe)
-└── agent_registry.py          ← 服务端 Agent 注册中心
+├── agent_registry.py          ← 服务端 Agent 注册中心
+├── agent_scripts/             ← Agent 专属脚本 (PyInstaller 打包)
+│   ├── txt33.py               ← 3e3e 批量列表+详情爬虫
+│   └── txt33update.py         ← 3e3e 上架变体 (importlib 动态加载)
+└── jvlang-agent.spec          ← PyInstaller 打包配置
 ```
 
 **`agent_main.py`** — 运行在 Windows 桌面的 Agent 程序：
@@ -341,7 +344,7 @@ src/app/
     │
     ├── dashboard/page.tsx        ← /jvlang/dashboard
     ├── accounts/page.tsx         ← /jvlang/accounts
-    ├── workflow/page.tsx         ← /jvlang/workflow (860行, 4步流水线)
+    ├── workflow/page.tsx         ← /jvlang/workflow (70行编排 + 4个Step组件)
     ├── kpi/page.tsx              ← /jvlang/kpi
     ├── monitor/page.tsx          ← /jvlang/monitor
     ├── notifications/page.tsx    ← /jvlang/notifications
@@ -358,7 +361,7 @@ src/app/
             └── detail.tsx        ← 详情组件
 ```
 
-### 3.2 组件清单（20 个页面组件 + 3 个 Modal + 1 个 selection 子组件）
+### 3.2 组件清单（16 个页面组件 + 4 个 workflow Step + 1 个 selection 子组件）
 
 ```
 src/components/
@@ -382,9 +385,11 @@ src/components/
     ├── Users.tsx                  ← 用户管理 (admin)
     ├── PlatformLoginBar.tsx       ← 横向平台登录状态条 (Agent状态 + QR登录)
     │
-    ├── ProductDetailModal.tsx     ← 商品详情弹窗 (⚠️ 未被引用, 可能是遗留代码)
-    ├── TitleOptimizeModal.tsx     ← AI标题优化弹窗 (⚠️ 未被引用, Products内联实现)
-    ├── PricingModal.tsx           ← 定价弹窗 (⚠️ 未被引用, Products内联实现)
+    ├── workflow/
+    │   ├── StepSelection.tsx      ← 选品步骤 (从 page.tsx 提取)
+    │   ├── StepReview.tsx         ← 审核步骤 (含内联 ProductDetailModal)
+    │   ├── StepUpload.tsx         ← 上架步骤 (抖店)
+    │   └── StepMonitor.tsx        ← 监控步骤 (热品/下架/在售)
     │
     └── selection/
         └── SelectionPanel.tsx     ← 3e3e 选品任务列表 (关联 PlatformLoginBar)
@@ -408,7 +413,7 @@ src/lib/
 
 ### 3.4 前端设计系统：叮当风 CSS
 
-`globals.css` 定义了完整的自定义设计系统（不依赖 shadcn/ui 组件库）：
+`globals.css` 定义了完整的自定义设计系统（叮当风 CSS）：
 
 - **主色**：`--dd-primary: #4158d0`, `--dd-secondary: #c850c0`, `--dd-accent: #756aff`
 - **渐变色**：`linear-gradient(135deg, #4158d0, #756aff 48%, #c850c0)`
@@ -541,7 +546,7 @@ src/lib/
   -> 分发: shop_dispatcher.py  分配到各店铺
 ```
 
-**涉及文件**：`SelectionPanel.tsx` -> `jvlang-api.ts` -> `routers/selection.py` -> `services/selection/runner.py` -> `agent_registry.py` -> `agent_main.py` -> `txt33.py` -> `services/selection/normalizer.py` -> `scorer.py` -> `llm_pipeline.py` -> `image_phash.py` -> `profit_calc.py` -> `return_risk_calc.py` -> `season_calc.py` -> `pick_handler.py` -> `shop_dispatcher.py`
+**涉及文件**：`SelectionPanel.tsx` -> `jvlang-api.ts` -> `routers/selection.py` -> `services/selection/runner.py` -> `agent_registry.py` -> `agent_main.py` -> `agent_scripts/txt33.py` -> `services/selection/normalizer.py` -> `scorer.py` -> `llm_pipeline.py` -> `image_phash.py` -> `profit_calc.py` -> `return_risk_calc.py` -> `season_calc.py` -> `pick_handler.py` -> `shop_dispatcher.py`
 
 ### 流程 4：内容发布（Content）
 
@@ -636,13 +641,11 @@ python main.py upload <platform>
 ```
 直接调用 crawler/uploader/login 模块，不经过 Web -> Agent 链路。
 
-**`jvlang/txt1.py` / `txt33.py` / `txt33update.py`** — 3 个特殊的独立脚本：
-- `txt1.py`：抖店物流单号导出逻辑（被 agent_main 的 `tracking_export` RPC 调用）
+**`jvlang/agent_scripts/`** — Agent 专属脚本包（PyInstaller 打包依赖）：
 - `txt33.py`：3e3e 批量列表+详情爬虫（被 agent_main 的 `3e3e_selection` RPC 调用）
-- `txt33update.py`：3e3e 上架变体（被 agent_main 引用用于抖店上架）
-
-这三个文件是 agent_main 的**硬依赖**——它们不是通过 import 而是通过 PyInstaller 打包时被包含进去的。
+- `txt33update.py`：3e3e 上架变体（被 agent_main 通过 importlib 动态加载用于抖店上架）
+- `txt1.py`：抖店物流单号导出逻辑（保留，agent_main 已内联该逻辑）
 
 ---
 
-*本文档覆盖了项目的全部 120+ 个源文件、15 个数据表、14 个前端页面、20 个组件、6 个上传器、8 个登录模块、5 个 AI 能力、9 个 Agent RPC 方法。更新时请同步修改本文件。*
+*本文档覆盖了项目的全部 120+ 个源文件、15 个数据表、14 个前端页面、21 个组件（含 4 个 workflow Step）、6 个上传器、8 个登录模块、5 个 AI 能力、9 个 Agent RPC 方法。更新时请同步修改本文件。*
