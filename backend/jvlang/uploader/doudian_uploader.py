@@ -746,8 +746,15 @@ async def fill_material_composition(page: Page, material_str: str):
                 await option.click()
                 logger.info(f"已选择材质: {mat['name']}")
             else:
-                # 暂无数据，点击新建
-                new_btn = page.locator("xpath=//span[@class='styles_newSKU__Ow_yh']").first
+                # 暂无数据，点击新建（用 contains(@class) 避免 CSS Module hash 变化）
+                new_btn = page.locator(
+                    'xpath=//div[contains(@class,"ecom-g-select-dropdown")]'
+                    '//span[contains(@class,"styles_newSKU") and contains(.,"新建")]'
+                )
+                if not await new_btn.is_visible(timeout=2000):
+                    new_btn = page.locator(
+                        'xpath=//span[contains(@class,"styles_newSKU") and contains(.,"新建")]'
+                    ).first
                 await new_btn.wait_for(state="visible", timeout=3000)
                 await new_btn.click()
                 await page.wait_for_timeout(300)
