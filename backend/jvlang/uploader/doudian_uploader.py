@@ -197,6 +197,13 @@ async def set_presale_mode(page: Page, days: int = 15):
             logger.info("已设置预售模式")
             await page.wait_for_timeout(1000)
 
+        # 点击 48小时
+        hours_48 = page.locator('xpath=//span[text()="48小时"]').first
+        if await hours_48.is_visible(timeout=3000):
+            await hours_48.click()
+            logger.info("已选择48小时")
+            await page.wait_for_timeout(500)
+
         days_input = page.locator('xpath=//div[@attr-field-id="预售发货时间"]//input[@value="15"]').first
         if await days_input.is_visible(timeout=5000):
             await days_input.click()

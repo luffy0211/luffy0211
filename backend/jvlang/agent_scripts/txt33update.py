@@ -1,10 +1,11 @@
 """
 抖店上架改造版 — 固定尺码/价格/库存/联盟佣金
 基于 doudian_uploader.py，修改以下：
-- 尺码固定 90-140
+- 尺码固定 80-150
 - 价格固定 39
+- 现货库存0 + 预售库存100
 - 库存1=19, 库存2=29
-- 开启联盟达人带货 + 佣金 20%
+- 开启联盟达人带货 + 佣金 15% + 限购10
 """
 import asyncio
 import json
@@ -39,11 +40,11 @@ from jvlang.uploader.doudian_uploader import (
 
 
 async def fill_sizes_fixed(page: Page):
-    """填写固定尺码 90, 100, 110, 120, 130, 140"""
+    """填写固定尺码 80, 90, 100, 110, 120, 130, 140, 150"""
     if await is_page_closed(page):
         return False
 
-    sizes = ["90", "100", "110", "120", "130", "140"]
+    sizes = ["80", "90", "100", "110", "120", "130", "140", "150"]
     logger.info(f"准备填写固定尺码: {sizes}")
 
     for i, size in enumerate(sizes):
@@ -167,7 +168,7 @@ async def batch_fill_price_stock_fixed(page: Page):
 
 
 async def setup_alliance(page: Page):
-    """开启联盟达人带货 + 填写佣金 20%"""
+    """开启联盟达人带货 + 填写佣金 15% + 限购数 10"""
     if await is_page_closed(page):
         return False
 
@@ -175,19 +176,26 @@ async def setup_alliance(page: Page):
         # 找到联盟达人带货开关并点击
         switch = page.locator('xpath=//button[contains(@dropdownclassname,"支持联盟达人带货") and @role="switch"]').first
         if await switch.is_visible(timeout=5000):
-            # 检查是否已开启
             is_checked = await switch.get_attribute("aria-checked")
             if is_checked != "true":
                 await switch.click()
                 logger.info("已开启联盟达人带货")
                 await page.wait_for_timeout(1000)
 
-        # 填写佣金比例 20
+        # 填写佣金比例 15
         commission_input = page.locator('xpath=//input[@id="commission_rate"]').first
         if await commission_input.is_visible(timeout=5000):
             await commission_input.click()
-            await commission_input.fill("20")
-            logger.info("已填写联盟佣金: 20%")
+            await commission_input.fill("15")
+            logger.info("已填写联盟佣金: 15%")
+
+        # 清除限购数并填写 10
+        limit_input = page.locator('xpath=//input[@id="buy_volume_limit"]').first
+        if await limit_input.is_visible(timeout=5000):
+            await limit_input.click()
+            await limit_input.fill("")
+            await limit_input.fill("10")
+            logger.info("已填写限购数: 10")
 
         return True
     except Exception as e:
@@ -388,7 +396,7 @@ async def run_uploader():
     # 只处理第一条商品（糖果泡泡&12307）
     data = data[:1]
 
-    logger.info(f"共 {len(data)} 条商品待上架到抖店（改造版：尺码90-140/价格39/库存19+29/佣金20%）")
+    logger.info(f"共 {len(data)} 条商品待上架到抖店（改造版：尺码80-150/价格39/现货0+预售100/佣金15%/限购10）")
 
     results = []
 
