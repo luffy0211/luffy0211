@@ -95,7 +95,6 @@ async def run_task(task_id: int):
 
 async def _run_crawl(db, task):
     from jvlang.agent_registry import agent_registry, AgentNotConnected, AgentCallError
-    from jvlang.models import Product
 
     await db.refresh(task)
     if task.status == "cancelled":
@@ -116,47 +115,13 @@ async def _run_crawl(db, task):
             source = global_source or detect_source(item.url)
             product_data = await agent_registry.call(conn.agent_id, "crawl_url", {"url": item.url, "source": source}, timeout=120.0)
 
-            product = Product(
-                user_id=task.user_id,
-                title=product_data.get("title", ""),
-                price=product_data.get("price", ""),
-                url=item.url,
-                style=product_data.get("style", ""),
-                color=product_data.get("color", ""),
-                season=product_data.get("season", ""),
-                material=product_data.get("material", ""),
-                fabric=product_data.get("fabric", ""),
-                safety_level=product_data.get("safety_level", ""),
-                height=product_data.get("height", ""),
-                gender=product_data.get("gender", ""),
-                main_images=product_data.get("main_images", ""),
-                sku_images=product_data.get("sku_images", ""),
-                oss_image_urls="",
-                source=source,
-                status="crawled",
-                crawled_at=datetime.now(),
-            )
+            from jvlang.services.product_factory import build_product_from_crawl, upload_first_image_oss
+            product = build_product_from_crawl(product_data, task.user_id, source)
+            product.url = item.url  # 采集任务用 task_item 的 url，不用爬虫返回的
             db.add(product)
             await db.flush()
-
-            # 将 agent 传来的 base64 首图上传到 OSS
-            oss_b64 = product_data.get("oss_image_b64", "")
-            if oss_b64:
-                try:
-                    import base64, tempfile, time
-                    from jvlang.utils.oss_upload import upload_first_image
-                    img_data = base64.b64decode(oss_b64)
-                    with tempfile.NamedTemporaryFile(suffix=".jpg", delete=False) as tmp:
-                        tmp.write(img_data)
-                        tmp_path = tmp.name
-                    oss_url = upload_first_image(tmp_path, product.id)
-                    os.unlink(tmp_path)
-                    if oss_url:
-                        product.oss_image_urls = oss_url
-                        await db.flush()
-                        logger.info(f"OSS 上传成功: product={product.id}")
-                except Exception:
-                    logger.exception(f"OSS 上传失败: product={product.id}")
+            await upload_first_image_oss(product, oss_b64=product_data.get("oss_image_b64", ""))
+            await db.flush()
 
             item.product_id = product.id
             item.status = "success"

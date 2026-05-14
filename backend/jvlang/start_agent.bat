@@ -52,7 +52,7 @@ if not defined MEI_DIR (
 echo [信息] 注入项目模块到 !MEI_DIR! ...
 
 rem 为子模块创建目录软链接
-for %%M in (login crawler uploader utils ai anti_detect) do (
+for %%M in (login crawler uploader utils ai anti_detect agent_rpc) do (
     if exist "%JVLANG_DIR%%%M" if not exist "!MEI_DIR!\%%M" (
         mklink /J "!MEI_DIR!\%%M" "%JVLANG_DIR%%%M" >nul 2>&1
         if errorlevel 1 (

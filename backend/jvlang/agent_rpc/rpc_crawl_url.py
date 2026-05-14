@@ -1,0 +1,30 @@
+"""Agent RPC: rpc_crawl_url"""
+async def rpc_crawl_url(params: dict) -> dict:
+    """采集单个商品 URL"""
+    url = params["url"]
+    source = params.get("source", "")
+    logger.info(f"[RPC] crawl_url: {url} (source={source})")
+
+    from jvlang.services.crawler_service import crawl_single_url, detect_source
+
+    if not source:
+        source = detect_source(url)
+    result = await crawl_single_url(url, source)
+    logger.info(f"[RPC] crawl_url 完成: {result.get('title', '?')}")
+
+    # 将第一张主图 base64 编码，传给服务端上传 OSS
+    oss_b64 = ""
+    main_images = result.get("main_images", "")
+    if main_images:
+        first_path = main_images.split(";")[0].strip()
+        if first_path and os.path.isfile(first_path):
+            try:
+                import base64
+                with open(first_path, "rb") as f:
+                    oss_b64 = base64.b64encode(f.read()).decode()
+                logger.info(f"[RPC] 首图已编码 base64: {len(oss_b64)} chars")
+            except Exception:
+                logger.exception("base64 编码失败")
+    result["oss_image_b64"] = oss_b64
+
+    return result
