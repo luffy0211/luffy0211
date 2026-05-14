@@ -824,11 +824,11 @@ async def batch_fill_price_stock(page: Page, sale_price: str, market_price: str,
             logger.info(f"已填写售价: {sale_price}")
 
         # 库存
-        stock_input = page.locator('xpath=//div[contains(@class,"styles_inputBox__IyUnP")]//input[@placeholder="现货库存"]')
+        stock_input = page.locator('xpath=//div[contains(@class,"styles_inputBox__IyUnP")]//input[@placeholder="预售库存"]')
         if await stock_input.is_visible(timeout=5000):
             await stock_input.click()
             await stock_input.fill(str(stock))
-            logger.info(f"已填写库存: {stock}")
+            logger.info(f"已填写预售库存: {stock}")
 
     
 

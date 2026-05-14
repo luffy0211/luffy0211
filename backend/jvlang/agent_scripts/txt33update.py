@@ -95,14 +95,14 @@ async def batch_fill_price_stock_fixed(page: Page):
             await sale_price_input.fill("39")
             logger.info("已填写批量售价: 39")
 
-        # 填写批量库存 10
+        # 填写批量预售库存 100
         stock_input = page.locator(
-            'xpath=//div[contains(@class,"styles_inputBox")]//input[@placeholder="现货库存"]'
+            'xpath=//div[contains(@class,"styles_inputBox")]//input[@placeholder="预售库存"]'
         )
         if await stock_input.count() > 0 and await stock_input.is_visible(timeout=3000):
             await stock_input.click()
-            await stock_input.fill("10")
-            logger.info("已填写批量库存: 10")
+            await stock_input.fill("100")
+            logger.info("已填写批量预售库存: 100")
 
         # 点击批量设置按钮
         batch_set_btn = page.locator(
