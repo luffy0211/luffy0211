@@ -13,7 +13,3 @@ async def rpc_doudian_monitor(params: dict) -> dict:
     crawler = DoudianProductCrawler(state_file=state_file)
     products = await crawler.run()
     return {"ok": True, "products": products, "account_name": account_name}
-
-
-# RPC 方法路由表
-RPC_METHODS: dict[str, callable] = {

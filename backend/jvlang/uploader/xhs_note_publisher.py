@@ -205,7 +205,7 @@ async def publish_note(
             await title_el.click()
             await asyncio.sleep(random.uniform(0.4, 0.8))
             await page.keyboard.type(title_text)
-            await asyncio.sleep(random.uniform(0.6, 1.2)
+            await asyncio.sleep(random.uniform(0.6, 1.2))
 
             # 4. 填写正文
             logger.info("[Publisher] 填写正文...")
@@ -223,7 +223,7 @@ async def publish_note(
             await page.keyboard.press("Control+End")
             await asyncio.sleep(random.uniform(0.3, 0.5))
             await page.keyboard.press("Enter")
-            await asyncio.sleep(random.uniform(0.2, 0.4)
+            await asyncio.sleep(random.uniform(0.2, 0.4))
             for tag in tags[:8]:
                 raw_tag = (tag if tag.startswith("#") else f"#{tag}") + " "
                 await page.keyboard.type(raw_tag)
@@ -232,7 +232,7 @@ async def publish_note(
                 if first_item:
                     try:
                         await first_item.click()
-                        await asyncio.sleep(random.uniform(0.4, 0.7)
+                        await asyncio.sleep(random.uniform(0.4, 0.7))
                     except Exception:
                         pass
 
