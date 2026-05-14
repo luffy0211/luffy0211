@@ -20,8 +20,9 @@ PRODUCT_LIST_URL = "https://fxg.jinritemai.com/ffa/g/list"
 
 
 class DoudianProductCrawler:
-    def __init__(self, state_file: Optional[str] = None):
+    def __init__(self, state_file: Optional[str] = None, dedup: bool = True):
         self.state_file = state_file
+        self.dedup = dedup
         self._page: Optional[Page] = None
 
     async def run(self) -> list[dict]:
@@ -100,8 +101,14 @@ class DoudianProductCrawler:
         for page_num in range(50):
             products_before = len(products)
 
-            # 在当前页中间上下微调，触发虚拟表格渲染全部行
-            for offset_pct in [0.22, 0.30, 0.26]:
+            # 在当前页滚到中间触发虚拟表格渲染全部行
+            if self.dedup:
+                # 去重模式：多个位置互补
+                offsets = [0.22, 0.30, 0.26]
+            else:
+                # 不去重模式：单位置，避免同页重复计数
+                offsets = [0.25]
+            for offset_pct in offsets:
                 await self._page.evaluate(
                     f"window.scrollTo(0, document.body.scrollHeight * {offset_pct})"
                 )
@@ -132,7 +139,9 @@ class DoudianProductCrawler:
                 if not await title_el.is_visible(timeout=500):
                     continue
                 title = (await title_el.text_content() or "").strip()
-                if not title or title in seen_titles:
+                if not title:
+                    continue
+                if self.dedup and title in seen_titles:
                     continue
                 seen_titles.add(title)
                 product = await self._parse_row(row, title)
