@@ -54,6 +54,7 @@ a = Analysis(
         ('services', 'jvlang\\services'),
         ('ai', 'jvlang\\ai'),
         ('agent_scripts', 'agent_scripts'),
+        ('agent_rpc', 'agent_rpc'),
         ('VERSION', '.'),
     ],
     hiddenimports=hidden,
