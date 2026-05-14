@@ -1,4 +1,9 @@
 """Agent RPC: rpc_crawl_url"""
+import os
+import logging
+
+logger = logging.getLogger("agent.rpc_crawl_url")
+
 async def rpc_crawl_url(params: dict) -> dict:
     """采集单个商品 URL"""
     url = params["url"]

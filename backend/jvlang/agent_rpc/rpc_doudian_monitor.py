@@ -1,4 +1,6 @@
 """Agent RPC: rpc_doudian_monitor"""
+import os
+
 async def rpc_doudian_monitor(params: dict) -> dict:
     """抓取抖店商品列表（商品级销量/价格/库存），供服务器端监控匹配"""
     from jvlang.crawler.doudian_product_crawler import DoudianProductCrawler

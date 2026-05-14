@@ -1,4 +1,10 @@
 """Agent RPC: rpc_tracking_export"""
+import os
+import asyncio
+import logging
+
+logger = logging.getLogger("agent.rpc_tracking_export")
+
 async def rpc_tracking_export(params: dict) -> dict:
     """导出抖店物流单号（基于 txt1.py 逻辑），结果写入桌面历史文件"""
     from playwright.async_api import async_playwright, TimeoutError as PlaywrightTimeoutError

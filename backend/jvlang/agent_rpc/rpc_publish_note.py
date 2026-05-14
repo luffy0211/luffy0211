@@ -1,4 +1,9 @@
 """Agent RPC: rpc_publish_note"""
+import os
+import logging
+
+logger = logging.getLogger("agent.rpc_publish_note")
+
 async def rpc_publish_note(params: dict) -> dict:
     """发布小红书笔记 — 完整在 agent 本地完成，包含图片裁切、EXIF 注入、Playwright 上传。
 

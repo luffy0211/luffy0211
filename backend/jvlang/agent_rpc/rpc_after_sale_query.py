@@ -1,4 +1,9 @@
 """Agent RPC: rpc_after_sale_query"""
+import asyncio
+import logging
+
+logger = logging.getLogger("agent.rpc_after_sale_query")
+
 async def rpc_after_sale_query(params: dict) -> dict:
     """抖店售后工作台 — 查询待商家收货的已发货订单，匹配关键字"""
     from playwright.async_api import TimeoutError as PlaywrightTimeoutError

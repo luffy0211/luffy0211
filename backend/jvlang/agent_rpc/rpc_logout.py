@@ -1,4 +1,9 @@
 """Agent RPC: rpc_logout"""
+import os
+import logging
+
+logger = logging.getLogger("agent.rpc_logout")
+
 async def rpc_logout(params: dict) -> dict:
     """删除指定平台的状态文件，实现退出登录。支持 account_name 删除特定账号文件。"""
     platform_code = params.get("platform", "")

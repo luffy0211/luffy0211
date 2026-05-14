@@ -1,4 +1,10 @@
 """Agent RPC: rpc_3e3e_selection"""
+import os
+import asyncio
+import logging
+
+logger = logging.getLogger("agent.rpc_3e3e_selection")
+
 async def rpc_3e3e_selection(params: dict) -> dict:
     """3e3e 选品 — 调用 txt33.py 同事代码"""
     import re, time as _time
@@ -15,7 +21,7 @@ async def rpc_3e3e_selection(params: dict) -> dict:
     if not os.path.exists(E3E3_STATE_FILE):
         return {"ok": False, "error": "3e3e 未登录，请先在账号管理中登录"}
 
-    max_items = params.get("max_items", 200)
+    max_items = params.get("max_items", 0)
     logger.info(f"[3e3e-selection] 开始采集（上限 {max_items} 件）...")
 
     # ── 第一步：HTTP 遍历列表（同事 fetch_all_links，放线程池避免阻塞事件循环）──

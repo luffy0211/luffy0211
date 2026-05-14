@@ -1,4 +1,10 @@
 """Agent RPC: rpc_upload_batch"""
+import os
+import asyncio
+import logging
+
+logger = logging.getLogger("agent.rpc_upload_batch")
+
 async def rpc_upload_batch(params: dict) -> dict:
     """批量上架商品到指定平台"""
     import importlib

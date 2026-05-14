@@ -1,4 +1,9 @@
 """Agent RPC: rpc_login"""
+import os
+import logging
+
+logger = logging.getLogger("agent.rpc_login")
+
 async def rpc_login(params: dict) -> dict:
     """启动平台登录（需要用户手动扫码）"""
     platform_code = params.get("platform", "")

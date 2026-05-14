@@ -1,4 +1,6 @@
 """Agent RPC: rpc_get_login_status"""
+import os
+
 async def rpc_get_login_status(params: dict) -> dict:
     """检查各平台登录状态（state/*.json 是否存在）。
     支持 params.account_names = {platform_code: [account_name, ...]} 查询多账号状态。
