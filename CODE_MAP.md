@@ -1,4 +1,4 @@
-# CODE MAP — ecom-image-optimizer (Jvlang 商品分发系统)
+# CODE MAP — Jvlang 商品分发系统
 
 > 最后更新：2026-05-13 | 已完成三轮代码整理
 

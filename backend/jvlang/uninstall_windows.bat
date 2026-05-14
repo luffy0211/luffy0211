@@ -23,6 +23,6 @@ echo   服务已停止
 
 echo.
 echo 卸载完成。虚拟环境和数据文件保留在原目录中。
-echo 如需完全删除，请手动删除整个 luffy0211 文件夹。
+echo 如需完全删除，请手动删除整个 jvlang 文件夹。
 echo.
 pause

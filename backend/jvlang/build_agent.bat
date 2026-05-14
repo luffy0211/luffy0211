@@ -6,7 +6,12 @@ set "JVLANG_DIR=%~dp0"
 set "VENV_DIR=%JVLANG_DIR%.venv"
 set "PYTHON_EXE=%VENV_DIR%\Scripts\python.exe"
 set "PIP_EXE=%VENV_DIR%\Scripts\pip.exe"
-set "SYS_PYTHON=C:\Users\Administrator\AppData\Local\Programs\Python\Python311\python.exe"
+rem 自动检测系统 Python 路径
+for /f "delims=" %%p in ('where python 2^>nul') do set "SYS_PYTHON=%%p" & goto :python_found
+echo [ERR] Python not found in PATH
+pause
+exit /b 1
+:python_found
 
 echo ============================================
 echo   Jvlang Agent Build (onefile)

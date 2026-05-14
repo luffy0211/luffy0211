@@ -94,9 +94,7 @@ git diff 对方最后一个commit..HEAD -- backend/jvlang/agent_main.py
 # ── END 文件所有权 ──
 
 
-# CLAUDE.md — ecom-image-optimizer (Jvlang 商品分发)
-
-> 本仓库已聚焦为 Jvlang 商品分发系统。图片/视频优化代码已迁至 `~/Desktop/ecom-image-tools/`。
+# CLAUDE.md — Jvlang 商品分发系统
 
 ## 项目定位
 
@@ -134,15 +132,32 @@ git diff 对方最后一个commit..HEAD -- backend/jvlang/agent_main.py
 
 所有接口都在 `/api/jvlang/*` 下：
 
-- `GET /api/jvlang/health`
-- `POST /api/jvlang/register`、`POST /api/jvlang/login`、`POST /api/jvlang/refresh`
-- `GET /api/jvlang/me`
-- `GET /api/jvlang/products`、`DELETE /api/jvlang/products/batch`
-- `GET /api/jvlang/platforms`、`POST /api/jvlang/platforms`、`POST /api/jvlang/platforms/{id}/login`
-- `GET /api/jvlang/tasks`、`POST /api/jvlang/tasks`
-- `GET /api/jvlang/dashboard/stats`、`GET /api/jvlang/dashboard/activities`
-- `GET /api/jvlang/devices`、`POST /api/jvlang/devices`
-- `GET /api/jvlang/users`、`PATCH /api/jvlang/users/{id}`（admin）
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| POST | `/auth/register` | 注册 |
+| POST | `/auth/login` | 登录 |
+| POST | `/auth/refresh` | 刷新 token |
+| GET | `/auth/me` | 当前用户 |
+| GET | `/dashboard/stats` | 仪表盘统计 |
+| GET | `/dashboard/activities` | 近期活动 |
+| GET | `/products` | 商品列表 |
+| DELETE | `/products/batch` | 批量删除 |
+| GET | `/platforms` | 平台列表 |
+| POST | `/platforms/{id}/login` | 触发平台登录 |
+| GET | `/tasks` | 任务列表 |
+| POST | `/tasks` | 创建任务 |
+| GET | `/devices` | 设备列表 |
+| POST | `/selection/tasks` | 创建选品任务 |
+| GET | `/selection/tasks` | 选品任务列表 |
+| POST | `/ai/optimize-title` | AI 标题优化 |
+| POST | `/ai/apply-title` | 应用优化标题 |
+| GET | `/kpi/*` | KPI 数据 |
+| GET | `/monitor/*` | 风控监控 |
+| GET | `/notes` | 笔记管理 |
+| GET | `/notify/*` | 通知 |
+| GET | `/pricing` | 定价规则 |
+| GET | `/shop-accounts` | 多账号管理 |
+| GET | `/users` | 用户管理（admin） |
 
 ## 开发命令
 

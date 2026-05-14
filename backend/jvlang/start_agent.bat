@@ -2,37 +2,35 @@
 chcp 65001 >nul 2>&1
 setlocal enabledelayedexpansion
 
-set "LUFFY_DIR=%~dp0"
+set "JVLANG_DIR=%~dp0"
 
 echo ============================================
-echo   巨浪 Luffy Agent 启动器
+echo   巨浪 Jvlang Agent 启动器
 echo ============================================
 echo.
 
-set "PYTHONPATH=%LUFFY_DIR%"
-if not defined LUFFY_SERVER_URL set "LUFFY_SERVER_URL=http://localhost:8000"
-echo [信息] PYTHONPATH=%LUFFY_DIR%
-echo [信息] LUFFY_SERVER_URL=%LUFFY_SERVER_URL%
+if not defined JVLANG_SERVER_URL set "JVLANG_SERVER_URL=http://localhost:8000"
+echo [信息] JVLANG_DIR=%JVLANG_DIR%
+echo [信息] JVLANG_SERVER_URL=%JVLANG_SERVER_URL%
 
-cd /d "%LUFFY_DIR%"
+cd /d "%JVLANG_DIR%"
 
-if not exist "%LUFFY_DIR%luffy-agent.exe" (
-    echo [错误] 未找到 luffy-agent.exe
-    echo 请将 luffy-agent.exe 放到: %LUFFY_DIR%
+if not exist "%JVLANG_DIR%jvlang-agent.exe" (
+    echo [错误] 未找到 jvlang-agent.exe
+    echo 请将 jvlang-agent.exe 放到: %JVLANG_DIR%
     pause
     exit /b 1
 )
 
 rem 关闭已有的 Agent 进程
-taskkill /f /im "luffy-agent.exe" >nul 2>&1
-taskkill /f /im "luffy-agent (2).exe" >nul 2>&1
+taskkill /f /im "jvlang-agent.exe" >nul 2>&1
 ping -n 3 127.0.0.1 >nul
 
 rem 清理旧的 _MEI 临时目录
 for /d %%d in ("%TEMP%\_MEI*") do rd /s /q "%%d" >nul 2>&1
 
-echo [信息] 正在启动 luffy-agent.exe ...
-start "LuffyAgent" "%LUFFY_DIR%luffy-agent.exe"
+echo [信息] 正在启动 jvlang-agent.exe ...
+start "JvlangAgent" "%JVLANG_DIR%jvlang-agent.exe"
 
 rem 等待 _MEI 目录出现（最多等 20 秒）
 echo [信息] 等待 Agent 初始化...
@@ -53,21 +51,21 @@ if not defined MEI_DIR (
 
 echo [信息] 注入项目模块到 !MEI_DIR! ...
 
-rem 为 login/crawler/uploader/utils 创建目录软链接
-for %%M in (login crawler uploader utils) do (
-    if exist "%LUFFY_DIR%%%M" if not exist "!MEI_DIR!\%%M" (
-        mklink /J "!MEI_DIR!\%%M" "%LUFFY_DIR%%%M" >nul 2>&1
+rem 为子模块创建目录软链接
+for %%M in (login crawler uploader utils ai anti_detect) do (
+    if exist "%JVLANG_DIR%%%M" if not exist "!MEI_DIR!\%%M" (
+        mklink /J "!MEI_DIR!\%%M" "%JVLANG_DIR%%%M" >nul 2>&1
         if errorlevel 1 (
-            xcopy /E /I /Y /Q "%LUFFY_DIR%%%M" "!MEI_DIR!\%%M" >nul 2>&1
+            xcopy /E /I /Y /Q "%JVLANG_DIR%%%M" "!MEI_DIR!\%%M" >nul 2>&1
         )
         echo   %%M  已注入
     )
 )
 
 rem 复制单文件
-for %%F in (config.py txt1.py) do (
-    if exist "%LUFFY_DIR%%%F" if not exist "!MEI_DIR!\%%F" (
-        copy /Y "%LUFFY_DIR%%%F" "!MEI_DIR!\%%F" >nul 2>&1
+for %%F in (config.py) do (
+    if exist "%JVLANG_DIR%%%F" if not exist "!MEI_DIR!\%%F" (
+        copy /Y "%JVLANG_DIR%%%F" "!MEI_DIR!\%%F" >nul 2>&1
         echo   %%F  已注入
     )
 )

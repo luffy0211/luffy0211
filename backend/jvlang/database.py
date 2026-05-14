@@ -66,6 +66,32 @@ async def _migrate_db():
             if col_name not in dp_cols:
                 await conn.execute(text(f"ALTER TABLE device_pairs ADD COLUMN {col_name} {col_type}"))
 
+        # selection_tasks: rebuild if old schema (missing result_json, has legacy columns)
+        result = await conn.execute(text("PRAGMA table_info(selection_tasks)"))
+        st_cols = [row[1] for row in result.fetchall()]
+        if st_cols and "result_json" not in st_cols:
+            await conn.execute(text("ALTER TABLE selection_tasks RENAME TO selection_tasks_old"))
+            await conn.execute(text("""
+                CREATE TABLE selection_tasks (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    user_id INTEGER REFERENCES jvlang_users(id),
+                    status VARCHAR(20) DEFAULT 'pending',
+                    error_msg TEXT DEFAULT '',
+                    progress_pct INTEGER DEFAULT 0,
+                    result_json TEXT DEFAULT '{}',
+                    started_at TIMESTAMP,
+                    finished_at TIMESTAMP,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                )
+            """))
+            await conn.execute(text("CREATE INDEX IF NOT EXISTS ix_selection_tasks_user_id ON selection_tasks(user_id)"))
+            old_st_cols = [c[1] for c in (await conn.execute(text("PRAGMA table_info(selection_tasks_old)"))).fetchall()]
+            common = [c for c in ["id","user_id","status","error_msg","progress_pct","started_at","finished_at","created_at"] if c in old_st_cols]
+            if common:
+                await conn.execute(text(f"INSERT INTO selection_tasks ({','.join(common)}) SELECT {','.join(common)} FROM selection_tasks_old"))
+            await conn.execute(text("DROP TABLE selection_tasks_old"))
+            print("[migrate] selection_tasks 已重建为当前 schema")
+
     async with async_session() as session:
         r = await session.execute(select(User).where(User.role == "admin").order_by(User.id).limit(1))
         admin = r.scalars().first()
@@ -77,45 +103,12 @@ async def _migrate_db():
             await session.commit()
 
 
-async def _migrate_luffy_users():
-    """从旧 luffy_users 迁移数据到 jvlang_users（v1→v2 重命名）"""
-    from sqlalchemy import text
-    async with engine.begin() as conn:
-        result = await conn.execute(text(
-            "SELECT name FROM sqlite_master WHERE type='table' AND name='luffy_users'"
-        ))
-        if not result.fetchone():
-            return  # 旧表不存在，无需迁移
-
-        # 检查 jvlang_users 是否已有数据
-        result = await conn.execute(text("SELECT COUNT(*) FROM jvlang_users"))
-        if result.fetchone()[0] > 0:
-            return  # 已有数据，跳过
-
-        await conn.execute(text("""
-            INSERT INTO jvlang_users (id, username, password_hash, email, email_verified,
-                failed_login_attempts, verification_failed, role, is_active, created_at,
-                locked_until, last_failed_attempt)
-            SELECT id, username, password_hash, email,
-                COALESCE(email_verified, 0),
-                COALESCE(failed_login_attempts, 0),
-                COALESCE(verification_failed, 0),
-                role, is_active, created_at,
-                locked_until, last_failed_attempt
-            FROM luffy_users
-        """))
-        print("[migrate] luffy_users → jvlang_users 完成")
-
-
 async def init_db():
     from jvlang.models import Product, Task, TaskItem, Platform, DevicePair, User, ShopAccount, SelectionTask, PendingRegistration  # noqa: F401
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
 
     await _migrate_db()
-
-    # 从旧 luffy_users 迁移数据到 jvlang_users（项目重命名）
-    await _migrate_luffy_users()
 
     async with async_session() as session:
         from sqlalchemy import select

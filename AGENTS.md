@@ -43,6 +43,10 @@ frontend/
 | GET | `/api/jvlang/platforms` | 平台列表 |
 | POST | `/api/jvlang/tasks` | 创建任务 |
 | GET | `/api/jvlang/dashboard/stats` | 仪表盘 |
+| POST | `/api/jvlang/selection/tasks` | AI 选品 |
+| POST | `/api/jvlang/ai/optimize-title` | AI 标题优化 |
+| GET | `/api/jvlang/monitor/*` | 风控监控 |
+| GET | `/api/jvlang/kpi/*` | KPI 数据 |
 
 完整 API 见 `CLAUDE.md`。
 

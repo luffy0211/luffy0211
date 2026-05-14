@@ -43,7 +43,7 @@ if not exist "%VENV_DIR%" (
 
 rem 安装依赖
 echo [3/5] 安装后端依赖（首次约需 1-2 分钟）...
-"%PIP_EXE%" install -q -r "%JVLANG_DIR%server\requirements.txt" -i https://mirrors.aliyun.com/pypi/simple/
+"%PIP_EXE%" install -q -r "%JVLANG_DIR%requirements.txt" -i https://mirrors.aliyun.com/pypi/simple/
 if errorlevel 1 (
     echo [错误] 安装依赖失败，请检查网络连接
     pause
