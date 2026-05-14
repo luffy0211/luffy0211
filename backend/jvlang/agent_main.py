@@ -1116,10 +1116,10 @@ async def rpc_after_sale_query(params: dict) -> dict:
                     row_div = rows.nth(i)
                     try:
                         shipped = row_div.locator(
-                            "xpath=ancestor::tr//span[text()='已发货']"
+                            "xpath=ancestor::tr//span[text()='已签收']"
                         )
                         if await shipped.count() == 0:
-                            logger.info(f"[after-sale] 第{i+1}条 未检测到'已发货'，跳过")
+                            logger.info(f"[after-sale] 第{i+1}条 未检测到'已签收'，跳过")
                             continue
 
                         # 检查倒计时 < 3 天，第一个 ≥3天 → 停止全部匹配
