@@ -823,11 +823,18 @@ async def batch_fill_price_stock(page: Page, sale_price: str, market_price: str,
             await sale_price_input.fill(sale_price)
             logger.info(f"已填写售价: {sale_price}")
 
-        # 库存
-        stock_input = page.locator('xpath=//div[contains(@class,"styles_inputBox__IyUnP")]//input[@placeholder="预售库存"]')
-        if await stock_input.is_visible(timeout=5000):
-            await stock_input.click()
-            await stock_input.fill(str(stock))
+        # 现货库存 0
+        spot_stock_input = page.locator('xpath=//div[contains(@class,"styles_inputBox__IyUnP")]//input[@placeholder="现货库存"]')
+        if await spot_stock_input.is_visible(timeout=5000):
+            await spot_stock_input.click()
+            await spot_stock_input.fill("0")
+            logger.info("已填写现货库存: 0")
+
+        # 预售库存
+        presale_stock_input = page.locator('xpath=//div[contains(@class,"styles_inputBox__IyUnP")]//input[@placeholder="预售库存"]')
+        if await presale_stock_input.is_visible(timeout=5000):
+            await presale_stock_input.click()
+            await presale_stock_input.fill(str(stock))
             logger.info(f"已填写预售库存: {stock}")
 
     
