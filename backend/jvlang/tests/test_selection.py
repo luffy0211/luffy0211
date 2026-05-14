@@ -1,0 +1,121 @@
+"""Selection API 测试"""
+import json
+import pytest
+from sqlalchemy import select
+from jvlang.models import SelectionTask, User
+
+
+async def _add_selection_task(db_session, **kwargs):
+    result = await db_session.execute(select(User).where(User.username == "testuser"))
+    user = result.scalars().first()
+    defaults = {"user_id": user.id, "status": "done", "result_json": "{}"}
+    defaults.update(kwargs)
+    t = SelectionTask(**defaults)
+    db_session.add(t)
+    await db_session.commit()
+    await db_session.refresh(t)
+    return t
+
+
+@pytest.mark.asyncio
+async def test_list_tasks_empty(async_client, auth_headers):
+    r = await async_client.get("/api/jvlang/selection/tasks", headers=auth_headers)
+    assert r.status_code == 200
+    d = r.json()
+    assert d["total"] == 0
+    assert d["items"] == []
+
+
+@pytest.mark.asyncio
+async def test_list_tasks(async_client, auth_headers, db_session):
+    await _add_selection_task(db_session, status="done")
+    await _add_selection_task(db_session, status="failed", error_msg="timeout")
+
+    r = await async_client.get("/api/jvlang/selection/tasks", headers=auth_headers)
+    assert r.status_code == 200
+    d = r.json()
+    assert d["total"] == 2
+    assert len(d["items"]) == 2
+
+
+@pytest.mark.asyncio
+async def test_list_tasks_filter_status(async_client, auth_headers, db_session):
+    await _add_selection_task(db_session, status="done")
+    await _add_selection_task(db_session, status="failed")
+
+    r = await async_client.get("/api/jvlang/selection/tasks?status=done", headers=auth_headers)
+    assert r.status_code == 200
+    d = r.json()
+    assert d["total"] == 1
+    assert d["items"][0]["status"] == "done"
+
+
+@pytest.mark.asyncio
+async def test_get_task(async_client, auth_headers, db_session):
+    t = await _add_selection_task(db_session, status="done", result_json='{"product_ids":[1,2]}')
+
+    r = await async_client.get(f"/api/jvlang/selection/tasks/{t.id}", headers=auth_headers)
+    assert r.status_code == 200
+    d = r.json()
+    assert d["id"] == t.id
+    assert d["status"] == "done"
+
+
+@pytest.mark.asyncio
+async def test_get_task_not_found(async_client, auth_headers):
+    r = await async_client.get("/api/jvlang/selection/tasks/99999", headers=auth_headers)
+    assert r.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_delete_task(async_client, auth_headers, db_session):
+    t = await _add_selection_task(db_session, status="done")
+
+    r = await async_client.delete(f"/api/jvlang/selection/tasks/{t.id}", headers=auth_headers)
+    assert r.status_code == 200
+    assert r.json()["message"] == "已删除"
+
+    # 确认已删除
+    r2 = await async_client.get(f"/api/jvlang/selection/tasks/{t.id}", headers=auth_headers)
+    assert r2.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_delete_running_task_rejected(async_client, auth_headers, db_session):
+    t = await _add_selection_task(db_session, status="running")
+
+    r = await async_client.delete(f"/api/jvlang/selection/tasks/{t.id}", headers=auth_headers)
+    assert r.status_code == 400
+
+
+@pytest.mark.asyncio
+async def test_get_task_products(async_client, auth_headers, db_session):
+    from jvlang.models import Product
+    user = (await db_session.execute(select(User).where(User.username == "testuser"))).scalars().first()
+    p = Product(user_id=user.id, title="P1", price="10", url="https://x.com", source="3e3e", status="crawled")
+    db_session.add(p)
+    await db_session.commit()
+    await db_session.refresh(p)
+
+    t = await _add_selection_task(db_session, status="done", result_json=json.dumps({"product_ids": [p.id]}))
+
+    r = await async_client.get(f"/api/jvlang/selection/tasks/{t.id}/products", headers=auth_headers)
+    assert r.status_code == 200
+    data = r.json()
+    assert len(data) == 1
+    assert data[0]["id"] == p.id
+
+
+@pytest.mark.asyncio
+async def test_get_task_products_empty(async_client, auth_headers, db_session):
+    t = await _add_selection_task(db_session, status="done", result_json='{"product_ids":[]}')
+
+    r = await async_client.get(f"/api/jvlang/selection/tasks/{t.id}/products", headers=auth_headers)
+    assert r.status_code == 200
+    assert r.json() == []
+
+
+@pytest.mark.asyncio
+async def test_unauthorized(async_client):
+    r = await async_client.get("/api/jvlang/selection/tasks")
+    assert r.status_code == 401
