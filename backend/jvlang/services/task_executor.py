@@ -214,9 +214,16 @@ async def _run_upload(db, task):
                 timeout=600.0,
             )
             results = result.get("results", []) if result else []
-            for item, r in zip(items, results):
+            for idx, (item, r) in enumerate(zip(items, results)):
                 if r.get("ok"):
                     item.status = "success"
+                    if idx < len(item_dicts):
+                        used_title = item_dicts[idx].get("title", "")
+                        if used_title:
+                            product = await db.get(Product, item.product_id)
+                            if product:
+                                product.sale_title = used_title
+                                product.status = "listed"
                 else:
                     item.status = "failed"
                     item.error_msg = r.get("error", "上架失败")

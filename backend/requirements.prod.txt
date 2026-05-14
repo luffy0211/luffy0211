@@ -50,6 +50,10 @@ crcmod-plus>=2.0  # C 扩展 CRC64 — 纯 Python 版上传 78MB 需 196s, C 扩
 # TTS (CosyVoice v2)
 dashscope>=1.20.0
 
+# Excel / 爬虫解析
+openpyxl>=3.0.0
+beautifulsoup4>=4.12.0
+
 # AI选品模块
 openai>=1.50.0
 imagehash>=4.3.1

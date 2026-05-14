@@ -1,42 +1,36 @@
-# 童装运营 SOP — 六阶段闭环
+# 童装运营 SOP — 四步闭环
 
-> 面向自家店铺的自动化运营流程。核心思路：全链路自动化，人只做异常干预。
-> 一个商品从采集到上架到内容到监控，最后根据 7 日销量决定下架还是追制，形成闭环。
+> 面向自家抖店的自动化运营流程。选品 → 审核 → 上架 → 监控，形成闭环。
 
-## 核心假设
+## 架构
 
-这些假设是整个系统设计的基石，变了就要重新评估：
+```
+ECS 服务器 (jvlangai.com)           用户本机 (Agent EXE)
+─────────────────────────           ──────────────────
+FastAPI + SQLite (唯一数据源)  ←→   Playwright 浏览器自动化
+                                         │
+  前端 (Next.js 静态页面)           采集 / 上架 / 监控抓取
+```
 
-| 假设 | 内容 |
-|------|------|
-| 数据源 | MVP 阶段只用 3e3e 一家（代码层 selection 模块支持 5 个数据源 + 5 种策略，先不打开） |
-| 品类 | 女童 90-140cm，不做男童/婴童 |
-| 定价 | 按尺码定档（90→19.9 / 100→29.9 / 110-140→39.9），**目标是全网最低**，三平台同价 |
-| 佣金 | 仅抖音 20%，小红书和拼多多无佣金 |
-| 履约 | 自家工厂为主，预售约定 **12 天发货**（留 3 天缓冲，避开平台 15 天上限）；第 12 天还没发完的订单走 3e3e 代发兜底 |
-| 内容 | 全 AI 生成，不人工写文案/修图 |
-| 人力 | 系统自动跑，人只看异常报警 |
-| 图片 | 3e3e 图直接用于抖店和拼多多，仅小红书需要 resize（已有代码） |
-| 多店 | 自家多店共用一个商品池，按机制随机分配商品到各店，避免同款撞店 |
+- DB 只在 ECS，Agent 不存数据
+- 所有浏览器操作通过 WebSocket RPC 委托给 Agent
+- 图片在 Agent 本机，ECS 只存首图 OSS URL
 
 ---
 
 ## 总览
 
 ```
-选品 ──→ 上架 ──→ 内容 ──→ 监控 ──┬── 销量 < 100/7d → 下架
-  ↑                               └── 销量 > 100/7d → 制作 → 内容（追投）
-  └──────────── 下架后空出坑位，重新选品 ──────────────┘
+选品 ──→ 审核 ──→ 上架 ──→ 监控 ──┬── 7日 ≥ 100 单 → 爆品
+                                   └── 7日 < 100 单 → 下架候选
 ```
 
-| 阶段 | 状态 | 负责模块 |
-|------|------|---------|
-| 选品 | 🟡 开发中 | `crawler/3e3e.py`（jvlang0211） |
-| 上架 | 🟢 已验证 | `uploader_service.py` + 抖店/小红书 uploader（已测试）；拼多多 uploader + pricing + shop_dispatcher + dispatch_fallback 已写待测 |
-| 内容 | 🟢 已验证 | `note_pipeline.py` + `xhs_note_publisher.py`（已测试）；content_publisher + content_scheduler 已写待测 |
-| 监控 | 🟡 已写待测 | `services/sales_monitor.py` + `SalesSnapshot` 表 + Playwright 商家后台（代码完成，未经端到端测试） |
-| 下架 | 🟡 已写待测 | `services/delist_service.py`（代码完成，未经端到端测试） |
-| 制作 | 🟡 已写待测 | `services/hot_product_service.py` + `notify_service.py`（代码完成，未经端到端测试） |
+| 阶段 | 页面 | 状态 |
+|------|------|------|
+| 选品 | workflow → 第一步 | ✅ 已验证 |
+| 审核 | workflow → 第二步 | ✅ 已验证 |
+| 上架 | workflow → 第三步 | ✅ 已验证 |
+| 监控 | workflow → 第四步 | ✅ 代码就绪，待端到端测试 |
 
 ---
 
@@ -44,199 +38,87 @@
 
 ### 规则
 
-```
-数据源：3e3e（m.3e3e.cn）
-类目：女童
-年龄段：90-140cm
-抓取内容：主图 + SKU 图 + 详情图 + 视频 + 结构化数据
-结构化字段：价格 / 面料 / 季节 / 安全等级（GB31701）/ 套装还是单品 / 店铺名 / 发货地
-```
+- 数据源：3e3e（www.3e3e.cn），类目女童
+- 筛选：自动过滤男童、尺码超 140cm
+- 每批上限 200 件，过滤后约 30 件
+- 图片下载到 Agent 本机，首图传 OSS
 
-### MVP 阶段范围（重要）
+### 操作
 
-代码层 `services/selection/` 已经实现了多源 dispatcher（3e3e / 1688 / 拼多多 / 抖音 / 小红书 / 蝉妈妈）+ 8 维评分器（trend_momentum、blue_ocean、season_fit、profit_potential、compliance_safety、audience_match、return_risk、supply_stability）+ 5 种策略（trend / blue_ocean / profit / season / new_arrival）+ 图片 phash 去重 + LLM 二次分析。
+1. 打开 `/jvlang/workflow`
+2. 第一步「选品」→ 点击「新建 3e3e 选品」
+3. 等待进度条跑完（约 2-3 分钟）
+4. 完成后显示 "N 件商品"，点击「去审核」
 
-**MVP 阶段先不打开这些复杂能力**，只跑：
-- 单一数据源：3e3e
-- 单一策略：blue_ocean（蓝海款，避开红海竞争）
-- 评分输出仅作排序参考，最终入池靠人工勾选
-- 后续 PMF 验证后再逐步打开多源、多策略、自动入池
-
-### 图片处理
-
-3e3e 图片可直接用于抖店和拼多多上架。仅小红书需要 resize，已有代码处理。
-
-### 选品频率
-
-以量换爆款。建议节奏：**每日一批**。
+### 技术链路
 
 ```
-每日 09:00  爬虫自动抓 3e3e 最新/热榜
-每日 10:00  人工审核（5-10 分钟过一遍）
-每日 11:00  通过的一键推送上架队列
+前端 POST /selection/tasks
+  → SelectionTask(status=pending)
+  → runner.py → Agent RPC "3e3e_selection"
+  → Agent: HTTP 列表 + 4 worker Playwright 详情
+  → 返回 {products: [...]}
+  → runner 写 Product 到 ECS DB + OSS 首图
 ```
-
-- 每日抓 20-30 款，人工筛出 10-15 款上架
-- 天天跑，不停。下架空出的坑位当天补上
-- 选品只管女童 90-140 套装优先
-
-每批爬虫产出后，前端展示候选列表。人工勾选「要上架的」→ 一键推到上架队列。不做无人审核的全自动上架——选错一款压库存的风险不值得省这一步。
-
-### 当前状态
-
-jvlang0211 正在扩展 `crawler/3e3e.py`，见 `docs/colleague-tasks-selection.md`。
-
-需暴露的统一接口：
-- `search_for_selection(keyword, category, age_range, gender, season, limit)` — 搜索
-- `fetch_detail(source_item_id)` — 补抓详情
-- `fetch_top_chart(category, age_range, top_n)` — 榜单
-
-爬虫返回的字段映射到 `SelectionCandidate` 表（`models.py:186-231`），评分后写入 `SelectionScore`，人工勾选后写入 `SelectionPick` →
-`shop_dispatcher.py` 分配到店铺 → 转为 `Product` 进入上架队列，形成从选品到上架的数据流闭环。
 
 ---
 
-## 二、上架
+## 二、审核
 
-### 规则
+### 操作
 
-```
-自有工厂制造，走低价策略。
-目标平台：抖音（抖店）、小红书、拼多多
-定价策略：按尺码定档，目标全网最低：
-  - 90cm  → 19.9 元
-  - 100cm → 29.9 元
-  - 110-140cm → 39.9 元
-佣金：仅抖店 20%，小红书和拼多多无佣金
-预售：约定 12 天发货（留 3 天缓冲，避开 15 天上限）
-履约：自家工厂为主 → 第 12 天还没发完的剩余订单（去掉已退款）走 3e3e 代发
-多店：自家多店共用商品池，随机分配避免撞店
-去重：同一商品在同一家店只上一次，但必须分发到三平台
-```
+1. 第二步「审核」→ 自动加载最近完成的选品结果
+2. 每张卡片显示首图 + 标题 + 价格 + 尺码
+3. 勾选要上架的商品，点「详情」看完整属性
+4. 确认后点「确认选品」→ 进入上架步骤
 
-### 多店分配机制
-
-自家所有店共用一个商品池。每批次上架时：
-- 按各店当前在售 SKU 数补齐到目标库存（如每店保持 200 款在售）
-- 同一商品在同一店只上一次（用 `(shop_id, image_phash)` 唯一约束）
-- 同一商品可以分发到多家店的同一平台不同账号，但**错开上架时间至少 24 小时**，避免风控判定为「搬店」
-- 同一商品在三平台都要上（抖音 + 小红书 + 拼多多），这是核心需求，不去重
-
-### 执行方式
-
-复用现有 `uploader_service.py`，按平台分组批量上架：
-
-| 平台 | uploader 模块 | 状态 |
-|------|-------------|------|
-| 抖店 | `uploader/doudian_uploader.py` | ✅ |
-| 小红书 | `uploader/xiaohongshu_uploader.py` | ✅ |
-| 拼多多 | `uploader/pinduoduo_uploader.py` | 🟡 已写待测 |
-
-### 定价逻辑（两套并存）
-
-**默认走「尺码档定价」**（与成本解耦，自有工厂控成本）：
-
-```python
-# services/pricing.py — 已实现，两个入口函数：
-#   get_price_by_size(size) → 纯尺码查价
-#   apply_pricing(size, platform, pricing_mode, cost_price, pricing_rule) → 统一定价
-
-def apply_pricing(size: str, platform: str, pricing_mode="size_based",
-                  cost_price=None, pricing_rule=None) -> dict:
-    if pricing_mode == "rule_based" and pricing_rule and cost_price is not None:
-        # 利润反推公式（见 services/pricing.py:60-72）
-        # 退货率超过 100% 或分母 <= 0 时自动回退到尺码档
-        ...
-    else:
-        # 默认尺码档：90→19.9 / 100→29.9 / 110-140→39.9
-        sale_price = get_price_by_size(size)
-
-    commission = round(float(sale_price) * 0.20, 1) if platform == "doudian" else 0
-    return {"size": size, "sale_price": sale_price, "market_price": ...,
-            "platform": platform, "commission": commission, "presale_days": 12}
-```
-
-**特殊商品保留「PricingRule 利润反推」路径**（已有代码 `services/uploader_service._compute_sale_price`）：
-- 用于代发款、爆品追加款、季末清仓款等不适合走尺码档的场景
-- 数据库 `pricing_rules` 表保留，按用户/平台维度配置 `profit_rate / fee_rate / pre_return_rate / post_return_rate / shipping_cost / payment_fee`
-- 商品上架时：默认尺码档，若 `product.pricing_mode == "rule_based"` 则走 PricingRule
-- > 注意：`Product.pricing_mode` 字段尚未加入模型，需要在 `models.py` 中新增
-
-### 履约链路
-
-自家工厂为主，3e3e 代发兜底。
+### 数据流
 
 ```
-用户下单（预售 12 天）
-  → 第 0-11 天：工厂排产、发货、填物流单
-  → 第 12 天：未发完订单（剔除已退款）→ 同步给 3e3e 代发
-  → 3e3e 代发系统下单 → 3e3e 发货并回填物流单
+GET /selection/tasks/{id}/products
+  → 读 SelectionTask.result_json → product_ids
+  → 查 Product 表返回列表
+  → 勾选结果存 sessionStorage
 ```
-
-代发兜底的关键约束：
-- 必须是仍在 3e3e 在架的同款（断货款不能兜底）
-- 代发成本入库到 `Product.dispatch_cost`，财务月底对账
-- 触发代发的次数 / 比例进 KPI（高代发率 = 工厂供应能力不足，需要预警）
-
-### 待做
-
-- [ ] 新建 `uploader/pinduoduo_uploader.py`（拼多多上架）— 代码已写，登录态获取后可测试
-- [ ] `apply_pricing` 封装为 `services/pricing.py`，三个 uploader 统一调用 — 代码已写，待联调
-- [ ] `services/shop_dispatcher.py` — 多店商品池随机分配 — 代码已写，待联调
-- [ ] `services/dispatch_fallback.py` — 第 12 天 3e3e 代发兜底 — 代码已写，待联调
 
 ---
 
-## 三、内容
+## 三、上架
 
 ### 规则
 
+- 目标平台：抖店
+- 尺码固定：90, 100, 110, 120, 130, 140
+- 定价：批量售价 39 元，SKU 价 19/29 元
+- 库存：10 件/尺码
+- 预售：15 天
+- 联盟达人带货：开启，佣金 20%
+- 材质成分：从采集属性自动填入
+- 主图：从 Agent 本机文件夹读取上传
+- 标题：抖店 AI 自动生成
+
+### 操作
+
+1. 第三步「上架」→ 确认待上架商品列表
+2. 选择抖店账号
+3. 点击「一键上架到抖店」
+4. Agent 打开浏览器自动填表，填完后等 5 分钟人工检查
+5. 5 分钟后自动点击提交
+
+### 技术链路
+
 ```
-单店内容量：每批次上架后发 10 图文 + 1 视频
-图文：AI 文案 + 商品图片 + 话题标签，全自动生成
-视频：商品图片轮播转视频或原商品视频裁剪
-频率：上架后 3 天内均匀排期发完
-平台：抖音 + 小红书 + 拼多多（三平台都要发，内容按平台风格适配）
+POST /tasks/upload {product_ids, platforms:["doudian"]}
+  → Task + TaskItem 创建
+  → task_executor → Agent RPC "upload_batch"
+  → Agent Playwright:
+      上传主图 → AI 标题 → 预售 → 尺码 90-140
+      → 规格图 → 颜色 → 属性 → 材质成分
+      → 价格/库存 → 联盟佣金 → 提交
+  → 成功后:
+      product.status = "listed"
+      product.sale_title = 使用的标题
 ```
-
-### 审核
-
-内容全自动生成，但发布前**必须人工预览**。预览页一次展示 10 图文 + 1 视频的完整内容，人逐条过一眼 → 勾选通过 → 排期发布。AI 文案翻车（货不对版/价格写错）三平台同时发出去会很尴尬，这一步的投入值得。
-
-### 执行方式
-
-| 步骤 | 模块 | 状态 |
-|------|------|------|
-| 准备数据 | `note_pipeline.py` — 拉商品图文 | ✅ |
-| AI 文案 | `note_pipeline.py` — LLM 生成标题+正文+标签 | ✅ |
-| AI 图片 | `note_pipeline.py` — 图片后处理 | ✅ |
-| 小红书发布 | `uploader/xhs_note_publisher.py` | ✅ |
-| 抖店发布 | `services/content_publisher.py` — Playwright 图文+短视频（代码已写） | 🟡 待测 |
-| 拼多多发布 | `services/content_publisher.py` — Playwright 图文（代码已写） | 🟡 待测 |
-| 排期调度 | `services/content_scheduler.py`（代码已写） | 🟡 待测 |
-
-### 排期（按平台黄金时段）
-
-不要按时间均匀排期——三平台流量高峰不同，要按时段分布：
-
-| 平台 | 黄金时段（按目标受众宝妈生活节奏） | 单店日上限 |
-|------|---------------------------|---------|
-| 抖音 | 07:00-09:00（晨间通勤）/ 20:00-22:00（晚间黄金） | 4 条/天 |
-| 小红书 | 12:00-14:00（午休）/ 21:00-23:00（睡前刷机） | 4 条/天 |
-| 拼多多 | 09:00-11:00（上午闲时）/ 19:00-21:00（晚饭后） | 3 条/天 |
-
-排期器（`services/content_scheduler.py`）规则：
-- 每批次上架后，把 10 图文 + 1 视频按平台拆分到 3 天
-- 每个时段窗口最多发 1 条，避免账号被判垃圾
-- 同一商品的内容跨平台时间至少错开 2 小时
-
-### 待做（内容）
-
-- [ ] 抖店内容发布（图文 + 短视频）→ `services/content_publisher.py` 代码已写，待测
-- [ ] 拼多多内容发布（图文）→ `services/content_publisher.py` 代码已写，待测
-- [ ] 视频生产管线：图片轮播 → mp4（ffmpeg 拼接）→ `content_publisher.make_video_from_images()` 代码已写
-- [ ] 内容排期器：按黄金时段分布，3 天内发完 → `services/content_scheduler.py` 代码已写
-- [ ] 三平台内容适配：抖音偏短视频风格，小红书偏种草文案，拼多多偏简洁直给
 
 ---
 
@@ -244,476 +126,93 @@ def apply_pricing(size: str, platform: str, pricing_mode="size_based",
 
 ### 规则
 
+- 每日 02:00 自动执行
+- Agent 打开抖店商品列表，抓取所有在售商品
+- 用 `sale_title` 精确匹配 DB 商品（非本系统的自动过滤）
+- 写入 `SalesSnapshot`（每商品每平台每日一条）
+- 7 日累计 ≥ 100 单 → 爆品
+- 7 日累计 < 100 单且上架满 7 天 → 下架候选
+
+### 查看
+
+1. 第四步「监控」→ 三个 Tab：在售 / 爆品 / 下架候选
+2. 支持搜索、分页、自动刷新
+
+### 技术链路
+
 ```
-监控维度：每商品 × 三平台累计【下单数】（分平台记录，决策看加总）
-数据来源：各平台商家后台（抖店 Playwright / 小红书商家后台 / 拼多多商家后台）
-刷新频率：每日 1 次
-触发逻辑：每次刷新后检查累计下单数是否 ≥ 100，到了立刻通知前端，不等 7 天窗口结束
+每日 02:00 crontab:
+  take_all_snapshots()
+    → 查 Product(status="listed") → 取 sale_title
+    → Agent RPC "doudian_monitor"
+    → Agent 打开抖店商品列表，抓每件: {title, sales_30d, price, stock}
+    → 精确匹配: 抖店 title == DB sale_title
+    → 匹配成功 → 写 SalesSnapshot
+    → 不匹配 → 过滤（别人上的商品）
+
+  scan_and_trigger()
+    → 7日累计 ≥ 100 → product.status = "hot"
+
+  check_delist_candidates()
+    → 上架满 7 天且累计 < 100 → delist 候选
 ```
-
-### 「下单数」口径定义（重要 — 避免歧义）
-
-| 计入 | 不计入 |
-|------|------|
-| ✅ 用户已支付的预售订单 | ❌ 加购未付款 |
-| ✅ 已发货订单 | ❌ 取消订单（未付款过期 / 用户主动取消） |
-| ✅ 已退款订单（预售期内不扣减） | — |
-
-**为什么退款不扣减**：MVP 阶段是预售模式，触发生产的信号是「市场愿意为这款掏钱」的强度，预售期内的退款率反映的是用户决策反复，不影响这款的市场验证强度。等正式量产后，退货率单独看（进 KPI），不混进爆品判定。
-
-### 执行方式
-
-三个平台各一个数据拉取模块：
-
-| 平台 | 数据获取方式 | 状态 |
-|------|------------|------|
-| 抖店 | Playwright 登商家后台（fxg.jinritemai.com）抓订单总数 | 🟡 已写待测 |
-| 小红书 | Playwright 登商家后台抓订单数据 | 🔴 待开发 |
-| 拼多多 | Playwright 登商家后台抓订单数据 | 🔴 待开发 |
-
-### 数据模型
-
-```sql
-CREATE TABLE sales_snapshot (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    product_id INTEGER NOT NULL,
-    platform TEXT NOT NULL,        -- "doudian" / "xhs" / "pdd"
-    snapshot_date TEXT NOT NULL,   -- "2026-05-10"
-    sales_7d INTEGER DEFAULT 0,
-    sales_30d INTEGER DEFAULT 0,
-    stock INTEGER,
-    created_at TEXT DEFAULT (datetime('now')),
-    UNIQUE(product_id, platform, snapshot_date)
-);
-```
-
-### 待做
-
-- [ ] 新建 `services/sales_monitor.py` — 代码已写（Playwright 商家后台 已集成），小红书/拼多多 Playwright 抓单待实现，整体未测试
-- [ ] 新建 `models.py` 中的 `SalesSnapshot` 表 — 已创建
-- [ ] 定时任务注册到 `scheduler_service.py` — `main.py` 已注册，待验证
 
 ---
 
-## 五、下架
-
-### 规则
+## 五、商品状态机
 
 ```
-触发条件：上架满 7 天，累计销量始终未达到 100
-动作：
-  1. 在所有平台下架该商品
-  2. 标记 product.status = "delisted"
-  3. 记录下架原因：7d_total = X（分别列出各平台）
-  4. 释放坑位，选品池补位
+pending ──→ crawled ──→ listed ──┬── hot
+                                  └── delisted
 ```
 
-### 执行方式
-
-联动监控数据 + uploader 的下架能力：
-
-| 步骤 | 实现 |
-|------|------|
-| 读取 `sales_snapshot` 找到 7 日 < 100 的商品 | `services/sales_monitor.py` |
-| 调用各平台下架 API / Playwright 下架 | 各 uploader 需加 `delist_item()` |
-| 更新 `products` 表状态 | `services/product_service.py` |
-
-### 待做
-
-- [ ] 每个 uploader 新增 `delist_item(platform_item_id)` 方法 — 未实现
-- [ ] 新建 `services/delist_service.py` — 代码已写，依赖 uploader delist_item + 销量数据
-- [ ] 下架后通知 — `notify_service.py` 已写，待联调
-
----
-
-## 六、制作
-
-### 规则
-
-```
-触发条件：上架后 7 天内，任意一天三平台累计【下单数】≥ 100（不等第 7 天，到了就触发）
-动作：
-  1. 前端弹通知 + 飞书群推送：该商品已达爆品阈值，可以安排做货
-  2. 标记 product.status = "hot"
-  3. 追加内容投放（再发 5 图文 + 1 视频）
-  4. 通知工厂端备料/排产
-  5. 该商品不再参与 7 天下架判定（已确认为爆品）
-  6. 商品页继续保持预售状态，预售时长延长（见下文「断货预案」）
-```
-
-### 通知双通道
-
-爆品命中 / 工厂排产请求 / 库存预警都走两个通道，不依赖单一通道：
-
-| 通道 | 用途 | 受众 |
+| 状态 | 含义 | 触发 |
 |------|------|------|
-| 前端弹窗 | 系统内仪表盘卡片 + 红点通知 | 老板 / 运营在前端时看到 |
-| 飞书 Webhook | 推送到「童装运营」群 + @工厂对接人 | 工厂端 / 离线时也能收到 |
+| `pending` | 待采集 | 创建采集任务时（默认值） |
+| `crawled` | 已采集 | 采集完成，Product 入库 |
+| `listed` | 在售 | 上架成功（Agent 返回 ok） |
+| `hot` | 爆品 | 7 日累计 ≥ 100 单 |
+| `delisted` | 下架候选 | 上架满 7 天且累计 < 100 单 |
 
-两个通道实现都做，环境变量开关：
-- `NOTIFY_FRONTEND=true`（默认开）
-- `NOTIFY_FEISHU=true` + `FEISHU_WEBHOOK_URL=xxx`
+---
 
-### 断货预案（爆品触发后）
+## 六、异常处理
 
-工厂从「收到通知 → 排产 → 出货」最快 7 天，最长 15 天。爆品触发到补货上架之间会有断货窗口。
-
-**MVP 方案：继续预售，前端弹窗提示用户**
-
-```
-触发当天（第 D 天）：商品页自动延长预售时长
-  原约定发货：第 D+12 天
-  延长后约定：第 D+15 天（达到平台上限）+ 商品标题加「★工厂直发 15 天」
-  超过第 D+15 天的部分订单 → 必须 3e3e 代发兜底（详见第二章履约链路）
-工厂出货后：恢复 12 天约定，移除标题前缀
-```
-
-风险与缓解：
-- 用户看到 15 天可能流失 → 文案配合「定金优惠 / 老客户专享」转化
-- 抖店延迟发货 4 天揽收红线仍然有效 → 必须保证有快递单号写入
-
-### 执行方式
-
-| 步骤 | 实现 |
+| 异常 | 处理 |
 |------|------|
-| 读取 `sales_snapshot` 找到 7 日 ≥ 100 单的商品 | `services/sales_monitor.py` |
-| 自动追加内容任务 | 调 `note_pipeline.py`，爆品模板 |
-| 通知前端 + 飞书 | `services/notify_service.py`（双通道） |
-| 更新商品状态 | `products.status = "hot"` |
-| 延长预售时长 | `uploader/*.py` 加 `extend_presale(item_id, days)` |
-
-### 待做
-
-- [ ] 新建 `services/hot_product_service.py` — 代码已写，待测
-- [ ] 新建 `services/notify_service.py` — 代码已写（SSE + 飞书双通道），待测
-- [ ] 爆品内容模板（与常规图文有区分）
-- [ ] 各 uploader 加 `extend_presale(item_id, new_days)` 方法 — 未实现
-- [ ] 工厂端排产联动（阶段 1 飞书 webhook，阶段 2 做系统对接）— notify_service 已写
+| 3e3e 反爬导致主图为空 | `txt33.py` 自动重试 3 次 + reload 页面 + `src` fallback |
+| 材质百分比漏填 | `parse_materials` 自动补足差额到 100% |
+| Agent 断连 | 前端平台栏显示离线，任务创建时提示 |
+| 登录态过期 | Agent RPC 执行前检查 state 文件 |
+| 上架填表失败 | Agent 自动重试 2 次 + 重开浏览器 |
 
 ---
 
-## 七、完整闭环示意
+## 七、关键文件
 
-```
-第 0 天：选品、人工审核、上架到 3 平台
-第 0-3 天：AI 生成内容 → 人工预览 → 排期发布（每店 10 图文 + 1 视频）
-第 1-7 天：每日拉销量，累计加总
-  ├── B 款：第 3 天累计 105  → 立即弹通知「可以做货了」
-  ├── C 款：第 5 天累计 112  → 立即弹通知
-  ├── A 款：第 7 天累计 85   → 下架
-  └── D 款：第 7 天累计 45   → 下架
-下架 2 款 → 选品补 2 款 → 重新进入循环
-```
-
----
-
-## 八、商品状态机
-
-> **设计目标** — 以下为完整状态流转设计。当前 Product 模型已实现的状态：`pending` / `crawled` / `listed` / `hot` / `delisted` / `archived`。
-> `in_review` 状态 + `image_phash` + `pricing_mode` 字段尚未加入模型，属于待实现的设计项。
-
-一个商品从入库到下架，经历以下状态流转。每个状态对应明确的触发条件和系统动作。
-
-```
-                  ┌─────────────┐
-                  │   pending    │  爬虫入库，待人工审核
-                  └──────┬──────┘
-                         │ 人工勾选「上架」
-                         ▼
-                  ┌─────────────┐
-                  │  in_review   │  已入上架队列，等待排期
-                  └──────┬──────┘
-                         │ uploader 执行上架
-                         ▼
-                  ┌─────────────┐
-                  │   listed     │  在售中，每日监控销量
-                  └──────┬──────┘
-                         │
-              ┌──────────┴──────────┐
-              │ 7 日 ≥ 100 单        │ 7 日 < 100 单
-              ▼                     ▼
-       ┌─────────────┐      ┌─────────────┐
-       │     hot      │      │  delisted    │  下架，释放坑位
-       └──────┬──────┘      └──────┬──────┘
-              │                    │ 30 天后仍未达标
-              │ 追投内容 + 排产     ▼
-              │             ┌─────────────┐
-              │             │  archived    │  归档，不再复活
-              │             └─────────────┘
-              │ 工厂出货，恢复正常履约
-              ▼
-       ┌─────────────┐
-       │   listed     │  回到在售状态
-       └─────────────┘
-```
-
-| 状态 | 含义 | 触发 | 系统动作 |
-|------|------|------|---------|
-| `pending` | 待审核 | 爬虫入库 | 前端显示候选列表 |
-| `in_review` | 待上架 | 人工勾选 | 进入上架队列，排期 |
-| `listed` | 在售 | uploader 上架成功 | 每日拉销量，启动内容发布 |
-| `hot` | 爆品 | 7 日下单 ≥ 100 | 通知双通道 + 追加内容 + 延长预售 + 通知工厂 |
-| `delisted` | 已下架 | 7 日 < 100 | 各平台下架，释放坑位，通知选品补位 |
-| `archived` | 归档 | 下架后 30 天 | 从活跃池移除，仅保留历史数据 |
-
-### 状态迁移约束
-
-- `pending → listed` 必须经过人工审核（`in_review`），不允许跳过
-- `listed → hot` 不可逆（已确认的爆品不下架）
-- `hot → listed` 只在工厂出货、恢复 12 天履约后发生
-- `delisted → listed` 不允许复活（同款重新选品算新商品，走新 `product_id`）
-- `delisted → archived` 自动执行（定时任务每日检查下架满 30 天的商品）
-
----
-
-## 九、异常处理
-
-自动化跑起来后，以下场景需要兜底：
-
-| 异常 | 处理方式 |
-|------|---------|
-| 3e3e 爬虫失败（IP 被封/页面改版） | 告警 → 人工介入，当天选品暂停 |
-| 单平台上架失败 | 重试 3 次 → 仍失败则跳过该平台，其他平台继续，前端标红 |
-| 内容发布失败 | 重试 → 仍失败则告警，人工补发 |
-| 监控数据拉不到（平台改版/登录过期） | 告警 → 人工更新登录态 |
-| 登录态过期 | 各 uploader/login 模块的 state 文件检测 + 自动告警 |
-
-告警渠道：飞书 Webhook（已有 `FEISHU_WEBHOOK_URL` 环境变量）。
-
----
-
-## 十、KPI 指标
-
-以下指标每日更新到仪表盘，用于判断系统跑得好不好。目标值基于童装行业 2026 年真实水位设定，后续按实际数据校准。
-
-### 效率指标
-
-| 指标 | 计算方式 | 目标 | 说明 |
-|------|---------|------|------|
-| 爬→上架转化率 | 上架数 / 爬虫入库数 | ≥ 50% | 低于 50% 说明选品源质量差或审核过严 |
-| 上架成功率 | 上架成功数 / 尝试上架数 | ≥ 90% | 低于 90% 排查 uploader 或平台风控 |
-| 内容发布成功率 | 发布成功数 / 排期数 | ≥ 95% | 低于 95% 排查账号状态或内容审核 |
-| 爆品命中率 | hot 商品数 / 上架满 7 天商品数 | ≥ 5% | 童装行业自然爆品率约 3-5%，低于 3% 说明选品方向有问题 |
-| 代发兜底率 | 走 3e3e 代发订单数 / 总订单数 | ≤ 10% | 超过 10% 说明工厂产能不足，需预警 |
-
-### 经营指标
-
-| 指标 | 计算方式 | 目标 | 说明 |
-|------|---------|------|------|
-| 月 GMV | 三平台加总 | 阶段 1 目标 5 万/月 | 按客单价 30 元 × 月均 1700 单 |
-| 退货率 | 退款订单 / 总订单 | ≤ 40% | 童装行业均值 30-50%，目标压到 40% 以下 |
-| 客单价 | GMV / 订单数 | ≥ 28 元 | 尺码档 19.9/29.9/39.9 加权均值 |
-| 动销率 | 有销量商品数 / 在售商品数 | ≥ 60% | 低于 60% 说明大量商品无人问津 |
-
-### 平台健康指标
-
-| 指标 | 计算方式 | 目标 |
-|------|---------|------|
-| 抖店体验分 | 抖店开放平台 API | ≥ 4.4（低于 4.4 限流） |
-| 小红书账号状态 | 登录态有效 + 无违规记录 | 正常 |
-| 拼多多店铺评分 | 商家后台 DSR | ≥ 4.5 |
-
----
-
-## 十一、自动化风控边界
-
-全自动化跑起来后，以下三条红线必须守住。踩线轻则限流、重则封号，前期投入全白费。
-
-### 一、登录态与设备指纹
-
-| 规则 | 原因 |
+| 文件 | 用途 |
 |------|------|
-| **一机一号**：每个平台账号绑定一个固定的浏览器 profile（Playwright userDataDir） | 同设备多账号登录触发「账号关联」风控 |
-| **登录态过期自动告警**：各 uploader/login 的 state 文件每日检测有效性 | 过期后 Playwright 操作等于「未登录状态操作」，触发异常行为检测 |
-| **不要频繁切换 IP**：固定代理或家宽 IP | 频繁换 IP = 平台眼中的「被盗号」或「灰产」 |
-| **操作间隔 ≥ 30 秒**：上架 / 发布 / 下架等动作之间加随机延迟 | 毫秒级连续操作是脚本的特征指纹 |
-
-### 二、小红书专项
-
-小红书的「阿瑞斯」风控系统对自动化非常敏感，需要额外注意：
-
-| 规则 | 原因 |
-|------|------|
-| **商家后台操作限频**：每小时最多 5 次页面操作（含上架 + 抓订单 + 下架） | 超过频率触发验证码 → 连续触发封号 |
-| **发布内容必须间隔 ≥ 15 分钟** | 批量秒发 = 营销号特征 |
-| **不要用 Playwright 操作小红书 APP 端** | APP 端风控比 Web 端严格得多，仅用 Web 商家后台 |
-| **触发风控的回退方案**：连续 3 次验证码 → 该账号当日操作暂停 → 飞书告警 → 人工接管 | 宁可少发一天，不能丢号 |
-
-### 三、抖店专项
-
-| 规则 | 原因 |
-|------|------|
-| **用开放平台 API，不用 Playwright 模拟** | 抖店 API 合规，Playwright 登后台操作属于「非官方接入」，可能被判定为第三方工具 |
-| **API 调用频率 ≤ 100 次/分钟** | 抖店开放平台硬限制 |
-| **价格修改必须留痕**：每次改价记录 `old_price → new_price + 时间戳` | 抖店对频繁改价敏感，需要审计轨迹 |
-
-### 四、拼多多专项
-
-| 规则 | 原因 |
-|------|------|
-| **同一设备不超过 3 个店铺账号** | 拼多多「关联店铺」检测比抖店更严 |
-| **上架频率 ≤ 20 款/天/店** | 新店大量上架 = 店群行为 |
-| **价格不要频繁变动** | 拼多多改价触发人工审核的概率高于抖音 |
-
-### 风控自检定时任务
-
-```
-每 30 分钟：检测所有平台登录态有效性
-每 1 小时：检查各平台操作频率是否在限额内
-每 6 小时：检查是否有验证码/风控页面截图（Playwright 截图 + OCR 识别）
-异常 → 飞书告警 + 前端标红
-```
+| `backend/jvlang/models.py` | Product / Task / SelectionTask / SalesSnapshot 模型 |
+| `backend/jvlang/services/task_executor.py` | 任务执行引擎（采集/上架） |
+| `backend/jvlang/services/selection/runner.py` | 3e3e 选品执行器 |
+| `backend/jvlang/services/sales_monitor.py` | 监控：抓取 + 精确匹配 + 快照 + 爆品/下架判定 |
+| `backend/jvlang/services/uploader_service.py` | `_build_item_dict` 上架数据打包 |
+| `backend/jvlang/agent_main.py` | Agent RPC 方法注册 |
+| `backend/jvlang/agent_scripts/txt33.py` | 3e3e 列表+详情爬虫 |
+| `backend/jvlang/agent_scripts/txt33update.py` | 抖店上架 |
+| `backend/jvlang/crawler/doudian_product_crawler.py` | 抖店商品列表抓取（监控用） |
+| `frontend/src/app/jvlang/workflow/` | 运营流水线页面 |
+| `frontend/src/components/jvlang/workflow/` | 四步组件 |
 
 ---
 
-## 十二、当前优先级
-
-| # | 事项 | 负责 | 状态 | 依赖 |
-|---|------|------|------|------|
-| 1 | 3e3e 爬虫扩展（选品数据源） | jvlang0211 | 🔴 开发中 | — |
-| 2 | 拼多多 uploader | 2EU55 | 🟡 代码已写，待测 | 拼多多登录态 |
-| 3 | 尺码定价 `services/pricing.py` | 2EU55 | 🟡 代码已写，待测 | — |
-| 4 | `sales_monitor.py` + `SalesSnapshot` 表 | 2EU55 | 🟡 代码已写，待测 | 拼多多/小红书 Playwright 抓单 |
-| 5 | 下架/制作闭环逻辑 | 2EU55 | 🟡 代码已写，待测 | #4 + uploader delist_item |
-| 6 | 抖店/拼多多内容发布 | 2EU55 | 🟡 代码已写，待测 | 各平台登录态 |
-| 7 | 内容排期调度 `content_scheduler.py` | 2EU55 | 🟡 代码已写，待测 | #6 |
-| 8 | 异常告警串联 | 2EU55 | 🟡 notify_service 已写，待测 | #4 |
-| 9 | `shop_dispatcher.py` 多店分配 | 2EU55 | 🟡 代码已写，待测 | #2 |
-| 10 | `dispatch_fallback.py` 3e3e 代发兜底 | 2EU55 | 🟡 代码已写，待测 | #4 |
-| 11 | `notify_service.py` 前端+飞书双通道 | 2EU55 | 🟡 代码已写，待测 | — |
-| 12 | 风控自检定时任务 | 2EU55 | 🟡 代码已写，待测 | #2 #6 |
-| 13 | KPI 仪表盘（前端） | 2EU55 | 🟡 代码已写，待测 | #4 |
-| 14 | 监控面板（前端） | 2EU55 | 🟡 代码已写，待测 | #4 #12 |
-| 15 | 通知中心 SSE（前端） | 2EU55 | 🟡 代码已写，待测 | #11 |
-
-> 🟢 = 已验证通过　🟡 = 代码已完成，未经测试　🔴 = 开发中/未开始
-
----
-
-## 十三、15 天 MVP 快速打通计划
-
-> 目标：砍掉非核心功能，最快速度跑通全流程，跑通后再完善。
-> 范围：选品 → 上架(仅抖店) → 监控(仅抖店) → 下架/爆品通知 → 内容(仅抖店)。
-> 启动日期：2026-05-12
-
-### MVP 范围 vs 完整范围
-
-| 环节 | MVP（15 天） | 完整版（后续） |
-|------|-------------|--------------|
-| 选品 | 3e3e 单源 / TMall 爬虫备用 | 5 源 + 5 策略 + 自动入池 |
-| 上架 | **仅抖店** | 抖店 + 小红书 + 拼多多 |
-| 监控 | **仅抖店** Playwright | 三平台 + API 混合 |
-| 判定 | 7 日累计 ≥ 100 爆品 / < 100 下架 | 同 MVP |
-| 内容 | **仅抖店** 图文（跳过视频） | 三平台 + 图文 + 视频 |
-| 通知 | SSE 前端 + 飞书 | 同 MVP |
-| 多店 | 单店 | shop_dispatcher 多店分配 |
-| 代发 | 跳过 | dispatch_fallback 3e3e 兜底 |
-| 风控 | 跳过 | risk_monitor 自检 |
-| KPI | 跳过 | KPI 仪表盘 |
-
-### 四阶段计划
+## 八、Agent 版本发布
 
 ```
-Phase 1 (Day 1-4)       Phase 2 (Day 5-7)       Phase 3 (Day 8-11)      Phase 4 (Day 12-15)
-┌─────────────────┐    ┌─────────────────┐    ┌─────────────────┐    ┌─────────────────┐
-│ 选品 → 上架打通  │───→│ 监控打通         │───→│ 下架/爆品+内容   │───→│ 整合测试+修 bug  │
-│                 │    │                 │    │                 │    │                 │
-│ · 种子商品入库   │    │ · 抖店销量抓取   │    │ · 阈值判定逻辑   │    │ · 10 商品全链路  │
-│ · 抖店上架验证   │    │ · SalesSnapshot  │    │ · 通知双通道     │    │ · 状态转换验证   │
-│ · 定价集成       │    │ · 定时任务跑通   │    │ · 内容排期发布   │    │ · 操作手册       │
-└─────────────────┘    └─────────────────┘    └─────────────────┘    └─────────────────┘
+1. echo "x.x.x" > VERSION && echo "x.x.x" > backend/jvlang/VERSION
+2. cd backend/jvlang && pyinstaller --noconfirm --clean jvlang-agent.spec
+3. python upload_agent.py
+4. ssh ECS "echo 'x.x.x' > /opt/ecom-image-optimizer/VERSION"
 ```
 
-### Phase 1 — 选品→上架打通（Day 1-4）
-
-**Day 1-2：准备商品数据**
-- [ ] 优先：如果 jvlang0211 的 3e3e `search_for_selection` 可用 → 直接对接 selection 管线
-- [ ] 备用：用 TMall 爬虫（`crawl_url` RPC，已验证）抓 10-20 个商品作为测试种子
-- [ ] 前端创建选品任务 → `SelectionCandidate` 入库 → 人工勾选 → `SelectionPick` → `Product`
-- [ ] 验证 `services/pricing.py` 尺码档定价与上架流程集成
-
-**Day 3-4：抖店上架端到端**
-- [ ] 从 Product 列表创建 upload task（platform=`doudian`）
-- [ ] Agent RPC → `doudian_uploader.py` 执行上架
-- [ ] 确认商品在抖店后台可见
-- [ ] 上架成功后 Product.status 变更为 `listed`
-
-> **里程碑 1**：从前端选商品 → 一键上架到抖店 → 后台可见
-
-### Phase 2 — 监控打通（Day 5-7）
-
-**Day 5-6：抖店销量抓取**
-- [ ] 确保障抖店登录态有效（`state/doudian_*_state.json`，24h 内新鲜）
-- [ ] 手动跑 `take_all_snapshots()` 一次，验证 `SalesSnapshot` 表有数据写入
-- [ ] 调低爆品阈值（`check_hot_products` 中 100 → 5，测试用）
-- [ ] 验证多店场景下 `_scrape_all_doudian_stores` 能遍历所有账号
-
-**Day 7：定时任务验证**
-- [ ] 确认 `main.py` daily_batch（`CronTrigger(hour=2, minute=0)`）正常触发
-- [ ] 测试期间临时改短间隔（如每 10 分钟）便于验证
-- [ ] 验证 `scan_and_trigger` + `check_delist_candidates` 能正确读取 SalesSnapshot
-
-> **里程碑 2**：定时自动拉抖店销量 → 写入 SalesSnapshot → 判定逻辑可用
-
-### Phase 3 — 下架/爆品 + 内容（Day 8-11）
-
-**Day 8-9：下架/爆品逻辑**
-- [ ] 手动造测试 SalesSnapshot 数据（有的 >=5 单、有的 <5 单）
-- [ ] 跑 `check_delist_candidates` → `batch_delist`，确认 status 变为 `delisted`
-- [ ] 跑 `scan_and_trigger` → `trigger_hot_product`，确认 status 变为 `hot`
-- [ ] 验证通知：前端 SSE `notify_service` 能收到事件
-- [ ] 验证通知：飞书 Webhook 能推送（如已配置 `FEISHU_WEBHOOK_URL`）
-
-**Day 10-11：内容排期 + 发布**
-- [ ] 爆品触发后自动调 `content_scheduler.schedule_batch`（仅 doudian）
-- [ ] 确认 APScheduler 注册了定时发布任务
-- [ ] 手动触发一次 `publish_at_time` → `publish_doudian_content`
-- [ ] 验证抖店内容后台可见发布的图文
-- [ ] 暂时跳过视频内容（`make_video_from_images`）
-
-> **里程碑 3**：7 日 < 100 自动下架 + >= 100 自动通知 + 内容排期
-
-### Phase 4 — 整合测试（Day 12-15）
-
-**Day 12-13：全链路跑通**
-- [ ] 用 5-10 个测试商品完整跑一轮
-- [ ] 验证链路：选品 → listed → 监控 → hot/delisted → 通知 → 内容排期
-- [ ] 确认所有状态转换正确
-
-**Day 14-15：修 bug + 补漏**
-- [ ] 整理 bug 清单，优先修阻塞性问题
-- [ ] 前端各页面确认流程可见（任务进度、监控面板、通知中心）
-- [ ] 写操作手册（就在本节补充实际操作步骤）
-
-> **里程碑 4**：完整闭环可演示 — 一个商品从选品到内容发布全自动跑通
-
-### 风险与缓解
-
-| 风险 | 概率 | 缓解 |
-|------|------|------|
-| jvlang0211 的 3e3e 爬虫 15 天内不可用 | 中 | 用 TMall 爬虫 + 手动录入种子商品，不走 selection 管线 |
-| 抖店登录态过期 | 中 | 每次测试前手动登录刷新 state 文件 |
-| 抖店后台改版导致监控抓取失败 | 低 | `sales_monitor.py` 已有 fallback 搜索逻辑 |
-| 飞书 Webhook 未配置 | 高 | 前端 SSE 是主要通知通道，飞书次要 |
-| 测试数据不满足判定条件（如不到 5 单） | 中 | 手动插入 SalesSnapshot 模拟数据 |
-
-### 跑通后再加的功能（按优先级）
-
-| # | 功能 | 原因 |
-|---|------|------|
-| 1 | 小红书 + 拼多多上架 | 已有代码，登录态拿到即可测 |
-| 2 | 小红书 + 拼多多监控 | 需要 Playwright 抓单，约 3-5 天 |
-| 3 | 视频内容生产 | `content_publisher.make_video_from_images` 已有 |
-| 4 | 多店分配 | `shop_dispatcher.py` 已有 |
-| 5 | 代发兜底 | 需要对接 3e3e API |
-| 6 | 风控自检 | `risk_monitor.py` 已有 |
-| 7 | KPI 仪表盘 | 前端已有 |
-
----
-## 十四、相关文档
-
-- `docs/战略蓝图.md` — 为什么做、卖给谁、怎么赚钱
-- `docs/colleague-tasks-selection.md` — jvlang0211 爬虫开发任务
-- `docs/计划书.md` — 技术架构
-- `backend/jvlang/services/` — 后端服务代码
-- `backend/jvlang/uploader/` — 各平台上架/发布模块
+⚠️ 第 4 步不能漏——ECS VERSION 不更新，Agent 不会触发自动更新。

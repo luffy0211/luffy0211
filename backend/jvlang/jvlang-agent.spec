@@ -7,16 +7,25 @@ from PyInstaller.utils.hooks import collect_submodules
 hidden = (
     collect_submodules("playwright")
     + collect_submodules("aiohttp")
-    + collect_submodules("utils")
-    + collect_submodules("login")
-    + collect_submodules("crawler")
-    + collect_submodules("uploader")
-    + collect_submodules("jvlang.services")
-    + collect_submodules("jvlang.ai")
-    + collect_submodules("jvlang.agent_scripts")
     + [
         "websockets", "openpyxl", "bs4", "lxml", "requests",
         "config",
+        "utils", "utils.browser", "utils.excel", "utils.image", "utils.logger",
+        "login", "login.taobao_login", "login.weixin_login", "login.shipinhao_login",
+        "login.doudian_login", "login.qianniu_login", "login.e3e3_login",
+        "login.xiaohongshu_login", "login.xhs_note_login", "login.pinduoduo_login",
+        "crawler", "crawler.tmall_crawler",
+        "uploader", "uploader.weixin_uploader", "uploader.shipinhao_uploader",
+        "uploader.doudian_uploader", "uploader.xiaohongshu_uploader",
+        "uploader.qianniu_uploader", "uploader.xhs_note_publisher",
+        "jvlang.services.crawler_service", "jvlang.services.uploader_service",
+        "jvlang.agent_scripts.txt33update",
+        "jvlang.agent_scripts.txt33",
+        "jvlang.ai.image_utils",
+        "jvlang.database",
+        "jvlang.models",
+        "sqlalchemy",
+        "aiosqlite",
     ]
 )
 
@@ -34,7 +43,7 @@ a = Analysis(
         ('services', 'jvlang\\services'),
         ('ai', 'jvlang\\ai'),
         ('agent_scripts', 'agent_scripts'),
-        ('..\\..\\VERSION', '.'),
+        ('VERSION', '.'),
     ],
     hiddenimports=hidden,
     hookspath=[],

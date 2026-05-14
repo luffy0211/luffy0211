@@ -340,8 +340,45 @@ class BrowserSession:
             except OSError:
                 pass
 
+    def _check_profile_owners(self) -> list[str]:
+        """返回当前占用本 user_data_dir 的 msedge.exe PID 列表。"""
+        profile_path = str(self._user_data_dir).lower()
+        pids: list[str] = []
+        try:
+            result = subprocess.run(
+                ["wmic", "process", "where", "name='msedge.exe'",
+                 "get", "ProcessId,CommandLine", "/format:csv"],
+                capture_output=True, text=True, timeout=10,
+            )
+            for line in result.stdout.splitlines():
+                if profile_path in line.lower():
+                    fields = line.rsplit(",", 1)
+                    if len(fields) == 2 and fields[1].strip().isdigit():
+                        pids.append(fields[1].strip())
+        except FileNotFoundError:
+            try:
+                cmd = (
+                    "Get-CimInstance Win32_Process -Filter \"Name='msedge.exe'\" | "
+                    f"Where-Object {{ $_.CommandLine -like '*{profile_path}*' }} | "
+                    "ForEach-Object { Write-Output $_.ProcessId }"
+                )
+                out = subprocess.run(
+                    ["powershell", "-NoProfile", "-Command", cmd],
+                    capture_output=True, text=True, timeout=10,
+                )
+                pids = [x.strip() for x in out.stdout.splitlines() if x.strip().isdigit()]
+            except Exception:
+                pass
+        except Exception:
+            pass
+        return pids
+
     def _force_kill_profile_owners(self):
-        """强杀占用本 user_data_dir 的 msedge.exe 进程（Win ProcessSingleton 会导致新 Edge 静默退出）。"""
+        """强杀占用本 user_data_dir 的 msedge.exe 进程，并等待确认进程已退出。
+
+        Edge 使用 Windows ProcessSingleton — 如果旧进程还占着 profile，
+        新 Edge 会静默退出，导致 Playwright 等 60s 超时。
+        """
         if sys.platform != "win32":
             return
         profile_path = str(self._user_data_dir).lower()
@@ -364,7 +401,6 @@ class BrowserSession:
                         )
                         killed.append(pid)
         except FileNotFoundError:
-            # wmic 不存在 → PowerShell 兜底
             try:
                 cmd = (
                     "Get-CimInstance Win32_Process -Filter \"Name='msedge.exe'\" | "
@@ -380,10 +416,22 @@ class BrowserSession:
                 logger.debug(f"[browser] PowerShell kill 失败: {e}")
         except Exception as e:
             logger.debug(f"[browser] wmic kill 异常: {e}")
+
         if killed:
-            logger.info(f"[browser] 强杀占用 profile 的 Edge 进程: {killed}")
-        # 等待 OS 真正释放文件句柄
-        time.sleep(0.3)
+            logger.info(f"[browser] 已发送终止信号给 Edge 进程: {killed}")
+
+        # 轮询等待进程真正退出（taskkill /F 是异步的，Edge 多进程退出需要时间）
+        for i in range(30):
+            remaining = self._check_profile_owners()
+            if not remaining:
+                logger.info(f"[browser] Edge 进程已全部退出 (确认耗时 {i * 0.2:.1f}s)")
+                break
+            time.sleep(0.2)
+        else:
+            remaining = self._check_profile_owners()
+            if remaining:
+                logger.warning(f"[browser] Edge 进程未完全退出，残留 PID: {remaining}，继续尝试启动")
+
         self._cleanup_stale_singleton_locks()
 
     def _attach_death_watch(self, ctx: BrowserContext):

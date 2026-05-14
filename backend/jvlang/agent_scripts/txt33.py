@@ -40,13 +40,26 @@ def load_cookies(state_file: str) -> dict:
         raise FileNotFoundError(f"登录状态文件不存在: {state_file}")
     with open(state_file, "r", encoding="utf-8") as f:
         state = json.load(f)
-    return {c["name"]: c["value"] for c in state.get("cookies", [])}
+    cookie_list = state.get("cookies", [])
+    result = {}
+    for c in cookie_list:
+        name = c.get("name", "")
+        if not name:
+            continue
+        domain = c.get("domain") or ""
+        if domain and "3e3e" not in str(domain):
+            continue
+        result[name] = c.get("value", "")
+    logger.info(f"[cookies] 从 {state_file} 加载 {len(result)}/{len(cookie_list)} 个 3e3e cookie: {list(result.keys())}")
+    return result
 
 
 def get_session(cookies: dict) -> requests.Session:
     s = requests.Session()
-    s.cookies.update(cookies)
+    for name, value in cookies.items():
+        s.cookies.set(name, value, domain=".3e3e.cn", path="/")
     s.headers.update(HEADERS)
+    logger.info(f"[session] Cookie header 长度: {len(s.cookies)} 个, headers: {dict(s.headers)}")
     return s
 
 
@@ -115,10 +128,15 @@ def fetch_all_links(session: requests.Session, start_url: str, max_links: int = 
     while True:
         url = re.sub(r'page\d+', f'page{page}', start_url)
         logger.info(f"[列表] 第 {page} 页: {url[:100]}...")
+        logger.info(f"[请求] URL={url}")
+        logger.info(f"[请求] Cookies={dict(session.cookies)}")
+        logger.info(f"[请求] Headers={dict(session.headers)}")
         resp = session.get(url, timeout=30)
         resp.encoding = "utf-8"
         if resp.status_code != 200:
             logger.error(f"HTTP {resp.status_code}")
+            logger.error(f"[响应] Headers={dict(resp.headers)}")
+            logger.error(f"[响应] Body(前500字)={resp.text[:500]}")
             break
 
         items = parse_list(resp.text)
@@ -213,17 +231,29 @@ async def fetch_detail_playwright(page, url: str, item: dict) -> dict | None:
     except Exception:
         pass
 
-    # —— 主图（small-img-list 里的 img） ——
+    # —— 主图（small-img-list 里的 img，反爬时重试） ——
     main_images = []
-    try:
-        main_img_els = page.locator(".small-img-list img")
-        count = await main_img_els.count()
-        for i in range(count):
-            src = (await main_img_els.nth(i).get_attribute("data-url")) or ""
-            if src and src not in main_images:
-                main_images.append(src)
-    except Exception:
-        pass
+    for attempt in range(3):
+        try:
+            main_img_els = page.locator(".small-img-list img")
+            count = await main_img_els.count()
+            for i in range(count):
+                src = (await main_img_els.nth(i).get_attribute("data-url")) or \
+                      (await main_img_els.nth(i).get_attribute("src")) or ""
+                if src and src not in main_images:
+                    main_images.append(src)
+        except Exception:
+            pass
+        if main_images:
+            break
+        if attempt < 2:
+            logger.warning(f"  主图为空，3秒后重试({attempt+2}/3)...")
+            await page.wait_for_timeout(3000)
+            try:
+                await page.reload(wait_until="domcontentloaded")
+                await page.wait_for_timeout(2000)
+            except Exception:
+                pass
     result["main_images"] = main_images
 
     # —— SKU 图（ul.sku-wrap img） ——

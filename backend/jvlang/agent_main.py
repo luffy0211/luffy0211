@@ -111,7 +111,6 @@ WS_SCHEME = "wss" if SERVER_BASE_URL.startswith("https") else "ws"
 WS_HOST = SERVER_BASE_URL.replace("https://", "").replace("http://", "")
 
 TOKEN_FILE = os.path.join(BASE_DIR, ".jvlang_token.json")
-HEARTBEAT_INTERVAL = 15  # 秒
 MAX_RECONNECT_DELAY = 60  # 最大重连间隔
 
 # ---------- 持久化 token ----------
@@ -447,38 +446,6 @@ async def rpc_3e3e_selection(params: dict) -> dict:
         })
 
     logger.info(f"[3e3e-selection] 完成: {len(products)}/{len(raw_results)} 件（过滤 {len(raw_results)-len(products)} 件）")
-
-    # 写本地 DB
-    user_id = params.get("user_id")
-    if user_id and products:
-        try:
-            from jvlang.database import async_session
-            from jvlang.models import Product as ProductModel
-            async with async_session() as db:
-                for p in products:
-                    db.add(ProductModel(
-                        user_id=user_id,
-                        title=p.get("title", ""),
-                        price=p.get("price", ""),
-                        url=p.get("url", ""),
-                        style=p.get("style", ""),
-                        color=p.get("color", ""),
-                        season=p.get("season", ""),
-                        material=p.get("material", ""),
-                        fabric=p.get("fabric", ""),
-                        safety_level=p.get("safety_level", ""),
-                        height=p.get("height", ""),
-                        gender=p.get("gender", ""),
-                        main_images=p.get("main_images", ""),
-                        sku_images=p.get("sku_images", ""),
-                        source="3e3e",
-                        status="crawled",
-                        crawled_at=datetime.now(),
-                    ))
-                await db.commit()
-            logger.info(f"[3e3e-selection] 已写入本地 DB: {len(products)} 件")
-        except Exception as e:
-            logger.warning(f"[3e3e-selection] 写本地 DB 失败（不影响采集）: {e}")
 
     return {"ok": True, "products": products, "image_dir": base_dir, "total": len(products)}
 
@@ -1305,6 +1272,22 @@ async def rpc_after_sale_query(params: dict) -> dict:
     return {"ok": True, "total_matched": len(matched), "checked": checked_count, "matched": matched, "keywords": KEYWORDS}
 
 
+async def rpc_doudian_monitor(params: dict) -> dict:
+    """抓取抖店商品列表（商品级销量/价格/库存），供服务器端监控匹配"""
+    from jvlang.crawler.doudian_product_crawler import DoudianProductCrawler
+    from jvlang.config import DOUDIAN_STATE_FILE, get_state_file
+
+    account_name = params.get("account_name")
+    state_file = get_state_file("doudian", account_name) if account_name else DOUDIAN_STATE_FILE
+
+    if not os.path.exists(state_file):
+        return {"ok": False, "error": f"抖店未登录: {state_file}"}
+
+    crawler = DoudianProductCrawler(state_file=state_file)
+    products = await crawler.run()
+    return {"ok": True, "products": products, "account_name": account_name}
+
+
 # RPC 方法路由表
 RPC_METHODS: dict[str, callable] = {
     "crawl_url": rpc_crawl_url,
@@ -1316,6 +1299,7 @@ RPC_METHODS: dict[str, callable] = {
     "after_sale_query": rpc_after_sale_query,
     "logout": rpc_logout,
     "publish_note": rpc_publish_note,
+    "doudian_monitor": rpc_doudian_monitor,
 }
 
 
@@ -1352,16 +1336,14 @@ async def ws_loop(agent_token: str):
             logger.info(f"正在连接 WebSocket: {WS_HOST}...")
             async with websockets.connect(
                 ws_url,
-                ping_interval=None,  # 我们自己管理心跳
+                ping_interval=15,   # 协议级 ping/pong，比自定义文本心跳更可靠
+                ping_timeout=30,
                 max_size=10 * 1024 * 1024,  # 10MB
                 close_timeout=5,
             ) as ws:
                 logger.info("WebSocket 已连接！等待任务指令...")
                 reconnect_delay = 1  # 重置重连间隔
                 token_reject_count = 0  # 连接成功，重置计数
-
-                # 启动心跳
-                heartbeat_task = asyncio.create_task(_heartbeat(ws))
 
                 try:
                     async for raw_msg in ws:
@@ -1386,7 +1368,7 @@ async def ws_loop(agent_token: str):
                             _handle_rpc(ws, req_id, method, params)
                         )
                 finally:
-                    heartbeat_task.cancel()
+                    pass  # WebSocket 协议级 ping/pong 由 websockets 库自动管理
 
         except _WSInvalidStatus as e:
             sc = e.response.status_code if _WS_NEW_API else e.status_code
@@ -1415,18 +1397,6 @@ async def ws_loop(agent_token: str):
         logger.info(f"{reconnect_delay} 秒后重连...")
         await asyncio.sleep(reconnect_delay)
         reconnect_delay = min(reconnect_delay * 2, MAX_RECONNECT_DELAY)
-
-
-async def _heartbeat(ws):
-    """定期发送心跳"""
-    try:
-        while True:
-            await asyncio.sleep(HEARTBEAT_INTERVAL)
-            await ws.send(json.dumps({"kind": "ping"}))
-    except asyncio.CancelledError:
-        pass
-    except Exception:
-        pass
 
 
 _BROWSER_DEAD_MARKERS = (

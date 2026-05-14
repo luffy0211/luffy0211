@@ -662,26 +662,31 @@ async def fill_age_range(page: Page, age_text: str):
 
 def parse_materials(material_str: str) -> list[dict]:
     """解析材质成分字符串，返回 [{name, percent}]
-    
-    示例输入: "棉95% 氨纶5%" 或 "聚酯纤维100%" 或 "棉80 涤纶20"
+
+    示例输入: "棉95% 氨纶5%" 或 "聚酯纤维100%" 或 "棉95%氨纶5%"
     """
     materials = []
-    parts = str(material_str).split()
+    # 先在百分号后面插空格，处理 "棉95%氨纶5%" 无空格拼接
+    text = re.sub(r'(%)(\S)', r'\1 \2', str(material_str))
+    parts = text.split()
     for part in parts:
         part = part.strip()
         if not part:
             continue
-        # 提取材质名和百分比
-        match = re.match(r'([^\d%（()]+)\s*[（(]?(\d+)[%）)]?', part)
+        match = re.match(r'([^\d%（()]+?)\s*[（(]?\s*(\d+)\s*[%）)]?', part)
         if match:
             name = match.group(1).strip()
             percent = int(match.group(2))
             materials.append({"name": name, "percent": percent})
         else:
-            # 纯文字，无百分比
             name = re.sub(r'[\d%()（）]+', '', part).strip()
             if name:
                 materials.append({"name": name, "percent": 0})
+    # 兜底：只有一个 0% 且总量不到 100 → 补足差额
+    known = sum(m["percent"] for m in materials)
+    zero_items = [m for m in materials if m["percent"] == 0]
+    if known < 100 and len(zero_items) == 1:
+        zero_items[0]["percent"] = 100 - known
     return materials
 
 
