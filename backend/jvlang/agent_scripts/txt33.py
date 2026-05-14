@@ -129,7 +129,7 @@ def fetch_all_links(session: requests.Session, start_url: str, max_links: int = 
         url = re.sub(r'page\d+', f'page{page}', start_url)
         logger.info(f"[列表] 第 {page} 页: {url[:100]}...")
         logger.info(f"[请求] URL={url}")
-        logger.info(f"[请求] Cookies={dict(session.cookies)}")
+        logger.info(f"[请求] Cookies({len(session.cookies)}个)={[(c.name, c.value[:20]) for c in session.cookies]}")
         logger.info(f"[请求] Headers={dict(session.headers)}")
         resp = session.get(url, timeout=30)
         resp.encoding = "utf-8"
