@@ -1,9 +1,15 @@
 """Agent RPC: rpc_tracking_export"""
 import os
+import sys
 import asyncio
 import logging
 
 logger = logging.getLogger("agent.rpc_tracking_export")
+
+if getattr(sys, 'frozen', False):
+    BASE_DIR = os.path.dirname(sys.executable)
+else:
+    BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
 async def rpc_tracking_export(params: dict) -> dict:
     """导出抖店物流单号（基于 txt1.py 逻辑），结果写入桌面历史文件"""
