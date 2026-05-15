@@ -9,12 +9,12 @@ async def rpc_3e3e_selection(params: dict) -> dict:
     """3e3e 选品 — 调用 txt33.py 同事代码"""
     import re, time as _time
     from datetime import datetime
-    from jvlang.agent_scripts.txt33 import (
+    from agent_scripts.txt33 import (
         load_cookies, get_session, fetch_all_links, fetch_detail_playwright,
         download_images_http, download_video_http, START_URL,
     )
-    from jvlang.config import E3E3_STATE_FILE, IMAGE_ROOT, BROWSER_CHANNEL
-    from jvlang.utils.browser import launch_browser, create_context
+    from config import E3E3_STATE_FILE, IMAGE_ROOT, BROWSER_CHANNEL
+    from utils.browser import launch_browser, create_context
     from playwright.async_api import async_playwright
     import aiohttp
 
