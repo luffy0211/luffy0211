@@ -229,15 +229,21 @@ async def process_single_item(page: Page, item: dict, index: int):
         )
         if await dup_el.is_visible(timeout=2000):
             logger.info("检测到图片重复，重新上传...")
-            # 通过上传按钮重新上传文件夹里所有图片
+            # 逐张重新上传图片
             upload_btn = page.locator('xpath=(//label[contains(@class,"index-module_button__")])')
             if await upload_btn.is_visible(timeout=3000):
-                async with page.expect_file_chooser(timeout=10000) as fc_info:
-                    await upload_btn.click()
-                file_chooser = await fc_info.value
-                await file_chooser.set_files(image_files)
-                logger.info(f"已重新选择 {len(image_files)} 张主图")
-                await page.wait_for_timeout(3000)
+                for fi, img_file in enumerate(image_files):
+                    try:
+                        async with page.expect_file_chooser(timeout=10000) as fc_info:
+                            await upload_btn.click()
+                        file_chooser = await fc_info.value
+                        await file_chooser.set_files(img_file)
+                        logger.info(f"已重新上传第 {fi+1}/{len(image_files)} 张主图")
+                        await page.wait_for_timeout(1000)
+                    except Exception as e:
+                        logger.warning(f"第 {fi+1} 张上传失败: {e}")
+                        continue
+                await page.wait_for_timeout(2000)
             # 跳过中间步骤，直接点标题
             title_input = page.locator('xpath=//input[@id="pg-title-input"]').first
             if await title_input.is_visible(timeout=5000):
