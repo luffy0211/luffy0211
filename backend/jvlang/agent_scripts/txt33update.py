@@ -229,10 +229,13 @@ async def process_single_item(page: Page, item: dict, index: int):
         )
         if await dup_el.is_visible(timeout=2000):
             logger.info("检测到图片重复，重新上传...")
-            # 通过隐藏 input 重新上传文件夹里所有图片
-            upload_input = page.locator('xpath=(//input[@accept="image/*"])[1]')
-            if await upload_input.is_visible(timeout=3000):
-                await upload_input.set_input_files(image_files)
+            # 通过上传按钮重新上传文件夹里所有图片
+            upload_btn = page.locator('xpath=(//label[contains(@class,"index-module_button__")])')
+            if await upload_btn.is_visible(timeout=3000):
+                async with page.expect_file_chooser(timeout=10000) as fc_info:
+                    await upload_btn.click()
+                file_chooser = await fc_info.value
+                await file_chooser.set_files(image_files)
                 logger.info(f"已重新选择 {len(image_files)} 张主图")
                 await page.wait_for_timeout(3000)
             # 跳过中间步骤，直接点标题
