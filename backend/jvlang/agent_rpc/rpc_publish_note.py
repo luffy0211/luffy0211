@@ -1,8 +1,14 @@
 """Agent RPC: rpc_publish_note"""
 import os
+import sys
 import logging
 
 logger = logging.getLogger("agent.rpc_publish_note")
+
+if getattr(sys, 'frozen', False):
+    BASE_DIR = os.path.dirname(sys.executable)
+else:
+    BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
 async def rpc_publish_note(params: dict) -> dict:
     """发布小红书笔记 — 完整在 agent 本地完成，包含图片裁切、EXIF 注入、Playwright 上传。
