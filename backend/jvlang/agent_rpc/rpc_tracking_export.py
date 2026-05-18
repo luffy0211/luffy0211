@@ -147,14 +147,14 @@ async def rpc_tracking_export(params: dict) -> dict:
                 await page.goto(HOMEPAGE_URL, wait_until="domcontentloaded")
                 await asyncio.sleep(3)
 
-                order_link = page.locator('xpath=(//a[text()="订单管理"])[1]').first
-                await order_link.wait_for(state="attached", timeout=15000)
-                await order_link.click(force=True)
+                order_link = page.locator('xpath=(//a[text()="订单管理"])[1]')
+                await order_link.wait_for(state="visible", timeout=15000)
+                await order_link.click()
                 await asyncio.sleep(3)
 
-                filter_btn = page.locator('xpath=//span[text()="24h需发货及揽收"]').first
-                await filter_btn.wait_for(state="attached", timeout=15000)
-                await filter_btn.click(force=True)
+                filter_btn = page.locator('xpath=//span[text()="24h需发货及揽收"]')
+                await filter_btn.wait_for(state="visible", timeout=15000)
+                await filter_btn.click()
                 await asyncio.sleep(3)
 
                 page_num = 1
