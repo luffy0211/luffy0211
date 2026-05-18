@@ -278,13 +278,13 @@ def download_video_http(video_url: str, save_dir: str, filename: str = "") -> st
 # 主流程
 # ═══════════════════════════════════════════════════════════════
 
-async def main(limit: int = 0, parallel: int = 5, page_delay: float = 3):
+async def main(limit: int = 0, parallel: int = 2, page_delay: float = 5):
     """纯 HTTP 采集主流程
 
     Args:
         limit:  限制商品数量，0=全量
-        parallel: 详情页并发数（默认 5，安全值）
-        page_delay: 列表页翻页延迟（默认 3s）
+        parallel: 详情页并发数（默认 2，极度保守）
+        page_delay: 列表页翻页延迟（默认 5s）
     """
     if not os.path.exists(E3E3_STATE_FILE):
         logger.error(f"未找到 3e3e 登录状态: {E3E3_STATE_FILE}")
@@ -343,7 +343,7 @@ async def main(limit: int = 0, parallel: int = 5, page_delay: float = 3):
             logger.info(f"已收集 {limit} 个链接，停止")
             break
         page += 1
-        delay = page_delay + (1 + 3 * (page % 5) / 5)  # 3-6s 随机
+        delay = page_delay + random.uniform(2, 8)  # 7-13s 随机
         time.sleep(delay)
 
     if not all_links:
@@ -372,13 +372,16 @@ async def main(limit: int = 0, parallel: int = 5, page_delay: float = 3):
         if not url:
             return None
 
-        # 随机延迟 1-3s，模拟人类浏览
-        await asyncio.sleep(1 + random.random() * 2)
+        # 随机延迟 5-12s，模拟慢速人类浏览
+        await asyncio.sleep(5 + random.random() * 7)
 
         async with sem:
             for attempt in range(3):
                 try:
-                    resp = await AsyncFetcher.get(url, timeout=30, headers=HEADERS, cookies=cookies)
+                    resp = await AsyncFetcher.get(
+                        url, timeout=30, impersonate="chrome",
+                        headers=HEADERS, cookies=cookies
+                    )
                     if resp.status != 200:
                         if attempt < 2:
                             await asyncio.sleep(1)
