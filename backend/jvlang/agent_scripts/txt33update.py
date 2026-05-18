@@ -228,7 +228,11 @@ async def process_single_item(page: Page, item: dict, index: int):
             'xpath=//div[contains(@class,"styles_publishErrorText__")]//div[text()="图片重复"]'
         ).first
         if await dup_el.count() > 0 and await dup_el.is_visible(timeout=2000):
-            logger.info("检测到图片重复，重新上传...")
+            logger.info("检测到图片重复，刷新页面后重新上传...")
+            # 刷新页面
+            await page.reload(wait_until="domcontentloaded")
+            await page.wait_for_timeout(3000)
+
             # 逐张重新上传图片
             upload_btn = page.locator('xpath=(//label[contains(@class,"index-module_button__")])')
             if await upload_btn.is_visible(timeout=3000):
