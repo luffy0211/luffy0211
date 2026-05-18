@@ -234,8 +234,8 @@ async def process_single_item(page: Page, item: dict, index: int):
             await page.wait_for_timeout(3000)
 
             # 逐张重新上传图片
-            upload_btn = page.locator('xpath=(//label[contains(@class,"index-module_button__")])')
-            if await upload_btn.is_visible(timeout=3000):
+            upload_btn = page.locator('xpath=(//label[contains(@class,"index-module_button__")])').first
+            if await upload_btn.count() > 0 and await upload_btn.is_visible(timeout=3000):
                 for fi, img_file in enumerate(image_files):
                     try:
                         async with page.expect_file_chooser(timeout=10000) as fc_info:
