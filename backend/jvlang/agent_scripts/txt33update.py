@@ -222,6 +222,25 @@ async def process_single_item(page: Page, item: dict, index: int):
     image_files = get_images_from_folder(str(image_path)) if image_path else []
     if image_files:
         await upload_main_images(page, image_files)
+
+        # 检查是否图片重复
+        dup_el = page.locator(
+            'xpath=//div[contains(@class,"styles_publishErrorText__")]//div[text()="图片重复"]'
+        )
+        if await dup_el.is_visible(timeout=2000):
+            logger.info("检测到图片重复，重新上传...")
+            # 通过隐藏 input 重新上传文件夹里所有图片
+            upload_input = page.locator('xpath=(//input[@accept="image/*"])[1]')
+            if await upload_input.is_visible(timeout=3000):
+                await upload_input.set_input_files(image_files)
+                logger.info(f"已重新选择 {len(image_files)} 张主图")
+                await page.wait_for_timeout(3000)
+            # 跳过中间步骤，直接点标题
+            title_input = page.locator('xpath=//input[@id="pg-title-input"]').first
+            if await title_input.is_visible(timeout=5000):
+                await title_input.click()
+                logger.info("已点击标题输入框")
+                await page.wait_for_timeout(500)
     else:
         logger.warning("无主图可上传")
 
