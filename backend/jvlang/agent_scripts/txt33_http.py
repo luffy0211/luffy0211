@@ -9,6 +9,7 @@ import sys
 import re
 import json
 import time
+import random
 import shutil
 import asyncio
 from datetime import datetime
@@ -277,13 +278,13 @@ def download_video_http(video_url: str, save_dir: str, filename: str = "") -> st
 # 主流程
 # ═══════════════════════════════════════════════════════════════
 
-async def main(limit: int = 0, parallel: int = 30, page_delay: float = 0.5):
+async def main(limit: int = 0, parallel: int = 5, page_delay: float = 3):
     """纯 HTTP 采集主流程
 
     Args:
         limit:  限制商品数量，0=全量
-        parallel: 详情页并发数（默认 30）
-        page_delay: 列表页翻页延迟
+        parallel: 详情页并发数（默认 5，安全值）
+        page_delay: 列表页翻页延迟（默认 3s）
     """
     if not os.path.exists(E3E3_STATE_FILE):
         logger.error(f"未找到 3e3e 登录状态: {E3E3_STATE_FILE}")
@@ -342,7 +343,8 @@ async def main(limit: int = 0, parallel: int = 30, page_delay: float = 0.5):
             logger.info(f"已收集 {limit} 个链接，停止")
             break
         page += 1
-        time.sleep(page_delay)
+        delay = page_delay + (1 + 3 * (page % 5) / 5)  # 3-6s 随机
+        time.sleep(delay)
 
     if not all_links:
         logger.error("列表为空")
@@ -369,6 +371,9 @@ async def main(limit: int = 0, parallel: int = 30, page_delay: float = 0.5):
         url = item.get("url", "")
         if not url:
             return None
+
+        # 随机延迟 1-3s，模拟人类浏览
+        await asyncio.sleep(1 + random.random() * 2)
 
         async with sem:
             for attempt in range(3):
@@ -511,7 +516,7 @@ if __name__ == "__main__":
     import argparse
     ap = argparse.ArgumentParser()
     ap.add_argument("--limit", type=int, default=0, help="限制商品数，0=全量")
-    ap.add_argument("--parallel", type=int, default=30, help="详情并发数 (默认30)")
-    ap.add_argument("--page-delay", type=float, default=0.5, help="列表翻页延迟")
+    ap.add_argument("--parallel", type=int, default=5, help="详情并发数 (默认5)")
+    ap.add_argument("--page-delay", type=float, default=3.0, help="列表翻页延迟")
     args = ap.parse_args()
     asyncio.run(main(limit=args.limit, parallel=args.parallel, page_delay=args.page_delay))
