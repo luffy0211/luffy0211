@@ -378,10 +378,7 @@ async def main(limit: int = 0, parallel: int = 2, page_delay: float = 5):
         async with sem:
             for attempt in range(3):
                 try:
-                    resp = await AsyncFetcher.get(
-                        url, timeout=30, impersonate="chrome",
-                        headers=HEADERS, cookies=cookies
-                    )
+                    resp = await AsyncFetcher.get(url, timeout=30)
                     if resp.status != 200:
                         if attempt < 2:
                             await asyncio.sleep(1)

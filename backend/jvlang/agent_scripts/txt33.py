@@ -215,7 +215,7 @@ async def fetch_detail_playwright(page, url: str, item: dict) -> dict | None:
 
     # —— 价格 ——
     try:
-        price_el = page.locator(".product-price-info strong i").first
+        price_el = page.locator(".product-price-info").first
         if await price_el.count() > 0:
             result["price"] = (await price_el.inner_text()).strip()
     except Exception:
@@ -235,7 +235,7 @@ async def fetch_detail_playwright(page, url: str, item: dict) -> dict | None:
     main_images = []
     for attempt in range(3):
         try:
-            main_img_els = page.locator(".small-img-list img")
+            main_img_els = page.locator("#thumblist img")
             count = await main_img_els.count()
             for i in range(count):
                 src = (await main_img_els.nth(i).get_attribute("data-url")) or \
@@ -256,10 +256,10 @@ async def fetch_detail_playwright(page, url: str, item: dict) -> dict | None:
                 pass
     result["main_images"] = main_images
 
-    # —— SKU 图（ul.sku-wrap img） ——
+    # —— SKU 图（.properties-box-sku img） ——
     sku_images = []
     try:
-        sku_img_els = page.locator("ul.sku-wrap img")
+        sku_img_els = page.locator(".properties-box-sku img")
         count = await sku_img_els.count()
         for i in range(count):
             src = (await sku_img_els.nth(i).get_attribute("src")) or \
@@ -307,10 +307,10 @@ async def fetch_detail_playwright(page, url: str, item: dict) -> dict | None:
         pass
     result["sizes"] = sizes
 
-    # —— 属性（.details-attribute-item） ——
+    # —— 属性（.pr） ——
     attrs = []
     try:
-        attr_els = page.locator(".details-attribute-item")
+        attr_els = page.locator(".pr")
         count = await attr_els.count()
         for i in range(count):
             text = (await attr_els.nth(i).inner_text()).strip()

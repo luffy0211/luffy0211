@@ -92,7 +92,7 @@ async def wait_and_click_enabled(page: Page, locator, timeout: int = 10000, desc
     return True
 
 
-async def random_pause(page: Page, min_ms: int = 500, max_ms: int = 1500):
+async def random_pause(page: Page, min_ms: int = 100, max_ms: int = 500):
     """随机等待，模拟人工操作间隔"""
     await page.wait_for_timeout(random.randint(min_ms, max_ms))
 
@@ -196,15 +196,13 @@ async def select_brand(page: Page):
         logger.info("已选择'无品牌'")
         await random_pause(page, 1000, 2000)
 
-        # 点击确认/下一步按钮
+        # 点击"确认，下一步"
         try:
-            for btn_text in ["确认", "确定", "下一步"]:
-                confirm_btn = page.locator(f'xpath=//button[span[text()="{btn_text}"]]').first
-                if await confirm_btn.count() > 0 and await confirm_btn.is_visible(timeout=2000):
-                    await confirm_btn.click()
-                    logger.info(f"已点击'{btn_text}'按钮")
-                    await random_pause(page, 1000, 2000)
-                    break
+            next_btn = page.locator("xpath=//span[text()='确认，下一步']/parent::button")
+            if await next_btn.count() > 0 and await next_btn.is_visible(timeout=2000):
+                await next_btn.click()
+                logger.info("已点击'确认，下一步'")
+                await random_pause(page, 500, 1000)
         except:
             pass
 
@@ -416,50 +414,50 @@ async def upload_color_images(page: Page, color_image_paths: list[str]):
 
     logger.info(f"准备上传 {len(color_image_paths)} 张颜色图片")
 
-    # 获取所有空图片上传区域
-    empty_slots = page.locator(
-        'xpath=//span[text()="颜色分类"]'
-        '/ancestor::div[@class="common-wrap"]'
-        '//div[@class="sell-color-option-image-empty"]'
-    )
-    slot_count = await empty_slots.count()
-    logger.info(f"检测到 {slot_count} 个颜色图片上传位置")
-
     for i, img_path in enumerate(color_image_paths):
         if await is_page_closed(page):
             return False
 
-        if i >= slot_count:
-            logger.warning(f"颜色图片 {i+1} 超出可用上传位置，跳过")
-            break
-
-        # 获取该路径下的第一张图片
         images = get_images_from_folder(img_path)
         if not images:
-            logger.warning(f"颜色图片路径无有效图片: {img_path}")
             continue
-
         image_file = images[0]
 
         try:
-            # 点击空图片区域
-            await empty_slots.nth(i).click()
-            logger.info(f"已点击第 {i+1} 个颜色图片区域")
+            # 点击空图片区域 [1] — 需要点击两次才弹窗
+            empty_slot = page.locator(
+                "xpath=//span[text()='颜色分类']/following::div[contains(@class,'sell-color-option-image-empty')][1]"
+            )
+            await empty_slot.wait_for(state="visible", timeout=5000)
+            await empty_slot.scroll_into_view_if_needed()
+            await empty_slot.click(force=True)
+            await page.wait_for_timeout(300)
+            await empty_slot.click(force=True)
+            logger.info(f"已双击第 {i+1} 个颜色图片区域，等待弹窗...")
             await page.wait_for_timeout(1000)
 
-            # 点击'本地上传'按钮
-            local_upload_btn = page.locator("xpath=//button[@type='button' and contains(@class,'localUploadBtn')]//span[text()='从本地上传']").first
-            await local_upload_btn.wait_for(state="visible", timeout=5000)
-
+            # 点击'本地上传'（弹窗内）
+            upload_btn = page.get_by_text("本地上传", exact=True).first
+            await upload_btn.wait_for(state="visible", timeout=10000)
+            logger.info("找到'本地上传'按钮")
             async with page.expect_file_chooser(timeout=10000) as fc_info:
-                await local_upload_btn.click()
-
+                await upload_btn.click()
             file_chooser = await fc_info.value
             await file_chooser.set_files(image_file)
             logger.info(f"已上传颜色图片 {i+1}: {os.path.basename(image_file)}")
+            await page.wait_for_timeout(1000)
 
-            # 等待上传完成
-            await page.wait_for_timeout(3000)
+            # 点击'完成'
+            done_btn = page.locator("xpath=//button[span[text()='完成']]")
+            if await done_btn.count() > 0 and await done_btn.is_visible(timeout=5000):
+                await done_btn.click()
+                await page.wait_for_timeout(500)
+
+            # 点击'确定'
+            confirm_btn = page.locator("xpath=//button[span[text()='确定']]")
+            if await confirm_btn.count() > 0 and await confirm_btn.is_visible(timeout=5000):
+                await confirm_btn.click()
+                await page.wait_for_timeout(500)
 
         except Exception as e:
             logger.warning(f"上传颜色图片 {i+1} 失败: {e}")
@@ -698,11 +696,20 @@ def _load_txt33_data() -> list[dict]:
                 sku_dirs.add(d)
         color_image_paths = " ".join(sorted(sku_dirs))
 
+        # 尺码：优先用 item.sizes，否则从身高属性提取
+        sizes = item.get("sizes", "")
+        if not sizes:
+            height_attr = attrs.get("身高", "")
+            if height_attr:
+                nums = re.findall(r'\d+', height_attr)
+                sizes = " ".join(nums)
+
         result.append({
             "title": item.get("title", ""),
             "image_path": image_path,
             "color": attrs.get("颜色分类", ""),
             "color_image_paths": color_image_paths,
+            "sizes": sizes,
             "style": attrs.get("风格", ""),
             "season": attrs.get("适用季节", ""),
             "fabric": attrs.get("面料", ""),
