@@ -39,13 +39,13 @@ async def login_and_save_state(account_name=None):
         
         logger.info("请在浏览器中使用淘宝APP扫码登录")
         logger.info("登录成功后，脚本会自动保存登录状态")
-        logger.info("最长等待 120 秒...")
-        
+        logger.info("最长等待 10 分钟...")
+
         login_ok = False
         try:
             await page.wait_for_selector(
                 ".sidebar, .menu, [class*='avatar'], [class*='user'], .tbh5-header, .seller-header",
-                timeout=120000,
+                timeout=600000,
                 state="attached"
             )
             logger.info("检测到登录成功！")
@@ -69,12 +69,12 @@ async def login_and_save_state(account_name=None):
 
 
 async def login_interactive(page, context, state_file: str):
-    logger.info("登录状态已失效，请在浏览器中扫码重新登录")
-    
+    logger.info("登录状态已失效，请在浏览器中扫码重新登录（最长10分钟）")
+
     try:
         await page.wait_for_selector(
             ".sidebar, .menu, [class*='avatar'], [class*='user'], .tbh5-header, .seller-header",
-            timeout=120000,
+            timeout=600000,
             state="attached"
         )
         logger.info("重新登录成功！")
