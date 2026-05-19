@@ -127,7 +127,7 @@ async def upload_main_images(page: Page, image_files: list[str]):
     logger.info(f"准备上传 {len(image_files)} 张主图...")
 
     try:
-        upload_btn = page.locator("xpath=//button[span[text()='从本地上传']]").first
+        upload_btn = page.locator("xpath=//button[@type='button' and contains(@class,'localUploadBtn')]//span[text()='从本地上传']").first
         await upload_btn.wait_for(state="visible", timeout=15000)
 
         async with page.expect_file_chooser(timeout=10000) as fc_info:
@@ -444,7 +444,7 @@ async def upload_color_images(page: Page, color_image_paths: list[str]):
             await page.wait_for_timeout(1000)
 
             # 点击'本地上传'按钮
-            local_upload_btn = page.locator("xpath=//button[span[text()='本地上传']]").first
+            local_upload_btn = page.locator("xpath=//button[@type='button' and contains(@class,'localUploadBtn')]//span[text()='从本地上传']").first
             await local_upload_btn.wait_for(state="visible", timeout=5000)
 
             async with page.expect_file_chooser(timeout=10000) as fc_info:
