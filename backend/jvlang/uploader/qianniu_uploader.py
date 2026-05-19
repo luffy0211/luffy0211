@@ -104,8 +104,8 @@ async def dismiss_modal_popup(page: Page):
         return False
 
     try:
-        popup_btn = page.locator("xpath=//div[contains(@class,'currentHover')]//button[contains(@class,'model-button')]")
-        if await popup_btn.is_visible(timeout=5000):
+        popup_btn = page.locator("xpath=(//button[contains(@class,'model-button')])[2]")
+        if await popup_btn.count() > 0 and await popup_btn.is_visible(timeout=5000):
             await popup_btn.click()
             logger.info("已关闭模态弹窗")
             await page.wait_for_timeout(1000)
