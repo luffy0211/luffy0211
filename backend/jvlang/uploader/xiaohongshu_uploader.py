@@ -1,4 +1,5 @@
 import asyncio
+import json
 import os
 import sys
 import re
@@ -715,15 +716,68 @@ async def process_single_item(page: Page, item: dict, index: int):
     return True
 
 
+def _load_txt33_data() -> list[dict]:
+    """从 txt33_products.json 读取采集数据，转换为上架格式"""
+    json_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), "txt33_products.json")
+    if not os.path.exists(json_path):
+        return []
+
+    with open(json_path, "r", encoding="utf-8") as f:
+        raw = json.load(f)
+    items = raw.get("items", [])
+    if not items:
+        return []
+
+    def _parse_attrs(raw_attrs):
+        attrs = {}
+        for text in raw_attrs:
+            if "：" in text:
+                k, v = text.split("：", 1)
+                attrs[k.strip()] = v.strip()
+        return attrs
+
+    result = []
+    for item in items:
+        attrs = _parse_attrs(item.get("raw_attributes", []))
+        main_paths = item.get("main_image_paths", [])
+        sku_paths = item.get("sku_image_paths", [])
+
+        image_path = os.path.dirname(main_paths[0]) if main_paths else ""
+        sku_dirs = set()
+        for p in sku_paths:
+            d = os.path.dirname(p)
+            if d:
+                sku_dirs.add(d)
+        color_image_paths = " ".join(sorted(sku_dirs))
+
+        result.append({
+            "title": item.get("title", ""),
+            "image_path": image_path,
+            "color": attrs.get("颜色分类", ""),
+            "color_image_paths": color_image_paths,
+            "style": attrs.get("风格", ""),
+            "season": attrs.get("适用季节", ""),
+            "fabric": attrs.get("面料", ""),
+            "safety_level": attrs.get("安全等级", ""),
+            "material_composition": attrs.get("材质成分", ""),
+            "price": item.get("price", ""),
+            "sale_price": str(item.get("min_price", item.get("price", ""))),
+            "attrs": attrs,
+        })
+
+    logger.info(f"从 {json_path} 加载 {len(result)} 条上架数据")
+    return result
+
+
 async def run_uploader():
     """批量上架"""
     if not os.path.exists(XHS_STATE_FILE):
         logger.error(f"未找到 {XHS_STATE_FILE}，请先登录")
         return
     
-    data = read_upload_data(XHS_UPLOAD_EXCEL, XHS_UPLOAD_COLUMNS)
+    data = _load_txt33_data() or read_upload_data(XHS_UPLOAD_EXCEL, XHS_UPLOAD_COLUMNS)
     if not data:
-        logger.error("无可用数据")
+        logger.error("无可用数据，请检查 txt33_products.json 或 Excel 文件")
         return
     
     logger.info(f"共 {len(data)} 条商品待上架")
