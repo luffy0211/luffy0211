@@ -15,10 +15,17 @@ logger = setup_logger("shipinhao_login")
 async def _wait_login_success(page) -> bool:
     """轮询检测登录成功（URL 离开 login/passport 页面）"""
     try:
-        for _ in range(120):
+        for i in range(120):
             await asyncio.sleep(1)
             url = page.url
-            if "store.weixin.qq.com" in url and "login" not in url and "passport" not in url:
+            # 已离开登录页 或 进入了后台管理页
+            is_logged_in = (
+                ("login" not in url and "passport" not in url)
+                or "store.weixin.qq.com/shop" in url
+                or "channels.ec" in url  # 视频号电商后台
+            )
+            if is_logged_in:
+                logger.info(f"[{i}s] 检测到登录成功: url={url[:100]}")
                 return True
     except Exception:
         pass
