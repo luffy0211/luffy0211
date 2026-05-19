@@ -225,7 +225,6 @@ async def fill_attribute_fields(page: Page, item: dict):
         "style": "风格",
         "season": "适用季节",
         "fabric": "面料",
-        "material_composition": "材质成分",
         "safety_level": "安全等级",
     }
 
@@ -238,6 +237,11 @@ async def fill_attribute_fields(page: Page, item: dict):
             await fill_single_attribute(page, attr_name, str(value))
         except Exception as e:
             logger.warning(f"填写属性 {attr_name} 失败: {e}")
+
+    # 材质成分单独处理
+    material_str = item.get("material_composition", "")
+    if material_str:
+        await fill_material_qianniu(page, material_str)
 
     return True
 
@@ -315,6 +319,65 @@ async def fill_single_attribute(page: Page, attr_name: str, attr_value: str):
         return False
 
 
+async def fill_material_qianniu(page: Page, material_str: str):
+    """填写千牛材质成分: 点击请选择材质→输入→选选项→输入含量"""
+    if await is_page_closed(page):
+        return False
+
+    materials = []
+    for part in material_str.split():
+        part = part.strip()
+        if not part:
+            continue
+        match = re.match(r'(.+?)(\d+)%?$', part)
+        if match:
+            materials.append({"name": match.group(1).strip(), "percent": int(match.group(2))})
+        else:
+            materials.append({"name": part, "percent": 0})
+
+    if not materials:
+        return False
+
+    logger.info(f"准备填写 {len(materials)} 个材质: {materials}")
+
+    for i, mat in enumerate(materials):
+        # 第2+个材质：点击添加按钮
+        if i > 0:
+            add_btn = page.locator("xpath=//button[contains(.,'添加材质')]").first
+            if await add_btn.count() > 0 and await add_btn.is_visible(timeout=3000):
+                await add_btn.click()
+                await random_pause(page, 300, 600)
+
+        # 点击材质选择框 → 输入 → 选选项
+        mat_input = page.locator(f"xpath=(//input[@placeholder='请选择材质'])[{i+1}]")
+        if await mat_input.count() > 0:
+            await mat_input.click()
+            await random_pause(page, 300, 500)
+            await human_type(page, mat["name"])
+            await random_pause(page, 800, 1500)
+            option = page.locator(f'xpath=//div[@class="options-item" and div/div[text()="{mat["name"]}"]]').first
+            if await option.count() > 0 and await option.is_visible(timeout=2000):
+                await option.click()
+                logger.info(f"已选择材质: {mat['name']}")
+            else:
+                first_opt = page.locator('xpath=//div[@class="options-item"]').first
+                if await first_opt.count() > 0 and await first_opt.is_visible(timeout=2000):
+                    await first_opt.click()
+                    logger.info(f"模糊选择材质: {mat['name']}")
+            await random_pause(page, 300, 500)
+
+        # 输入含量百分比
+        if mat["percent"] > 0:
+            pct_input = page.locator(f"xpath=(//input[@placeholder='输入含量'])[{i+1}]")
+            if await pct_input.count() > 0:
+                await pct_input.click()
+                await human_type(page, str(mat["percent"]))
+                logger.info(f"已填写含量: {mat['percent']}%")
+                await random_pause(page, 300, 500)
+
+    return True
+
+
 # ==================== 步骤 5: 输入标题 ====================
 async def fill_title(page: Page, title: str):
     """填写宝贝标题"""
@@ -364,31 +427,38 @@ async def fill_colors_and_images(page: Page, colors: list[str], color_image_path
                 await random_pause(page, 200, 500)
                 await human_type(page, color)
                 logger.info(f"已填写主色: {color}")
-                await random_pause(page, 800, 1500)
+                # 点击备注框失去焦点，启用添加按钮
+                remark = page.locator('xpath=//input[@placeholder="备注(可选)"]').first
+                if await remark.count() > 0:
+                    await remark.click()
+                await random_pause(page, 500, 800)
             else:
                 # 点击添加颜色按钮
                 add_btn = page.locator(
-                    'xpath=(//i[@class="next-icon next-icon-add next-xs next-btn-icon next-icon-alone"])[1]'
+                    "xpath=//span[text()='颜色分类']/following::button[contains(@class,'add')][1]"
                 )
                 await add_btn.wait_for(state="visible", timeout=5000)
                 await random_pause(page, 300, 800)
                 await add_btn.click()
                 logger.info(f"已点击添加颜色按钮 ({i+1}/{len(colors)})")
-                await random_pause(page, 800, 1500)
+                await random_pause(page, 500, 1000)
 
-                # 定位新出现的颜色输入框（最后一个空输入框）
-                all_color_inputs = page.locator('xpath=//span[text()="颜色分类"]/ancestor::div[@class="common-wrap"]//input[contains(@placeholder,"")]')
-                count = await all_color_inputs.count()
+                # 找到最后一个 placeholder='主色(必选)' 输入框（即新增的颜色槽）
+                all_inputs = page.locator("xpath=//input[@placeholder='主色(必选)']")
+                count = await all_inputs.count()
                 if count > 0:
-                    last_input = all_color_inputs.nth(count - 1)
-                    await last_input.click()
+                    await all_inputs.nth(count - 1).click()
                     await random_pause(page, 200, 500)
                     await human_type(page, color)
                     logger.info(f"已填写颜色 {i+1}: {color}")
+                    # 点击备注框失去焦点
+                    remark = page.locator('xpath=//input[@placeholder="备注(可选)"]').first
+                    if await remark.count() > 0:
+                        await remark.click()
                 else:
                     logger.warning(f"未找到第 {i+1} 个颜色输入框")
 
-                await random_pause(page, 800, 1500)
+                await random_pause(page, 300, 800)
 
         except Exception as e:
             logger.warning(f"填写颜色 {i+1} ({color}) 失败: {e}")
@@ -401,10 +471,7 @@ async def fill_colors_and_images(page: Page, colors: list[str], color_image_path
 
 
 async def upload_color_images(page: Page, color_image_paths: list[str]):
-    """逐个上传颜色分类图片
-
-    每个颜色对应一个空图片区域，点击后通过'本地上传'选择文件
-    """
+    """一次性上传所有 SKU 图片，再按顺序给每个颜色选中对应图片"""
     if await is_page_closed(page):
         return False
 
@@ -412,59 +479,109 @@ async def upload_color_images(page: Page, color_image_paths: list[str]):
         logger.info("无颜色图片需要上传")
         return True
 
-    logger.info(f"准备上传 {len(color_image_paths)} 张颜色图片")
+    # 收集所有 SKU 文件夹里的全部图片
+    all_images = []
+    for img_path in color_image_paths:
+        images = get_images_from_folder(img_path)
+        all_images.extend(images)
 
-    for i, img_path in enumerate(color_image_paths):
+    if not all_images:
+        logger.warning("无有效SKU图片")
+        return True
+
+    n_colors = len(all_images)
+    logger.info(f"准备上传 {n_colors} 张SKU图片: {[os.path.basename(f) for f in all_images]}")
+
+    empty_slot = page.locator(
+        "xpath=//span[text()='颜色分类']/following::div[contains(@class,'sell-color-option-image-empty')][1]"
+    )
+
+    def _get_uframe():
+        for frame in page.frames:
+            if "sucai-selector-ng" in frame.url:
+                return frame
+        return None
+
+    # ═══ 步骤A: 一次性上传全部图片 ═══
+    await empty_slot.wait_for(state="visible", timeout=5000)
+    await empty_slot.scroll_into_view_if_needed()
+    await empty_slot.click(force=True)
+    await page.wait_for_timeout(300)
+    await empty_slot.click(force=True)
+    await page.wait_for_timeout(1500)
+
+    uf = None
+    for _ in range(20):
+        uf = _get_uframe()
+        if uf:
+            break
+        await page.wait_for_timeout(500)
+
+    if uf:
+        upload_btn = uf.locator("xpath=//button[span[text()='本地上传']]").first
+        await upload_btn.wait_for(state="visible", timeout=10000)
+        async with page.expect_file_chooser(timeout=10000) as fc_info:
+            await upload_btn.click()
+        file_chooser = await fc_info.value
+        await file_chooser.set_files(all_images)
+        logger.info(f"步骤A: 已上传 {n_colors} 张图片")
+        await page.wait_for_timeout(2000)
+
+        done_btn = uf.locator("xpath=//button[contains(@class,'footerBtn') and span[text()='完成']]").first
+        await done_btn.wait_for(state="visible", timeout=30000)
+        await done_btn.click()
+        logger.info("步骤A: 已完成")
+
+    await page.wait_for_timeout(500)
+    confirm_btn = page.locator("xpath=//button[span[text()='确定']]").first
+    if await confirm_btn.count() > 0 and await confirm_btn.is_visible(timeout=5000):
+        await confirm_btn.click()
+        logger.info("步骤A: 主页确定")
+    await page.wait_for_timeout(800)
+
+    # ═══ 步骤B: 按顺序给每个颜色选中对应图片 ═══
+    for i in range(n_colors):
         if await is_page_closed(page):
             return False
 
-        images = get_images_from_folder(img_path)
-        if not images:
-            continue
-        image_file = images[0]
+        # 双击空图区打开 iframe
+        await empty_slot.wait_for(state="visible", timeout=5000)
+        await empty_slot.scroll_into_view_if_needed()
+        await empty_slot.click(force=True)
+        await page.wait_for_timeout(300)
+        await empty_slot.click(force=True)
+        await page.wait_for_timeout(1500)
 
-        try:
-            # 点击空图片区域 [1] — 需要点击两次才弹窗
-            empty_slot = page.locator(
-                "xpath=//span[text()='颜色分类']/following::div[contains(@class,'sell-color-option-image-empty')][1]"
-            )
-            await empty_slot.wait_for(state="visible", timeout=5000)
-            await empty_slot.scroll_into_view_if_needed()
-            await empty_slot.click(force=True)
-            await page.wait_for_timeout(300)
-            await empty_slot.click(force=True)
-            logger.info(f"已双击第 {i+1} 个颜色图片区域，等待弹窗...")
-            await page.wait_for_timeout(1000)
+        uf = None
+        for _ in range(20):
+            uf = _get_uframe()
+            if uf:
+                break
+            await page.wait_for_timeout(500)
 
-            # 点击'本地上传'（弹窗内）
-            upload_btn = page.get_by_text("本地上传", exact=True).first
-            await upload_btn.wait_for(state="visible", timeout=10000)
-            logger.info("找到'本地上传'按钮")
-            async with page.expect_file_chooser(timeout=10000) as fc_info:
-                await upload_btn.click()
-            file_chooser = await fc_info.value
-            await file_chooser.set_files(image_file)
-            logger.info(f"已上传颜色图片 {i+1}: {os.path.basename(image_file)}")
-            await page.wait_for_timeout(1000)
-
-            # 点击'完成'
-            done_btn = page.locator("xpath=//button[span[text()='完成']]")
-            if await done_btn.count() > 0 and await done_btn.is_visible(timeout=5000):
-                await done_btn.click()
+        if uf:
+            # 选择第 i+1 张图片
+            nth_pic = uf.locator(f"xpath=(//div[@class='PicList_PicturesShow_main-show__QVvZn'])[{i+1}]//img")
+            if await nth_pic.count() > 0 and await nth_pic.is_visible(timeout=8000):
+                await nth_pic.click()
+                logger.info(f"步骤B: 已选择第 {i+1} 张图片")
                 await page.wait_for_timeout(500)
 
-            # 点击'确定'
-            confirm_btn = page.locator("xpath=//button[span[text()='确定']]")
-            if await confirm_btn.count() > 0 and await confirm_btn.is_visible(timeout=5000):
-                await confirm_btn.click()
+            # iframe 内确定
+            confirm_iframe = uf.locator("xpath=//button[span[text()='确定']]").first
+            if await confirm_iframe.count() > 0 and await confirm_iframe.is_visible(timeout=5000):
+                await confirm_iframe.click()
+                logger.info(f"步骤B[{i+1}]: iframe内确定")
                 await page.wait_for_timeout(500)
 
-        except Exception as e:
-            logger.warning(f"上传颜色图片 {i+1} 失败: {e}")
+        # 主页面确定
+        confirm2 = page.locator("xpath=//button[span[text()='确定']]").first
+        if await confirm2.count() > 0 and await confirm2.is_visible(timeout=5000):
+            await confirm2.click()
+            logger.info(f"步骤B[{i+1}]: 主页确定")
+            await page.wait_for_timeout(500)
 
     return True
-
-
 # ==================== 步骤 7: 选择尺码 ====================
 def clean_sizes(sizes_text: str) -> list[str]:
     """清洗尺码数据，只保留数字"""
