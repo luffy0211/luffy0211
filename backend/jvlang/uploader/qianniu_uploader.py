@@ -196,11 +196,15 @@ async def select_brand(page: Page):
         logger.info("已选择'无品牌'")
         await random_pause(page, 1000, 2000)
 
-        # 点击确认按钮（等待可用）
+        # 点击确认/下一步按钮
         try:
-            confirm_btn = page.locator('xpath=//button[span[text()="确认"] or span[text()="确定"]]').first
-            await wait_and_click_enabled(page, confirm_btn, timeout=5000, desc="品牌确认按钮")
-            await random_pause(page, 1000, 2000)
+            for btn_text in ["确认", "确定", "下一步"]:
+                confirm_btn = page.locator(f'xpath=//button[span[text()="{btn_text}"]]').first
+                if await confirm_btn.count() > 0 and await confirm_btn.is_visible(timeout=2000):
+                    await confirm_btn.click()
+                    logger.info(f"已点击'{btn_text}'按钮")
+                    await random_pause(page, 1000, 2000)
+                    break
         except:
             pass
 
