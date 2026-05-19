@@ -100,14 +100,12 @@ async def rpc_tracking_export(params: dict) -> dict:
                 num = (await span.text_content() or "").strip()
                 if not num:
                     logger.info(f"[tracking][{idx+1}] 物流单号为空")
-                elif num in seen:
-                    logger.info(f"[tracking][{idx+1}] 已导出过: {num}")
                 else:
                     seen.add(num)
                     new_list.append(num)
                     save_seen(num)
                     count += 1
-                    logger.info(f"[tracking][{idx+1}] 新单号: {num}")
+                    logger.info(f"[tracking][{idx+1}] 导出单号: {num}")
             except Exception as e:
                 logger.warning(f"[tracking][{idx+1}] 获取单号失败: {e}")
             try:
