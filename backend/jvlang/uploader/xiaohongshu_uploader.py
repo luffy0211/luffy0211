@@ -211,7 +211,7 @@ async def select_size_spec(page: Page):
             return False
         
         # 等待尺码输入框出现
-        size_input = page.locator('xpath=//*[@id="anchor-cell-variantId-5cc0206569bd896d39196455"]//input').first
+        size_input = page.locator('xpath=//span[contains(normalize-space(),"尺码")]/ancestor::div[contains(@class,"variant-info")]//input[@placeholder="请选择或输入规格值"]').first
         await size_input.wait_for(state="visible", timeout=5000)
         logger.info("尺码输入框已加载")
         return True
@@ -397,7 +397,7 @@ async def fill_sizes(page: Page, sizes: list[str]):
         
         try:
             # 使用精确的 XPath 定位尺码输入框
-            size_input_selector = 'xpath=//div[contains(@class,"variant-info") and contains(.,"尺码")]//input[@placeholder="请选择或输入规格值"]'
+            size_input_selector = 'xpath=//span[contains(normalize-space(),"尺码")]/ancestor::div[contains(@class,"variant-info")]//input[@placeholder="请选择或输入规格值"]'
             
             size_inputs = page.locator(size_input_selector)
             count = await size_inputs.count()
