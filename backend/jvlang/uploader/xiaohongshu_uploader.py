@@ -805,7 +805,7 @@ def _load_txt33_data() -> list[dict]:
         color_image_paths = " ".join(sorted(sku_dirs))
 
         # 尺码固定 80-150
-        sizes = item.get("sizes", "") or "80 90 100 110 120 130 140 150"
+        sizes = "80 90 100 110 120 130 140 150"
 
         result.append({
             "title": item.get("title", ""),
