@@ -509,11 +509,11 @@ async def fill_product_attributes(page: Page, item: dict):
                     await page.wait_for_timeout(500)
                     await page.keyboard.type(str(value), delay=50)
                     await page.wait_for_timeout(1200)
-                    
+
                     # 检查是否显示"暂无数据"
                     no_data_xpath = "//div[contains(@class,'d-popover') and contains(@style,'transform')]//div[text()='暂无数据']"
                     no_data = page.locator(f'xpath={no_data_xpath}')
-                    
+
                     if await no_data.is_visible(timeout=800):
                         # 暂无数据，清空并输入"其他"
                         logger.info(f"{attr_name} 暂无数据，改为填写'其他'")
@@ -538,12 +538,27 @@ async def fill_product_attributes(page: Page, item: dict):
                             except:
                                 continue
                     else:
-                        # 有数据，直接点击第一个匹配的选项
+                        # 尝试精确匹配，找不到选第一个选项
                         option_xpath = f"//div[contains(@style,'translate3d') and contains(@class,'d-popover')]//span[normalize-space()='{value}']"
                         option = page.locator(f'xpath={option_xpath}').first
-                        await option.click()
-                        logger.info(f"已填写{attr_name}: {value}")
-                        await page.wait_for_timeout(500)
+                        if await option.count() > 0:
+                            try:
+                                await option.click(timeout=2000)
+                                logger.info(f"已填写{attr_name}: {value}")
+                                await page.wait_for_timeout(500)
+                            except:
+                                # 精确匹配失败，选第一个选项
+                                first = page.locator("//div[contains(@style,'translate3d') and contains(@class,'d-popover')]//span").first
+                                if await first.count() > 0:
+                                    await first.click(timeout=2000)
+                                    logger.info(f"已填写{attr_name}: 第一个选项")
+                        else:
+                            # 没找到精确匹配，选第一个选项
+                            first_option = page.locator("//div[contains(@style,'translate3d') and contains(@class,'d-popover')]//span").first
+                            if await first_option.count() > 0:
+                                await first_option.click(timeout=2000)
+                                logger.info(f"已填写{attr_name}: 第一个选项")
+                                await page.wait_for_timeout(500)
             else:
                 logger.warning(f"未找到属性输入框: {attr_name}")
         except Exception as e:
