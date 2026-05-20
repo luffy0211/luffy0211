@@ -420,157 +420,65 @@ async def fill_sizes(page: Page, sizes: list[str]):
 
 
 async def fill_product_attributes(page: Page, item: dict):
-    """填写商品属性（关键属性和其他属性）
-    
-    Args:
-        item: 商品数据字典，包含以下字段：
-            - style (F列): 风格
-            - season (H列): 适应季节
-            - material_composition (I列): 材质成分（可能多个，空格分割，只提取文字部分）
-            - fabric (J列): 面料
-            - safety_level (K列): 安全等级
-    """
+    """填写商品属性 — 与txt33update.py一致: 遍历raw_attributes动态匹配"""
     if await is_page_closed(page):
         return False
-    
+
     logger.info("开始填写商品属性...")
-    
-    # 属性映射：Excel列 -> 属性名称
-    attributes = {
-        "style": "风格",
-        "season": "适应季节", 
-        "material_composition": "材质成分",
-        "fabric": "面料",
-        "safety_level": "安全等级"
-    }
-    
-    for key, attr_name in attributes.items():
-        value = item.get(key)
-        if not value:
+
+    SKIP_ATTRS = {"颜色分类", "适用性别", "身高", "产地", "品牌", "货号", "类别", "适用年龄", "尺码"}
+    attrs = item.get("attrs", {})
+    for attr_name, attr_value in attrs.items():
+        if attr_name in SKIP_ATTRS:
             continue
-        
+        if not attr_value:
+            continue
+
         try:
-            # 构造 XPath 定位输入框
             xpath = f'(//span[normalize-space()="{attr_name}"]/following::div[@data-v-e28b1bfa and @tabindex="1"])[1]'
             input_field = page.locator(f'xpath={xpath}')
-            
-            if await input_field.is_visible(timeout=3000):
-                # 材质成分可能有多个值（空格分割），只提取文字部分
-                if key == "material_composition":
-                    materials = [m.strip() for m in str(value).split() if m.strip()]
-                    for material in materials:
-                        # 只提取文字部分，去除数字、百分号和括号
-                        material_text = re.sub(r'[\d%()（）]+', '', material).strip() 
-                        if not material_text:
-                            continue
-                        
-                        await input_field.click()
-                        await page.wait_for_timeout(500)
-                        await page.keyboard.type(material_text, delay=50)
-                        await page.wait_for_timeout(1200)
-                        
-                        # 检查是否显示"暂无数据"
-                        no_data_xpath = "//div[contains(@class,'d-popover') and contains(@style,'transform')]//div[text()='暂无数据']"
-                        no_data = page.locator(f'xpath={no_data_xpath}').first
+            if not await input_field.count() > 0 or not await input_field.is_visible(timeout=2000):
+                logger.info(f"未找到属性输入框: {attr_name}，跳过")
+                continue
 
-                        if await no_data.count() > 0 and await no_data.is_visible(timeout=800):
-                            # 暂无数据，清空并输入"其他"
-                            logger.info(f"{attr_name} 暂无数据，改为填写'其他'")
-                            await input_field.click()
-                            await page.keyboard.press('Control+A')
-                            await page.keyboard.press('Backspace')
-                            await page.wait_for_timeout(300)
-                            await page.keyboard.type("其他", delay=50)
-                            await page.wait_for_timeout(1000)
-                            
-                            # 尝试点击所有"其他"选项，直到成功
-                            other_options_xpath = "//div[contains(@style,'translate3d') and contains(@class,'d-popover')]//span[normalize-space()='其他']"
-                            other_options = page.locator(f'xpath={other_options_xpath}')
-                            count = await other_options.count()
-                            
-                            for i in range(count):
-                                try:
-                                    await other_options.nth(i).click(timeout=1000)
-                                    logger.info(f"已填写{attr_name}: 其他 (尝试第{i+1}个)")
-                                    await page.wait_for_timeout(500)
-                                    break
-                                except:
-                                    continue
-                        else:
-                            # 精确匹配 → 模糊匹配 → 第一个选项
-                            exact = page.locator(f'xpath=//div[contains(@style,"translate3d") and contains(@class,"d-popover")]//span[normalize-space()="{material_text}"]').first
-                            if await exact.count() > 0 and await exact.is_visible(timeout=1000):
-                                await exact.click(timeout=2000)
-                                logger.info(f"已填写{attr_name}: {material_text}")
-                            else:
-                                fuzzy = page.locator(f'xpath=//div[contains(@style,"translate3d") and contains(@class,"d-popover")]//span[contains(normalize-space(),"{material_text}")]').first
-                                if await fuzzy.count() > 0 and await fuzzy.is_visible(timeout=1000):
-                                    await fuzzy.click(timeout=2000)
-                                    logger.info(f"已模糊填写{attr_name}: {material_text}")
-                                else:
-                                    first = page.locator("//div[contains(@style,'translate3d') and contains(@class,'d-popover')]//span").first
-                                    if await first.count() > 0 and await first.is_visible(timeout=1000):
-                                        await first.click(force=True, timeout=2000)
-                                        logger.info(f"已填写{attr_name}: 第一个选项")
-                            await page.wait_for_timeout(500)
+            await input_field.click()
+            await page.wait_for_timeout(500)
+            await page.keyboard.type(str(attr_value), delay=50)
+            await page.wait_for_timeout(1200)
+
+            # 3级匹配: 精确 → 模糊 → 第一个选项/暂无数据
+            exact = page.locator(f'xpath=//div[contains(@style,"translate3d") and contains(@class,"d-popover")]//span[normalize-space()="{attr_value}"]').first
+            if await exact.count() > 0 and await exact.is_visible(timeout=1000):
+                await exact.click(timeout=2000)
+                logger.info(f"已填写{attr_name}: {attr_value}")
+            else:
+                fuzzy = page.locator(f'xpath=//div[contains(@style,"translate3d") and contains(@class,"d-popover")]//span[contains(normalize-space(),"{attr_value}")]').first
+                if await fuzzy.count() > 0 and await fuzzy.is_visible(timeout=1000):
+                    await fuzzy.click(timeout=2000)
+                    logger.info(f"已模糊填写{attr_name}: {attr_value}")
                 else:
-                    # 其他属性直接输入
-                    await input_field.click()
-                    await page.wait_for_timeout(500)
-                    await page.keyboard.type(str(value), delay=50)
-                    await page.wait_for_timeout(1200)
-
-                    # 检查是否显示"暂无数据"
-                    no_data_xpath = "//div[contains(@class,'d-popover') and contains(@style,'transform')]//div[text()='暂无数据']"
-                    no_data = page.locator(f'xpath={no_data_xpath}').first
-
-                    if await no_data.count() > 0 and await no_data.is_visible(timeout=800):
-                        # 暂无数据，清空并输入"其他"
-                        logger.info(f"{attr_name} 暂无数据，改为填写'其他'")
+                    nd = page.locator('xpath=//div[contains(@class,"d-popover")]//div[text()="暂无数据"]').first
+                    if await nd.count() > 0 and await nd.is_visible(timeout=800):
+                        logger.info(f"{attr_name} 暂无数据，改为'其他'")
                         await input_field.click()
                         await page.keyboard.press('Control+A')
                         await page.keyboard.press('Backspace')
                         await page.wait_for_timeout(300)
                         await page.keyboard.type("其他", delay=50)
                         await page.wait_for_timeout(1000)
-                        
-                        # 尝试点击所有"其他"选项，直到成功
-                        other_options_xpath = "//div[contains(@style,'translate3d') and contains(@class,'d-popover')]//span[normalize-space()='其他']"
-                        other_options = page.locator(f'xpath={other_options_xpath}')
-                        count = await other_options.count()
-                        
-                        for i in range(count):
-                            try:
-                                await other_options.nth(i).click(timeout=1000)
-                                logger.info(f"已填写{attr_name}: 其他 (尝试第{i+1}个)")
-                                await page.wait_for_timeout(500)
-                                break
-                            except:
-                                continue
+                        other = page.locator('xpath=//div[contains(@style,"translate3d") and contains(@class,"d-popover")]//span[normalize-space()="其他"]').first
+                        if await other.count() > 0:
+                            await other.click(timeout=2000)
+                            logger.info(f"已填写{attr_name}: 其他")
                     else:
-                        # 1) 精确匹配 → 2) 模糊匹配 → 3) 第一个选项
-                        exact = page.locator(f'xpath=//div[contains(@style,"translate3d") and contains(@class,"d-popover")]//span[normalize-space()="{value}"]').first
-                        if await exact.count() > 0 and await exact.is_visible(timeout=1000):
-                            await exact.click(timeout=2000)
-                            logger.info(f"已填写{attr_name}: {value}")
-                            await page.wait_for_timeout(500)
-                        else:
-                            fuzzy = page.locator(f'xpath=//div[contains(@style,"translate3d") and contains(@class,"d-popover")]//span[contains(normalize-space(),"{value}")]').first
-                            if await fuzzy.count() > 0 and await fuzzy.is_visible(timeout=1000):
-                                await fuzzy.click(timeout=2000)
-                                logger.info(f"已模糊填写{attr_name}: {value}")
-                                await page.wait_for_timeout(500)
-                            else:
-                                first = page.locator("//div[contains(@style,'translate3d') and contains(@class,'d-popover')]//span").first
-                                if await first.count() > 0 and await first.is_visible(timeout=1000):
-                                    await first.click(force=True, timeout=2000)
-                                    logger.info(f"已填写{attr_name}: 第一个选项")
-                                    await page.wait_for_timeout(500)
-            else:
-                logger.warning(f"未找到属性输入框: {attr_name}")
+                        first = page.locator("//div[contains(@style,'translate3d') and contains(@class,'d-popover')]//span").first
+                        if await first.count() > 0 and await first.is_visible(timeout=1000):
+                            await first.click(force=True, timeout=2000)
+                            logger.info(f"已填写{attr_name}: 第一个选项")
+            await page.wait_for_timeout(500)
         except Exception as e:
             logger.warning(f"填写属性 {attr_name} 失败: {e}")
-    
+
     return True
 
 
@@ -651,9 +559,9 @@ async def process_single_item(page: Page, item: dict, index: int):
     image_path = item.get("image_path")
     title = item.get("title")
     color = item.get("color")
-    sale_price = item.get("sale_price")
+    sale_price = "39"  # 固定售价39
     color_image_paths = item.get("color_image_paths", "")
-    sizes = item.get("sizes", "")
+    sizes = "80 90 100 110 120 130 140 150"  # 固定尺码80-150
     
     logger.info(f"标题: {title}")
     
@@ -734,7 +642,7 @@ async def process_single_item(page: Page, item: dict, index: int):
     
     # 12. 批量填写价格库存
     if sale_price:
-        await batch_fill_price_stock(page, str(sale_price), str(sale_price), 10)
+        await batch_fill_price_stock(page, sale_price, sale_price, 0)
     
     # 15. 提交商品
     try:
