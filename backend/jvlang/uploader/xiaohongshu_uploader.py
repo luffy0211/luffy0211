@@ -647,7 +647,19 @@ async def process_single_item(page: Page, item: dict, index: int):
             from ai.image_utils import crop_to_3x4
         image_files = [crop_to_3x4(p) for p in image_files]
         await upload_main_images(page, image_files)
-    
+
+        # 点击AI生成按钮
+        ai_btn = page.locator('xpath=//*[@id="anchor-cell-itemName"]/div[2]/div[1]/button')
+        if await ai_btn.count() > 0 and await ai_btn.is_visible(timeout=5000):
+            await ai_btn.click()
+            logger.info("已点击AI生成按钮")
+
+        # 点击"立即使用"
+        use_btn = page.locator('xpath=//*[@id="anchor-cell-itemName"]/div[2]/div[2]/div/a')
+        if await use_btn.count() > 0 and await use_btn.is_visible(timeout=5000):
+            await use_btn.click()
+            logger.info("已点击'立即使用'")
+
     # 2. 等待类目加载
     await wait_category_ready(page)
 
