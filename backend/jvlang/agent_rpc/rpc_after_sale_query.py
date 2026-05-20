@@ -37,21 +37,28 @@ async def rpc_after_sale_query(params: dict) -> dict:
             await after_sale.click()
             await asyncio.sleep(3)
 
-            # 点击「退货待商家收货」筛选标签
+            # 点击「退货待商家收货」筛选标签（等待页面加载，多试几次）
             logger.info("[after-sale] 点击退货待商家收货...")
-            target = page.locator(
-                'xpath=//div[contains(@class,"item__")]//span[text()="退货待商家收货"]'
-            ).first
-            if await target.count() > 0 and await target.is_visible(timeout=3000):
-                await target.click()
-            else:
+            clicked = False
+            for retry in range(10):
+                target = page.locator(
+                    'xpath=//div[contains(@class,"item__")]//span[text()="退货待商家收货"]'
+                ).first
+                if await target.count() > 0 and await target.is_visible(timeout=3000):
+                    await target.click()
+                    clicked = True
+                    break
                 target = page.locator(
                     'xpath=(//span[contains(@class,"label-") and text()="退货待收货"])[1]'
                 )
                 if await target.count() > 0 and await target.is_visible(timeout=3000):
                     await target.click()
-                else:
-                    logger.warning("[after-sale] 未找到退货待商家收货标签，跳过筛选")
+                    clicked = True
+                    break
+                logger.info(f"[after-sale] 标签未加载，等待重试 {retry+1}/10...")
+                await asyncio.sleep(2)
+            if not clicked:
+                logger.warning("[after-sale] 未找到退货待商家收货标签，跳过筛选")
             await asyncio.sleep(2)
 
             # 选择每页20条
