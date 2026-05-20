@@ -1,6 +1,7 @@
 import asyncio
 import json
 import os
+import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -476,18 +477,29 @@ def _load_txt33_data() -> list[dict]:
                 sku_dirs.add(d)
         color_image_paths = " ".join(sorted(sku_dirs))
 
+        # 尺码
+        sizes = item.get("sizes", "")
+        if not sizes:
+            height_attr = attrs.get("身高", "")
+            if height_attr:
+                nums = re.findall(r'\d+', height_attr)
+                sizes = " ".join(nums)
+
         result.append({
             "title": item.get("title", ""),
             "image_path": image_path,
             "color": attrs.get("颜色分类", ""),
             "color_image_paths": color_image_paths,
+            "sizes": sizes,
             "style": attrs.get("风格", ""),
             "season": attrs.get("适用季节", ""),
+            "material": attrs.get("材质成分", ""),
             "fabric": attrs.get("面料", ""),
             "safety_level": attrs.get("安全等级", ""),
             "material_composition": attrs.get("材质成分", ""),
             "price": item.get("price", ""),
             "sale_price": str(item.get("min_price", item.get("price", ""))),
+            "stock": 100,
             "attrs": attrs,
         })
 
