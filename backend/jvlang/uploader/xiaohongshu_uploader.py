@@ -498,12 +498,12 @@ async def fill_product_attributes(page: Page, item: dict):
                                     continue
                         else:
                             # 精确匹配 → 模糊匹配 → 第一个选项
-                            exact = page.locator(f'xpath=//div[contains(@style,"translate3d") and contains(@class,"d-popover")]//span[normalize-space()="{material_text}"]').first
+                            exact = page.locator(f'xpath=//div[contains(@class,"d-popover") and not(contains(@style,"display: none"))]//span[normalize-space()="{material_text}"]').first
                             if await exact.count() > 0 and await exact.is_visible(timeout=1000):
                                 await exact.click(timeout=2000)
                                 logger.info(f"已填写{attr_name}: {material_text}")
                             else:
-                                fuzzy = page.locator(f'xpath=//div[contains(@style,"translate3d") and contains(@class,"d-popover")]//span[contains(normalize-space(),"{material_text}")]').first
+                                fuzzy = page.locator(f'xpath=//div[contains(@class,"d-popover") and not(contains(@style,"display: none"))]//span[contains(normalize-space(),"{material_text}")]').first
                                 if await fuzzy.count() > 0 and await fuzzy.is_visible(timeout=1000):
                                     await fuzzy.click(timeout=2000)
                                     logger.info(f"已模糊填写{attr_name}: {material_text}")
@@ -549,13 +549,13 @@ async def fill_product_attributes(page: Page, item: dict):
                                 continue
                     else:
                         # 1) 精确匹配 → 2) 模糊匹配 → 3) 第一个选项
-                        exact = page.locator(f'xpath=//div[contains(@style,"translate3d") and contains(@class,"d-popover")]//span[normalize-space()="{value}"]').first
+                        exact = page.locator(f'xpath=//div[contains(@class,"d-popover") and not(contains(@style,"display: none"))]//span[normalize-space()="{value}"]').first
                         if await exact.count() > 0 and await exact.is_visible(timeout=1000):
                             await exact.click(timeout=2000)
                             logger.info(f"已填写{attr_name}: {value}")
                             await page.wait_for_timeout(500)
                         else:
-                            fuzzy = page.locator(f'xpath=//div[contains(@style,"translate3d") and contains(@class,"d-popover")]//span[contains(normalize-space(),"{value}")]').first
+                            fuzzy = page.locator(f'xpath=//div[contains(@class,"d-popover") and not(contains(@style,"display: none"))]//span[contains(normalize-space(),"{value}")]').first
                             if await fuzzy.count() > 0 and await fuzzy.is_visible(timeout=1000):
                                 await fuzzy.click(timeout=2000)
                                 logger.info(f"已模糊填写{attr_name}: {value}")
