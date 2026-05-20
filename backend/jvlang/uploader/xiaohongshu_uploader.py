@@ -550,14 +550,14 @@ async def fill_product_attributes(page: Page, item: dict):
                                 # 精确匹配失败，选第一个选项
                                 first = page.locator("//div[contains(@style,'translate3d') and contains(@class,'d-popover')]//span").first
                                 if await first.count() > 0:
-                                    await first.click(timeout=2000)
-                                    logger.info(f"已填写{attr_name}: 第一个选项")
+                                    await first.click(force=True, timeout=2000)
+                                    logger.info(f"已填写{attr_name}: 第一个选项(force)")
                         else:
                             # 没找到精确匹配，选第一个选项
                             first_option = page.locator("//div[contains(@style,'translate3d') and contains(@class,'d-popover')]//span").first
                             if await first_option.count() > 0:
-                                await first_option.click(timeout=2000)
-                                logger.info(f"已填写{attr_name}: 第一个选项")
+                                await first_option.click(force=True, timeout=2000)
+                                logger.info(f"已填写{attr_name}: 第一个选项(force)")
                                 await page.wait_for_timeout(500)
             else:
                 logger.warning(f"未找到属性输入框: {attr_name}")
