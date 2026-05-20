@@ -96,6 +96,8 @@ def crop_to_3x4(src_path: str, dst_path: str = None) -> str:
 
     img = img.crop((left, top, left + crop_w, top + crop_h))
     img = img.resize((1080, 1440), Image.LANCZOS)
+    if img.mode in ("RGBA", "P"):
+        img = img.convert("RGB")
     img.save(dst_path, "JPEG", quality=92)
 
     logger.info(f"图片已裁切 3:4: {dst_path} ({w}x{h} → 1080×1440)")
@@ -129,6 +131,8 @@ def resize_for_xhs(image_path: str, target_px: int = XHS_MIN_PX) -> str:
     new_h = int(h * scale + 0.9999)
 
     img = img.resize((new_w, new_h), Image.LANCZOS)
+    if img.mode in ("RGBA", "P"):
+        img = img.convert("RGB")
 
     out_path = os.path.splitext(image_path)[0] + "_xhs.jpg"
     img.save(out_path, "JPEG", quality=90)
