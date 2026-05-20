@@ -46,8 +46,8 @@ async def rpc_after_sale_query(params: dict) -> dict:
                 await target.click()
             else:
                 target = page.locator(
-                    'xpath=//span[contains(@class,"label-") and text()="退货待收货"]'
-                ).first
+                    'xpath=(//span[contains(@class,"label-") and text()="退货待收货"])[1]'
+                )
                 if await target.count() > 0 and await target.is_visible(timeout=3000):
                     await target.click()
                 else:
