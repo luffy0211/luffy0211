@@ -670,27 +670,26 @@ async def process_single_item(page: Page, item: dict, index: int):
         image_files = [crop_to_3x4(p) for p in image_files]
         await upload_main_images(page, image_files)
 
-        # 点击AI生成按钮
-        ai_btn = page.locator('xpath=//*[@id="anchor-cell-itemName"]/div[2]/div[1]/button')
-        if await ai_btn.count() > 0 and await ai_btn.is_visible(timeout=5000):
-            await ai_btn.click()
-            logger.info("已点击AI生成按钮")
-
-        # 点击"立即使用"
-        use_btn = page.locator('xpath=//*[@id="anchor-cell-itemName"]/div[2]/div[2]/div/a')
-        if await use_btn.count() > 0 and await use_btn.is_visible(timeout=5000):
-            await use_btn.click()
-            logger.info("已点击'立即使用'")
-
     # 2. 等待类目加载
     await wait_category_ready(page)
 
     # 3. 点击下一步
     await click_confirm_next(page)
 
-    # 4. 填写标题（使用前端提供的标题）
+    # 4. 填写标题
     if title:
         await fill_title_manual(page, title)
+
+        # 标题填完后：点击"智能生成" → 等"立即使用"出现 → 点击
+        ai_btn = page.locator('xpath=//div[@id="anchor-cell-itemName"]//button[normalize-space(.)="智能生成"]')
+        if await ai_btn.count() > 0 and await ai_btn.is_visible(timeout=5000):
+            await ai_btn.click()
+            logger.info("已点击智能生成")
+
+        use_btn = page.locator('xpath=//div[@id="anchor-cell-itemName"]//a[normalize-space()="立即使用"]')
+        await use_btn.wait_for(state="visible", timeout=15000)
+        await use_btn.click()
+        logger.info("已点击'立即使用'")
 
     # 5. 设置预售
     await set_presale_mode(page, 15)
