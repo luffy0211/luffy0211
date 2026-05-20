@@ -670,27 +670,27 @@ async def process_single_item(page: Page, item: dict, index: int):
         image_files = [crop_to_3x4(p) for p in image_files]
         await upload_main_images(page, image_files)
 
-    # 2. 填写标题
-    if title:
-        await fill_title_manual(page, title)
+        # 点击AI生成按钮
+        ai_btn = page.locator('xpath=//*[@id="anchor-cell-itemName"]/div[2]/div[1]/button')
+        if await ai_btn.count() > 0 and await ai_btn.is_visible(timeout=5000):
+            await ai_btn.click()
+            logger.info("已点击AI生成按钮")
 
-    # 3. 等待类目加载
+        # 点击"立即使用"
+        use_btn = page.locator('xpath=//*[@id="anchor-cell-itemName"]/div[2]/div[2]/div/a')
+        if await use_btn.count() > 0 and await use_btn.is_visible(timeout=5000):
+            await use_btn.click()
+            logger.info("已点击'立即使用'")
+
+    # 2. 等待类目加载
     await wait_category_ready(page)
 
-    # 4. 点击下一步
+    # 3. 点击下一步
     await click_confirm_next(page)
 
-    # 5. 点击"智能生成"
-    ai_btn = page.locator('xpath=//div[@id="anchor-cell-itemName"]//button[normalize-space(.)="智能生成"]')
-    if await ai_btn.count() > 0 and await ai_btn.is_visible(timeout=5000):
-        await ai_btn.click()
-        logger.info("已点击智能生成")
-
-    # 6. 等待"立即使用"出现并点击
-    use_btn = page.locator('xpath=//div[@id="anchor-cell-itemName"]//a[normalize-space()="立即使用"]')
-    await use_btn.wait_for(state="visible", timeout=10000)
-    await use_btn.click()
-    logger.info("已点击'立即使用'")
+    # 4. 填写标题（使用前端提供的标题）
+    if title:
+        await fill_title_manual(page, title)
 
     # 5. 设置预售
     await set_presale_mode(page, 15)
@@ -731,8 +731,21 @@ async def process_single_item(page: Page, item: dict, index: int):
     
     # 12. 填写商品属性（风格、季节、材质成分、面料、安全等级）
     await fill_product_attributes(page, item)
-    
-    # 12. 批量填写价格库存
+
+    # 13. 点击"智能生成"，等待"立即使用"出现并点击
+    try:
+        gen_btn = page.locator('xpath=//div[@id="anchor-cell-itemName"]//button[normalize-space(.)="智能生成"]')
+        if await gen_btn.count() > 0 and await gen_btn.is_visible(timeout=3000):
+            await gen_btn.click()
+            logger.info("已点击'智能生成'")
+            use_btn = page.locator('xpath=//div[@id="anchor-cell-itemName"]//a[normalize-space()="立即使用"]')
+            await use_btn.wait_for(state="visible", timeout=10000)
+            await use_btn.click()
+            logger.info("已点击'立即使用'")
+    except Exception as e:
+        logger.warning(f"智能生成/立即使用失败: {e}")
+
+    # 14. 批量填写价格库存
     if sale_price:
         await batch_fill_price_stock(page, "39", "39", 0)
 
