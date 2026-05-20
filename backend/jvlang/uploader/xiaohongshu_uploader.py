@@ -471,9 +471,9 @@ async def fill_product_attributes(page: Page, item: dict):
                         
                         # 检查是否显示"暂无数据"
                         no_data_xpath = "//div[contains(@class,'d-popover') and contains(@style,'transform')]//div[text()='暂无数据']"
-                        no_data = page.locator(f'xpath={no_data_xpath}')
-                        
-                        if await no_data.is_visible(timeout=800):
+                        no_data = page.locator(f'xpath={no_data_xpath}').first
+
+                        if await no_data.count() > 0 and await no_data.is_visible(timeout=800):
                             # 暂无数据，清空并输入"其他"
                             logger.info(f"{attr_name} 暂无数据，改为填写'其他'")
                             await input_field.click()
