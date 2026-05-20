@@ -777,13 +777,25 @@ def _load_txt33_data() -> list[dict]:
                 sku_dirs.add(d)
         color_image_paths = " ".join(sorted(sku_dirs))
 
+        # 尺码：从身高属性提取并展开范围 "90-140" → "90 100 110 120 130 140"
+        sizes = item.get("sizes", "")
+        if not sizes:
+            height_attr = attrs.get("身高", "")
+            if height_attr:
+                nums = list(map(int, re.findall(r'\d+', height_attr)))
+                if len(nums) >= 2:
+                    sizes = " ".join(str(n) for n in range(nums[0], nums[-1] + 1, 10))
+                else:
+                    sizes = " ".join(str(n) for n in nums)
+
         result.append({
             "title": item.get("title", ""),
             "image_path": image_path,
             "color": attrs.get("颜色分类", ""),
             "color_image_paths": color_image_paths,
+            "sizes": sizes,
             "style": attrs.get("风格", ""),
-            "season": attrs.get("适用季节", ""),
+            "season": attrs.get("适应季节", attrs.get("适用季节", "")),
             "fabric": attrs.get("面料", ""),
             "safety_level": attrs.get("安全等级", ""),
             "material_composition": attrs.get("材质成分", ""),
