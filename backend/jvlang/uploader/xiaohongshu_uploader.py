@@ -736,23 +736,17 @@ async def process_single_item(page: Page, item: dict, index: int):
     if sale_price:
         await batch_fill_price_stock(page, "39", "39", 0)
 
-    # 13. 按颜色逐个SKU调价：第1个→19，第2个→29
+    # 13. 按颜色逐个SKU调价：第1个→29，其他不变
     if colors:
         n_colors = len(colors)
         for c in range(n_colors):
             try:
                 first_idx = 1 + c * 8
-                second_idx = 2 + c * 8
                 first_input = page.locator(f'xpath=(//div[contains(@id,"singleSku") and contains(@id,"price")])[{first_idx}]//input')
                 if await first_input.count() > 0:
                     await first_input.click()
-                    await first_input.fill("19")
-                    logger.info(f"颜色{c+1} 第1个SKU → 19")
-                second_input = page.locator(f'xpath=(//div[contains(@id,"singleSku") and contains(@id,"price")])[{second_idx}]//input')
-                if await second_input.count() > 0:
-                    await second_input.click()
-                    await second_input.fill("29")
-                    logger.info(f"颜色{c+1} 第2个SKU → 29")
+                    await first_input.fill("29")
+                    logger.info(f"颜色{c+1} 第1个SKU → 29")
             except Exception as e:
                 logger.warning(f"颜色{c+1} SKU调价失败: {e}")
 
