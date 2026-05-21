@@ -37,7 +37,7 @@ async def login_and_save_state(account_name=None):
         page = await context.new_page()
 
         logger.info("打开视频号小店后台...")
-        await page.goto("https://channels.weixin.qq.com/shop")
+        await page.goto(config.SHIPINHAO_GOODS_URL)
 
         logger.info("=" * 60)
         logger.info("请在浏览器中完成登录（扫码或账号密码）")
