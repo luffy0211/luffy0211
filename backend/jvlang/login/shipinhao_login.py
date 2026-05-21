@@ -23,7 +23,7 @@ async def login_and_save_state(account_name=None):
         page = await context.new_page()
 
         logger.info("正在打开视频号小店后台...")
-        await page.goto("https://store.weixin.qq.com/shop/goods/entry")
+        await page.goto("https://channels.weixin.qq.com/shop")
         logger.info("请在浏览器中完成登录（扫码或账号密码），完成后可手动关闭浏览器自动保存")
 
         # 轮询等待登录成功或浏览器关闭
