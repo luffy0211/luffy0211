@@ -17,7 +17,7 @@ STATE_DIR = os.path.join(PROJECT_DIR, "state")
 # 状态文件
 TAOBAO_STATE_FILE = os.path.join(STATE_DIR, "taobao_state.json")
 WEIXIN_STATE_FILE = os.path.join(STATE_DIR, "weixin_state.json")
-SHIPINHAO_STATE_FILE = os.path.join(STATE_DIR, "weixin_state.json")  # 与微信共用同一登录状态
+SHIPINHAO_STATE_FILE = os.path.join(STATE_DIR, "weixin_state.json")  # 视频号小店登录状态
 XHS_STATE_FILE = os.path.join(STATE_DIR, "xiaohongshu_state.json")
 XHS_NOTE_STATE_FILE = os.path.join(STATE_DIR, "xhs_note_state.json")
 E3E3_STATE_FILE = os.path.join(STATE_DIR, "3e3e_state.json")
@@ -124,7 +124,7 @@ WEIXIN_GOODS_URL = "https://store.weixin.qq.com/shop/goods/entry"
 WEIXIN_MICRO_APP = 'micro-app[name="goods"]'
 
 # ==================== 视频号上架配置 ====================
-SHIPINHAO_GOODS_URL = "https://store.weixin.qq.com/shop/goods/entry"
+SHIPINHAO_GOODS_URL = "https://channels.weixin.qq.com/shop"
 SHIPINHAO_MICRO_APP = 'micro-app[name="goods"]'
 
 # ==================== 小红书上架配置 ====================
