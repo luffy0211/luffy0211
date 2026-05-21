@@ -150,7 +150,7 @@ class BrowserSession:
         self._browser_for_cdp: Optional[Browser] = None
         self._user_data_dir = Path(AGENT_EDGE_PROFILE_DIR)
         self._channel = os.getenv("JVLANG_BROWSER_CHANNEL", "msedge")
-        self._migrated_states: set = set()
+        self._migrated_states: dict[str, float] = {}  # path → mtime，文件变更后重新注入
         self._mode: str = "uninitialized"
         self._inst_lock = asyncio.Lock()
         self._ctx_dead: bool = False  # 事件回调设置；ensure_alive 用此标记判活
@@ -478,11 +478,19 @@ class BrowserSession:
                 lines.append(f"[diag:lock] {p}")
         logger.error("\n".join(lines))
 
-    async def migrate_legacy_state(self, state_file: Optional[str]):
-        """把老 storage_state.json 的 cookies + localStorage 注入 persistent context。幂等。"""
+    async def migrate_legacy_state(self, state_file: Optional[str], force: bool = False):
+        """把老 storage_state.json 的 cookies + localStorage 注入 persistent context。
+
+        幂等检查：同一个文件路径且 mtime 未变时跳过；force=True 强制重新注入。
+        """
         if not state_file or not os.path.isfile(state_file):
             return
-        if state_file in self._migrated_states:
+        try:
+            cur_mtime = os.path.getmtime(state_file)
+        except OSError:
+            cur_mtime = 0
+        prev_mtime = self._migrated_states.get(state_file)
+        if not force and prev_mtime is not None and cur_mtime <= prev_mtime:
             return
         if self._ctx is None:
             return
@@ -516,7 +524,7 @@ class BrowserSession:
                             pass
                 except Exception as e:
                     logger.warning(f"[browser] 注入 localStorage 失败 origin={origin}: {e}")
-            self._migrated_states.add(state_file)
+            self._migrated_states[state_file] = cur_mtime
             logger.info(
                 f"[browser] 已迁移 legacy state: {os.path.basename(state_file)} "
                 f"(cookies={len(cookies)}, origins={len(origins)})"

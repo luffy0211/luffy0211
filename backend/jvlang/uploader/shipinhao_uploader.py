@@ -19,6 +19,82 @@ from jvlang.config import (
 
 logger = setup_logger("shipinhao_uploader")
 
+# ── 登录态判断的选择器 ──
+_LOGIN_PAGE_INDICATORS = [
+    ".qrcode", "#qrcode", "canvas",  # 二维码
+    "input[placeholder*='账号']", "input[placeholder*='密码']",
+    ".login-btn", "#login_btn", "button[class*='login']",
+    'a[href*="login"]', "[class*='login']",
+]
+_ADMIN_PAGE_INDICATORS = [
+    ".sidebar", ".menu", ".goods-list", ".product-list",
+    ".weui-desktop-account__nickname", ".shop-header",
+    "[class*='goods']", "[class*='header']", "[class*='nav']",
+    "[class*='tab']", "[class*='shop-name']",
+]
+
+
+async def check_and_relogin(page, context) -> bool:
+    """检测微信小店/视频号后台登录状态，失效时等待用户扫码重登录。
+
+    由 rpc_upload_batch.py 在每次上架前调用。
+    返回 True = 登录有效 / 重登录成功，False = 登录失败。
+    """
+    try:
+        current_url = page.url
+    except Exception:
+        current_url = ""
+
+    # 检查当前页面是否有 admin 特征（已登录）
+    for sel in _ADMIN_PAGE_INDICATORS:
+        try:
+            el = await page.query_selector(sel)
+            if el:
+                logger.info("[check_and_relogin] 登录状态有效")
+                return True
+        except Exception:
+            continue
+
+    logger.warning("[check_and_relogin] 登录已过期或未登录，等待扫码重登录（最长 120 秒）...")
+
+    # 导航到登录页（如已在登录页则不重复跳转）
+    try:
+        is_login_page = any(
+            indicator in current_url.lower()
+            for indicator in ["login", "qrcode", "scan"]
+        )
+        if not is_login_page:
+            await page.goto(SHIPINHAO_GOODS_URL, wait_until="domcontentloaded", timeout=30000)
+    except Exception:
+        pass  # 忽略导航失败，仍然尝试等待 admin 元素
+
+    # 等 login 页面消失、admin 页面出现（用户扫码后自动跳转）
+    for sel in _ADMIN_PAGE_INDICATORS:
+        try:
+            await page.wait_for_selector(sel, timeout=120000, state="attached")
+            logger.info("[check_and_relogin] ✓ 检测到登录成功")
+            await asyncio.sleep(3)
+            try:
+                await context.storage_state(path=SHIPINHAO_STATE_FILE)
+                logger.info(f"[check_and_relogin] ✓ 登录状态已保存到 {SHIPINHAO_STATE_FILE}")
+            except Exception as e:
+                logger.warning(f"[check_and_relogin] 保存状态失败: {e}")
+            return True
+        except Exception:
+            continue
+
+    # 如果所有 selectors 都超时 — 以标题/URL 再兜底检查一次
+    try:
+        title = await page.title()
+        if any(kw in title.lower() for kw in ["商品", "goods", "shop", "管理"]):
+            logger.info(f"[check_and_relogin] ✓ 页面标题表明已登录: {title}")
+            return True
+    except Exception:
+        pass
+
+    logger.error("[check_and_relogin] ✗ 登录超时，120 秒内未检测到登录成功")
+    return False
+
 
 def _shadow_js(script: str) -> str:
     return f"""

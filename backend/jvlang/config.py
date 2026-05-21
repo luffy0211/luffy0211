@@ -17,7 +17,7 @@ STATE_DIR = os.path.join(PROJECT_DIR, "state")
 # 状态文件
 TAOBAO_STATE_FILE = os.path.join(STATE_DIR, "taobao_state.json")
 WEIXIN_STATE_FILE = os.path.join(STATE_DIR, "weixin_state.json")
-SHIPINHAO_STATE_FILE = os.path.join(STATE_DIR, "weixin_state.json")  # 视频号小店登录状态
+SHIPINHAO_STATE_FILE = os.path.join(STATE_DIR, "shipinhao_state.json")  # 视频号小店登录状态（独立文件）
 XHS_STATE_FILE = os.path.join(STATE_DIR, "xiaohongshu_state.json")
 XHS_NOTE_STATE_FILE = os.path.join(STATE_DIR, "xhs_note_state.json")
 E3E3_STATE_FILE = os.path.join(STATE_DIR, "3e3e_state.json")
