@@ -13,48 +13,35 @@ logger = setup_logger("shipinhao_login")
 
 
 async def login_and_save_state(account_name=None):
-    """视频号小店登录并保存浏览器状态"""
+    """视频号小店登录并保存浏览器状态（独立浏览器，不混用单例）"""
     state_file = get_state_file("shipinhao", account_name)
     os.makedirs(STATE_DIR, exist_ok=True)
 
     async with async_playwright() as p:
-        browser = await launch_browser(p, channel=BROWSER_CHANNEL)
+        browser = await p.chromium.launch(
+            headless=False, channel=BROWSER_CHANNEL, args=["--start-maximized"]
+        )
         context = await browser.new_context(no_viewport=True)
         page = await context.new_page()
 
         logger.info("正在打开视频号小店后台...")
         await page.goto("https://channels.weixin.qq.com/shop")
-        logger.info("请在浏览器中完成登录（扫码或账号密码），完成后可手动关闭浏览器自动保存")
+        logger.info("请扫码登录，完成后手动关闭浏览器窗口即可自动保存")
 
-        # 等待至少 20 秒让用户有时间扫码
-        await asyncio.sleep(20)
-
-        # 轮询等待登录成功或浏览器关闭
-        login_ok = True
-        for _ in range(580):  # 最长 10 分钟
-            # 检测登录成功（需离开登录页）
-            url = page.url
-            if "login" not in url and "passport" not in url:
-                logger.info(f"自动检测到登录成功: url={url[:100]}")
-                break
-            # 检测浏览器是否关闭
-            if page.is_closed():
-                logger.info("浏览器已关闭，正在保存登录状态...")
-                break
-            await asyncio.sleep(1)
-        else:
+        # 等待浏览器关闭（用户手动关闭）
+        try:
+            await browser.wait_for_event("close", timeout=600_000)  # 最长10分钟
+            logger.info("浏览器已关闭，正在保存登录状态...")
+        except Exception:
             logger.info("等待超时，强制保存")
 
-        if login_ok:
-            try:
-                await context.storage_state(path=state_file)
-                logger.info(f"状态已保存到 {state_file}")
-            except Exception as e:
-                logger.error(f"保存状态失败: {e}")
-        else:
-            logger.warning("登录未完成，不保存状态文件")
+        try:
+            await context.storage_state(path=state_file)
+            logger.info(f"✓ 登录状态已保存到 {state_file}")
+        except Exception as e:
+            logger.error(f"保存状态失败: {e}")
 
-        await browser.close()
+        # 不调用 browser.close()，用户已经关了
 
 
 if __name__ == "__main__":
