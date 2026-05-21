@@ -42,7 +42,7 @@ async def login_and_save_state(account_name=None):
         logger.info("=" * 60)
         logger.info("请在浏览器中完成登录（扫码或账号密码）")
         logger.info("登录成功后，脚本会自动保存登录状态")
-        logger.info("最长等待 120 秒...")
+        logger.info("最长等待 5 分钟...")
         logger.info("=" * 60)
 
         login_ok = False
@@ -52,7 +52,7 @@ async def login_and_save_state(account_name=None):
                 ".sidebar, .menu, .goods-list, .product-list, "
                 "[class*='goods'], [class*='product'], [class*='header'], "
                 "[class*='nav'], [class*='tab'], [class*='shop-name']",
-                timeout=120000,
+                timeout=300000,
                 state="attached",
             )
             logger.info("✓ 检测到登录成功！")
