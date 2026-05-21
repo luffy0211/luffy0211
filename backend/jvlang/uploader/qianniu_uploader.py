@@ -768,9 +768,24 @@ async def process_single_item(page: Page, item: dict, index: int):
     await select_size_mapping(page)
     await random_pause(page, 1000, 2000)
 
-    # 步骤 9: 价格库存批量填写
-    if sale_price:
-        await fill_price_stock(page, str(sale_price), 10)
+    # 步骤 9: 价格库存批量填写（售价39，库存0）
+    await fill_price_stock(page, "39", 0)
+
+    # 步骤 9b: 按颜色改第一个 SKU 价格为 29
+    if colors:
+        n_colors = len(colors)
+        for c in range(n_colors):
+            try:
+                color_name = colors[c]
+                price_input = page.locator(
+                    f'xpath=//tr[.//td[contains(@class,"sell-sku-cell-newColorSelect") and not(contains(@class,"hide"))]//span[@title="{color_name}"]]/td[contains(@class,"sell-sku-cell-money")]//input'
+                ).first
+                if await price_input.count() > 0:
+                    await price_input.click()
+                    await price_input.fill("29")
+                    logger.info(f"颜色{c+1}({color_name}) 价格 → 29")
+            except Exception as e:
+                logger.warning(f"颜色{c+1} SKU调价失败: {e}")
 
     # 步骤 10: 等待手动检查（不自动提交）
     logger.info(f"第 {index} 条商品填写完成，等待手动检查...")
