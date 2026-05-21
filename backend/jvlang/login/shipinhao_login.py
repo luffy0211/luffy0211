@@ -19,7 +19,9 @@ async def login_and_save_state(account_name=None):
 
     async with async_playwright() as p:
         browser = await p.chromium.launch(
-            headless=False, channel=BROWSER_CHANNEL, args=["--start-maximized"]
+            headless=False,
+            channel=BROWSER_CHANNEL,
+            args=["--start-maximized", "--no-sandbox", "--disable-gpu-sandbox"],
         )
         context = await browser.new_context(no_viewport=True)
         page = await context.new_page()
@@ -28,11 +30,13 @@ async def login_and_save_state(account_name=None):
         await page.goto("https://channels.weixin.qq.com/shop")
         logger.info("请扫码登录，完成后手动关闭浏览器窗口即可自动保存")
 
-        # 等待浏览器关闭（用户手动关闭）
-        try:
-            await browser.wait_for_event("close", timeout=600_000)  # 最长10分钟
-            logger.info("浏览器已关闭，正在保存登录状态...")
-        except Exception:
+        # 轮询等待浏览器关闭
+        for _ in range(600):  # 最长10分钟
+            await asyncio.sleep(1)
+            if not browser.is_connected():
+                logger.info("浏览器已关闭，正在保存登录状态...")
+                break
+        else:
             logger.info("等待超时，强制保存")
 
         try:

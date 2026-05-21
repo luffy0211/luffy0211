@@ -124,7 +124,7 @@ WEIXIN_GOODS_URL = "https://store.weixin.qq.com/shop/goods/entry"
 WEIXIN_MICRO_APP = 'micro-app[name="goods"]'
 
 # ==================== 视频号上架配置 ====================
-SHIPINHAO_GOODS_URL = "https://channels.weixin.qq.com/shop"
+SHIPINHAO_GOODS_URL = "https://store.weixin.qq.com/shop/goods/entry"
 SHIPINHAO_MICRO_APP = 'micro-app[name="goods"]'
 
 # ==================== 小红书上架配置 ====================
