@@ -29,15 +29,14 @@ async def login_and_save_state(account_name=None):
         logger.info("正在打开视频号小店后台...")
         await page.goto("https://channels.weixin.qq.com/shop")
         logger.info("请扫码登录，完成后手动关闭浏览器窗口即可自动保存")
+        logger.info("（等待10分钟，扫码完成后手动关掉浏览器）")
 
-        # 轮询等待浏览器关闭
-        for _ in range(600):  # 最长10分钟
-            await asyncio.sleep(1)
-            if not browser.is_connected():
-                logger.info("浏览器已关闭，正在保存登录状态...")
-                break
-        else:
+        # 简单等待10分钟，用户手动关浏览器后自动保
+        try:
+            await asyncio.sleep(600)
             logger.info("等待超时，强制保存")
+        except KeyboardInterrupt:
+            pass
 
         try:
             await context.storage_state(path=state_file)
