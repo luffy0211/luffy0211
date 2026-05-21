@@ -26,21 +26,22 @@ async def login_and_save_state(account_name=None):
         await page.goto("https://channels.weixin.qq.com/shop")
         logger.info("请在浏览器中完成登录（扫码或账号密码），完成后可手动关闭浏览器自动保存")
 
+        # 等待至少 20 秒让用户有时间扫码
+        await asyncio.sleep(20)
+
         # 轮询等待登录成功或浏览器关闭
         login_ok = True
-        for _ in range(600):  # 最长 10 分钟
-            await asyncio.sleep(1)
-            # 检测登录成功
+        for _ in range(580):  # 最长 10 分钟
+            # 检测登录成功（需离开登录页）
             url = page.url
-            if ("login" not in url and "passport" not in url) \
-                    or "store.weixin.qq.com/shop" in url \
-                    or "channels.ec" in url:
+            if "login" not in url and "passport" not in url:
                 logger.info(f"自动检测到登录成功: url={url[:100]}")
                 break
             # 检测浏览器是否关闭
             if page.is_closed():
                 logger.info("浏览器已关闭，正在保存登录状态...")
                 break
+            await asyncio.sleep(1)
         else:
             logger.info("等待超时，强制保存")
 
