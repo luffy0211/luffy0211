@@ -45,6 +45,158 @@ async def check_and_relogin(page: Page, context):
         return False
 
 
+# ==================== 滑块验证码处理 ====================
+async def _drag_slider_at(page: Page, iframe_box: dict, y_pct: float):
+    """在 iframe 坐标框内以指定 Y 百分比模拟滑块拖动。
+
+    NC 滑块标准结构（跨域 iframe 无法直接 DOM 访问，靠坐标估算）：
+    - 轨道距 iframe 左边 ~11%，距右边 ~11%
+    - 手柄宽 ~38px，轨道高 ~38px
+    - 手柄在轨道内可拖距离 ≈ iframe_width * 0.78
+    """
+    w = iframe_box["width"]
+    h = iframe_box["height"]
+    base_x = iframe_box["x"]
+    base_y = iframe_box["y"]
+
+    # 滑块手柄起始中心（精确到淘宝 NC 组件的典型位置）
+    start_x = base_x + w * 0.11
+    start_y = base_y + h * y_pct
+    # 滑块可拖距离（轨道宽 78% − 手柄半宽 ≈ 76%）
+    drag_distance = w * 0.76
+    end_x = start_x + drag_distance
+
+    # ── 1) 鼠标移到 iframe 内先点一下激活（跨域 iframe 需要父页面转发事件） ──
+    await page.mouse.click(start_x, start_y, delay=random.randint(30, 80))
+    await asyncio.sleep(random.uniform(0.08, 0.15))
+
+    # ── 2) 慢速移动到滑块起始位置（带随机偏移） ──
+    for _ in range(random.randint(3, 5)):
+        await page.mouse.move(
+            start_x + random.uniform(-6, 6),
+            start_y + random.uniform(-5, 5),
+            steps=random.randint(8, 14),
+        )
+        await asyncio.sleep(random.uniform(0.03, 0.10))
+
+    # ── 3) 精确对准并按下 ──
+    await page.mouse.move(start_x, start_y, steps=random.randint(3, 6))
+    await asyncio.sleep(random.uniform(0.05, 0.12))
+    await page.mouse.down()
+    await asyncio.sleep(random.uniform(0.08, 0.2))
+
+    # ── 4) 缓出拖动 + 上下抖动 ──
+    steps = random.randint(42, 62)
+    for i in range(steps + 1):
+        progress = i / steps
+        eased = 1 - (1 - progress) * (1 - progress)  # ease-out
+        x = start_x + drag_distance * eased + random.uniform(-1.5, 1.5)
+        y = start_y + random.uniform(-3.0, 3.0)
+        await page.mouse.move(x, y, steps=1)
+        delay = 0.006 + 0.018 * eased
+        await asyncio.sleep(delay + random.uniform(-0.003, 0.003))
+
+    # ── 5) 松手 ──
+    await asyncio.sleep(random.uniform(0.12, 0.28))
+    await page.mouse.up()
+
+    logger.info(f"滑块拖动完成 (y_pct={y_pct:.0%}, start_x={start_x:.0f}, "
+                f"end_x={end_x:.0f}, drag={drag_distance:.0f}px)")
+    return True
+
+
+async def detect_and_solve_captcha(page: Page, max_retries: int = 3) -> bool:
+    """检测千牛滑块验证码并尝试自动拖动。
+
+    验证码在跨域 iframe (#baxia-dialog-content) 内，只能通过坐标级鼠标事件操作。
+    NC 滑块结构 (从 iframe 内部 HTML 确认)：
+      #nc_1_n1z 手柄 + #nc_1_n1t 轨道
+    坐标准则：水平 ~11%–87%，垂直在 ~68%–80% 之间扫描。
+    """
+    try:
+        dialog_div = page.locator("div.baxia-dialog.auto")
+        if not await dialog_div.is_visible(timeout=500):
+            return True  # 无验证码
+
+        logger.warning("=" * 60)
+        logger.warning("检测到滑块验证码 (iframe baxia-dialog)，尝试自动处理...")
+
+        # ── 先试 X 关闭 ──
+        try:
+            close_btn = page.locator(".baxia-dialog-close")
+            if await close_btn.is_visible(timeout=400):
+                await close_btn.click()
+                await page.wait_for_timeout(2000)
+                if not await dialog_div.is_visible(timeout=1500):
+                    logger.info("已通过 X 按钮关闭验证码弹窗")
+                    return True
+        except Exception:
+            pass
+
+        iframe_el = page.locator("#baxia-dialog-content")
+        box = await iframe_el.bounding_box()
+        if not box:
+            logger.error("无法获取验证码 iframe 位置")
+            return False
+
+        # Y 轴扫描：NC 滑块通常在 iframe 垂直 68%-80% 范围
+        y_sweep = [0.74, 0.71, 0.77, 0.68, 0.80]
+
+        for attempt in range(1, max_retries + 1):
+            y_pct = y_sweep[(attempt - 1) % len(y_sweep)]
+            logger.info(f"验证码第 {attempt}/{max_retries} 次尝试 (Y={y_pct:.0%})")
+
+            await _drag_slider_at(page, box, y_pct)
+            await page.wait_for_timeout(3000)
+
+            if not await dialog_div.is_visible(timeout=2000):
+                logger.info("✓ 滑块验证码自动通过！")
+                return True
+
+            # 失败 → ESC + 等待重置
+            logger.warning(f"[attempt {attempt}] 滑块未通过，重置...")
+            try:
+                await page.keyboard.press("Escape")
+                await page.wait_for_timeout(1500)
+            except Exception:
+                pass
+
+        # ── 全部自动失败 → 等用户手动 ──
+        logger.error("滑块验证码自动处理失败，等待用户手动（最长 120 秒）...")
+        try:
+            await page.wait_for_selector("div.baxia-dialog.auto", state="hidden", timeout=120000)
+            logger.info("✓ 用户已手动完成验证码")
+            return True
+        except Exception:
+            logger.error("✗ 用户未在 120 秒内完成验证码")
+            return False
+
+    except Exception as e:
+        logger.warning(f"验证码处理异常: {e}")
+        return False
+
+        # ── 自动全部失败 → 等用户手动 ──
+        selector_to_wait = "#baxia-punish" if is_full_page else "div.baxia-dialog.auto"
+        logger.error(f"滑块验证码自动处理失败，等待用户手动处理（最长 120 秒）...")
+        logger.error("请在浏览器中手动拖动滑块完成验证")
+        try:
+            await page.wait_for_selector(selector_to_wait, state="hidden", timeout=120000)
+            logger.info("✓ 用户已手动完成验证码")
+            if is_full_page:
+                try:
+                    await page.wait_for_load_state("networkidle", timeout=30000)
+                except Exception:
+                    await asyncio.sleep(3)
+            return True
+        except Exception:
+            logger.error("✗ 用户未在 120 秒内完成验证码")
+            return False
+
+    except Exception as e:
+        logger.warning(f"验证码处理异常: {e}")
+        return False
+
+
 # ==================== 人工模拟工具函数 ====================
 async def human_type(page: Page, text: str, min_delay: int = 50, max_delay: int = 150):
     """模拟人工逐字输入，每个字符间有随机延迟（毫秒）"""
@@ -246,68 +398,122 @@ async def fill_attribute_fields(page: Page, item: dict):
     return True
 
 
-async def fill_single_attribute(page: Page, attr_name: str, attr_value: str):
-    """填写单个属性字段
+async def _find_attr_container(page: Page, attr_name: str):
+    """用多策略定位属性容器，返回容器 locator 或 None"""
+    strategies = [
+        # 策略1：原版 id 前缀 + span title
+        f'//div[contains(@id,"sell-field-p-") and .//span[@title="{attr_name}"]]',
+        # 策略2：id 前缀 + span/label 文本包含
+        f'//div[contains(@id,"sell-field-p-") and (.//span[contains(text(),"{attr_name}")] or .//label[contains(text(),"{attr_name}")])]',
+        # 策略3：任意包含属性名的 label 所在的 field 容器
+        f'//div[contains(@class,"sell-field") and (.//span[contains(text(),"{attr_name}")] or .//label[contains(text(),"{attr_name}")])]',
+        # 策略4：selector 中包含"属性名"的容器
+        f'//div[contains(@class,"field") and (.//span[contains(text(),"{attr_name}")] or .//label[contains(text(),"{attr_name}")])]',
+        # 策略5：直接通过 aria-label 或 placeholder 找 input
+        f'//input[@placeholder="*{attr_name}*" or @aria-label="{attr_name}"]/ancestor::div[contains(@class,"field")]',
+    ]
+    for idx, xpath in enumerate(strategies, 1):
+        try:
+            loc = page.locator(f"xpath={xpath}").first
+            if await loc.is_visible(timeout=1500):
+                logger.info(f"属性 {attr_name} 容器定位成功（策略{idx}）")
+                return loc
+        except Exception:
+            continue
+    return None
 
-    逻辑：
-    - 定位包含该属性名称的容器
-    - 检测 //em 是否存在（已填写则跳过）
-    - 否则点击 //input，判断是否出现搜索下拉框
-      - 有搜索框：在搜索框输入值 → 选择匹配项
-      - 无搜索框：直接在 input 中输入
-    """
+
+async def fill_single_attribute(page: Page, attr_name: str, attr_value: str):
+    """填写单个属性字段 — 多策略容器定位 + 双模式值输入"""
     if await is_page_closed(page):
         return False
 
     try:
-        container = page.locator(
-            f'xpath=//div[contains(@id,"sell-field-p-") and .//span[@title="{attr_name}"]]'
-        ).first
-
-        if not await container.is_visible(timeout=3000):
-            logger.info(f"未找到属性字段: {attr_name}，跳过")
+        container = await _find_attr_container(page, attr_name)
+        if container is None:
+            logger.info(f"未找到属性字段容器: {attr_name}，跳过")
             return True
 
-        # 检测是否已有 em 标签（表示已填写）
-        em_tag = container.locator("xpath=.//em")
-        if await em_tag.count() > 0 and await em_tag.first.is_visible(timeout=1000):
-            logger.info(f"属性 {attr_name} 已填写，跳过")
-            return True
+        # 检测是否已有 em 标签或 input 已有值（表示已填写）
+        try:
+            em_tag = container.locator("xpath=.//em").first
+            if await em_tag.is_visible(timeout=800):
+                logger.info(f"属性 {attr_name} 已填写（em 标签），跳过")
+                return True
+        except Exception:
+            pass
+        try:
+            inp = container.locator("xpath=.//input").first
+            cur_val = await inp.input_value()
+            if cur_val and cur_val.strip():
+                logger.info(f"属性 {attr_name} 已有值 '{cur_val}'，跳过")
+                return True
+        except Exception:
+            pass
 
         # 点击 input
         input_field = container.locator("xpath=.//input").first
-        await input_field.wait_for(state="visible", timeout=3000)
+        await input_field.wait_for(state="visible", timeout=5000)
         await input_field.click()
         logger.info(f"已点击属性 {attr_name} 输入框")
         await random_pause(page, 800, 1500)
 
-        # 检测是否出现搜索下拉框
-        search_input = page.locator('xpath=//div[contains(@class,"options-search")]/span/input').first
+        # 检测是否出现搜索下拉框（多选择器）
+        search_input = page.locator(
+            'xpath=//div[contains(@class,"options-search")]//input | '
+            '//div[contains(@class,"search")]//input | '
+            '//input[@placeholder="搜索" or @placeholder="请输入"]'
+        ).first
+
         if await search_input.is_visible(timeout=2000):
-            # 有搜索框：输入值并选择
+            # 模式A：有搜索下拉框 → 搜索 + 选择
             await search_input.click()
             await random_pause(page, 200, 500)
             await human_type(page, attr_value)
             logger.info(f"已在搜索框输入: {attr_value}")
-            await random_pause(page, 1000, 2000)
+            await random_pause(page, 1500, 2500)
 
-            # 选择匹配的选项
-            option = page.locator(f'xpath=//div[text()="{attr_value}"]/ancestor::div[@class="options-item"]').first
-            if await option.is_visible(timeout=3000):
-                await random_pause(page, 300, 800)
-                await option.click()
-                logger.info(f"已选择属性值: {attr_value}")
-            else:
-                # 尝试模糊匹配
-                option_fuzzy = page.locator(f'xpath=//div[contains(text(),"{attr_value}")]/ancestor::div[@class="options-item"]').first
-                if await option_fuzzy.is_visible(timeout=2000):
+            # 尝试精确匹配 → 模糊匹配 → "其他/输入其他" → 直接输入
+            for sel_text in [attr_value, attr_value.replace(" ", ""), attr_value[:2]]:
+                opt = page.locator(
+                    f'xpath=//div[contains(@class,"option") and contains(.,"{sel_text}")]'
+                ).first
+                if await opt.is_visible(timeout=1000):
                     await random_pause(page, 300, 800)
-                    await option_fuzzy.click()
-                    logger.info(f"已模糊选择属性值: {attr_value}")
+                    await opt.click()
+                    logger.info(f"已选择属性值: {sel_text}")
+                    break
+            else:
+                # 无匹配 → 找"输入其他" / "其他" / "其它"
+                other_opt = page.locator(
+                    'xpath=//div[contains(@class,"option") and '
+                    '(contains(.,"输入其他") or contains(.,"其他") or contains(.,"其它"))]'
+                ).first
+                if await other_opt.is_visible(timeout=1000):
+                    await random_pause(page, 300, 800)
+                    await other_opt.click()
+                    logger.info(f"无匹配项，选择'其他'，后续输入: {attr_value}")
+                    await random_pause(page, 500, 1000)
+                    # 选择"其他"后可能弹出输入框，填值
+                    other_input = page.locator(
+                        'xpath=//div[contains(@class,"option") and '
+                        '(contains(.,"输入其他") or contains(.,"其他") or contains(.,"其它"))]'
+                        '//following::input[1] | '
+                        '//input[@placeholder="请输入" or @placeholder="输入其他"]'
+                    ).first
+                    if await other_input.is_visible(timeout=3000):
+                        await human_type(page, attr_value)
+                        logger.info(f"已在'其他'输入框输入: {attr_value}")
                 else:
-                    logger.warning(f"未找到匹配选项: {attr_value}")
+                    first_opt = page.locator('xpath=//div[contains(@class,"option")]').first
+                    if await first_opt.is_visible(timeout=1000):
+                        await first_opt.click()
+                        logger.info(f"模糊选择第一个可用选项")
+                    else:
+                        logger.warning(f"未找到任何匹配选项，尝试直接输入: {attr_value}")
+                        await human_clear_and_type(page, input_field, attr_value)
         else:
-            # 无搜索框：直接在 input 中输入
+            # 模式B：无搜索下拉框 → 直接在 input 中输入
             await human_clear_and_type(page, input_field, attr_value)
             logger.info(f"已直接输入属性值: {attr_value}")
 
@@ -341,29 +547,52 @@ async def fill_material_qianniu(page: Page, material_str: str):
     logger.info(f"准备填写 {len(materials)} 个材质: {materials}")
 
     for i, mat in enumerate(materials):
-        # 第2+个材质：点击添加按钮
+        # 第2+个材质：点击添加材质按钮
         if i > 0:
-            add_btn = page.locator("xpath=//button[contains(.,'添加材质')]").first
-            if await add_btn.count() > 0 and await add_btn.is_visible(timeout=3000):
+            add_btn = page.locator(
+                "xpath=//button[contains(.,'添加材质')] | "
+                "//span[contains(.,'添加材质')]/.. | "
+                "//a[contains(.,'添加材质')]"
+            ).first
+            if await add_btn.is_visible(timeout=3000):
                 await add_btn.click()
-                await random_pause(page, 300, 600)
+                logger.info(f"已点击添加材质按钮 (第{i+1}个)")
+                await random_pause(page, 500, 1000)
 
         # 点击材质选择框 → 输入 → 选选项
-        mat_input = page.locator(f"xpath=(//input[@placeholder='请选择材质'])[{i+1}]")
-        if await mat_input.count() > 0:
+        mat_input = page.locator(f"xpath=(//input[@placeholder='请选择材质'])[{i+1}]").first
+        if await mat_input.is_visible(timeout=5000):
             await mat_input.click()
             await random_pause(page, 300, 500)
             await human_type(page, mat["name"])
-            await random_pause(page, 800, 1500)
-            option = page.locator(f'xpath=//div[@class="options-item" and div/div[text()="{mat["name"]}"]]').first
-            if await option.count() > 0 and await option.is_visible(timeout=2000):
-                await option.click()
-                logger.info(f"已选择材质: {mat['name']}")
+            await random_pause(page, 1000, 2000)
+
+            # 精确匹配 → 包含匹配 → "其他" → 第一个选项
+            for sel_text in [mat["name"], mat["name"][:2]]:
+                opt = page.locator(
+                    f'xpath=//div[contains(@class,"option") and contains(.,"{sel_text}")]'
+                ).first
+                if await opt.is_visible(timeout=1000):
+                    await random_pause(page, 300, 800)
+                    await opt.click()
+                    logger.info(f"已选择材质: {sel_text}")
+                    break
             else:
-                first_opt = page.locator('xpath=//div[@class="options-item"]').first
-                if await first_opt.count() > 0 and await first_opt.is_visible(timeout=2000):
-                    await first_opt.click()
-                    logger.info(f"模糊选择材质: {mat['name']}")
+                # 无匹配 → 找"其他" / "输入其他"
+                other_opt = page.locator(
+                    'xpath=//div[contains(@class,"option") and '
+                    '(contains(.,"其他") or contains(.,"输入其他") or contains(.,"其它"))]'
+                ).first
+                if await other_opt.is_visible(timeout=1000):
+                    await other_opt.click()
+                    logger.info(f"无匹配项，选择'其他'材质")
+                else:
+                    first_opt = page.locator('xpath=//div[contains(@class,"option")]').first
+                    if await first_opt.is_visible(timeout=1000):
+                        await first_opt.click()
+                        logger.info(f"模糊选择第一个材质选项")
+                    else:
+                        logger.warning(f"未找到任何材质选项: {mat['name']}")
             await random_pause(page, 300, 500)
 
         # 输入含量百分比
@@ -378,25 +607,58 @@ async def fill_material_qianniu(page: Page, material_str: str):
     return True
 
 
-# ==================== 步骤 5: 输入标题 ====================
+# ==================== 步骤 5: 输入标题 + AI 优化 ====================
 async def fill_title(page: Page, title: str):
-    """填写宝贝标题"""
+    """不手动输入标题，直接点击 AI 推荐图标：
+    1. 点击宝贝标题 AI 图标 → 等待"立即使用"→ 点击
+    2. 点击卖点标题 AI 图标 → 等待"立即使用"→ 点击
+    """
     if await is_page_closed(page):
         return False
 
     try:
-        title_input = page.locator(
-            'xpath=//span[@title="宝贝标题"]'
-            '/ancestor::div[contains(@class,"sell-component-info-wrapper")]'
-            '//input'
-        ).first
-        await title_input.wait_for(state="visible", timeout=10000)
-        await human_clear_and_type(page, title_input, title)
-        logger.info(f"已填写标题: {title}")
+        # 5a) 宝贝标题 AI 推荐（不手动输入）
+        await _ai_optimize_title(page, "sell-field-title", "宝贝标题 AI 推荐")
+
+        # 5b) 卖点标题（副标题）AI 推荐
+        await _ai_optimize_title(page, "sell-field-shopping_title", "卖点标题 AI 推荐")
+
         await random_pause(page, 800, 1500)
         return True
     except Exception as e:
-        logger.error(f"填写标题失败: {e}")
+        logger.error(f"标题 AI 推荐失败: {e}")
+        return False
+
+
+async def _ai_optimize_title(page: Page, field_id: str, desc: str):
+    """通用 AI 标题优化：点击 AI 图标 → 等待"立即使用"→ 点击"""
+    if await is_page_closed(page):
+        return False
+
+    try:
+        # 1) 点击 AI 图标
+        ai_icon = page.locator(
+            f'xpath=//div[@id="{field_id}"]//span[@class="ai-icon"]'
+        ).first
+        if not await ai_icon.is_visible(timeout=5000):
+            logger.info(f"{desc}: 未找到 AI 图标，跳过")
+            return False
+        await ai_icon.click()
+        logger.info(f"{desc}: 已点击 AI 图标")
+        await random_pause(page, 1500, 3000)
+
+        # 2) 等待"立即使用"按钮出现并点击
+        adopt_btn = page.locator(
+            f'xpath=//div[@id="{field_id}"]//span[@class="adopt-btn" and text()="立即使用"]'
+        ).first
+        await adopt_btn.wait_for(state="visible", timeout=15000)
+        await random_pause(page, 500, 1000)
+        await adopt_btn.click()
+        logger.info(f"{desc}: 已点击'立即使用'")
+        await random_pause(page, 1000, 2000)
+        return True
+    except Exception as e:
+        logger.warning(f"{desc}: AI 优化失败: {e}")
         return False
 
 
@@ -698,6 +960,50 @@ async def fill_price_stock(page: Page, price: str, stock: int = 10):
 
 
 # ==================== 主处理流程 ====================
+SELLER_HOME_URL = "https://myseller.taobao.com/home.htm/QnworkbenchHome/%E9%A6%96%E9%A1%B5"
+
+
+async def _navigate_via_seller_home(page: Page):
+    """从千牛卖家中心首页 → 悬停"商品"→ 点击"发布商品" → 到达上传页。
+
+    绕过直接跳 upload 链接触发风控，模拟真人操作路径。
+    如果当前已在商品发布页则跳过。
+    """
+    if await is_page_closed(page):
+        return
+    current_url = page.url
+    if "sell/ai/category" in current_url or "publish" in current_url.lower():
+        logger.info("[navigate] 已在商品发布页，跳过导航")
+        return
+
+    try:
+        logger.info("[navigate] 打开卖家中心首页...")
+        await page.goto(SELLER_HOME_URL, wait_until="domcontentloaded", timeout=30000)
+        await asyncio.sleep(random.uniform(2, 4))
+
+        # 悬停"商品"菜单
+        goods_menu = page.locator("//span[text()='商品']").first
+        await goods_menu.wait_for(state="visible", timeout=15000)
+        await goods_menu.hover()
+        logger.info("[navigate] 已悬停'商品'菜单")
+        await asyncio.sleep(random.uniform(0.8, 1.5))
+
+        # 点击"发布商品"
+        publish_link = page.locator("//a[text()='发布商品']").first
+        await publish_link.wait_for(state="visible", timeout=10000)
+        await publish_link.click()
+        logger.info("[navigate] 已点击'发布商品'")
+        await asyncio.sleep(random.uniform(3, 5))
+    except Exception as e:
+        logger.warning(f"[navigate] 卖家中心导航异常，回退直接跳转: {e}")
+        from jvlang.config import QIANNIU_GOODS_URL
+        try:
+            await page.goto(QIANNIU_GOODS_URL, wait_until="domcontentloaded", timeout=30000)
+            await asyncio.sleep(3)
+        except Exception:
+            pass
+
+
 async def process_single_item(page: Page, item: dict, index: int):
     """处理单个商品上架（完整10步流程）"""
     logger.info(f"\n{'='*60}")
@@ -718,10 +1024,16 @@ async def process_single_item(page: Page, item: dict, index: int):
     if await is_page_closed(page):
         return False
 
-    # 步骤 1: 关闭弹窗
+    # 步骤 0: 从卖家中心首页导航到发布页（降低风控触发率）
+    await _navigate_via_seller_home(page)
+
+    # 步骤 1: 检测登录态 + 滑块验证码
+    await detect_and_solve_captcha(page)
+
+    # 步骤 2: 关闭弹窗
     await dismiss_modal_popup(page)
 
-    # 步骤 2: 上传主图
+    # 步骤 3: 上传主图
     image_files = get_images_from_folder(str(image_path)) if image_path else []
     if image_files:
         result = await upload_main_images(page, image_files)
@@ -735,20 +1047,26 @@ async def process_single_item(page: Page, item: dict, index: int):
     # 等待页面加载完成（图片识别类目等）
     await random_pause(page, 4000, 7000)
 
-    # 步骤 3: 选择品牌
+    # 图片上传后常触发风控，检测一次
+    await detect_and_solve_captcha(page)
+
+    # 步骤 4: 选择品牌
     await select_brand(page)
     await random_pause(page, 1000, 2000)
 
-    # 步骤 4: 填写属性字段
+    # 步骤 5: 填写属性字段
     await fill_attribute_fields(page, item)
     await random_pause(page, 1000, 2000)
 
-    # 步骤 5: 填写标题
+    # 属性填写也是高危操作，检测一次
+    await detect_and_solve_captcha(page)
+
+    # 步骤 6: 填写标题
     if title:
         await fill_title(page, title)
         await random_pause(page, 1000, 2000)
 
-    # 步骤 6: 填写颜色 + 上传颜色图片
+    # 步骤 7: 填写颜色 + 上传颜色图片
     if color:
         colors = [c.strip() for c in str(color).split() if c.strip()]
         spec_image_paths = []
@@ -757,21 +1075,24 @@ async def process_single_item(page: Page, item: dict, index: int):
         await fill_colors_and_images(page, colors, spec_image_paths)
         await random_pause(page, 1000, 2000)
 
-    # 步骤 7: 选择尺码
+    # SKU 图片上传也是高危操作
+    await detect_and_solve_captcha(page)
+
+    # 步骤 8: 选择尺码
     if sizes:
         size_list = clean_sizes(str(sizes))
         if size_list:
             await select_sizes(page, size_list)
             await random_pause(page, 1000, 2000)
 
-    # 步骤 8: 尺码映射
+    # 步骤 9: 尺码映射
     await select_size_mapping(page)
     await random_pause(page, 1000, 2000)
 
-    # 步骤 9: 价格库存批量填写（售价39，库存0）
+    # 步骤 10: 价格库存批量填写（售价39，库存0）
     await fill_price_stock(page, "39", 0)
 
-    # 步骤 9b: 按颜色改第一个 SKU 价格为 29
+    # 步骤 10b: 按颜色改第一个 SKU 价格为 29
     if colors:
         n_colors = len(colors)
         for c in range(n_colors):
@@ -787,7 +1108,7 @@ async def process_single_item(page: Page, item: dict, index: int):
             except Exception as e:
                 logger.warning(f"颜色{c+1} SKU调价失败: {e}")
 
-    # 步骤 10: 等待手动检查（不自动提交）
+    # 步骤 11: 等待手动检查（不自动提交）
     logger.info(f"第 {index} 条商品填写完成，等待手动检查...")
     await page.wait_for_timeout(2000)
     logger.info(f"第 {index} 条处理完成")
