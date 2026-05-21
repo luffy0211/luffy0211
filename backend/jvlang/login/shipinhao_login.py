@@ -44,12 +44,9 @@ async def login_and_save_state(account_name=None):
         logger.info("登录成功后，手动关闭浏览器窗口即可自动保存")
         logger.info("=" * 60)
 
-        # 等浏览器关闭或等5分钟
-        try:
-            await browser.wait_for_event("close", timeout=300_000)
-            logger.info("浏览器已关闭，保存登录状态...")
-        except Exception:
-            logger.info("等待超时，保存当前状态")
+        # 等5分钟，用户扫码后手动关浏览器
+        await asyncio.sleep(300)
+        logger.info("时间到，保存当前状态...")
 
         try:
             await context.storage_state(path=state_file)
