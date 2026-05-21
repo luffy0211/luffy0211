@@ -41,38 +41,23 @@ async def login_and_save_state(account_name=None):
 
         logger.info("=" * 60)
         logger.info("请在浏览器中完成登录（扫码或账号密码）")
-        logger.info("登录成功后，脚本会自动保存登录状态")
-        logger.info("最长等待 5 分钟...")
+        logger.info("登录成功后，手动关闭浏览器窗口即可自动保存")
         logger.info("=" * 60)
 
-        login_ok = False
+        # 等浏览器关闭或等5分钟
         try:
-            # 登录成功后会跳转到后台首页，检测后台特征元素
-            await page.wait_for_selector(
-                ".sidebar, .menu, .goods-list, .product-list, "
-                "[class*='goods'], [class*='product'], [class*='header'], "
-                "[class*='nav'], [class*='tab'], [class*='shop-name']",
-                timeout=300000,
-                state="attached",
-            )
-            logger.info("✓ 检测到登录成功！")
-            login_ok = True
+            await browser.wait_for_event("close", timeout=300_000)
+            logger.info("浏览器已关闭，保存登录状态...")
+        except Exception:
+            logger.info("等待超时，保存当前状态")
+
+        try:
+            await context.storage_state(path=state_file)
+            logger.info(f"✓ 登录状态已保存到: {state_file}")
         except Exception as e:
-            logger.warning(f"自动检测超时: {e}")
+            logger.error(f"保存状态失败: {e}")
 
-        await asyncio.sleep(3)
-
-        if login_ok:
-            try:
-                await context.storage_state(path=state_file)
-                logger.info(f"✓ 登录状态已保存到: {state_file}")
-            except Exception as e:
-                logger.error(f"保存状态失败: {e}")
-        else:
-            logger.warning("登录未完成，不保存状态文件")
-
-        await asyncio.sleep(3)
-        await browser.close()
+        # 不调用 browser.close()，用户已关
 
 
 async def login_interactive(page, context, state_file: str):
