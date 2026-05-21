@@ -107,6 +107,46 @@ async def rpc_3e3e_selection(params: dict) -> dict:
                     queue.task_done()
                     continue
 
+                # ── 预筛选（不下载图片，仅凭属性判断）──
+                attrs_list = detail.get("attributes", [])
+                def _get_attr(key):
+                    for text in attrs_list:
+                        if key in text and "：" in text:
+                            return text.split("：", 1)[1].strip()
+                    return ""
+
+                gender = _get_attr("性别")
+                height = _get_attr("身高")
+                sizes_raw = detail.get("sizes", [])
+                size_nums = set()
+                for src in [height, " ".join(sizes_raw)]:
+                    size_nums.update(int(n) for n in re.findall(r'\d+', str(src)))
+
+                skip_reason = ""
+                if "男" in gender:
+                    skip_reason = f"男童"
+                elif size_nums:
+                    if max(size_nums) > 140:
+                        skip_reason = f"尺码超140 ({sorted(size_nums)})"
+                    elif not any(n <= 90 for n in size_nums):
+                        skip_reason = f"无90以下 ({sorted(size_nums)})"
+
+                if skip_reason:
+                    logger.info(f"[3e3e-selection] w{worker_id} 跳过({skip_reason}): "
+                                f"{detail.get('title', '')[:30]}")
+                    async with results_lock:
+                        done_count += 1
+                        raw_results.append({
+                            "detail": detail,
+                            "skipped": True,
+                            "reason": skip_reason,
+                            "list_url": url,
+                        })
+                    queue.task_done()
+                    await asyncio.sleep(0.1)
+                    continue
+
+                # ── 通过筛选 → 下载图片 ──
                 product_name = detail.get("title", f"product_{idx+1}")
                 safe_name = re.sub(r'[\\/*?:"<>|]', "_", product_name)[:50]
                 product_dir = os.path.join(base_dir, safe_name)
@@ -115,7 +155,7 @@ async def rpc_3e3e_selection(params: dict) -> dict:
                 sku_imgs = detail.get("sku_images", [])
                 video_url = detail.get("video_url", "")
 
-                # 异步并发下载：主图 + SKU 图 + 视频 全部同时进行
+                # 异步并发下载：主图 + SKU 图 + 视频
                 dl_tasks = []
                 if main_imgs:
                     dl_tasks.append(download_images_async(main_imgs, product_dir))
@@ -156,7 +196,7 @@ async def rpc_3e3e_selection(params: dict) -> dict:
         await asyncio.gather(*[worker(i + 1, context) for i in range(WORKERS)])
         await browser.close()
 
-    # ── 第三步：筛选（同事的过滤逻辑：女童 + 小童 90-140cm）──
+    # ── 第三步：汇总结果（已在 worker 中预筛选，只处理通过项）──
     def _attr_val(attrs_list, key):
         for text in attrs_list:
             if key in text and "：" in text:
@@ -165,6 +205,9 @@ async def rpc_3e3e_selection(params: dict) -> dict:
 
     products = []
     for r in raw_results:
+        if r.get("skipped"):
+            continue  # 已在 worker 中预筛跳过的，不处理
+
         detail = r["detail"]
         attrs_list = detail.get("attributes", [])
 
