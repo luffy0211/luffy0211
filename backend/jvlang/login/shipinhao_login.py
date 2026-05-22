@@ -1,5 +1,5 @@
 """
-视频号小店登录 — 独立浏览器扫码，和抖店登录完全一样的模式
+视频号小店登录 — 走 BrowserSession 持久化 profile，cookie 不丢失
 """
 import asyncio
 import os
@@ -8,6 +8,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from playwright.async_api import async_playwright
+from utils.browser import launch_browser
 import config
 
 import logging
@@ -20,20 +21,13 @@ logger = logging.getLogger("shipinhao_login")
 
 
 async def login_and_save_state(account_name=None):
-    """视频号小店扫码登录并保存状态（和抖店登录完全一致的模式）"""
+    """视频号小店扫码登录 — 走 BrowserSession，cookie 在持久化 profile 里"""
     state_file = config.get_state_file("shipinhao", account_name)
     os.makedirs(os.path.dirname(state_file), exist_ok=True)
 
     async with async_playwright() as p:
-        browser = await p.chromium.launch(
-            headless=False,
-            channel=config.BROWSER_CHANNEL,
-            args=["--start-maximized"],
-        )
-        context = await browser.new_context(
-            no_viewport=True,
-            user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-        )
+        browser = await launch_browser(p, channel=config.BROWSER_CHANNEL, foreground=True)
+        context = await browser.new_context(no_viewport=True)
         page = await context.new_page()
 
         logger.info("打开视频号小店后台...")

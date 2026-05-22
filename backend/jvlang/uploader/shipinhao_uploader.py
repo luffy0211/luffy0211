@@ -274,41 +274,152 @@ async def fill_input_field(page, placeholder_keyword: str, value: str, field_nam
         logger.error(f"{field_name}填写异常: {e}")
 
 
-async def select_style(page, style_text: str):
+async def select_dropdown(page, placeholder: str, value: str, field_name: str):
+    """通用下拉框选择 — 精确→模糊→搜首字→输入其他"""
     try:
-        await page.evaluate(_shadow_js("""
-            const dropdown = shadowRoot.querySelector('input[placeholder*="风格"]');
+        # ── 1. 点击触发下拉 ──
+        await page.evaluate(_shadow_js_with_arg(f"""
+            const dropdown = shadowRoot.querySelector('input[placeholder*="{placeholder}"]');
             if (dropdown) dropdown.click();
-        """))
+        """), "")
+        await page.wait_for_timeout(1000)
 
+        # ── 2. 精确 + 模糊匹配 ──
+        result = await page.evaluate(_shadow_js_with_arg("""
+            const options = document.querySelector('micro-app[name="goods"]').shadowRoot
+                .querySelectorAll('.weui-desktop-dropdown__list-ele');
+            for (const opt of options) {
+                const text = (opt.textContent || '').trim();
+                if (text.includes(arg)) { opt.click(); return [true, text]; }
+            }
+            const short = arg.length > 1 ? arg.slice(0, 2) : arg;
+            for (const opt of options) {
+                const text = (opt.textContent || '').trim();
+                if (text.includes(short)) { opt.click(); return [true, text]; }
+            }
+            return [false, ''];
+        """), value)
+        if result[0]:
+            logger.info(f"{field_name}已选择: {result[1]}")
+            return
+
+        # ── 3. 搜索框输入首字 → 再匹配 ──
+        await page.evaluate(_shadow_js_with_arg("""
+            const inp = shadowRoot.querySelector(
+                'input[placeholder*="搜索"], input[placeholder*="输入"], input[placeholder*="查找"]'
+            );
+            if (inp) { inp.value = arg.slice(0,1); inp.dispatchEvent(new Event('input', {})); }
+        """), value)
+        await page.wait_for_timeout(800)
+        result = await page.evaluate(_shadow_js_with_arg("""
+            const opts = shadowRoot.querySelectorAll('.weui-desktop-dropdown__list-ele');
+            for (const opt of opts) {
+                if ((opt.textContent||'').includes(arg.slice(0,1))) { opt.click(); return [true, opt.textContent.trim()]; }
+            }
+            return [false, ''];
+        """), value)
+        if result[0]:
+            logger.info(f"{field_name}搜索后选择: {result[1]}")
+            return
+
+        # ── 4. 输入"其他" ──
+        await page.evaluate("""() => {
+            const sr = document.querySelector('micro-app[name="goods"]').shadowRoot;
+            const inp = sr.querySelector('input[placeholder*="搜索"], input[placeholder*="输入"]');
+            if (inp) { inp.value='其他'; inp.dispatchEvent(new Event('input',{})); }
+        }""")
+        await page.wait_for_timeout(800)
+        result = await page.evaluate("""() => {
+            const sr = document.querySelector('micro-app[name="goods"]').shadowRoot;
+            const opts = sr.querySelectorAll('.weui-desktop-dropdown__list-ele');
+            if (opts.length>0) { opts[0].click(); return [true,'其他']; }
+            return [false,''];
+        }""")
+        if result[0]:
+            logger.info(f"{field_name}已选择: 其他")
+            return
+
+        # ── 5. 兜底选第一个 ──
+        result = await page.evaluate("""() => {
+            const sr = document.querySelector('micro-app[name="goods"]').shadowRoot;
+            const opts = sr.querySelectorAll('.weui-desktop-dropdown__list-ele');
+            if (opts.length>0) { opts[0].click(); return [true,'first']; }
+            return [false,'no options'];
+        }""")
+        if result[0]:
+            logger.info(f"{field_name}已选择: first_option")
+        else:
+            logger.warning(f"{field_name}选择失败: {result[1]}")
+
+    except Exception as e:
+        logger.error(f"{field_name}选择异常: {e}")
+
+
+async def select_style(page, style_text: str):
+    await select_dropdown(page, "风格", style_text, "风格")
+
+
+async def select_age_multiple(page, sizes: str):
+    """适用年龄多选下拉：根据尺码范围逐一点击所有匹配的年龄标签"""
+    try:
+        nums = [int(n) for n in re.findall(r'\d+', str(sizes))]
+        if not nums:
+            return
+        mn, mx = min(nums), max(nums)
+        # 匹配合适的年龄段标签
+        targets = []
+        if mn < 80:
+            targets.append("3周岁以下")
+        if mn < 120 and mx >= 80:
+            targets.append("3周岁以上")
+        if mn < 140 and mx >= 100:
+            targets.append("6周岁以上")
+        if mx >= 120:
+            targets.append("8周岁以上")
+        if mx >= 140:
+            targets.append("14周岁以上")
+        if not targets:
+            return
+
+        logger.info(f"适用年龄: 尺码{mn}-{mx} → 选择 {targets}")
+
+        # ── 1. 点击触发器 ──
+        await page.evaluate("""() => {
+            const sr = document.querySelector('micro-app[name="goods"]').shadowRoot;
+            const trigger = sr.querySelector('dt.placeholder.multiple');
+            if (trigger) trigger.click();
+        }""")
         await page.wait_for_timeout(800)
 
-        result = await page.evaluate(_shadow_js_with_arg("""
-            const options = shadowRoot.querySelectorAll('.weui-desktop-dropdown__list-ele');
-            for (const opt of options) {
-                const text = opt.textContent || opt.innerText || '';
-                if (text.includes(arg)) {
-                    opt.click();
-                    return { success: true, selected: text.trim() };
+        # ── 2. 逐一点击每个匹配的 label ──
+        for target in targets:
+            await page.wait_for_timeout(300)
+            result = await page.evaluate("""(val) => {
+                const sr = document.querySelector('micro-app[name="goods"]').shadowRoot;
+                const labels = sr.querySelectorAll('.weui-desktop-dropdown__list label');
+                for (const lb of labels) {
+                    const t = (lb.textContent||'').trim();
+                    if (t.includes(val) && !t.includes('全选')) {
+                        lb.click();
+                        return [true, t];
+                    }
                 }
-            }
-            if (options.length > 0) {
-                options[0].click();
-                return { success: true, selected: 'first_option' };
-            }
-            return { success: false, reason: 'no options found' };
-        """), style_text)
+                return [false, ''];
+            }""", target)
+            if result[0]:
+                logger.info(f"适用年龄 ✓ {result[1]}")
+            else:
+                logger.warning(f"适用年龄 ✗ {target} 未找到")
 
-        if result.get("success"):
-            logger.info(f"风格已选择: {result.get('selected', style_text)}")
-        else:
-            logger.warning(f"风格选择失败: {result.get('reason')}")
+        # ── 3. 关闭下拉 ──
+        await page.keyboard.press("Escape")
+
     except Exception as e:
-        logger.error(f"风格选择异常: {e}")
+        logger.error(f"适用年龄选择异常: {e}")
 
 
 async def fill_colors(page, colors: list[str]):
-    """使用 document.evaluate (标准 API) 在 Shadow DOM 中执行 XPath"""
+    """在 Shadow DOM 中逐个填写颜色输入框，用 querySelectorAll 代替 XPath"""
     if not colors:
         return
 
@@ -317,10 +428,11 @@ async def fill_colors(page, colors: list[str]):
     for i, color in enumerate(colors):
         try:
             result = await page.evaluate(_shadow_js_with_arg(f"""
-                const xpath = "//div[contains(@class,'goods-attr-item')]//input[@placeholder='请输入颜色']";
-                const result = document.evaluate(xpath, shadowRoot, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null);
-                if (result.snapshotLength > {i}) {{
-                    const input = result.snapshotItem({i});
+                const inputs = shadowRoot.querySelectorAll(
+                    'input[placeholder*="颜色"], input[placeholder*="请输入颜色"]'
+                );
+                if (inputs.length > {i}) {{
+                    const input = inputs[{i}];
                     input.value = arg;
                     input.dispatchEvent(new Event('input', {{ bubbles: true }}));
                     input.dispatchEvent(new Event('change', {{ bubbles: true }}));
@@ -347,10 +459,11 @@ async def fill_sizes(page, sizes: list[str]):
     for i, size in enumerate(sizes):
         try:
             result = await page.evaluate(_shadow_js_with_arg(f"""
-                const xpath = "//input[@placeholder='请输入尺码']";
-                const result = document.evaluate(xpath, shadowRoot, null, XPathResult.ORDERED_NODE_SNAPSHOT_TYPE, null);
-                if (result.snapshotLength > {i}) {{
-                    const input = result.snapshotItem({i});
+                const inputs = shadowRoot.querySelectorAll(
+                    'input[placeholder*="尺码"], input[placeholder*="请输入尺码"]'
+                );
+                if (inputs.length > {i}) {{
+                    const input = inputs[{i}];
                     input.value = arg;
                     input.dispatchEvent(new Event('input', {{ bubbles: true }}));
                     input.dispatchEvent(new Event('change', {{ bubbles: true }}));
@@ -374,8 +487,8 @@ async def fill_price(page, price: float):
 
     try:
         result = await page.evaluate(_shadow_js_with_arg("""
-            const xpath = "(//span[normalize-space()='售卖价']/following::input[@placeholder='填写售卖价'])[1]";
-            const node = document.evaluate(xpath, shadowRoot, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue;
+            const inputs = shadowRoot.querySelectorAll('input[placeholder*="售卖价"], input[placeholder*="填写"]');
+            const node = inputs.length > 0 ? inputs[0] : null;
             if (node) {
                 node.value = arg;
                 node.dispatchEvent(new Event('input', { bubbles: true }));
@@ -396,8 +509,8 @@ async def fill_price(page, price: float):
 async def fill_stock(page, stock: int = 10):
     try:
         result = await page.evaluate(_shadow_js_with_arg("""
-            const xpath = "(//span[normalize-space()='库存']/following::input[@placeholder='输入库存'])[1]";
-            const node = document.evaluate(xpath, shadowRoot, null, XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue;
+            const inputs = shadowRoot.querySelectorAll('input[placeholder*="库存"], input[placeholder*="输入库存"]');
+            const node = inputs.length > 0 ? inputs[0] : null;
             if (node) {
                 node.value = arg;
                 node.dispatchEvent(new Event('input', { bubbles: true }));
@@ -459,10 +572,13 @@ async def process_single_item(page, item: dict, index: int) -> bool:
     style = item.get("style")
     price = item.get("price")
     sizes = item.get("sizes")
+    safety_level = item.get("safety_level", "")
+    season = item.get("season", "")
+    attrs = item.get("attrs", {})
 
     logger.info(f"标题: {title} | 图片: {image_path}")
     logger.info(f"面料: {material} | 颜色: {color} | 风格: {style}")
-    logger.info(f"价格: {price} | 尺码: {sizes}")
+    logger.info(f"价格: {price} | 尺码: {sizes} | 安全等级: {safety_level} | 季节: {season}")
 
     # 1. 上传图片
     image_files = get_images_from_folder(str(image_path)) if image_path else []
@@ -484,35 +600,60 @@ async def process_single_item(page, item: dict, index: int) -> bool:
         if material:
             await fill_input_field(page, "面料材质", str(material), "面料材质")
 
-        # 5. 填写颜色
-        if color:
-            colors = [c.strip() for c in str(color).split(",") if c.strip()]
-            await fill_colors(page, colors)
-
-        # 6. 选择风格
+        # 5. 选择风格
         if style:
             await select_style(page, str(style))
 
-        # 7. 填写尺码
+        # 6. 填写安全等级（下拉框选择）
+        if safety_level:
+            await select_dropdown(page, "安全", str(safety_level), "安全等级")
+
+        # 7. 填写适用季节（下拉框选择）
+        if season:
+            await select_dropdown(page, "季节", str(season), "适用季节")
+
+        # 8. 填写适用年龄（多选全选，根据尺码范围）
         if sizes:
-            size_list = [s.strip() for s in str(sizes).split() if s.strip()]
-            await fill_sizes(page, size_list)
+            await select_age_multiple(page, sizes)
 
-        # 8. 填写售卖价
-        if price:
-            await fill_price(page, float(price))
+        # 9. 面料材质成分含量（和面料材质填同样的值）
+        if material:
+            await fill_input_field(page, "含量", str(material), "材质成分含量")
 
-        # 9. 填写库存
-        stock = item.get("stock") or 10
-        await fill_stock(page, int(stock))
-
-        # 10. 点击下一步/上架按钮
+        # 10. 点击下一步 → 进入规格库存页
         await page.wait_for_timeout(2000)
         await click_next_button(page)
         await page.wait_for_timeout(3000)
 
-        # 11. 点击最终上架按钮
-        await click_upload_button(page)
+        # ── 规格库存页 ──
+        # 11. 点击"按商品预售" + 发货天数 15
+        await page.locator("text=按商品预售").first.click(timeout=5000)
+        await page.wait_for_timeout(800)
+        await page.locator("input[placeholder='输入天数']").fill("15")
+        logger.info("已点击按商品预售，发货天数=15")
+
+        # 12. Ctrl+G 两次 → 创建尺码+颜色规格项
+        for i in range(2):
+            await page.wait_for_timeout(500)
+            await page.keyboard.press("Control+g")
+            logger.info(f"Ctrl+G 第{i+1}次")
+            await page.wait_for_timeout(1500)
+
+        # 13. 填写尺码
+        if sizes:
+            size_list = [s.strip() for s in str(sizes).split() if s.strip()]
+            await fill_sizes(page, size_list)
+
+        # 14. 填写颜色
+        if color:
+            colors = [c.strip() for c in str(color).split() if c.strip()]
+            await fill_colors(page, colors)
+
+        # 15. 填写售价和库存
+        if price:
+            await fill_price(page, float(price))
+        stock = item.get("stock") or 10
+        await fill_stock(page, int(stock))
 
     await page.wait_for_timeout(3000)
     logger.info(f"第 {index} 条处理完成")
@@ -623,8 +764,9 @@ async def run_uploader():
                 await asyncio.sleep(3)
                 await handle_popups(page)
 
-        logger.info(f"\n全部上架完成！共处理 {len(data)} 条商品")
-        await browser.close()
+        logger.info(f"\n全部填写完成！共处理 {len(data)} 条商品，浏览器保持打开以便手动检查")
+        logger.info("请手动检查后关闭浏览器窗口...")
+        await asyncio.sleep(999999)  # 不自动关，等用户手动关
 
 
 if __name__ == "__main__":

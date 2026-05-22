@@ -1059,8 +1059,18 @@ async def _navigate_via_seller_home(page: Page):
     try:
         logger.info("[navigate] 打开千牛卖家中心首页...")
         await page.goto(SELLER_HOME_URL, wait_until="domcontentloaded", timeout=30000)
-        logger.info("[navigate] 卖家中心首页已加载，等待 5 秒建立会话...")
-        await asyncio.sleep(5)
+        logger.info("[navigate] 卖家中心首页已加载，停留 10 秒建立会话...")
+        await asyncio.sleep(10)
+
+        # 保存当前 cookie 到 state（降低浏览器重启后登录失效概率）
+        try:
+            from jvlang.config import QIANNIU_STATE_FILE
+            # 通过 compat context 获取 storage_state
+            if hasattr(page.context, 'storage_state'):
+                await page.context.storage_state(path=QIANNIU_STATE_FILE)
+                logger.info("[navigate] 已更新千牛登录态到本地")
+        except Exception as e:
+            logger.debug(f"[navigate] 保存 state 跳过: {e}")
 
         logger.info("[navigate] 跳转到商品发布页...")
         await page.goto(QIANNIU_GOODS_URL, wait_until="domcontentloaded", timeout=30000)

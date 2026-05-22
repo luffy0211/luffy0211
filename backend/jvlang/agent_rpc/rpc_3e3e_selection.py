@@ -1,9 +1,87 @@
 """Agent RPC: rpc_3e3e_selection"""
 import os
+import shutil
 import asyncio
 import logging
 
 logger = logging.getLogger("agent.rpc_3e3e_selection")
+
+MAX_AGE_DAYS = 3          # 常规保留天数
+LOW_DISK_DAYS = 1         # 磁盘紧张时只保留天数
+DISK_THRESHOLD_GB = 20    # 低于此值触发激进清理
+
+
+def _cleanup_old_3e3e_dirs(image_root: str, dry_run: bool = False):
+    """清理过期 3e3e 文件夹，返回清理计数。"""
+    if not os.path.isdir(image_root):
+        return 0
+
+    import re, time
+    from datetime import datetime, timedelta
+
+    today = datetime.now().date()
+    keep_days = MAX_AGE_DAYS
+
+    # 检测磁盘空间
+    try:
+        usage = shutil.disk_usage(image_root)
+        free_gb = usage.free / (1024 ** 3)
+        if free_gb < DISK_THRESHOLD_GB:
+            keep_days = LOW_DISK_DAYS
+            logger.warning(f"[cleanup] 磁盘余量 {free_gb:.1f}GB < {DISK_THRESHOLD_GB}GB，"
+                           f"只保留最近 {keep_days} 天")
+    except Exception:
+        pass
+
+    cutoff = today - timedelta(days=keep_days)
+    cleaned = 0
+    for entry in os.listdir(image_root):
+        full = os.path.join(image_root, entry)
+        if not os.path.isdir(full):
+            continue
+        m = re.match(r"3e3e_(\d{8})", entry)
+        if not m:
+            continue
+        try:
+            folder_date = datetime.strptime(m.group(1), "%Y%m%d").date()
+        except ValueError:
+            continue
+        if folder_date < cutoff:
+            logger.info(f"[cleanup] 删除过期文件夹: {entry}")
+            try:
+                shutil.rmtree(full, ignore_errors=True)
+                cleaned += 1
+            except Exception as e:
+                logger.warning(f"[cleanup] 删除失败 {entry}: {e}")
+
+    if cleaned:
+        logger.info(f"[cleanup] 已清理 {cleaned} 个过期文件夹 (保留最近 {keep_days} 天)")
+    return cleaned
+
+
+def _list_existing_images(product_dir: str) -> list[str]:
+    """列出 product_dir 下已有的图片文件（主图），用于跳过重下载。"""
+    IMG_EXTS = (".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp")
+    if not os.path.isdir(product_dir):
+        return []
+    files = []
+    for f in sorted(os.listdir(product_dir)):
+        if os.path.splitext(f)[1].lower() in IMG_EXTS:
+            files.append(os.path.join(product_dir, f))
+    return files
+
+
+def _existing_sku_images(sku_dir: str) -> list[str]:
+    """列出 sku 子目录下已有的图片。"""
+    IMG_EXTS = (".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp")
+    if not os.path.isdir(sku_dir):
+        return []
+    files = []
+    for f in sorted(os.listdir(sku_dir)):
+        if os.path.splitext(f)[1].lower() in IMG_EXTS:
+            files.append(os.path.join(sku_dir, f))
+    return files
+
 
 async def rpc_3e3e_selection(params: dict) -> dict:
     """3e3e 选品 — 调用 txt33.py 同事代码"""
@@ -20,6 +98,9 @@ async def rpc_3e3e_selection(params: dict) -> dict:
 
     if not os.path.exists(E3E3_STATE_FILE):
         return {"ok": False, "error": "3e3e 未登录，请先在账号管理中登录"}
+
+    # ── 启动时清理过期文件夹 ──
+    _cleanup_old_3e3e_dirs(IMAGE_ROOT)
 
     max_items = params.get("max_items", 0)
     logger.info(f"[3e3e-selection] 开始采集（上限 {max_items} 件）...")
@@ -155,26 +236,34 @@ async def rpc_3e3e_selection(params: dict) -> dict:
                 sku_imgs = detail.get("sku_images", [])
                 video_url = detail.get("video_url", "")
 
-                # 异步并发下载：主图 + SKU 图 + 视频
-                dl_tasks = []
-                if main_imgs:
-                    dl_tasks.append(download_images_async(main_imgs, product_dir))
-                if sku_imgs:
-                    dl_tasks.append(download_images_async(sku_imgs, os.path.join(product_dir, "sku")))
-                if video_url:
-                    dl_tasks.append(asyncio.get_event_loop().run_in_executor(
-                        None, lambda: download_video_http(video_url, os.path.join(product_dir, "video"), "video.mp4")))
-
-                main_paths, sku_paths, video_path = [], [], ""
-                if dl_tasks:
-                    gathered = await asyncio.gather(*dl_tasks)
-                    i = 0
+                # 检查是否已有图片（中断重跑时跳过下载）
+                main_paths, sku_paths = [], []
+                existing = _list_existing_images(product_dir)
+                existing_sku = _existing_sku_images(os.path.join(product_dir, "sku"))
+                if existing and (not sku_imgs or existing_sku):
+                    logger.info(f"[3e3e-selection] w{worker_id} 图片已存在，跳过下载: "
+                                f"{product_name[:30]} ({len(existing)} 主图)")
+                    main_paths = existing
+                    sku_paths = existing_sku
+                else:
+                    # 异步并发下载：主图 + SKU 图 + 视频
+                    dl_tasks = []
                     if main_imgs:
-                        main_paths = gathered[i]; i += 1
+                        dl_tasks.append(download_images_async(main_imgs, product_dir))
                     if sku_imgs:
-                        sku_paths = gathered[i]; i += 1
+                        dl_tasks.append(download_images_async(sku_imgs, os.path.join(product_dir, "sku")))
                     if video_url:
-                        video_path = gathered[i] or ""
+                        dl_tasks.append(asyncio.get_event_loop().run_in_executor(
+                            None, lambda: download_video_http(video_url, os.path.join(product_dir, "video"), "video.mp4")))
+
+                    main_paths, sku_paths = [], []
+                    if dl_tasks:
+                        gathered = await asyncio.gather(*dl_tasks)
+                        i = 0
+                        if main_imgs:
+                            main_paths = gathered[i]; i += 1
+                        if sku_imgs:
+                            sku_paths = gathered[i]; i += 1
 
                 async with results_lock:
                     done_count += 1
