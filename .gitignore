@@ -83,6 +83,7 @@ web/
 
 # ── Playwright ──
 .playwright-mcp/
+playwright-/
 
 # ── OS ──
 .DS_Store
