@@ -134,7 +134,7 @@ def get_fallback_version(manifest_path: str, current_version: str) -> Optional[s
         if v != current_version and entry.get("crash_count", 0) == 0:
             candidates.append(v)
     if candidates:
-        candidates.sort()
+        candidates.sort(key=_parse_version)
         return candidates[-1]
     return None
 
@@ -146,6 +146,7 @@ def cleanup_old_versions(keep: int = 2) -> None:
         return
     versions = sorted(
         [d.name for d in base.iterdir() if d.is_dir() and d.name.startswith("v")],
+        key=_parse_version,
         reverse=True,
     )
     for vname in versions[keep:]:
@@ -172,14 +173,15 @@ def check_disk_space(min_free_mb: int = 200) -> bool:
                 logger.error("[hot-reload] critically low disk: %.0fMB, skipping module download", free_mb)
                 return False
         return True
-    except Exception:
+    except OSError as e:
+        logger.warning("[hot-reload] disk usage check failed: %s, proceeding anyway", e)
         return True
 
 
 def _parse_version(version_str: str) -> tuple:
     try:
         return tuple(int(x) for x in str(version_str).strip().split("."))
-    except Exception:
+    except ValueError:
         return (0,)
 
 
