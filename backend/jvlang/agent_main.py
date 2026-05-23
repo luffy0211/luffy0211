@@ -587,6 +587,10 @@ async def main():
             active_version = read_manifest(_manifest_path).get("active_version", "")
             fallback_version = None
 
+            # 记录本次启动（每次启动都需递增 crash_count，崩溃循环检测依赖此计数）
+            if active_version:
+                record_startup(_manifest_path, active_version)
+
             if active_version and check_crash_loop(_manifest_path, active_version):
                 logger.error(f"[main] 检测到崩溃循环! version={active_version}")
                 fallback_version = get_fallback_version(_manifest_path, active_version)
@@ -610,7 +614,8 @@ async def main():
             else:
                 logger.info("[main] 使用 EXE 内置模块（无热加载）")
 
-            _version_to_confirm = active_version
+            # 确认存活的版本：如果用回退版本则确认回退版本，否则确认原始版本
+            _version_to_confirm = fallback_version if fallback_version else active_version
 
             # 第三步：加载业务模块（HotReloadFinder 已就位）
             try:
