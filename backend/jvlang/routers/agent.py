@@ -31,22 +31,57 @@ _VERSION_PATH = os.path.normpath(
     os.path.join(os.path.dirname(__file__), "..", "..", "..", "VERSION")
 )
 
+_MODULE_RELEASE_PATH = os.path.normpath(
+    os.path.join(os.path.dirname(__file__), "..", "..", "..", "MODULE_RELEASE.json")
+)
+_MODULE_RELEASE_BETA_PATH = os.path.normpath(
+    os.path.join(os.path.dirname(__file__), "..", "..", "..", "MODULE_RELEASE_BETA.json")
+)
+
+def _read_module_release(channel: str) -> dict:
+    """读取模块发布元数据。channel='beta' 读 BETA 文件，否则读正式文件。"""
+    path = _MODULE_RELEASE_BETA_PATH if channel == "beta" else _MODULE_RELEASE_PATH
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return {}
+
 
 @router.get("/version")
-async def agent_version():
-    """公开端点：返回当前 agent 最新版本号和下载地址。无需认证。"""
+async def agent_version(channel: str = "stable"):
+    """返回当前 agent 最新版本号、下载地址、和热加载模块信息。
+
+    channel=stable（默认）: 生产版本
+    channel=beta: 测试版本
+    """
     version = "0.0.0"
+    version_path = _VERSION_PATH
+    if channel == "beta":
+        beta_path = os.path.join(os.path.dirname(_VERSION_PATH), "VERSION_BETA")
+        if os.path.exists(beta_path):
+            version_path = beta_path
     try:
-        with open(_VERSION_PATH, "r", encoding="utf-8") as f:
+        with open(version_path, "r", encoding="utf-8") as f:
             version = f.read().strip()
     except Exception:
         logger.exception("Failed to read VERSION file")
 
+    download_url_env = "AGENT_DOWNLOAD_URL"
+    if channel == "beta":
+        download_url_env = "AGENT_BETA_DOWNLOAD_URL"
     download_url = os.getenv(
-        "AGENT_DOWNLOAD_URL",
+        download_url_env,
         "https://jvlangai-downloads.oss-cn-hangzhou.aliyuncs.com/jvlang-agent.exe",
     )
-    return {"version": version, "download_url": download_url}
+
+    # 热加载模块信息（可选字段，老 EXE 忽略）
+    module_info = _read_module_release(channel)
+    return {
+        "version": version,
+        "download_url": download_url,
+        **{k: v for k, v in module_info.items() if v},
+    }
 
 
 async def _resolve_agent(token: str) -> tuple[str | None, int | None]:
