@@ -44,7 +44,11 @@ def _read_module_release(channel: str) -> dict:
     try:
         with open(path, "r", encoding="utf-8") as f:
             return json.load(f)
-    except Exception:
+    except FileNotFoundError:
+        logger.debug("Module release file not found: %s", path)
+        return {}
+    except (json.JSONDecodeError, PermissionError, OSError) as e:
+        logger.warning("Failed to read module release file %s: %s", path, e)
         return {}
 
 
@@ -80,7 +84,7 @@ async def agent_version(channel: str = "stable"):
     return {
         "version": version,
         "download_url": download_url,
-        **{k: v for k, v in module_info.items() if v},
+        **{k: v for k, v in module_info.items() if v != ""},
     }
 
 
