@@ -429,7 +429,7 @@ async def fill_colors(page, colors: list[str]):
         try:
             result = await page.evaluate(_shadow_js_with_arg(f"""
                 const inputs = shadowRoot.querySelectorAll(
-                    'input[placeholder*="颜色"], input[placeholder*="请输入颜色"]'
+                    '.goods-attr-item input[placeholder="请输入颜色"]'
                 );
                 if (inputs.length > {i}) {{
                     const input = inputs[{i}];
@@ -460,7 +460,7 @@ async def fill_sizes(page, sizes: list[str]):
         try:
             result = await page.evaluate(_shadow_js_with_arg(f"""
                 const inputs = shadowRoot.querySelectorAll(
-                    'input[placeholder*="尺码"], input[placeholder*="请输入尺码"]'
+                    '.goods-attr-item input[placeholder="请输入尺码"]'
                 );
                 if (inputs.length > {i}) {{
                     const input = inputs[{i}];
@@ -600,6 +600,10 @@ async def process_single_item(page, item: dict, index: int) -> bool:
         if material:
             await fill_input_field(page, "面料材质", str(material), "面料材质")
 
+        # 4b. 填写商品属性颜色（全部填在一起）
+        if color:
+            await fill_input_field(page, "颜色", str(color), "颜色")
+
         # 5. 选择风格
         if style:
             await select_style(page, str(style))
@@ -632,24 +636,57 @@ async def process_single_item(page, item: dict, index: int) -> bool:
         await page.locator("input[placeholder='输入天数']").fill("15")
         logger.info("已点击按商品预售，发货天数=15")
 
-        # 12. Ctrl+G 两次 → 创建尺码+颜色规格项
-        for i in range(2):
-            await page.wait_for_timeout(500)
-            await page.keyboard.press("Control+g")
-            logger.info(f"Ctrl+G 第{i+1}次")
-            await page.wait_for_timeout(1500)
+        # 12. Ctrl+G 一次 → 改第一个规格为颜色 → Ctrl+G 再一次
+        await page.wait_for_timeout(500)
+        await page.keyboard.press("Control+g")
+        logger.info("Ctrl+G 第1次 → 创建默认规格")
+        await page.wait_for_timeout(1500)
 
-        # 13. 填写尺码
-        if sizes:
-            size_list = [s.strip() for s in str(sizes).split() if s.strip()]
-            await fill_sizes(page, size_list)
+        # 点击 dt 下拉触发器打开菜单
+        await page.evaluate("""() => {
+            const sr = document.querySelector('micro-app[name="goods"]').shadowRoot;
+            const dt = sr.querySelector('dt.weui-desktop-form__dropdown__dt');
+            if (dt) dt.click();
+        }""")
+        await page.wait_for_timeout(800)
 
-        # 14. 填写颜色
+        # 在下拉里选"颜色"
+        await page.evaluate("""() => {
+            const sr = document.querySelector('micro-app[name="goods"]').shadowRoot;
+            const items = sr.querySelectorAll('.weui-desktop-dropdown__list-ele__text');
+            for (const el of items) {
+                if (el.textContent.trim() === '颜色') { el.click(); return; }
+            }
+        }""")
+        logger.info("已选择颜色规格")
+        await page.wait_for_timeout(1000)
+
+        # Ctrl+G 第二次
+        await page.keyboard.press("Control+g")
+        logger.info("Ctrl+G 第2次")
+        await page.wait_for_timeout(1500)
+
+        # 13. 填写颜色
         if color:
             colors = [c.strip() for c in str(color).split() if c.strip()]
             await fill_colors(page, colors)
 
-        # 15. 填写售价和库存
+        # 14. 填写尺码
+        if sizes:
+            size_list = [s.strip() for s in str(sizes).split() if s.strip()]
+            await fill_sizes(page, size_list)
+
+        # 15. 删除尺码规格项（保留颜色）
+        try:
+            delete_btn = page.locator(".goods-attr-item .delete, .goods-attr-item a.delete").first
+            if await delete_btn.is_visible(timeout=3000):
+                await delete_btn.click()
+                logger.info("已点击删除尺码规格")
+                await page.wait_for_timeout(800)
+        except Exception as e:
+            logger.warning(f"删除尺码异常: {e}")
+
+        # 16. 填写售价和库存
         if price:
             await fill_price(page, float(price))
         stock = item.get("stock") or 10
