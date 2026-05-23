@@ -25,6 +25,19 @@ import time
 import traceback
 from pathlib import Path
 
+# ── Hot-reload modules ──
+from hot_reload import (
+    HotReloadFinder,
+    ensure_modules_loaded,
+    read_manifest,
+    record_startup,
+    confirm_alive,
+    check_crash_loop,
+    get_fallback_version,
+    cleanup_old_versions,
+)
+UPDATE_CHANNEL = os.getenv("JVLANG_UPDATE_CHANNEL", "stable")
+
 # ---------- Windows 事件循环策略 ----------
 if sys.platform.startswith("win"):
     asyncio.set_event_loop_policy(asyncio.WindowsProactorEventLoopPolicy())
@@ -57,6 +70,8 @@ def _read_version_at_startup() -> str:
 
 VERSION = _read_version_at_startup()
 BUILD_TIME = "dev"
+_version_to_confirm: str = ""
+_manifest_path: str = ""
 
 # ---------- 加载 .env 文件 ----------
 def _load_dotenv():
@@ -213,7 +228,6 @@ async def device_pair() -> tuple[str, str]:
 
 # ---------- RPC 方法实现 ----------
 # 所有 handler 已拆分到 agent_rpc/ 目录
-from agent_rpc import RPC_METHODS  # noqa: E402
 
 
 
@@ -256,6 +270,16 @@ async def ws_loop(agent_token: str):
                 close_timeout=5,
             ) as ws:
                 logger.info("WebSocket 已连接！等待任务指令...")
+                # 模块存活确认（30 秒后）
+                if _version_to_confirm:
+                    async def _confirm_alive_delayed():
+                        await asyncio.sleep(30)
+                        try:
+                            confirm_alive(_manifest_path, _version_to_confirm)
+                            logger.info(f"[main] 模块存活确认: {_version_to_confirm}")
+                        except Exception:
+                            pass
+                    asyncio.create_task(_confirm_alive_delayed())
                 reconnect_delay = 1  # 重置重连间隔
                 token_reject_count = 0  # 连接成功，重置计数
 
@@ -429,7 +453,8 @@ async def check_for_update(force: bool = False):
         return
 
     try:
-        resp = await http_request("GET", "/agent/version")
+        channel_param = f"?channel={UPDATE_CHANNEL}" if UPDATE_CHANNEL != "stable" else ""
+        resp = await http_request("GET", f"/agent/version{channel_param}")
         server_version = str(resp.get("version", "0.0.0"))
         download_url = resp.get("download_url", "")
 
@@ -545,7 +570,60 @@ async def main():
         logger.info(f"Agent ID: {agent_id}")
 
         try:
-            # 第二步：WebSocket 长连接
+            global _version_to_confirm, _manifest_path
+
+            # 第二步：加载热更新模块
+            module_dir = None
+            try:
+                module_dir = await ensure_modules_loaded(UPDATE_CHANNEL)
+            except Exception as e:
+                logger.warning(f"[main] 模块加载失败，使用 EXE 内置版本: {e}")
+
+            # 检查崩溃循环
+            _manifest_path = os.path.join(
+                os.environ.get("LOCALAPPDATA", os.path.expanduser("~\\AppData\\Local")),
+                "Jvlang", "modules", "manifest.json"
+            )
+            active_version = read_manifest(_manifest_path).get("active_version", "")
+            fallback_version = None
+
+            if active_version and check_crash_loop(_manifest_path, active_version):
+                logger.error(f"[main] 检测到崩溃循环! version={active_version}")
+                fallback_version = get_fallback_version(_manifest_path, active_version)
+                if fallback_version:
+                    logger.warning(f"[main] 自动回退到 {fallback_version}")
+                    mod_base = Path(
+                        os.environ.get("LOCALAPPDATA", os.path.expanduser("~\\AppData\\Local"))
+                    ) / "Jvlang" / "modules" / fallback_version
+                    if mod_base.is_dir():
+                        module_dir = str(mod_base)
+                    else:
+                        module_dir = None
+                else:
+                    logger.warning("[main] 无可用旧版本，使用 EXE 内置模块")
+                    module_dir = None
+
+            # 注册 HotReloadFinder
+            if module_dir:
+                sys.meta_path.insert(0, HotReloadFinder(module_dir))
+                logger.info(f"[main] HotReloadFinder 已注册: {module_dir}")
+            else:
+                logger.info("[main] 使用 EXE 内置模块（无热加载）")
+
+            _version_to_confirm = active_version
+
+            # 第三步：加载业务模块（HotReloadFinder 已就位）
+            try:
+                from agent_rpc import RPC_METHODS  # noqa: E402
+            except Exception as e:
+                logger.error(f"[main] 业务模块 import 失败: {e}，回退 EXE 内置版本")
+                for i, finder in enumerate(sys.meta_path):
+                    if isinstance(finder, HotReloadFinder):
+                        sys.meta_path.pop(i)
+                        break
+                from agent_rpc import RPC_METHODS  # noqa: E402
+
+            # 第四步：WebSocket 长连接
             await ws_loop(agent_token)
         except TokenInvalidError:
             # Token 失效，清除本地缓存并重新配对
