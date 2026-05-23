@@ -9,7 +9,6 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import importlib.abc
-import importlib.machinery
 import json
 import logging
 import os
@@ -59,20 +58,19 @@ class HotReloadFinder(importlib.abc.MetaPathFinder):
         if fullname in sys.modules:
             return None
 
+        import importlib.util as _util
         parts = fullname.split(".")
         py_path = os.path.join(self._dir, *parts) + ".py"
         pkg_init = os.path.join(self._dir, *parts, "__init__.py")
 
         if os.path.isfile(py_path):
-            loader = importlib.machinery.SourceFileLoader(fullname, py_path)
-            return importlib.machinery.ModuleSpec(fullname, loader, origin=py_path)
+            return _util.spec_from_file_location(fullname, py_path)
         elif os.path.isfile(pkg_init):
-            loader = importlib.machinery.SourceFileLoader(fullname, pkg_init)
-            pkg_dir = os.path.dirname(pkg_init)
-            return importlib.machinery.ModuleSpec(
-                fullname, loader, origin=pkg_init, is_package=True,
-                submodule_search_locations=[pkg_dir]
+            spec = _util.spec_from_file_location(
+                fullname, pkg_init,
+                submodule_search_locations=[os.path.dirname(pkg_init)]
             )
+            return spec
         return None
 
 
