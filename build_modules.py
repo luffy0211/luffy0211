@@ -240,7 +240,7 @@ def update_ecs_release(channel, version, url, sha256, min_exe=""):
     print(f"  Local: {local_path}")
 
     ssh_alias = os.getenv("ECS_SSH_ALIAS", "jvlangai-ecs")
-    remote_path = f"/root/ecom-image-optimizer/{filename}"
+    remote_path = f"/opt/ecom-image-optimizer/{filename}"
     result = subprocess.run(
         ["scp", local_path, f"{ssh_alias}:{remote_path}"],
         capture_output=True, text=True,
