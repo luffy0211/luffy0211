@@ -72,6 +72,8 @@ VERSION = _read_version_at_startup()
 BUILD_TIME = "dev"
 _version_to_confirm: str = ""
 _manifest_path: str = ""
+_module_health_status: str = "fallback_builtin"
+_module_health_errors: list = []
 
 # ---------- 加载 .env 文件 ----------
 def _load_dotenv():
@@ -280,6 +282,16 @@ async def ws_loop(agent_token: str):
                         except Exception:
                             pass
                     asyncio.create_task(_confirm_alive_delayed())
+
+                # 存储 WS 引用供健康上报
+                _ws_for_health.clear()
+                _ws_for_health.append(ws)
+
+                async def _send_health_delayed():
+                    await asyncio.sleep(5)
+                    await send_health_event(_module_health_status, _version_to_confirm or "builtin", _module_health_errors)
+                asyncio.create_task(_send_health_delayed())
+
                 reconnect_delay = 1  # 重置重连间隔
                 token_reject_count = 0  # 连接成功，重置计数
 
@@ -335,6 +347,29 @@ async def ws_loop(agent_token: str):
         logger.info(f"{reconnect_delay} 秒后重连...")
         await asyncio.sleep(reconnect_delay)
         reconnect_delay = min(reconnect_delay * 2, MAX_RECONNECT_DELAY)
+
+
+_ws_for_health: list = []  # stores current WS connection reference for health reporting
+
+
+async def send_health_event(status: str, module_version: str, errors: list = None):
+    """Send module health status to ECS via WebSocket."""
+    if not _ws_for_health:
+        return
+    ws = _ws_for_health[0]
+    try:
+        await ws.send(json.dumps({
+            "kind": "event",
+            "event": "module_health",
+            "data": {
+                "exe_version": VERSION,
+                "module_version": module_version,
+                "status": status,
+                "errors": errors or [],
+            }
+        }, ensure_ascii=False))
+    except Exception:
+        pass
 
 
 _BROWSER_DEAD_MARKERS = (
@@ -613,6 +648,15 @@ async def main():
                 logger.info(f"[main] HotReloadFinder 已注册: {module_dir}")
             else:
                 logger.info("[main] 使用 EXE 内置模块（无热加载）")
+
+            # Set health status for reporting
+            global _module_health_status, _module_health_errors
+            if module_dir:
+                _module_health_status = "auto_rollback" if fallback_version else "ok"
+                _module_health_errors = [f"rolled back from {active_version}"] if fallback_version else []
+            else:
+                _module_health_status = "fallback_builtin"
+                _module_health_errors = []
 
             # 确认存活的版本：如果用回退版本则确认回退版本，否则确认原始版本
             _version_to_confirm = fallback_version if fallback_version else active_version
