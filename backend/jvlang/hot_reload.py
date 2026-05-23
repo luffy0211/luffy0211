@@ -99,13 +99,15 @@ def write_manifest(path: str, data: dict) -> None:
         json.dump(data, f, ensure_ascii=False, indent=2)
 
 
-def record_startup(manifest_path: str, version: str) -> None:
+def record_startup(manifest_path: str, version: str, sha256: str = "") -> None:
     m = read_manifest(manifest_path)
     history = m.setdefault("version_history", {})
     entry = history.setdefault(version, {"crash_count": 0})
     entry["crash_count"] += 1
     entry["last_start_attempt"] = datetime.now().isoformat()
     m["active_version"] = version
+    if sha256:
+        m["module_sha256"] = sha256
     write_manifest(manifest_path, m)
 
 
@@ -267,17 +269,22 @@ async def ensure_modules_loaded(update_channel: str = "stable") -> Optional[str]
                 return str(cached_dir)
         return None
 
-    # 3. Check local cache
+    # 3. Check local cache (version + SHA256)
     base_dir = _modules_dir()
     manifest_path = _manifest_path()
     manifest = read_manifest(manifest_path)
     active_version = manifest.get("active_version")
+    cached_sha256 = manifest.get("module_sha256", "")
 
-    if active_version == module_version:
+    if active_version == module_version and cached_sha256 == module_sha256:
         active_dir = base_dir / module_version
         if active_dir.is_dir():
             logger.info("[hot-reload] modules up to date: %s", module_version)
             return str(active_dir)
+    elif active_version == module_version and cached_sha256 != module_sha256:
+        logger.info("[hot-reload] SHA256 changed (%s... → %s...), re-downloading",
+                    cached_sha256[:16] if cached_sha256 else "none",
+                    module_sha256[:16])
 
     # 4. Check disk space
     if not check_disk_space():
@@ -325,7 +332,7 @@ async def ensure_modules_loaded(update_channel: str = "stable") -> Optional[str]
             pass
 
     # 7. Update manifest and clean old versions
-    record_startup(manifest_path, module_version)
+    record_startup(manifest_path, module_version, module_sha256)
     cleanup_old_versions(keep=2)
 
     return str(extract_dir)
