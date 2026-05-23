@@ -4,6 +4,341 @@
 > 最新在顶部。用于下次启动时快速知道"上次做到哪"。
 
 
+## 2026-05-23 15:12
+
+**最后一条 commit**: 3de609c feat(3e3e): 预筛选先过滤再下载图片，省磁盘70% Co-Authored-By: Claude Opus 4.7 <noreply@anthropic.com> (2 days ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M VERSION
+   M backend/jvlang/VERSION
+   M backend/jvlang/agent_rpc/rpc_3e3e_selection.py
+   M backend/jvlang/agent_rpc/rpc_upload_batch.py
+   M backend/jvlang/agent_scripts/txt33.py
+   M backend/jvlang/config.py
+   M backend/jvlang/login/qianniu_login.py
+```
+
+---
+
+## 2026-05-23 15:09
+
+**最后一条 commit**: 3de609c feat(3e3e): 预筛选先过滤再下载图片，省磁盘70% Co-Authored-By: Claude Opus 4.7 <noreply@anthropic.com> (2 days ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M VERSION
+   M backend/jvlang/VERSION
+   M backend/jvlang/agent_rpc/rpc_3e3e_selection.py
+   M backend/jvlang/agent_rpc/rpc_upload_batch.py
+   M backend/jvlang/agent_scripts/txt33.py
+   M backend/jvlang/config.py
+   M backend/jvlang/login/qianniu_login.py
+```
+
+---
+
+## 2026-05-23 15:04
+
+**最后一条 commit**: 3de609c feat(3e3e): 预筛选先过滤再下载图片，省磁盘70% Co-Authored-By: Claude Opus 4.7 <noreply@anthropic.com> (2 days ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M VERSION
+   M backend/jvlang/VERSION
+   M backend/jvlang/agent_rpc/rpc_3e3e_selection.py
+   M backend/jvlang/agent_rpc/rpc_upload_batch.py
+   M backend/jvlang/agent_scripts/txt33.py
+   M backend/jvlang/config.py
+   M backend/jvlang/login/qianniu_login.py
+```
+
+---
+
+## 2026-05-23 15:03
+
+**最后一条 commit**: 3de609c feat(3e3e): 预筛选先过滤再下载图片，省磁盘70% Co-Authored-By: Claude Opus 4.7 <noreply@anthropic.com> (2 days ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M VERSION
+   M backend/jvlang/VERSION
+   M backend/jvlang/agent_rpc/rpc_3e3e_selection.py
+   M backend/jvlang/agent_rpc/rpc_upload_batch.py
+   M backend/jvlang/agent_scripts/txt33.py
+   M backend/jvlang/config.py
+   M backend/jvlang/login/qianniu_login.py
+```
+
+---
+
+## 2026-05-23 15:02
+
+**最后一条 commit**: 3de609c feat(3e3e): 预筛选先过滤再下载图片，省磁盘70% Co-Authored-By: Claude Opus 4.7 <noreply@anthropic.com> (2 days ago)
+
+**本次会话改动的文件**:
+  - .claude/settings.local.json
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M VERSION
+   M backend/jvlang/VERSION
+   M backend/jvlang/agent_rpc/rpc_3e3e_selection.py
+   M backend/jvlang/agent_rpc/rpc_upload_batch.py
+   M backend/jvlang/agent_scripts/txt33.py
+   M backend/jvlang/config.py
+   M backend/jvlang/login/qianniu_login.py
+```
+
+---
+
+## 2026-05-23 14:53
+
+**最后一条 commit**: 3de609c feat(3e3e): 预筛选先过滤再下载图片，省磁盘70% Co-Authored-By: Claude Opus 4.7 <noreply@anthropic.com> (2 days ago)
+
+**本次会话改动的文件**:
+  - .claude/settings.local.json
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M VERSION
+   M backend/jvlang/VERSION
+   M backend/jvlang/agent_rpc/rpc_3e3e_selection.py
+   M backend/jvlang/agent_rpc/rpc_upload_batch.py
+   M backend/jvlang/agent_scripts/txt33.py
+   M backend/jvlang/config.py
+   M backend/jvlang/login/qianniu_login.py
+```
+
+---
+
+## 2026-05-23 14:51
+
+**最后一条 commit**: 3de609c feat(3e3e): 预筛选先过滤再下载图片，省磁盘70% Co-Authored-By: Claude Opus 4.7 <noreply@anthropic.com> (2 days ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M VERSION
+   M backend/jvlang/VERSION
+   M backend/jvlang/agent_rpc/rpc_3e3e_selection.py
+   M backend/jvlang/agent_rpc/rpc_upload_batch.py
+   M backend/jvlang/agent_scripts/txt33.py
+   M backend/jvlang/config.py
+   M backend/jvlang/login/qianniu_login.py
+```
+
+---
+
+## 2026-05-23 14:48
+
+**最后一条 commit**: 3de609c feat(3e3e): 预筛选先过滤再下载图片，省磁盘70% Co-Authored-By: Claude Opus 4.7 <noreply@anthropic.com> (2 days ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M VERSION
+   M backend/jvlang/VERSION
+   M backend/jvlang/agent_rpc/rpc_3e3e_selection.py
+   M backend/jvlang/agent_rpc/rpc_upload_batch.py
+   M backend/jvlang/agent_scripts/txt33.py
+   M backend/jvlang/config.py
+   M backend/jvlang/login/qianniu_login.py
+```
+
+---
+
+## 2026-05-23 14:44
+
+**最后一条 commit**: 3de609c feat(3e3e): 预筛选先过滤再下载图片，省磁盘70% Co-Authored-By: Claude Opus 4.7 <noreply@anthropic.com> (2 days ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M VERSION
+   M backend/jvlang/VERSION
+   M backend/jvlang/agent_rpc/rpc_3e3e_selection.py
+   M backend/jvlang/agent_rpc/rpc_upload_batch.py
+   M backend/jvlang/agent_scripts/txt33.py
+   M backend/jvlang/config.py
+   M backend/jvlang/login/qianniu_login.py
+```
+
+---
+
+## 2026-05-23 14:41
+
+**最后一条 commit**: 3de609c feat(3e3e): 预筛选先过滤再下载图片，省磁盘70% Co-Authored-By: Claude Opus 4.7 <noreply@anthropic.com> (2 days ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M VERSION
+   M backend/jvlang/VERSION
+   M backend/jvlang/agent_rpc/rpc_3e3e_selection.py
+   M backend/jvlang/agent_rpc/rpc_upload_batch.py
+   M backend/jvlang/agent_scripts/txt33.py
+   M backend/jvlang/config.py
+   M backend/jvlang/login/qianniu_login.py
+```
+
+---
+
+## 2026-05-23 14:34
+
+**最后一条 commit**: 3de609c feat(3e3e): 预筛选先过滤再下载图片，省磁盘70% Co-Authored-By: Claude Opus 4.7 <noreply@anthropic.com> (2 days ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M VERSION
+   M backend/jvlang/VERSION
+   M backend/jvlang/agent_rpc/rpc_3e3e_selection.py
+   M backend/jvlang/agent_rpc/rpc_upload_batch.py
+   M backend/jvlang/agent_scripts/txt33.py
+   M backend/jvlang/config.py
+   M backend/jvlang/login/qianniu_login.py
+```
+
+---
+
+## 2026-05-23 14:32
+
+**最后一条 commit**: 3de609c feat(3e3e): 预筛选先过滤再下载图片，省磁盘70% Co-Authored-By: Claude Opus 4.7 <noreply@anthropic.com> (2 days ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M VERSION
+   M backend/jvlang/VERSION
+   M backend/jvlang/agent_rpc/rpc_3e3e_selection.py
+   M backend/jvlang/agent_rpc/rpc_upload_batch.py
+   M backend/jvlang/agent_scripts/txt33.py
+   M backend/jvlang/config.py
+   M backend/jvlang/login/qianniu_login.py
+```
+
+---
+
+## 2026-05-23 14:30
+
+**最后一条 commit**: 3de609c feat(3e3e): 预筛选先过滤再下载图片，省磁盘70% Co-Authored-By: Claude Opus 4.7 <noreply@anthropic.com> (2 days ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M VERSION
+   M backend/jvlang/VERSION
+   M backend/jvlang/agent_rpc/rpc_3e3e_selection.py
+   M backend/jvlang/agent_rpc/rpc_upload_batch.py
+   M backend/jvlang/agent_scripts/txt33.py
+   M backend/jvlang/config.py
+   M backend/jvlang/login/qianniu_login.py
+```
+
+---
+
+## 2026-05-23 14:24
+
+**最后一条 commit**: 3de609c feat(3e3e): 预筛选先过滤再下载图片，省磁盘70% Co-Authored-By: Claude Opus 4.7 <noreply@anthropic.com> (2 days ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M VERSION
+   M backend/jvlang/VERSION
+   M backend/jvlang/agent_rpc/rpc_3e3e_selection.py
+   M backend/jvlang/agent_rpc/rpc_upload_batch.py
+   M backend/jvlang/agent_scripts/txt33.py
+   M backend/jvlang/config.py
+   M backend/jvlang/login/qianniu_login.py
+```
+
+---
+
+## 2026-05-23 14:19
+
+**最后一条 commit**: 3de609c feat(3e3e): 预筛选先过滤再下载图片，省磁盘70% Co-Authored-By: Claude Opus 4.7 <noreply@anthropic.com> (2 days ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M VERSION
+   M backend/jvlang/VERSION
+   M backend/jvlang/agent_rpc/rpc_3e3e_selection.py
+   M backend/jvlang/agent_rpc/rpc_upload_batch.py
+   M backend/jvlang/agent_scripts/txt33.py
+   M backend/jvlang/config.py
+   M backend/jvlang/login/qianniu_login.py
+```
+
+---
+
+## 2026-05-23 14:16
+
+**最后一条 commit**: 3de609c feat(3e3e): 预筛选先过滤再下载图片，省磁盘70% Co-Authored-By: Claude Opus 4.7 <noreply@anthropic.com> (2 days ago)
+
+**未提交改动**:
+```
+   M VERSION
+   M backend/jvlang/VERSION
+   M backend/jvlang/agent_rpc/rpc_3e3e_selection.py
+   M backend/jvlang/agent_rpc/rpc_upload_batch.py
+   M backend/jvlang/agent_scripts/txt33.py
+   M backend/jvlang/config.py
+   M backend/jvlang/login/qianniu_login.py
+   M backend/jvlang/login/shipinhao_login.py
+```
+
+---
+
 ## 2026-05-14 17:12
 
 **最后一条 commit**: ad75e92 fix(upload): 尺码80-150 + 佣金15% + 限购10 + 48小时 + 现货预售双填 (26 minutes ago)
@@ -2663,338 +2998,3 @@
 **本次会话改动的文件**:
   - backend/jvlang/services/task_executor.py
   - backend/jvlang/services/uploader_service.py
-  - frontend/src/app/jvlang/workflow/page.tsx
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M backend/jvlang/services/task_executor.py
-   M backend/jvlang/services/uploader_service.py
-   M frontend/src/app/jvlang/workflow/page.tsx
-```
-
----
-
-## 2026-05-12 22:37
-
-**最后一条 commit**: a3e5fec test(oss_upload): patch _get_credentials instead of 已删除的 OSS_KEY 常量 (5 minutes ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/tests/test_oss_upload.py
-  - frontend/src/app/jvlang/workflow/page.tsx
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M frontend/src/app/jvlang/workflow/page.tsx
-```
-
----
-
-## 2026-05-12 22:23
-
-**最后一条 commit**: bc7a647 docs(skill): ecom-deploy 3b/3c 对齐 v1.1.0 打包流程 (45 minutes ago)
-
-**未提交改动**:
-```
-   M JOURNAL.md
-```
-
----
-
-## 2026-05-12 21:49
-
-**最后一条 commit**: bc7a647 docs(skill): ecom-deploy 3b/3c 对齐 v1.1.0 打包流程 (11 minutes ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-```
-
----
-
-## 2026-05-12 21:39
-
-**最后一条 commit**: bc7a647 docs(skill): ecom-deploy 3b/3c 对齐 v1.1.0 打包流程 (61 seconds ago)
-
-**本次会话改动的文件**:
-  - skills/ecom-deploy/SKILL.md
-
----
-
-## 2026-05-12 21:24
-
-**最后一条 commit**: bb74e73 test: 业务服务测试覆盖 + JOURNAL 会话快照 (13 minutes ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-```
-
----
-
-## 2026-05-12 21:21
-
-**最后一条 commit**: bb74e73 test: 业务服务测试覆盖 + JOURNAL 会话快照 (10 minutes ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-```
-
----
-
-## 2026-05-12 21:12
-
-**最后一条 commit**: bb74e73 test: 业务服务测试覆盖 + JOURNAL 会话快照 (73 seconds ago)
-
----
-
-## 2026-05-12 21:02
-
-**最后一条 commit**: 2d39be2 v1.1.0: 重写 Edge 启动 + 独立 profile + 预热 + 自愈 (2 minutes ago)
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M backend/jvlang/services/selection/runner.py
-   M backend/jvlang/utils/oss_upload.py
-  ?? backend/jvlang/services/_write_sales_monitor.py
-  ?? backend/jvlang/tests/test_content_scheduler.py
-  ?? backend/jvlang/tests/test_kpi_api.py
-  ?? backend/jvlang/tests/test_monitor_api.py
-  ?? backend/jvlang/tests/test_notify_service.py
-```
-
----
-
-## 2026-05-12 18:05
-
-**最后一条 commit**: e173016 fix: 采集URL改为shelvesTime排序 + 视频归入产品目录 + 移除CDP默认页关闭 (2 hours ago)
-
-**本次会话改动的文件**:
-  - .claude/settings.local.json
-  - backend/jvlang/utils/browser.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/jvlang-agent.spec
-   M backend/jvlang/services/selection/runner.py
-   M backend/jvlang/utils/browser.py
-   M backend/jvlang/utils/oss_upload.py
-  ?? backend/jvlang/VERSION
-```
-
----
-
-## 2026-05-12 17:59
-
-**最后一条 commit**: e173016 fix: 采集URL改为shelvesTime排序 + 视频归入产品目录 + 移除CDP默认页关闭 (85 minutes ago)
-
-**本次会话改动的文件**:
-  - .claude/settings.local.json
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/jvlang-agent.spec
-   M backend/jvlang/services/selection/runner.py
-   M backend/jvlang/utils/oss_upload.py
-  ?? backend/jvlang/VERSION
-  ?? backend/jvlang/services/_write_sales_monitor.py
-```
-
----
-
-## 2026-05-12 17:47
-
-**最后一条 commit**: e173016 fix: 采集URL改为shelvesTime排序 + 视频归入产品目录 + 移除CDP默认页关闭 (73 minutes ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/agent_main.py
-  - backend/jvlang/version.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/jvlang-agent.spec
-   M backend/jvlang/services/selection/runner.py
-   M backend/jvlang/utils/oss_upload.py
-  ?? backend/jvlang/VERSION
-  ?? backend/jvlang/services/_write_sales_monitor.py
-```
-
----
-
-## 2026-05-12 17:38
-
-**最后一条 commit**: e173016 fix: 采集URL改为shelvesTime排序 + 视频归入产品目录 + 移除CDP默认页关闭 (64 minutes ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/services/selection/runner.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/jvlang-agent.spec
-   M backend/jvlang/services/selection/runner.py
-   M backend/jvlang/utils/oss_upload.py
-  ?? backend/jvlang/VERSION
-  ?? backend/jvlang/services/_write_sales_monitor.py
-```
-
----
-
-## 2026-05-12 17:35
-
-**最后一条 commit**: e173016 fix: 采集URL改为shelvesTime排序 + 视频归入产品目录 + 移除CDP默认页关闭 (61 minutes ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/jvlang-agent.spec
-   M backend/jvlang/services/selection/runner.py
-   M backend/jvlang/utils/oss_upload.py
-  ?? backend/jvlang/VERSION
-  ?? backend/jvlang/services/_write_sales_monitor.py
-```
-
----
-
-## 2026-05-12 17:33
-
-**最后一条 commit**: e173016 fix: 采集URL改为shelvesTime排序 + 视频归入产品目录 + 移除CDP默认页关闭 (60 minutes ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/jvlang-agent.spec
-   M backend/jvlang/services/selection/runner.py
-   M backend/jvlang/utils/oss_upload.py
-  ?? backend/jvlang/VERSION
-  ?? backend/jvlang/services/_write_sales_monitor.py
-```
-
----
-
-## 2026-05-12 17:29
-
-**最后一条 commit**: e173016 fix: 采集URL改为shelvesTime排序 + 视频归入产品目录 + 移除CDP默认页关闭 (56 minutes ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/agent_main.py
-  - backend/jvlang/version.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/jvlang-agent.spec
-   M backend/jvlang/services/selection/runner.py
-   M backend/jvlang/utils/oss_upload.py
-  ?? backend/jvlang/VERSION
-  ?? backend/jvlang/services/_write_sales_monitor.py
-```
-
----
-
-## 2026-05-12 17:22
-
-**最后一条 commit**: e173016 fix: 采集URL改为shelvesTime排序 + 视频归入产品目录 + 移除CDP默认页关闭 (48 minutes ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/agent_main.py
-  - backend/jvlang/version.py
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/jvlang-agent.spec
-   M backend/jvlang/services/selection/runner.py
-   M backend/jvlang/utils/oss_upload.py
-  ?? backend/jvlang/VERSION
-  ?? backend/jvlang/services/_write_sales_monitor.py
-```
-
----
-
-## 2026-05-12 17:08
-
-**最后一条 commit**: e173016 fix: 采集URL改为shelvesTime排序 + 视频归入产品目录 + 移除CDP默认页关闭 (34 minutes ago)
-
-**本次会话改动的文件**:
-  - .claude/settings.local.json
-  - backend/jvlang/agent_main.py
-  - backend/jvlang/version.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/jvlang-agent.spec
-   M backend/jvlang/services/selection/runner.py
-   M backend/jvlang/utils/oss_upload.py
-  ?? backend/jvlang/VERSION
-  ?? backend/jvlang/services/_write_sales_monitor.py
-```
-
----
-
-## 2026-05-12 17:02
-
-**最后一条 commit**: e173016 fix: 采集URL改为shelvesTime排序 + 视频归入产品目录 + 移除CDP默认页关闭 (29 minutes ago)
-
-**本次会话改动的文件**:
-  - .claude/settings.local.json
-  - backend/jvlang/agent_main.py
-  - backend/jvlang/services/selection/runner.py
-  - backend/jvlang/version.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/jvlang-agent.spec
-   M backend/jvlang/services/selection/runner.py
-   M backend/jvlang/utils/oss_upload.py
-  ?? backend/jvlang/VERSION

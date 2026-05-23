@@ -5,66 +5,77 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from playwright.async_api import async_playwright
+from jvlang.utils.browser import launch_browser, create_context
+from jvlang.utils.logger import setup_logger
 
-import logging
-logging.basicConfig(
-    level=logging.INFO,
-    format='[%(asctime)s] %(levelname)s - %(message)s',
-    datefmt='%Y-%m-%d %H:%M:%S'
-)
-logger = logging.getLogger("qianniu_login")
+logger = setup_logger("qianniu_login")
+
+
+async def _detect_login(page) -> bool:
+    """轮询检测登录成功"""
+    indicators = [
+        ".sidebar", ".menu", "[class*='avatar']", "[class*='user']",
+        ".tbh5-header", ".seller-header", "[class*='header']",
+    ]
+    for i in range(600):
+        await asyncio.sleep(1)
+        try:
+            url = page.url
+            if "login" not in url.lower() and "passport" not in url.lower():
+                for sel in indicators:
+                    if await page.query_selector(sel):
+                        logger.info(f"[{i}s] 检测到登录成功")
+                        return True
+                if "myseller.taobao.com" in url or "item.upload.taobao.com" in url:
+                    logger.info(f"[{i}s] URL已进入后台: {url[:80]}")
+                    return True
+        except Exception:
+            pass
+    return False
 
 
 async def login_and_save_state(account_name=None):
-    import config
-    state_file = config.get_state_file("qianniu", account_name)
+    """千牛扫码登录并保存状态"""
+    from config import get_state_file, BROWSER_CHANNEL
+    state_file = get_state_file("qianniu", account_name)
     os.makedirs(os.path.dirname(state_file), exist_ok=True)
-    
+
     async with async_playwright() as p:
-        browser = await p.chromium.launch(
-            headless=False,
-            channel="msedge",
-            args=["--start-maximized"]
-        )
-        
-        context = await browser.new_context(
-            no_viewport=True,
-            user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-        )
-        
+        browser = await launch_browser(p, channel=BROWSER_CHANNEL)
+        context = await create_context(browser, no_viewport=True)
         page = await context.new_page()
-        
+
         logger.info("打开千牛工作台登录页...")
         await page.goto("https://loginmyseller.taobao.com/")
-        
+
+        logger.info("=" * 60)
         logger.info("请在浏览器中使用淘宝APP扫码登录")
-        logger.info("登录成功后，脚本会自动保存登录状态")
-        logger.info("最长等待 10 分钟...")
+        logger.info("=" * 60)
 
-        login_ok = False
-        try:
-            await page.wait_for_selector(
-                ".sidebar, .menu, [class*='avatar'], [class*='user'], .tbh5-header, .seller-header",
-                timeout=600000,
-                state="attached"
-            )
-            logger.info("检测到登录成功！")
-            login_ok = True
-        except Exception as e:
-            logger.warning(f"自动检测超时: {e}")
+        auto_task = asyncio.create_task(_detect_login(page))
+        close_task = asyncio.create_task(context.wait_for_event("close"))
 
-        await asyncio.sleep(3)
+        done, pending = await asyncio.wait(
+            [auto_task, close_task],
+            timeout=600,
+            return_when=asyncio.FIRST_COMPLETED,
+        )
+        for t in pending:
+            t.cancel()
 
-        if login_ok:
-            try:
-                await context.storage_state(path=state_file)
-                logger.info(f"登录状态已保存到: {state_file}")
-            except Exception as e:
-                logger.error(f"保存状态失败: {e}")
+        if auto_task in done and auto_task.result():
+            logger.info("自动检测到登录成功，正在保存...")
+        elif close_task in done:
+            logger.info("浏览器已关闭，正在保存...")
         else:
-            logger.warning("登录未完成，不保存状态文件")
-        
-        await asyncio.sleep(3)
+            logger.info("超时，强制保存当前状态...")
+
+        try:
+            await context.storage_state(path=state_file)
+            logger.info(f"✓ 登录状态已保存到: {state_file}")
+        except Exception as e:
+            logger.error(f"保存状态失败: {e}")
+
         await browser.close()
 
 

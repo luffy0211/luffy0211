@@ -139,7 +139,7 @@ async def _run_crawl(db, task):
 
 async def _run_upload(db, task):
     from jvlang.agent_registry import agent_registry, AgentNotConnected, AgentCallError
-    from jvlang.models import Product, TaskItem
+    from jvlang.models import Product, TaskItem, ShopAccount
     from jvlang.services.uploader_service import _build_item_dict
 
     await db.refresh(task)
@@ -147,6 +147,12 @@ async def _run_upload(db, task):
         return
 
     config = json.loads(task.config_json) if task.config_json else {}
+    account_id = config.get("account_id")
+    account_name = None
+    if account_id:
+        acct = await db.get(ShopAccount, account_id)
+        if acct and acct.user_id == task.user_id:
+            account_name = acct.account_name
     conn = agent_registry.get_any_for_user(task.user_id) if task.user_id else agent_registry.get_any()
     groups: dict[str, list] = defaultdict(list)
     for item in task.items:
@@ -173,9 +179,11 @@ async def _run_upload(db, task):
             continue
 
         try:
+            rpc_params = {"platform": platform, "items": item_dicts}
+            if account_name:
+                rpc_params["account_name"] = account_name
             result = await agent_registry.call(
-                conn.agent_id, "upload_batch",
-                {"platform": platform, "items": item_dicts},
+                conn.agent_id, "upload_batch", rpc_params,
                 timeout=600.0,
             )
             results = result.get("results", []) if result else []

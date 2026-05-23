@@ -217,6 +217,7 @@ export const createCrawlTask = (data: {
 export const createUploadTask = (data: {
   product_ids: number[];
   platforms: string[];
+  account_id?: number;
   schedule_type?: string;
   scheduled_at?: string;
   auto_pricing?: boolean;

@@ -742,7 +742,10 @@ async def create_context(
         sess = browser._session
         await sess.ensure_alive()
         if state_file:
-            await sess.migrate_legacy_state(state_file)
+            # 切换 state 文件时强制重新注入（否则 mtime 缓存导致旧 cookie 残留）
+            force = getattr(sess, '_last_state_file', None) != state_file
+            sess._last_state_file = state_file
+            await sess.migrate_legacy_state(state_file, force=force)
         logger.info("浏览器上下文已创建 (persistent, shared)")
         return _CompatContext(sess)  # type: ignore[return-value]
 

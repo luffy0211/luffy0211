@@ -653,7 +653,7 @@ async def process_single_item(page: Page, item: dict, index: int):
     color = item.get("color")
     sale_price = item.get("sale_price")
     color_image_paths = item.get("color_image_paths", "")
-    sizes = item.get("sizes", "")
+    sizes = "80 90 100 110 120 130 140 150"
     
     logger.info(f"标题: {title}")
     

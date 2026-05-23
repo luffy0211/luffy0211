@@ -34,7 +34,7 @@ export default function StepUpload({ onDone }: { onDone: () => void }) {
       .then(r => {
         const doudianShops = r.data || [];
         setShops(doudianShops);
-        if (doudianShops.length > 0) setSelectedShops(new Set(doudianShops.map(s => s.id)));
+        if (doudianShops.length > 0) setSelectedShops(new Set([doudianShops[0].id]));
       })
       .catch(() => {});
   }, []);
@@ -57,9 +57,11 @@ export default function StepUpload({ onDone }: { onDone: () => void }) {
     if (selectedShops.size === 0) { toast.error("请至少选择一个抖店账号"); return; }
     setUploading(true);
     try {
+      const shopId = selectedShops.size === 1 ? [...selectedShops][0] : undefined;
       const { data } = await createUploadTask({
         product_ids: selectedIds,
         platforms: ["doudian"],
+        account_id: shopId,
       });
       setUploadTask(data);
       toast.success(`上架任务已创建 #${data.id}`);

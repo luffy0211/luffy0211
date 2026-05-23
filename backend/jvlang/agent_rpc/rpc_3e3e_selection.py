@@ -329,7 +329,7 @@ async def rpc_3e3e_selection(params: dict) -> dict:
             "season": _attr_val(attrs_list, "季节"),
             "material": _attr_val(attrs_list, "材质"),
             "fabric": _attr_val(attrs_list, "面料"),
-            "safety_level": _attr_val(attrs_list, "安全类别"),
+            "safety_level": _attr_val(attrs_list, "安全等级"),
             "height": height,
             "gender": gender,
             "main_images": ";".join(r.get("main_image_paths", [])),

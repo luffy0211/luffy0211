@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { Search, Send, Trash2, Image, ChevronLeft, ChevronRight, ImageIcon, Tag, Ruler, Palette, ShieldCheck, Shirt, Sparkles, Sun, DollarSign } from 'lucide-react';
-import { apiUrl, API_BASE, getProducts, createUploadTask, getPlatforms, batchDeleteProducts, getPricingRules, applyPricing, savePricingRule, optimizeTitle, applyTitle, type Product, type Platform, type PricingRule } from '@/lib/jvlang-api';
+import { apiUrl, API_BASE, getProducts, createUploadTask, getPlatforms, getShopAccounts, batchDeleteProducts, getPricingRules, applyPricing, savePricingRule, optimizeTitle, applyTitle, type Product, type Platform, type PricingRule, type ShopAccount } from '@/lib/jvlang-api';
 import { toast } from '@/lib/toast';
 
 export default function Products({ onTaskCreated }: { onTaskCreated?: () => void }) {
@@ -18,6 +18,8 @@ export default function Products({ onTaskCreated }: { onTaskCreated?: () => void
   const [scheduledAt, setScheduledAt] = useState('');
   const [autoPricing, setAutoPricing] = useState(false);
   const [autoTitle, setAutoTitle] = useState(false);
+  const [shopAccounts, setShopAccounts] = useState<ShopAccount[]>([]);
+  const [selectedAccountId, setSelectedAccountId] = useState<number | undefined>();
   const [loading, setLoading] = useState(true);
   const [allSources, setAllSources] = useState<string[]>([]);
   const mountedRef = useRef(true);
@@ -61,6 +63,11 @@ export default function Products({ onTaskCreated }: { onTaskCreated?: () => void
 
   useEffect(() => {
     getPlatforms().then((r) => setPlatforms(r.data)).catch(() => {});
+    getShopAccounts("doudian").then(r => {
+      const shops = r.data || [];
+      setShopAccounts(shops);
+      if (shops.length > 0) setSelectedAccountId(shops[0].id);
+    }).catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -210,6 +217,7 @@ export default function Products({ onTaskCreated }: { onTaskCreated?: () => void
     await createUploadTask({
       product_ids: Array.from(selected),
       platforms: Array.from(selectedPlatforms),
+      account_id: selectedAccountId,
       schedule_type: scheduleMode,
       ...(scheduleMode === 'once' ? { scheduled_at: scheduledAt } : {}),
       auto_pricing: autoPricing,
@@ -534,6 +542,20 @@ export default function Products({ onTaskCreated }: { onTaskCreated?: () => void
                   })}
                 </div>
               </div>
+              {selectedPlatforms.has("doudian") && shopAccounts.length > 0 && (
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">抖店账号</label>
+                  <select
+                    value={selectedAccountId ?? ""}
+                    onChange={e => setSelectedAccountId(e.target.value ? Number(e.target.value) : undefined)}
+                    className="dd-select w-full px-4 text-sm"
+                  >
+                    {shopAccounts.map(s => (
+                      <option key={s.id} value={s.id}>{s.account_name}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
               <div className="space-y-3">
                 <label className="flex items-center gap-3 cursor-pointer">
                   <input

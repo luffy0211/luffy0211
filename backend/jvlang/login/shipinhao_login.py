@@ -1,5 +1,5 @@
 """
-视频号小店登录 — 走 BrowserSession 持久化 profile，cookie 不丢失
+视频号小店登录 — BrowserSession 持久化 profile + 自动检测登录
 """
 import asyncio
 import os
@@ -8,26 +8,35 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from playwright.async_api import async_playwright
-from utils.browser import launch_browser
+from jvlang.utils.browser import launch_browser, create_context
+from jvlang.utils.logger import setup_logger
 import config
 
-import logging
-logging.basicConfig(
-    level=logging.INFO,
-    format='[%(asctime)s] %(levelname)s - %(message)s',
-    datefmt='%Y-%m-%d %H:%M:%S'
-)
-logger = logging.getLogger("shipinhao_login")
+logger = setup_logger("shipinhao_login")
+
+
+async def _detect_login(page) -> bool:
+    """轮询检测登录成功（扫码后跳转到 /shop/home 即为成功）"""
+    for i in range(120):
+        await asyncio.sleep(1)
+        try:
+            url = page.url
+            if "store.weixin.qq.com/shop/" in url and url.rstrip("/") != "https://store.weixin.qq.com/shop":
+                logger.info(f"[{i}s] 检测到登录成功: {url[:80]}")
+                return True
+        except Exception:
+            pass
+    return False
 
 
 async def login_and_save_state(account_name=None):
-    """视频号小店扫码登录 — 走 BrowserSession，cookie 在持久化 profile 里"""
+    """视频号小店扫码登录 — BrowserSession 持久化 + 自动检测登录"""
     state_file = config.get_state_file("shipinhao", account_name)
     os.makedirs(os.path.dirname(state_file), exist_ok=True)
 
     async with async_playwright() as p:
         browser = await launch_browser(p, channel=config.BROWSER_CHANNEL, foreground=True)
-        context = await browser.new_context(no_viewport=True)
+        context = await create_context(browser, no_viewport=True)
         page = await context.new_page()
 
         logger.info("打开视频号小店后台...")
@@ -35,12 +44,25 @@ async def login_and_save_state(account_name=None):
 
         logger.info("=" * 60)
         logger.info("请在浏览器中完成登录（扫码或账号密码）")
-        logger.info("登录成功后，手动关闭浏览器窗口即可自动保存")
         logger.info("=" * 60)
 
-        # 等5分钟，用户扫码后手动关浏览器
-        await asyncio.sleep(300)
-        logger.info("时间到，保存当前状态...")
+        auto_task = asyncio.create_task(_detect_login(page))
+        close_task = asyncio.create_task(context.wait_for_event("close"))
+
+        done, pending = await asyncio.wait(
+            [auto_task, close_task],
+            timeout=600,
+            return_when=asyncio.FIRST_COMPLETED,
+        )
+        for t in pending:
+            t.cancel()
+
+        if auto_task in done and auto_task.result():
+            logger.info("自动检测到登录成功，正在保存...")
+        elif close_task in done:
+            logger.info("浏览器已关闭，正在保存...")
+        else:
+            logger.info("超时，强制保存当前状态...")
 
         try:
             await context.storage_state(path=state_file)
@@ -48,7 +70,7 @@ async def login_and_save_state(account_name=None):
         except Exception as e:
             logger.error(f"保存状态失败: {e}")
 
-        # 不调用 browser.close()，用户已关
+        await browser.close()
 
 
 async def login_interactive(page, context, state_file: str):

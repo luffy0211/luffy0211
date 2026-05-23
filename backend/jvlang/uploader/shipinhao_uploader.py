@@ -64,7 +64,7 @@ async def check_and_relogin(page, context) -> bool:
             for indicator in ["login", "qrcode", "scan"]
         )
         if not is_login_page:
-            await page.goto(SHIPINHAO_GOODS_URL, wait_until="domcontentloaded", timeout=30000)
+            await page.goto("https://store.weixin.qq.com/shop", wait_until="domcontentloaded", timeout=30000)
     except Exception:
         pass  # 忽略导航失败，仍然尝试等待 admin 元素
 

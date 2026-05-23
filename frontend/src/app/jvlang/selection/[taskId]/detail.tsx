@@ -7,9 +7,9 @@ import { Sparkles, ArrowLeft, Send, Trash2, Image } from "lucide-react";
 import { toast } from "sonner";
 import {
   getSelectionTask, getSelectionTaskProducts,
-  getPlatforms, createUploadTask, batchDeleteProducts,
+  getPlatforms, getShopAccounts, createUploadTask, batchDeleteProducts,
   API_BASE,
-  type SelectionTask, type Product, type Platform,
+  type SelectionTask, type Product, type Platform, type ShopAccount,
 } from "@/lib/jvlang-api";
 import { statusBadge } from "@/lib/task-utils";
 
@@ -28,6 +28,8 @@ export function SelectionTaskDetail() {
   const [scheduledAt, setScheduledAt] = useState("");
   const [autoPricing, setAutoPricing] = useState(false);
   const [autoTitle, setAutoTitle] = useState(false);
+  const [shopAccounts, setShopAccounts] = useState<ShopAccount[]>([]);
+  const [selectedAccountIds, setSelectedAccountIds] = useState<Set<number>>(new Set());
 
   const loadTask = useCallback(() => {
     getSelectionTask(id)
@@ -54,6 +56,11 @@ export function SelectionTaskDetail() {
     if (task.status === "done") {
       loadProducts();
       getPlatforms().then(r => setPlatforms(r.data)).catch(() => {});
+      getShopAccounts("doudian").then(r => {
+        const shops = r.data || [];
+        setShopAccounts(shops);
+        if (shops.length > 0) setSelectedAccountIds(new Set(shops.map(s => s.id)));
+      }).catch(() => {});
     }
   }, [task, loadTask, loadProducts]);
 
@@ -75,21 +82,30 @@ export function SelectionTaskDetail() {
 
   const handlePublish = async () => {
     if (selected.size === 0 || selectedPlatforms.size === 0) return;
+    const shopIds = selectedPlatforms.has("doudian") ? Array.from(selectedAccountIds) : [undefined];
+    if (selectedPlatforms.has("doudian") && shopIds.length === 0) {
+      toast.error("请至少选择一个抖店账号");
+      return;
+    }
     try {
-      await createUploadTask({
-        product_ids: Array.from(selected),
-        platforms: Array.from(selectedPlatforms),
-        schedule_type: scheduleMode,
-        ...(scheduleMode === "once" ? { scheduled_at: scheduledAt } : {}),
-        auto_pricing: autoPricing,
-        auto_title: autoTitle,
-      });
+      for (const shopId of shopIds) {
+        await createUploadTask({
+          product_ids: Array.from(selected),
+          platforms: Array.from(selectedPlatforms),
+          account_id: shopId,
+          schedule_type: scheduleMode,
+          ...(scheduleMode === "once" ? { scheduled_at: scheduledAt } : {}),
+          auto_pricing: autoPricing,
+          auto_title: autoTitle,
+        });
+      }
       setShowPublish(false);
       setSelected(new Set());
       setSelectedPlatforms(new Set());
+      setSelectedAccountIds(new Set(shopAccounts.map(s => s.id)));
       setAutoPricing(false);
       setAutoTitle(false);
-      toast.success("上架任务已创建！");
+      toast.success(`上架任务已创建！(${shopIds.length} 个店铺)`);
     } catch (e: any) {
       toast.error(e.message || "创建失败");
     }
@@ -331,6 +347,29 @@ export function SelectionTaskDetail() {
                     })}
                   </div>
                 </div>
+                {selectedPlatforms.has("doudian") && shopAccounts.length > 0 && (
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-2">抖店账号 (多选)</label>
+                    <div className="flex flex-wrap gap-2">
+                      {shopAccounts.map(s => {
+                        const sel = selectedAccountIds.has(s.id);
+                        return (
+                          <button
+                            key={s.id}
+                            onClick={() => setSelectedAccountIds(prev => { const n = new Set(prev); n.has(s.id) ? n.delete(s.id) : n.add(s.id); return n; })}
+                            className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
+                              sel
+                                ? "bg-[rgba(65,88,208,0.12)] text-[#4158d0] ring-1 ring-[rgba(65,88,208,0.3)]"
+                                : "bg-neutral-100 text-neutral-500 hover:bg-neutral-200"
+                            }`}
+                          >
+                            {s.account_name}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
                 <div className="space-y-3">
                   <label className="flex items-center gap-3 cursor-pointer">
                     <input

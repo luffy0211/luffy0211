@@ -11,7 +11,7 @@ async def rpc_upload_batch(params: dict) -> dict:
     from playwright.async_api import async_playwright
     from utils.browser import launch_browser, create_context, handle_popups
     from config import (
-        BROWSER_CHANNEL,
+        BROWSER_CHANNEL, get_state_file,
         WEIXIN_STATE_FILE, SHIPINHAO_STATE_FILE, XHS_STATE_FILE, DOUDIAN_STATE_FILE,
         QIANNIU_STATE_FILE,
         WEIXIN_GOODS_URL, WEIXIN_MICRO_APP,
@@ -54,13 +54,17 @@ async def rpc_upload_batch(params: dict) -> dict:
 
     platform_code = params["platform"]
     items = params["items"]
-    logger.info(f"[RPC] upload_batch: platform={platform_code}, count={len(items)}")
+    account_name = params.get("account_name", "") or None
+    logger.info(f"[RPC] upload_batch: platform={platform_code} account={account_name} count={len(items)}")
 
     config = PLATFORM_CONFIG.get(platform_code)
     if not config:
         return {"results": [{"ok": False, "error": f"不支持的平台: {platform_code}"}] * len(items)}
 
-    state_file = config["state_file"]
+    if account_name:
+        state_file = get_state_file(platform_code, account_name)
+    else:
+        state_file = config["state_file"]
     if not os.path.exists(state_file):
         return {
             "results": [{"ok": False, "error": f"未登录 {platform_code}，请先登录"}] * len(items)

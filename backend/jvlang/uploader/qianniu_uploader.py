@@ -501,7 +501,18 @@ async def fill_single_attribute(page: Page, attr_name: str, attr_value: str):
             await random_pause(page, 500, 1000)
             return True
 
-        # ── 3) 没精确匹配 → 在搜索框输入 ──
+        # ── 2b) 模糊匹配 option title 包含 attr_value ──
+        fuzzy_opt = page.locator(
+            f'xpath={opts_container}//div[contains(@class,"options-item") and contains(@title,"{attr_value}")]'
+        ).first
+        if await fuzzy_opt.is_visible(timeout=2000):
+            await random_pause(page, 200, 500)
+            await fuzzy_opt.click()
+            logger.info(f"已选择属性值: {attr_value} (模糊匹配 title)")
+            await random_pause(page, 500, 1000)
+            return True
+
+        # ── 3) 没匹配 → 在搜索框输入 ──
         search_input = page.locator(f"xpath={search_xpath}").first
         if await search_input.is_visible(timeout=2000):
             await search_input.click()
@@ -518,6 +529,16 @@ async def fill_single_attribute(page: Page, attr_name: str, attr_value: str):
                 await random_pause(page, 200, 500)
                 await exact2.click()
                 logger.info(f"搜索后精确匹配: {attr_value}")
+                return True
+
+            # ── 3b) 模糊匹配 title 包含 attr_value ──
+            fuzzy_opt = page.locator(
+                f'xpath={opts_container}//div[contains(@class,"options-item") and contains(@title,"{attr_value}")]'
+            ).first
+            if await fuzzy_opt.is_visible(timeout=1000):
+                await random_pause(page, 200, 500)
+                await fuzzy_opt.click()
+                logger.info(f"搜索后模糊匹配: {attr_value}")
                 return True
 
             # ── 4) 检测是否"无选项" → 搜索"其他" ──

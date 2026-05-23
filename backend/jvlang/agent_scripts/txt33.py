@@ -307,10 +307,10 @@ async def fetch_detail_playwright(page, url: str, item: dict) -> dict | None:
         pass
     result["sizes"] = sizes
 
-    # —— 属性（.pr） ——
+    # —— 属性（逐条 .details-attribute-item） ——
     attrs = []
     try:
-        attr_els = page.locator(".pr")
+        attr_els = page.locator(".details-attribute-item")
         count = await attr_els.count()
         for i in range(count):
             text = (await attr_els.nth(i).inner_text()).strip()
