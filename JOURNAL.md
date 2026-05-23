@@ -4,6 +4,845 @@
 > 最新在顶部。用于下次启动时快速知道"上次做到哪"。
 
 
+## 2026-05-23 17:31
+
+**最后一条 commit**: b758649 release: v2.0.0 — agent hot-reload system (60 seconds ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/agent_rpc/rpc_3e3e_selection.py
+  - backend/jvlang/agent_rpc/rpc_crawl_url.py
+  - backend/jvlang/agent_rpc/rpc_get_login_status.py
+  - JOURNAL.md
+  - MODULE_RELEASE.json
+  - MODULE_RELEASE_BETA.json
+
+**未提交改动**:
+```
+   M JOURNAL.md
+  ?? build/
+```
+
+---
+
+## 2026-05-23 17:30
+
+**最后一条 commit**: b758649 release: v2.0.0 — agent hot-reload system (13 seconds ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/agent_rpc/rpc_3e3e_selection.py
+  - backend/jvlang/agent_rpc/rpc_crawl_url.py
+  - backend/jvlang/agent_rpc/rpc_get_login_status.py
+  - JOURNAL.md
+  - MODULE_RELEASE.json
+  - MODULE_RELEASE_BETA.json
+
+**未提交改动**:
+```
+   M JOURNAL.md
+  ?? build/
+```
+
+---
+
+## 2026-05-23 17:28
+
+**最后一条 commit**: ac8692b chore: remove hot-reload test log lines, verification complete (6 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/agent_rpc/rpc_3e3e_selection.py
+  - backend/jvlang/agent_rpc/rpc_crawl_url.py
+  - backend/jvlang/agent_rpc/rpc_get_login_status.py
+  - JOURNAL.md
+  - MODULE_RELEASE.json
+  - MODULE_RELEASE_BETA.json
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+   M backend/jvlang/VERSION
+   M build_modules.py
+  ?? build/
+  ?? docs/superpowers/
+```
+
+---
+
+## 2026-05-23 17:27
+
+**最后一条 commit**: ac8692b chore: remove hot-reload test log lines, verification complete (5 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/agent_rpc/rpc_3e3e_selection.py
+  - backend/jvlang/agent_rpc/rpc_crawl_url.py
+  - backend/jvlang/agent_rpc/rpc_get_login_status.py
+  - JOURNAL.md
+  - MODULE_RELEASE.json
+  - MODULE_RELEASE_BETA.json
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+   M backend/jvlang/VERSION
+   M build_modules.py
+  ?? build/
+  ?? docs/superpowers/
+```
+
+---
+
+## 2026-05-23 17:25
+
+**最后一条 commit**: ac8692b chore: remove hot-reload test log lines, verification complete (4 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/agent_rpc/rpc_3e3e_selection.py
+  - backend/jvlang/agent_rpc/rpc_crawl_url.py
+  - backend/jvlang/agent_rpc/rpc_get_login_status.py
+  - backend/jvlang/hot_reload.py
+  - JOURNAL.md
+  - MODULE_RELEASE.json
+  - MODULE_RELEASE_BETA.json
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+   M backend/jvlang/VERSION
+   M backend/jvlang/agent_rpc/rpc_get_login_status.py
+   M build_modules.py
+  ?? build/
+  ?? docs/superpowers/
+```
+
+---
+
+## 2026-05-23 17:23
+
+**最后一条 commit**: ac8692b chore: remove hot-reload test log lines, verification complete (2 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/agent_rpc/rpc_3e3e_selection.py
+  - backend/jvlang/agent_rpc/rpc_crawl_url.py
+  - backend/jvlang/agent_rpc/rpc_get_login_status.py
+  - backend/jvlang/hot_reload.py
+  - JOURNAL.md
+  - MODULE_RELEASE_BETA.json
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/jvlang/VERSION
+   M build_modules.py
+  ?? build/
+  ?? docs/superpowers/
+```
+
+---
+
+## 2026-05-23 17:22
+
+**最后一条 commit**: ac8692b chore: remove hot-reload test log lines, verification complete (6 seconds ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/agent_rpc/rpc_3e3e_selection.py
+  - backend/jvlang/agent_rpc/rpc_crawl_url.py
+  - backend/jvlang/agent_rpc/rpc_get_login_status.py
+  - backend/jvlang/hot_reload.py
+  - JOURNAL.md
+  - MODULE_RELEASE_BETA.json
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/jvlang/VERSION
+   M build_modules.py
+  ?? build/
+  ?? docs/superpowers/
+```
+
+---
+
+## 2026-05-23 17:20
+
+**最后一条 commit**: d256b3a fix(hot-reload): store module SHA256 in manifest, re-download on mismatch (4 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/agent_rpc/rpc_3e3e_selection.py
+  - backend/jvlang/agent_rpc/rpc_get_login_status.py
+  - backend/jvlang/hot_reload.py
+  - JOURNAL.md
+  - MODULE_RELEASE_BETA.json
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/jvlang/VERSION
+   M backend/jvlang/agent_rpc/rpc_3e3e_selection.py
+   M backend/jvlang/agent_rpc/rpc_crawl_url.py
+   M backend/jvlang/agent_rpc/rpc_get_login_status.py
+   M build_modules.py
+  ?? build/
+  ?? docs/superpowers/
+```
+
+---
+
+## 2026-05-23 17:20
+
+**最后一条 commit**: d256b3a fix(hot-reload): store module SHA256 in manifest, re-download on mismatch (3 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/agent_rpc/rpc_3e3e_selection.py
+  - backend/jvlang/agent_rpc/rpc_get_login_status.py
+  - backend/jvlang/hot_reload.py
+  - JOURNAL.md
+  - MODULE_RELEASE_BETA.json
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/jvlang/VERSION
+   M backend/jvlang/agent_rpc/rpc_3e3e_selection.py
+   M backend/jvlang/agent_rpc/rpc_crawl_url.py
+   M backend/jvlang/agent_rpc/rpc_get_login_status.py
+   M build_modules.py
+  ?? build/
+  ?? docs/superpowers/
+```
+
+---
+
+## 2026-05-23 17:18
+
+**最后一条 commit**: d256b3a fix(hot-reload): store module SHA256 in manifest, re-download on mismatch (2 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/agent_rpc/rpc_3e3e_selection.py
+  - backend/jvlang/agent_rpc/rpc_get_login_status.py
+  - backend/jvlang/hot_reload.py
+  - JOURNAL.md
+  - MODULE_RELEASE_BETA.json
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/jvlang/VERSION
+   M backend/jvlang/agent_rpc/rpc_3e3e_selection.py
+   M backend/jvlang/agent_rpc/rpc_crawl_url.py
+   M backend/jvlang/agent_rpc/rpc_get_login_status.py
+   M build_modules.py
+  ?? build/
+  ?? docs/superpowers/
+```
+
+---
+
+## 2026-05-23 17:18
+
+**最后一条 commit**: d256b3a fix(hot-reload): store module SHA256 in manifest, re-download on mismatch (66 seconds ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/agent_rpc/rpc_3e3e_selection.py
+  - backend/jvlang/agent_rpc/rpc_get_login_status.py
+  - backend/jvlang/hot_reload.py
+  - JOURNAL.md
+  - MODULE_RELEASE_BETA.json
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/jvlang/VERSION
+   M backend/jvlang/agent_rpc/rpc_3e3e_selection.py
+   M backend/jvlang/agent_rpc/rpc_crawl_url.py
+   M backend/jvlang/agent_rpc/rpc_get_login_status.py
+   M build_modules.py
+  ?? build/
+  ?? docs/superpowers/
+```
+
+---
+
+## 2026-05-23 17:17
+
+**最后一条 commit**: d256b3a fix(hot-reload): store module SHA256 in manifest, re-download on mismatch (9 seconds ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/agent_rpc/rpc_3e3e_selection.py
+  - backend/jvlang/agent_rpc/rpc_get_login_status.py
+  - backend/jvlang/hot_reload.py
+  - JOURNAL.md
+  - MODULE_RELEASE_BETA.json
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/jvlang/VERSION
+   M backend/jvlang/agent_rpc/rpc_3e3e_selection.py
+   M backend/jvlang/agent_rpc/rpc_crawl_url.py
+   M backend/jvlang/agent_rpc/rpc_get_login_status.py
+   M build_modules.py
+  ?? build/
+  ?? docs/superpowers/
+```
+
+---
+
+## 2026-05-23 17:13
+
+**最后一条 commit**: fa013b0 fix(hot-reload): use spec_from_file_location to properly set __file__ (6 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/agent_rpc/rpc_3e3e_selection.py
+  - backend/jvlang/agent_rpc/rpc_get_login_status.py
+  - backend/jvlang/hot_reload.py
+  - JOURNAL.md
+  - MODULE_RELEASE_BETA.json
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/jvlang/VERSION
+   M backend/jvlang/agent_rpc/rpc_3e3e_selection.py
+   M backend/jvlang/agent_rpc/rpc_crawl_url.py
+   M backend/jvlang/agent_rpc/rpc_get_login_status.py
+   M build_modules.py
+  ?? build/
+  ?? docs/superpowers/
+```
+
+---
+
+## 2026-05-23 17:11
+
+**最后一条 commit**: fa013b0 fix(hot-reload): use spec_from_file_location to properly set __file__ (4 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/agent_rpc/rpc_3e3e_selection.py
+  - backend/jvlang/agent_rpc/rpc_crawl_url.py
+  - backend/jvlang/hot_reload.py
+  - build_modules.py
+  - JOURNAL.md
+  - MODULE_RELEASE_BETA.json
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/jvlang/VERSION
+   M backend/jvlang/agent_rpc/rpc_3e3e_selection.py
+   M backend/jvlang/agent_rpc/rpc_crawl_url.py
+   M build_modules.py
+  ?? build/
+  ?? docs/superpowers/
+```
+
+---
+
+## 2026-05-23 17:07
+
+**最后一条 commit**: fa013b0 fix(hot-reload): use spec_from_file_location to properly set __file__ (5 seconds ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/agent_rpc/rpc_crawl_url.py
+  - backend/jvlang/hot_reload.py
+  - build_modules.py
+  - JOURNAL.md
+  - MODULE_RELEASE_BETA.json
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/jvlang/VERSION
+   M backend/jvlang/agent_rpc/rpc_crawl_url.py
+   M build_modules.py
+  ?? build/
+  ?? docs/superpowers/
+```
+
+---
+
+## 2026-05-23 17:04
+
+**最后一条 commit**: 34e3d15 fix(agent): move UPDATE_CHANNEL after _load_dotenv + add global RPC_METHODS (14 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/agent_rpc/rpc_crawl_url.py
+  - backend/jvlang/hot_reload.py
+  - build_modules.py
+  - JOURNAL.md
+  - MODULE_RELEASE_BETA.json
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/jvlang/VERSION
+   M backend/jvlang/agent_rpc/rpc_crawl_url.py
+   M backend/jvlang/hot_reload.py
+   M build_modules.py
+  ?? build/
+  ?? docs/superpowers/
+```
+
+---
+
+## 2026-05-23 17:02
+
+**最后一条 commit**: 34e3d15 fix(agent): move UPDATE_CHANNEL after _load_dotenv + add global RPC_METHODS (12 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/agent_rpc/rpc_crawl_url.py
+  - build_modules.py
+  - JOURNAL.md
+  - MODULE_RELEASE_BETA.json
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/jvlang/VERSION
+   M backend/jvlang/agent_rpc/rpc_crawl_url.py
+   M build_modules.py
+  ?? build/
+  ?? docs/superpowers/
+```
+
+---
+
+## 2026-05-23 17:01
+
+**最后一条 commit**: 34e3d15 fix(agent): move UPDATE_CHANNEL after _load_dotenv + add global RPC_METHODS (10 minutes ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/jvlang/VERSION
+  ?? build/
+  ?? docs/superpowers/
+```
+
+---
+
+## 2026-05-23 16:55
+
+**最后一条 commit**: 34e3d15 fix(agent): move UPDATE_CHANNEL after _load_dotenv + add global RPC_METHODS (5 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/agent_main.py
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/jvlang/VERSION
+  ?? build/
+  ?? docs/superpowers/
+```
+
+---
+
+## 2026-05-23 16:52
+
+**最后一条 commit**: 34e3d15 fix(agent): move UPDATE_CHANNEL after _load_dotenv + add global RPC_METHODS (2 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/agent_main.py
+  - JOURNAL.md
+  - MODULE_RELEASE_BETA.json
+
+**未提交改动**:
+```
+   M JOURNAL.md
+  ?? build/
+  ?? docs/superpowers/
+```
+
+---
+
+## 2026-05-23 16:45
+
+**最后一条 commit**: 7539cee feat: build_modules.py — module pack + OSS upload + ECS deploy (6 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/agent_main.py
+  - build_modules.py
+  - JOURNAL.md
+  - MODULE_RELEASE_BETA.json
+
+**未提交改动**:
+```
+   M JOURNAL.md
+  ?? docs/superpowers/
+```
+
+---
+
+## 2026-05-23 16:42
+
+**最后一条 commit**: 7539cee feat: build_modules.py — module pack + OSS upload + ECS deploy (3 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/agent_main.py
+  - build_modules.py
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+  ?? docs/superpowers/
+```
+
+---
+
+## 2026-05-23 16:40
+
+**最后一条 commit**: 7539cee feat: build_modules.py — module pack + OSS upload + ECS deploy (39 seconds ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/agent_main.py
+  - build_modules.py
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+  ?? docs/superpowers/
+```
+
+---
+
+## 2026-05-23 16:35
+
+**最后一条 commit**: 5921d5d fix(agent): call record_startup on every restart + fix version_to_confirm (77 seconds ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/agent_main.py
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+  ?? docs/superpowers/
+```
+
+---
+
+## 2026-05-23 16:29
+
+**最后一条 commit**: cd97668 feat(agent): integrate HotReloadFinder + crash protection + update channel (34 seconds ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/agent_main.py
+  - backend/jvlang/hot_reload.py
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+  ?? docs/superpowers/
+```
+
+---
+
+## 2026-05-23 16:26
+
+**最后一条 commit**: 3acc85a fix(hot-reload): use semantic version sort + narrow exception handling (75 seconds ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/hot_reload.py
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+  ?? docs/superpowers/
+```
+
+---
+
+## 2026-05-23 16:22
+
+**最后一条 commit**: 0510ee1 feat(hot-reload): HotReloadFinder + manifest + module download logic (4 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/hot_reload.py
+  - backend/jvlang/routers/agent.py
+  - JOURNAL.md
+  - tests/test_hot_reload.py
+
+**未提交改动**:
+```
+   M JOURNAL.md
+  ?? docs/superpowers/
+```
+
+---
+
+## 2026-05-23 16:18
+
+**最后一条 commit**: 0510ee1 feat(hot-reload): HotReloadFinder + manifest + module download logic (34 seconds ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/hot_reload.py
+  - backend/jvlang/routers/agent.py
+  - JOURNAL.md
+  - tests/test_hot_reload.py
+
+**未提交改动**:
+```
+   M JOURNAL.md
+  ?? docs/superpowers/
+```
+
+---
+
+## 2026-05-23 16:15
+
+**最后一条 commit**: 25abc26 fix(agent): narrow exception handling in _read_module_release (2 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/routers/agent.py
+  - JOURNAL.md
+  - MODULE_RELEASE.json
+
+**未提交改动**:
+```
+   M JOURNAL.md
+  ?? docs/superpowers/
+```
+
+---
+
+## 2026-05-23 16:11
+
+**最后一条 commit**: d6dc329 feat(agent): extend /version with module hot-reload fields and channel support (2 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/routers/agent.py
+  - docs/superpowers/plans/2026-05-23-agent-hot-reload.md
+  - JOURNAL.md
+  - MODULE_RELEASE.json
+
+**未提交改动**:
+```
+   M JOURNAL.md
+  ?? docs/superpowers/
+```
+
+---
+
+## 2026-05-23 16:09
+
+**最后一条 commit**: d6dc329 feat(agent): extend /version with module hot-reload fields and channel support (28 seconds ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/routers/agent.py
+  - docs/superpowers/plans/2026-05-23-agent-hot-reload.md
+  - JOURNAL.md
+  - MODULE_RELEASE.json
+
+**未提交改动**:
+```
+   M JOURNAL.md
+  ?? docs/superpowers/
+```
+
+---
+
+## 2026-05-23 16:07
+
+**最后一条 commit**: 404bf99 merge: 合并 luffy 的 shipinhao/crawler 改动 + 本地 1.1.62 累积更新 (50 minutes ago)
+
+**本次会话改动的文件**:
+  - docs/superpowers/plans/2026-05-23-agent-hot-reload.md
+  - docs/superpowers/specs/2026-05-23-agent-hot-reload-design.md
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+  ?? docs/superpowers/
+```
+
+---
+
+## 2026-05-23 16:04
+
+**最后一条 commit**: 404bf99 merge: 合并 luffy 的 shipinhao/crawler 改动 + 本地 1.1.62 累积更新 (48 minutes ago)
+
+**本次会话改动的文件**:
+  - docs/superpowers/plans/2026-05-23-agent-hot-reload.md
+  - docs/superpowers/specs/2026-05-23-agent-hot-reload-design.md
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+  ?? docs/superpowers/
+```
+
+---
+
+## 2026-05-23 15:59
+
+**最后一条 commit**: 404bf99 merge: 合并 luffy 的 shipinhao/crawler 改动 + 本地 1.1.62 累积更新 (42 minutes ago)
+
+**本次会话改动的文件**:
+  - docs/superpowers/specs/2026-05-23-agent-hot-reload-design.md
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+  ?? docs/superpowers/
+```
+
+---
+
+## 2026-05-23 15:51
+
+**最后一条 commit**: 404bf99 merge: 合并 luffy 的 shipinhao/crawler 改动 + 本地 1.1.62 累积更新 (34 minutes ago)
+
+**本次会话改动的文件**:
+  - docs/superpowers/specs/2026-05-23-agent-hot-reload-design.md
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+  ?? docs/superpowers/
+```
+
+---
+
+## 2026-05-23 15:46
+
+**最后一条 commit**: 404bf99 merge: 合并 luffy 的 shipinhao/crawler 改动 + 本地 1.1.62 累积更新 (29 minutes ago)
+
+**本次会话改动的文件**:
+  - docs/superpowers/specs/2026-05-23-agent-hot-reload-design.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+  ?? docs/superpowers/
+```
+
+---
+
+## 2026-05-23 15:34
+
+**最后一条 commit**: 404bf99 merge: 合并 luffy 的 shipinhao/crawler 改动 + 本地 1.1.62 累积更新 (17 minutes ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+```
+
+---
+
+## 2026-05-23 15:30
+
+**最后一条 commit**: 404bf99 merge: 合并 luffy 的 shipinhao/crawler 改动 + 本地 1.1.62 累积更新 (13 minutes ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+```
+
+---
+
+## 2026-05-23 15:28
+
+**最后一条 commit**: 404bf99 merge: 合并 luffy 的 shipinhao/crawler 改动 + 本地 1.1.62 累积更新 (12 minutes ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+```
+
+---
+
+## 2026-05-23 15:27
+
+**最后一条 commit**: 404bf99 merge: 合并 luffy 的 shipinhao/crawler 改动 + 本地 1.1.62 累积更新 (10 minutes ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+```
+
+---
+
+## 2026-05-23 15:27
+
+**最后一条 commit**: 404bf99 merge: 合并 luffy 的 shipinhao/crawler 改动 + 本地 1.1.62 累积更新 (10 minutes ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+```
+
+---
+
+## 2026-05-23 15:22
+
+**最后一条 commit**: 404bf99 merge: 合并 luffy 的 shipinhao/crawler 改动 + 本地 1.1.62 累积更新 (5 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/agent_rpc/rpc_3e3e_selection.py
+  - backend/jvlang/agent_rpc/rpc_upload_batch.py
+  - backend/jvlang/agent_scripts/test_qianniu_upload.py
+  - backend/jvlang/agent_scripts/txt33.py
+  - backend/jvlang/config.py
+  - backend/jvlang/crawler/open_doudian_browser.py
+  - backend/jvlang/crawler/open_qianniu_browser.py
+  - backend/jvlang/crawler/open_shipinhao_browser.py
+  - backend/jvlang/crawler/open_xhs_browser.py
+  - backend/jvlang/crawler/test_crawler_v2.py
+
+**未提交改动**:
+```
+   M JOURNAL.md
+```
+
+---
+
+## 2026-05-23 15:17
+
+**最后一条 commit**: 404bf99 merge: 合并 luffy 的 shipinhao/crawler 改动 + 本地 1.1.62 累积更新 (44 seconds ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/agent_rpc/rpc_3e3e_selection.py
+  - backend/jvlang/agent_rpc/rpc_upload_batch.py
+  - backend/jvlang/agent_scripts/test_qianniu_upload.py
+  - backend/jvlang/agent_scripts/txt33.py
+  - backend/jvlang/config.py
+  - backend/jvlang/crawler/open_doudian_browser.py
+  - backend/jvlang/crawler/open_qianniu_browser.py
+  - backend/jvlang/crawler/open_shipinhao_browser.py
+  - backend/jvlang/crawler/open_xhs_browser.py
+  - backend/jvlang/crawler/test_crawler_v2.py
+
+---
+
 ## 2026-05-23 15:12
 
 **最后一条 commit**: 3de609c feat(3e3e): 预筛选先过滤再下载图片，省磁盘70% Co-Authored-By: Claude Opus 4.7 <noreply@anthropic.com> (2 days ago)
@@ -2159,842 +2998,3 @@
 
 ---
 
-## 2026-05-13 14:49
-
-**最后一条 commit**: 6507a68 chore: 同步远程变更 — VERSION统一 + agent构建脚本更新 (14 seconds ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/agent_main.py
-  - backend/jvlang/agent_scripts/txt33.py
-  - backend/jvlang/agent_scripts/txt33update.py
-  - backend/jvlang/agent_scripts/__init__.py
-  - backend/jvlang/uploader/doudian_uploader.py
-  - backend/jvlang/utils/browser.py
-  - CODE_MAP.md
-  - frontend/src/app/jvlang/workflow/page.tsx
-  - frontend/src/components/jvlang/workflow/StepMonitor.tsx
-  - frontend/src/components/jvlang/workflow/StepReview.tsx
-
----
-
-## 2026-05-13 14:47
-
-**最后一条 commit**: 54757d1 refactor: 第二轮代码整理 — workflow拆分 + txt脚本归位 (25 minutes ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/agent_main.py
-  - backend/jvlang/agent_scripts/txt33.py
-  - backend/jvlang/agent_scripts/txt33update.py
-  - backend/jvlang/agent_scripts/__init__.py
-  - backend/jvlang/uploader/doudian_uploader.py
-  - backend/jvlang/utils/browser.py
-  - CODE_MAP.md
-  - frontend/src/app/jvlang/workflow/page.tsx
-  - frontend/src/components/jvlang/workflow/StepMonitor.tsx
-  - frontend/src/components/jvlang/workflow/StepReview.tsx
-
-**未提交改动**:
-```
-   M CODE_MAP.md
-   M JOURNAL.md
-   M VERSION
-   D backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/build_agent.bat
-   M backend/jvlang/jvlang-agent.spec
-   D backend/jvlang/upload_agent.bat
-```
-
----
-
-## 2026-05-13 14:42
-
-**最后一条 commit**: 54757d1 refactor: 第二轮代码整理 — workflow拆分 + txt脚本归位 (19 minutes ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/agent_main.py
-  - backend/jvlang/agent_scripts/txt33.py
-  - backend/jvlang/agent_scripts/txt33update.py
-  - backend/jvlang/agent_scripts/__init__.py
-  - backend/jvlang/uploader/doudian_uploader.py
-  - backend/jvlang/utils/browser.py
-  - CODE_MAP.md
-  - frontend/src/app/jvlang/workflow/page.tsx
-  - frontend/src/components/jvlang/workflow/StepMonitor.tsx
-  - frontend/src/components/jvlang/workflow/StepReview.tsx
-
-**未提交改动**:
-```
-   M CODE_MAP.md
-   M JOURNAL.md
-   M VERSION
-   D backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/build_agent.bat
-   M backend/jvlang/jvlang-agent.spec
-   D backend/jvlang/upload_agent.bat
-```
-
----
-
-## 2026-05-13 14:22
-
-**最后一条 commit**: 00586e1 refactor: 第二轮代码整理 — workflow拆分 + txt脚本归位 (6 seconds ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/agent_main.py
-  - backend/jvlang/agent_scripts/__init__.py
-  - backend/jvlang/utils/browser.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/utils/browser.py
-```
-
----
-
-## 2026-05-13 14:22
-
-**最后一条 commit**: fad9517 chore: 第一轮代码清理 — 删除死代码和遗留文件 (31 minutes ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/agent_main.py
-  - backend/jvlang/agent_scripts/__init__.py
-  - backend/jvlang/utils/browser.py
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/jvlang-agent.spec
-   D backend/jvlang/txt33.py
-   D backend/jvlang/txt33update.py
-   M backend/jvlang/utils/browser.py
-```
-
----
-
-## 2026-05-13 13:57
-
-**最后一条 commit**: fad9517 chore: 第一轮代码清理 — 删除死代码和遗留文件 (7 minutes ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-```
-
----
-
-## 2026-05-13 13:54
-
-**最后一条 commit**: fad9517 chore: 第一轮代码清理 — 删除死代码和遗留文件 (3 minutes ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-```
-
----
-
-## 2026-05-13 13:51
-
-**最后一条 commit**: fad9517 chore: 第一轮代码清理 — 删除死代码和遗留文件 (11 seconds ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-```
-
----
-
-## 2026-05-13 13:49
-
-**最后一条 commit**: 9fa4ae9 fix(agent): updater 改用 list 传参，cmd /c 正确接收参数 (20 minutes ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M .github/CODEOWNERS
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   D e2e-screenshots/01-homepage.png
-   D e2e-screenshots/02-video-page.png
-   D e2e-screenshots/02-video-unauth.png
-   D e2e-screenshots/03-ecom-login-page.png
-```
-
----
-
-## 2026-05-13 13:46
-
-**最后一条 commit**: 9fa4ae9 fix(agent): updater 改用 list 传参，cmd /c 正确接收参数 (16 minutes ago)
-
-**本次会话改动的文件**:
-  - CODE_MAP.md
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-  ?? CODE_MAP.md
-```
-
----
-
-## 2026-05-13 13:42
-
-**最后一条 commit**: 9fa4ae9 fix(agent): updater 改用 list 传参，cmd /c 正确接收参数 (12 minutes ago)
-
-**本次会话改动的文件**:
-  - CODE_MAP.md
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-  ?? CODE_MAP.md
-```
-
----
-
-## 2026-05-13 13:37
-
-**最后一条 commit**: 9fa4ae9 fix(agent): updater 改用 list 传参，cmd /c 正确接收参数 (8 minutes ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/agent_main.py
-  - CODE_MAP.md
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-  ?? CODE_MAP.md
-```
-
----
-
-## 2026-05-13 13:37
-
-**最后一条 commit**: 9fa4ae9 fix(agent): updater 改用 list 传参，cmd /c 正确接收参数 (7 minutes ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/agent_main.py
-  - CODE_MAP.md
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-  ?? CODE_MAP.md
-```
-
----
-
-## 2026-05-13 13:32
-
-**最后一条 commit**: 9fa4ae9 fix(agent): updater 改用 list 传参，cmd /c 正确接收参数 (2 minutes ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/agent_main.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-```
-
----
-
-## 2026-05-13 13:30
-
-**最后一条 commit**: 9fa4ae9 fix(agent): updater 改用 list 传参，cmd /c 正确接收参数 (15 seconds ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/agent_main.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-```
-
----
-
-## 2026-05-13 13:22
-
-**最后一条 commit**: db66cb0 feat(upload): 补全 sku_images + attrs 字段，上架不再缺数据 (12 seconds ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/agent_main.py
-  - backend/jvlang/services/selection/runner.py
-  - backend/jvlang/services/uploader_service.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-```
-
----
-
-## 2026-05-13 13:17
-
-**最后一条 commit**: 5964dcf fix(uploader): _dirname 兼容 Windows/Linux 路径分隔符 (55 minutes ago)
-
-**未提交改动**:
-```
-   M JOURNAL.md
-```
-
----
-
-## 2026-05-13 13:06
-
-**最后一条 commit**: 5964dcf fix(uploader): _dirname 兼容 Windows/Linux 路径分隔符 (44 minutes ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-```
-
----
-
-## 2026-05-13 13:06
-
-**最后一条 commit**: 5964dcf fix(uploader): _dirname 兼容 Windows/Linux 路径分隔符 (43 minutes ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-```
-
----
-
-## 2026-05-13 13:04
-
-**最后一条 commit**: 5964dcf fix(uploader): _dirname 兼容 Windows/Linux 路径分隔符 (41 minutes ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-```
-
----
-
-## 2026-05-13 12:59
-
-**最后一条 commit**: 5964dcf fix(uploader): _dirname 兼容 Windows/Linux 路径分隔符 (36 minutes ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-```
-
----
-
-## 2026-05-13 12:51
-
-**最后一条 commit**: 5964dcf fix(uploader): _dirname 兼容 Windows/Linux 路径分隔符 (28 minutes ago)
-
-**未提交改动**:
-```
-   M JOURNAL.md
-```
-
----
-
-## 2026-05-13 12:28
-
-**最后一条 commit**: 5964dcf fix(uploader): _dirname 兼容 Windows/Linux 路径分隔符 (6 minutes ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/services/uploader_service.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-```
-
----
-
-## 2026-05-13 12:24
-
-**最后一条 commit**: 5964dcf fix(uploader): _dirname 兼容 Windows/Linux 路径分隔符 (75 seconds ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/services/uploader_service.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-```
-
----
-
-## 2026-05-13 12:23
-
-**最后一条 commit**: 5964dcf fix(uploader): _dirname 兼容 Windows/Linux 路径分隔符 (12 seconds ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/services/uploader_service.py
-
-**未提交改动**:
-```
-   M JOURNAL.md
-```
-
----
-
-## 2026-05-13 02:02
-
-**最后一条 commit**: 04303cb fix(agent): 去 BOM + 修正 cmd /c 传参，彻底修复 updater.bat (8 minutes ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/agent_main.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-```
-
----
-
-## 2026-05-13 01:55
-
-**最后一条 commit**: 04303cb fix(agent): 去 BOM + 修正 cmd /c 传参，彻底修复 updater.bat (13 seconds ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/agent_main.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-```
-
----
-
-## 2026-05-13 01:50
-
-**最后一条 commit**: 08a51fc fix(agent): 去掉响应中 oss_image_b64，修复 WS 1009 消息过大 (11 seconds ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/agent_main.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-```
-
----
-
-## 2026-05-13 01:41
-
-**最后一条 commit**: 740262f fix(agent): updater 改用 cmd /c 直接传参，修复 bat 不执行 (4 minutes ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/agent_main.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-```
-
----
-
-## 2026-05-13 01:38
-
-**最后一条 commit**: 740262f fix(agent): updater 改用 cmd /c 直接传参，修复 bat 不执行 (13 seconds ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/agent_main.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-```
-
----
-
-## 2026-05-13 01:31
-
-**最后一条 commit**: b2f1bb8 perf(selection): 图片下载改为 aiohttp 异步并发，消除 I/O 阻塞瓶颈 (12 seconds ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/agent_main.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-```
-
----
-
-## 2026-05-13 01:26
-
-**最后一条 commit**: 39285eb fix(agent): updater.bat 用 cmd /c 启动 + os._exit 强制退出 (2 minutes ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/agent_main.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-```
-
----
-
-## 2026-05-13 01:24
-
-**最后一条 commit**: 39285eb fix(agent): updater.bat 用 cmd /c 启动 + os._exit 强制退出 (18 seconds ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/agent_main.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-```
-
----
-
-## 2026-05-13 01:19
-
-**最后一条 commit**: 6b67a28 fix(selection): 上限 800 + 并发 10，防止 agent 断连 (2 minutes ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/agent_main.py
-  - backend/jvlang/services/selection/runner.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-```
-
----
-
-## 2026-05-13 01:16
-
-**最后一条 commit**: 8c82b71 fix(updater): v1.1.7 修复 start 空参数导致新 exe 未启动 (23 minutes ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/agent_main.py
-  - backend/jvlang/services/selection/runner.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/services/selection/runner.py
-```
-
----
-
-## 2026-05-13 01:13
-
-**最后一条 commit**: 8c82b71 fix(updater): v1.1.7 修复 start 空参数导致新 exe 未启动 (20 minutes ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/agent_main.py
-  - backend/jvlang/services/selection/runner.py
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/services/selection/runner.py
-```
-
----
-
-## 2026-05-13 00:55
-
-**最后一条 commit**: 8c82b71 fix(updater): v1.1.7 修复 start 空参数导致新 exe 未启动 (2 minutes ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/agent_main.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-```
-
----
-
-## 2026-05-13 00:53
-
-**最后一条 commit**: 8c82b71 fix(updater): v1.1.7 修复 start 空参数导致新 exe 未启动 (15 seconds ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/agent_main.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-```
-
----
-
-## 2026-05-13 00:49
-
-**最后一条 commit**: 3a58ca6 feat(selection): v1.1.6 详情页 5 worker 并发抓取 (18 seconds ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/agent_main.py
-
-**未提交改动**:
-```
-   M JOURNAL.md
-```
-
----
-
-## 2026-05-13 00:39
-
-**最后一条 commit**: 227bd33 fix(selection): v1.1.5 fetch_all_links 放线程池避免阻塞 WS 心跳 (3 minutes ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/agent_main.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M backend/jvlang/agent_main.py
-```
-
----
-
-## 2026-05-13 00:35
-
-**最后一条 commit**: 227bd33 fix(selection): v1.1.5 fetch_all_links 放线程池避免阻塞 WS 心跳 (16 seconds ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/agent_main.py
-  - backend/jvlang/services/selection/runner.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-```
-
----
-
-## 2026-05-13 00:27
-
-**最后一条 commit**: 5e86b70 fix(selection): 去掉100件限制，全量跑完，timeout 1小时 (12 seconds ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/services/selection/runner.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-```
-
----
-
-## 2026-05-13 00:19
-
-**最后一条 commit**: 765fdf7 fix(selection): v1.1.4 过滤逻辑对齐 txt33.py (25 seconds ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/agent_main.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-```
-
----
-
-## 2026-05-13 00:09
-
-**最后一条 commit**: 5a9e532 fix: 选品上限 10→100，updater.bat 改 utf-8-sig 编码 (86 seconds ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/agent_main.py
-  - backend/jvlang/services/selection/runner.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-```
-
----
-
-## 2026-05-13 00:05
-
-**最后一条 commit**: 851b51a fix(agent): v1.1.3 冻结态只从 _MEIPASS 读 VERSION，不读 exe 同级目录 (2 minutes ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/agent_main.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M backend/jvlang/agent_main.py
-```
-
----
-
-## 2026-05-13 00:03
-
-**最后一条 commit**: 851b51a fix(agent): v1.1.3 冻结态只从 _MEIPASS 读 VERSION，不读 exe 同级目录 (21 seconds ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/agent_main.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-```
-
----
-
-## 2026-05-12 23:59
-
-**最后一条 commit**: 928ddfa fix(selection): v1.1.2 尺码过滤改为 h_min>90 + bump version (14 seconds ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/agent_main.py
-
-**未提交改动**:
-```
-   M JOURNAL.md
-```
-
----
-
-## 2026-05-12 23:37
-
-**最后一条 commit**: 3dc703a fix(agent): UPDATER_BATCH_TEMPLATE 去中文注释 (42 seconds ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/agent_main.py
-
-**未提交改动**:
-```
-   M JOURNAL.md
-```
-
----
-
-## 2026-05-12 23:21
-
-**最后一条 commit**: 0bab262 fix(workflow): Step 3 no longer auto-loads unreviewed products + add remove button (10 seconds ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
----
-
-## 2026-05-12 23:20
-
-**最后一条 commit**: ffd79e6 feat(agent): v1.1.1 抖店路由到 txt33update (51 seconds ago)
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M frontend/src/app/jvlang/workflow/page.tsx
-```
-
----
-
-## 2026-05-12 22:43
-
-**最后一条 commit**: a3e5fec test(oss_upload): patch _get_credentials instead of 已删除的 OSS_KEY 常量 (12 minutes ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/services/task_executor.py
-  - backend/jvlang/services/uploader_service.py
-  - frontend/src/app/jvlang/workflow/page.tsx
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M backend/jvlang/services/task_executor.py
-   M backend/jvlang/services/uploader_service.py
-   M frontend/src/app/jvlang/workflow/page.tsx
-```
-
----
-
-## 2026-05-12 22:40
-
-**最后一条 commit**: a3e5fec test(oss_upload): patch _get_credentials instead of 已删除的 OSS_KEY 常量 (9 minutes ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/services/task_executor.py
-  - backend/jvlang/services/uploader_service.py
