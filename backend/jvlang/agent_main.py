@@ -36,7 +36,7 @@ from hot_reload import (
     get_fallback_version,
     cleanup_old_versions,
 )
-UPDATE_CHANNEL = os.getenv("JVLANG_UPDATE_CHANNEL", "stable")
+# UPDATE_CHANNEL 必须在 _load_dotenv() 之后定义，见下方
 
 # ---------- Windows 事件循环策略 ----------
 if sys.platform.startswith("win"):
@@ -98,6 +98,9 @@ def _load_dotenv():
         search_dir = parent
 
 _load_dotenv()
+
+# UPDATE_CHANNEL 必须在 _load_dotenv() 之后读取，否则 .env 中的 JVLANG_UPDATE_CHANNEL 不会被加载
+UPDATE_CHANNEL = os.getenv("JVLANG_UPDATE_CHANNEL", "stable")
 
 # ---------- 路径修复（PyInstaller 解压目录） ----------
 if getattr(sys, "frozen", False):
@@ -662,6 +665,8 @@ async def main():
             _version_to_confirm = fallback_version if fallback_version else active_version
 
             # 第三步：加载业务模块（HotReloadFinder 已就位）
+            # 必须声明 global，因为 _handle_rpc() 在模块级别引用 RPC_METHODS
+            global RPC_METHODS
             try:
                 from agent_rpc import RPC_METHODS  # noqa: E402
             except Exception as e:
