@@ -9,7 +9,6 @@ async def rpc_crawl_url(params: dict) -> dict:
     url = params["url"]
     source = params.get("source", "")
     logger.info(f"[RPC] crawl_url: {url} (source={source})")
-
     from jvlang.services.crawler_service import crawl_single_url, detect_source
 
     if not source:
