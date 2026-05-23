@@ -59,10 +59,10 @@ def main():
             from login.taobao_login import login_and_save_state
             asyncio.run(login_and_save_state())
         elif args.platform == "weixin":
-            from login.weixin_login import login_and_save_state
+            from login.shipinhao_login import login_and_save_state
             asyncio.run(login_and_save_state())
         elif args.platform == "shipinhao":
-            from login.weixin_login import login_and_save_state
+            from login.shipinhao_login import login_and_save_state
             asyncio.run(login_and_save_state())
         elif args.platform == "doudian":
             from login.doudian_login import login_and_save_state

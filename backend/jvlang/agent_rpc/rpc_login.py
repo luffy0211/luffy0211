@@ -12,7 +12,7 @@ async def rpc_login(params: dict) -> dict:
 
     login_map = {
         "taobao": "login.taobao_login",
-        "weixin": "login.weixin_login",
+        "weixin": "login.shipinhao_login",
         "shipinhao": "login.shipinhao_login",
         "doudian": "login.doudian_login",
         "qianniu": "login.qianniu_login",
