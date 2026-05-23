@@ -1,0 +1,331 @@
+"""
+Agent module hot-reload — Import Hook + module download + crash protection.
+
+HotReloadFinder intercepts imports BEFORE PyInstaller FrozenImporter,
+loading the latest modules from the hot-reload directory on disk.
+"""
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import importlib.abc
+import importlib.machinery
+import json
+import logging
+import os
+import shutil
+import sys
+import zipfile
+from datetime import datetime
+from pathlib import Path
+from typing import Optional
+
+logger = logging.getLogger("jvlang.hot_reload")
+
+SERVER_BASE_URL = os.getenv("JVLANG_SERVER_URL", "https://jvlangai.com")
+API_PREFIX = "/api/jvlang"
+
+
+class HotReloadFinder(importlib.abc.MetaPathFinder):
+    """Intercept imports before FrozenImporter, load from hot-reload dir first."""
+
+    def __init__(self, module_dir: str):
+        self._dir = module_dir
+        self._known: set[str] = set()
+        self._index(module_dir)
+
+    def _index(self, root: str, prefix: str = ""):
+        for name in os.listdir(root):
+            if name == "__pycache__":
+                continue
+            path = os.path.join(root, name)
+            if name.endswith(".py") and os.path.isfile(path):
+                modname = name[:-3]
+                full = f"{prefix}{modname}" if prefix else modname
+                self._known.add(full)
+            elif os.path.isdir(path):
+                has_init = os.path.isfile(os.path.join(path, "__init__.py"))
+                if has_init:
+                    full = f"{prefix}{name}" if prefix else name
+                    self._known.add(full)
+                    self._index(path, f"{full}.")
+                else:
+                    new_prefix = f"{prefix}{name}." if prefix else f"{name}."
+                    self._index(path, new_prefix)
+
+    def find_spec(self, fullname: str, path=None, target=None):
+        if fullname not in self._known:
+            return None
+        if fullname in sys.modules:
+            return None
+
+        parts = fullname.split(".")
+        py_path = os.path.join(self._dir, *parts) + ".py"
+        pkg_init = os.path.join(self._dir, *parts, "__init__.py")
+
+        if os.path.isfile(py_path):
+            loader = importlib.machinery.SourceFileLoader(fullname, py_path)
+            return importlib.machinery.ModuleSpec(fullname, loader, origin=py_path)
+        elif os.path.isfile(pkg_init):
+            loader = importlib.machinery.SourceFileLoader(fullname, pkg_init)
+            pkg_dir = os.path.dirname(pkg_init)
+            return importlib.machinery.ModuleSpec(
+                fullname, loader, origin=pkg_init, is_package=True,
+                submodule_search_locations=[pkg_dir]
+            )
+        return None
+
+
+def _modules_dir() -> Path:
+    localappdata = os.environ.get("LOCALAPPDATA", os.path.expanduser("~\\AppData\\Local"))
+    return Path(localappdata) / "Jvlang" / "modules"
+
+
+def _manifest_path() -> str:
+    return str(_modules_dir() / "manifest.json")
+
+
+def read_manifest(path: Optional[str] = None) -> dict:
+    if path is None:
+        path = _manifest_path()
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except (FileNotFoundError, json.JSONDecodeError):
+        return {}
+
+
+def write_manifest(path: str, data: dict) -> None:
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+
+
+def record_startup(manifest_path: str, version: str) -> None:
+    m = read_manifest(manifest_path)
+    history = m.setdefault("version_history", {})
+    entry = history.setdefault(version, {"crash_count": 0})
+    entry["crash_count"] += 1
+    entry["last_start_attempt"] = datetime.now().isoformat()
+    m["active_version"] = version
+    write_manifest(manifest_path, m)
+
+
+def confirm_alive(manifest_path: str, version: str) -> None:
+    m = read_manifest(manifest_path)
+    entry = m.get("version_history", {}).get(version, {})
+    entry["crash_count"] = 0
+    entry["last_alive_confirmed"] = datetime.now().isoformat()
+    write_manifest(manifest_path, m)
+
+
+def check_crash_loop(manifest_path: str, version: str) -> bool:
+    m = read_manifest(manifest_path)
+    entry = m.get("version_history", {}).get(version, {})
+    return entry.get("crash_count", 0) >= 3
+
+
+def get_fallback_version(manifest_path: str, current_version: str) -> Optional[str]:
+    """Return latest version with crash_count=0 (not current), for rollback."""
+    m = read_manifest(manifest_path)
+    history = m.get("version_history", {})
+    candidates = []
+    for v, entry in history.items():
+        if v != current_version and entry.get("crash_count", 0) == 0:
+            candidates.append(v)
+    if candidates:
+        candidates.sort()
+        return candidates[-1]
+    return None
+
+
+def cleanup_old_versions(keep: int = 2) -> None:
+    """Keep the most recent N versions, delete older directories."""
+    base = _modules_dir()
+    if not base.exists():
+        return
+    versions = sorted(
+        [d.name for d in base.iterdir() if d.is_dir() and d.name.startswith("v")],
+        reverse=True,
+    )
+    for vname in versions[keep:]:
+        path = base / vname
+        try:
+            shutil.rmtree(path)
+            logger.info("[hot-reload] cleaned old version: %s", vname)
+        except OSError:
+            logger.warning("[hot-reload] failed to clean: %s", vname)
+
+
+def check_disk_space(min_free_mb: int = 200) -> bool:
+    """Check if there is enough disk space for modules. Returns False if low."""
+    try:
+        usage = shutil.disk_usage(_modules_dir())
+        free_mb = usage.free / (1024 * 1024)
+        if free_mb < 500:
+            logger.warning("[hot-reload] low disk space: %.0fMB", free_mb)
+        if free_mb < min_free_mb:
+            cleanup_old_versions(keep=1)
+            usage = shutil.disk_usage(_modules_dir())
+            free_mb = usage.free / (1024 * 1024)
+            if free_mb < min_free_mb:
+                logger.error("[hot-reload] critically low disk: %.0fMB, skipping module download", free_mb)
+                return False
+        return True
+    except Exception:
+        return True
+
+
+def _parse_version(version_str: str) -> tuple:
+    try:
+        return tuple(int(x) for x in str(version_str).strip().split("."))
+    except Exception:
+        return (0,)
+
+
+def _version_newer(server: str, local: str) -> bool:
+    return _parse_version(server) > _parse_version(local)
+
+
+async def _http_get_json(path: str) -> dict:
+    import aiohttp
+    url = f"{SERVER_BASE_URL}{API_PREFIX}{path}"
+    async with aiohttp.ClientSession() as session:
+        async with session.get(url, timeout=aiohttp.ClientTimeout(total=10)) as resp:
+            return await resp.json()
+
+
+async def _download_file(url: str, dest: str, expected_sha256: str) -> bool:
+    """Download file and verify SHA256. Returns True on success."""
+    import aiohttp
+    try:
+        timeout = aiohttp.ClientTimeout(total=120, connect=15)
+        async with aiohttp.ClientSession(timeout=timeout) as session:
+            async with session.get(url) as resp:
+                if resp.status != 200:
+                    logger.error("[hot-reload] download HTTP %s: %s", resp.status, url)
+                    return False
+                data = await resp.read()
+
+        actual_sha256 = hashlib.sha256(data).hexdigest()
+        if actual_sha256 != expected_sha256:
+            logger.error(
+                "[hot-reload] SHA256 mismatch! expected=%s... actual=%s...",
+                expected_sha256[:16], actual_sha256[:16],
+            )
+            return False
+
+        os.makedirs(os.path.dirname(dest), exist_ok=True)
+        with open(dest, "wb") as f:
+            f.write(data)
+        logger.info("[hot-reload] downloaded: %d bytes -> %s", len(data), dest)
+        return True
+    except Exception as e:
+        logger.error("[hot-reload] download error: %s", e)
+        return False
+
+
+async def ensure_modules_loaded(update_channel: str = "stable") -> Optional[str]:
+    """Download and extract hot-reload modules. Returns module dir path or None.
+
+    Called by agent_main.py before ws_loop. On failure, returns None
+    (caller falls back to EXE built-in modules).
+    """
+    # 1. Get module version info from ECS
+    channel_param = f"?channel={update_channel}" if update_channel != "stable" else ""
+    try:
+        version_info = await _http_get_json(f"/agent/version{channel_param}")
+    except Exception as e:
+        logger.warning("[hot-reload] failed to get version info: %s, using cache", e)
+        version_info = {}
+
+    module_version = version_info.get("module_version", "")
+    module_url = version_info.get("module_url", "")
+    module_sha256 = version_info.get("module_sha256", "")
+    min_exe_version = version_info.get("min_exe_version", "")
+
+    if not module_version or not module_url:
+        logger.info("[hot-reload] no module version configured on ECS, using built-in")
+        return None
+
+    # 2. Check min_exe_version
+    try:
+        from agent_main import VERSION as EXE_VERSION
+    except ImportError:
+        EXE_VERSION = "0.0.0"
+
+    if min_exe_version and _version_newer(min_exe_version, EXE_VERSION):
+        logger.warning(
+            "[hot-reload] module requires EXE >= %s, current EXE = %s, using cache",
+            min_exe_version, EXE_VERSION,
+        )
+        manifest = read_manifest()
+        cached = manifest.get("active_version")
+        if cached:
+            cached_dir = _modules_dir() / cached
+            if cached_dir.is_dir():
+                return str(cached_dir)
+        return None
+
+    # 3. Check local cache
+    base_dir = _modules_dir()
+    manifest_path = _manifest_path()
+    manifest = read_manifest(manifest_path)
+    active_version = manifest.get("active_version")
+
+    if active_version == module_version:
+        active_dir = base_dir / module_version
+        if active_dir.is_dir():
+            logger.info("[hot-reload] modules up to date: %s", module_version)
+            return str(active_dir)
+
+    # 4. Check disk space
+    if not check_disk_space():
+        cached_dir = base_dir / active_version if active_version else None
+        if cached_dir and cached_dir.is_dir():
+            return str(cached_dir)
+        return None
+
+    # 5. Download module zip
+    zip_dest = str(base_dir / f"module-{module_version}.zip")
+    extract_dir = base_dir / module_version
+
+    for attempt in range(2):
+        ok = await _download_file(module_url, zip_dest, module_sha256)
+        if ok:
+            break
+        if attempt == 0:
+            logger.warning("[hot-reload] download failed, retrying in 1s...")
+            await asyncio.sleep(1)
+    else:
+        logger.error("[hot-reload] download failed after retries, using cache")
+        cached_dir = base_dir / active_version if active_version else None
+        if cached_dir and cached_dir.is_dir():
+            return str(cached_dir)
+        return None
+
+    # 6. Extract
+    try:
+        if extract_dir.exists():
+            shutil.rmtree(extract_dir)
+        extract_dir.mkdir(parents=True, exist_ok=True)
+        with zipfile.ZipFile(zip_dest, "r") as zf:
+            zf.extractall(extract_dir)
+        logger.info("[hot-reload] extracted modules to: %s", extract_dir)
+    except (zipfile.BadZipFile, OSError) as e:
+        logger.error("[hot-reload] extraction failed: %s, using cache", e)
+        cached_dir = base_dir / active_version if active_version else None
+        if cached_dir and cached_dir.is_dir():
+            return str(cached_dir)
+        return None
+    finally:
+        try:
+            os.remove(zip_dest)
+        except OSError:
+            pass
+
+    # 7. Update manifest and clean old versions
+    record_startup(manifest_path, module_version)
+    cleanup_old_versions(keep=2)
+
+    return str(extract_dir)
