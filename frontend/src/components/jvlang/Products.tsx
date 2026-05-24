@@ -351,6 +351,17 @@ export default function Products({ onTaskCreated }: { onTaskCreated?: () => void
                         onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}
                       />
                     )}
+                    {(() => {
+                      try {
+                        const ai = JSON.parse((item as any).ai_images || "[]");
+                        if (ai.filter(Boolean).length > 0) return true;
+                      } catch {}
+                      return false;
+                    })() && (
+                      <span className="absolute top-1.5 right-1.5 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-gradient-to-r from-[#c850c0] to-[#4158d0] text-white z-10">
+                        AI
+                      </span>
+                    )}
                   </div>
                 </td>
                 <td className="p-4 max-w-md truncate text-sm font-semibold text-neutral-800">{item.sale_title || item.title || '—'}</td>
