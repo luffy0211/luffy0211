@@ -432,6 +432,17 @@ export const optimizeTitle = (body: { product_id: number; platform_code: string 
 export const applyTitle = (body: { product_id: number; optimized_title: string }) =>
   req<{ message: string }>("POST", "/ai/apply-title", body);
 
+// ── AI 图片处理 ──
+
+export const startAIProcess = (productIds: number[], scene: string, preview?: boolean, force?: boolean) =>
+  req<{ ok: boolean; task_id: number }>("POST", "/ai/process-images", { product_ids: productIds, scene, preview, force });
+
+export const getAIProcessProgress = (taskId: number) =>
+  req<{ ok: boolean; task: { id: number; status: string; progress: { total_products: number; completed_products: number; total_images: number; current_product_title?: string }; result: { success_count: number; failed_count: number; skipped_count: number } } }>("GET", `/ai/process-images/${taskId}`);
+
+export const cancelAIProcess = (taskId: number) =>
+  req<{ ok: boolean }>("POST", `/ai/process-images/${taskId}/cancel`);
+
 // ── Selection types (jvlang0211 compatibility) ──
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
