@@ -61,8 +61,8 @@ def generate_model_params(gender: str) -> dict:
 
 OUTDOOR_TEMPLATE = """Editorial children's fashion photograph, outdoor lifestyle shot.
 
-Reference image is the garment reference — preserve every detail of the clothing exactly as shown: exact colors ({colors}), exact print pattern ({pattern}), collar design ({collar}), sleeve style ({sleeve}), fabric material ({fabric}), all button/zipper/decoration placement. DO NOT change any clothing detail. The garment must be reproduced with total fidelity.
-
+Image 1 is the garment reference — preserve every detail of the clothing exactly as shown: exact colors ({colors}), exact print pattern ({pattern}), collar design ({collar}), sleeve style ({sleeve}), fabric material ({fabric}), all button/zipper/decoration placement. DO NOT change any clothing detail. The garment must be reproduced with total fidelity.
+{model_ref_line}
 Model: {age}-year-old {gender}, East Asian, natural healthy skin with visible texture — not airbrushed. {face}, {eye}, {hair}, {expression}. Natural child proportions, no adult-like posing.
 
 Scene: Outdoor park garden on a sunny spring day. Soft golden hour sunlight filtering through trees, natural dappled light on the ground. Green grass, scattered pink flowers in the background. The child is naturally interacting with the environment — walking, picking flowers, or playing. Not stiff studio posing.
@@ -79,8 +79,8 @@ Aspect ratio {ratio}."""
 
 STUDIO_TEMPLATE = """E-commerce product photography, clean white-background packshot with child model.
 
-Reference image is the garment reference — preserve every detail of the clothing exactly as shown: the complete garment ({garment_type}), exact colors ({colors}), exact print pattern ({pattern}), collar design ({collar}), sleeve style ({sleeve}), fabric ({fabric}), {key_features}. DO NOT change any clothing detail. The garment must be reproduced with total fidelity.
-
+Image 1 is the garment reference — preserve every detail of the clothing exactly as shown: the complete garment ({garment_type}), exact colors ({colors}), exact print pattern ({pattern}), collar design ({collar}), sleeve style ({sleeve}), fabric ({fabric}), {key_features}. DO NOT change any clothing detail. The garment must be reproduced with total fidelity.
+{model_ref_line}
 Model: {age}-year-old {gender}, East Asian, natural skin with visible pores and subtle texture — not smoothed or plastic. {face}, {eye}, {hair}, {expression}. Natural standing posture, arms relaxed at sides, feet shoulder-width apart. Child body proportions, not mini-adult.
 
 Scene: Pure white seamless backdrop (#FFFFFF). Professional studio lighting setup — large softbox from front-left at 45 degrees, fill reflector on the right side for subtle shadow detail, hair light from above-rear. Clean 5% opacity drop shadow beneath feet on white floor. No background gradient.
@@ -97,8 +97,8 @@ Aspect ratio 1:1."""
 
 INDOOR_TEMPLATE = """Lifestyle children's fashion photograph, warm indoor home setting.
 
-Reference image is the garment reference — preserve every detail of the clothing exactly as shown: exact colors ({colors}), exact print pattern ({pattern}), collar design ({collar}), sleeve style ({sleeve}), fabric ({fabric}). DO NOT change any clothing detail. The garment must be reproduced with total fidelity.
-
+Image 1 is the garment reference — preserve every detail of the clothing exactly as shown: exact colors ({colors}), exact print pattern ({pattern}), collar design ({collar}), sleeve style ({sleeve}), fabric ({fabric}). DO NOT change any clothing detail. The garment must be reproduced with total fidelity.
+{model_ref_line}
 Model: {age}-year-old {gender}, East Asian, real skin with natural texture — visible pores, slight natural flush on cheeks. {face}, {eye}, {hair}, {expression}. The child looks comfortable and at home, engaged in a quiet activity — flipping through a book, playing with wooden toys, or sitting on the floor. Genuine candid moment, not a posed studio shot.
 
 Scene: {scene_detail}. Large window on one side with soft natural daylight streaming in, creating gentle shadows. Light wood flooring, minimal furniture — a low shelf with children's books, a soft rug, maybe a small plant. Warm cream and beige color palette. Cozy but not cluttered. The window shows a soft blurred view of trees outside.
@@ -115,8 +115,8 @@ Aspect ratio 3:4."""
 
 STORE_TEMPLATE = """Premium children's fashion boutique photograph, editorial brand campaign.
 
-Reference image is the garment reference — preserve every detail of the clothing exactly as shown: exact colors ({colors}), exact print pattern ({pattern}), collar design ({collar}), sleeve style ({sleeve}), fabric ({fabric}), all trims and decorations. DO NOT change any clothing detail. The garment must be reproduced with total fidelity.
-
+Image 1 is the garment reference — preserve every detail of the clothing exactly as shown: exact colors ({colors}), exact print pattern ({pattern}), collar design ({collar}), sleeve style ({sleeve}), fabric ({fabric}), all trims and decorations. DO NOT change any clothing detail. The garment must be reproduced with total fidelity.
+{model_ref_line}
 Model: {age}-year-old {gender}, East Asian, natural skin texture visible in close-up — not retouched. {face}, {eye}, {hair}, {expression}. The child has a gentle confidence, looking at the camera with a soft natural expression. Not a professional model stare — more like a child who's comfortable and curious.
 
 Scene: High-end children's clothing boutique interior. Warm white track lighting from ceiling highlighting the clothing. Left side: minimal wooden display rack with coordinated outfits in complementary colors (not the same garment). Right side: large floor-to-ceiling window revealing a soft blurred street view — trees and pedestrians in winter light. Warm-toned accent wall, light wood flooring with a subtle matte finish. The store feels curated but welcoming — not too precious or unapproachable.
@@ -139,8 +139,11 @@ TEMPLATES = {
 }
 
 
-def build_prompt(scene: str, product, model_params: dict, image_index: int) -> str:
-    """组装完整 prompt（英文，GPT Image 2 英文 prompt 效果显著更好）"""
+MODEL_REF_LINE = "Image 2 is the model reference — use this exact same child as the model. Preserve her face identity, skin tone, facial features, and hairstyle exactly. She is the model wearing the garment from Image 1."
+
+
+def build_prompt(scene: str, product, model_params: dict, image_index: int, has_model_image: bool = False) -> str:
+    """组装完整 prompt（英文）"""
     features = json.loads(product.ai_features_json or "{}")
     gender = "girl" if ("女" in (product.gender or "")) else "boy"
     age = height_to_age(product.height or "")
@@ -155,6 +158,8 @@ def build_prompt(scene: str, product, model_params: dict, image_index: int) -> s
     shoes_girl = "white canvas sneakers with lace-trimmed ankle socks, slightly worn-in look. A small hair clip or simple headband."
     shoes_boy = "white clean sneakers, no-show socks. Simple and minimal."
     shoes = shoes_girl if gender == "girl" else shoes_boy
+
+    model_ref_line = MODEL_REF_LINE + "\n" if has_model_image else ""
 
     indoor_scenes = [
         "A bright modern children's bedroom with a low wooden bed, soft pastel bedding, a woven rug, and morning light through sheer curtains",
@@ -177,6 +182,7 @@ def build_prompt(scene: str, product, model_params: dict, image_index: int) -> s
         colors=colors, pattern=pattern, collar=collar, sleeve=sleeve,
         fabric=fabric, key_features=key_features, garment_type=garment_type,
         shoes=shoes,
+        model_ref_line=model_ref_line,
         scene_detail=random.choice(indoor_scenes if scene == "indoor" else outdoor_scenes),
         ratio={"studio": "1:1", "outdoor": "1:1", "indoor": "3:4", "store": "3:4"}[scene],
     )

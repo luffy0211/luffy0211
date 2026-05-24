@@ -1,23 +1,22 @@
-"""AI 图片处理器 — 调用 GPT Image 2 + 本地存储 + 进度上报"""
+"""AI 图片处理器 — 调用 GPT Image 2 (API易 httpx) + 本地存储 + 进度上报"""
 import asyncio
 import base64
 import json
 import logging
 import os
 import random
-import tempfile
 from datetime import datetime
 from io import BytesIO
-from pathlib import Path
 
+import httpx
 from PIL import Image
 from openai import AsyncOpenAI
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from jvlang.config import (
     OPENAI_API_KEY, OPENAI_BASE_URL, OPENAI_IMAGE_MODEL,
     AI_IMAGE_SUBDIR, AI_IMAGE_QUALITY as JPG_QUALITY,
+    AI_MODEL_IMAGE_GIRL, AI_MODEL_IMAGE_BOY,
     MAX_IMAGES_PER_TASK, RATE_LIMIT_DELAY,
 )
 from jvlang.models import Product, Task
@@ -59,37 +58,76 @@ async def _extract_features(title: str, color: str, material: str, fabric: str) 
             "sleeve": "match reference image exactly",
             "fabric_texture": fabric or material, "key_features": ""
         }
-        }
 
 
-async def _call_openai_image_edit(image_path: str, prompt: str) -> dict | None:
-    """通过 API易 images.edit (multipart) 发送参考图+prompt，返回 {"b64_json": "..."} 或 {"content_filtered": True} 或 None"""
-    client = AsyncOpenAI(api_key=OPENAI_API_KEY, base_url=OPENAI_BASE_URL)
+async def _call_api_images_edit(clothing_path: str, prompt: str, model_path: str | None = None) -> dict | None:
+    """通过 API易 images.edit (multipart) 发送参考图+prompt
+    双参考图模式：clothing_path (衣服) + model_path (固定模特，可选)
+    返回 {"b64_json": "..."} 或 {"content_filtered": True} 或 None
+    """
+    api_url = f"{OPENAI_BASE_URL}/images/edits"
 
-    ext = Path(image_path).suffix.lower()
-    mime = "jpeg" if ext in (".jpg", ".jpeg") else ext.lstrip(".")
+    async with httpx.AsyncClient(timeout=180.0) as http:
+        for attempt in range(MAX_RETRIES + 1):
+            try:
+                form = {
+                    "model": (None, OPENAI_IMAGE_MODEL),
+                    "prompt": (None, prompt),
+                    "response_format": (None, "b64_json"),
+                    "output_format": (None, "png"),
+                }
+                files = [
+                    ("image[]", (os.path.basename(clothing_path), open(clothing_path, "rb"), "image/jpeg"))
+                ]
+                if model_path and os.path.exists(model_path):
+                    files.append(
+                        ("image[]", (os.path.basename(model_path), open(model_path, "rb"), "image/png"))
+                    )
 
-    # 读文件准备 multipart 上传
-    try:
-        resp = await client.images.edit(
-            model=OPENAI_IMAGE_MODEL,
-            image=open(image_path, "rb"),
-            prompt=prompt,
-            n=1,
-            response_format="b64_json",
-        )
-        b64 = resp.data[0].b64_json
-        if not b64:
-            return None
-        # 去除可能的前缀
-        if b64.startswith("data:"):
-            b64 = b64.split(",", 1)[1]
-        return {"b64_json": b64}
-    except Exception as e:
-        error_msg = str(e)
-        if "content_filter" in error_msg.lower() or "safety" in error_msg.lower():
-            return {"content_filtered": True}
-        raise
+                resp = await http.post(
+                    api_url,
+                    headers={"Authorization": f"Bearer {OPENAI_API_KEY}"},
+                    data=form,
+                    files=files,
+                )
+
+                if resp.status_code != 200:
+                    error_text = resp.text[:500]
+                    if "content_filter" in error_text.lower() or "safety" in error_text.lower():
+                        return {"content_filtered": True}
+                    if resp.status_code == 429:
+                        wait = RETRY_DELAY * (2 ** attempt)
+                        logger.warning(f"429 限流, {wait}s后重试")
+                        await asyncio.sleep(wait)
+                        continue
+                    logger.error(f"API 错误 {resp.status_code}: {error_text}")
+                    if attempt < MAX_RETRIES:
+                        await asyncio.sleep(RETRY_DELAY)
+                        continue
+                    return None
+
+                result = resp.json()
+                b64 = result.get("data", [{}])[0].get("b64_json", "")
+                if not b64:
+                    return None
+                if b64.startswith("data:"):
+                    b64 = b64.split(",", 1)[1]
+                return {"b64_json": b64}
+
+            except Exception as e:
+                if attempt < MAX_RETRIES:
+                    logger.warning(f"第{attempt+1}次失败，{RETRY_DELAY}s后重试: {e}")
+                    await asyncio.sleep(RETRY_DELAY)
+                else:
+                    logger.error(f"API 调用最终失败: {e}")
+                    return None
+
+
+def _get_model_image_path(gender: str) -> str | None:
+    """根据性别返回固定模特图路径"""
+    if "男" in (gender or ""):
+        return AI_MODEL_IMAGE_BOY if AI_MODEL_IMAGE_BOY else None
+    return AI_MODEL_IMAGE_GIRL if AI_MODEL_IMAGE_GIRL else None
 
 
 async def _save_generated_image(image_b64: str, product_dir: str, index: int) -> str:
@@ -99,7 +137,6 @@ async def _save_generated_image(image_b64: str, product_dir: str, index: int) ->
     filename = f"img_{index + 1:02d}.jpg"
     filepath = os.path.join(subdir, filename)
 
-    # 修复可能的 padding
     b64 = image_b64
     b64 += "=" * ((4 - len(b64) % 4) % 4)
     img_bytes = base64.b64decode(b64)
@@ -109,27 +146,18 @@ async def _save_generated_image(image_b64: str, product_dir: str, index: int) ->
     return filepath
 
 
-async def _process_single_image(image_path: str, prompt: str, product_dir: str, index: int) -> str | None:
+async def _process_single_image(
+    clothing_path: str, prompt: str, product_dir: str, index: int, model_path: str | None = None
+) -> str | None:
     """处理单张图片，返回保存路径或 None"""
-    for attempt in range(MAX_RETRIES + 1):
-        try:
-            result = await _call_openai_image_edit(image_path, prompt)
-            if result is None:
-                logger.error(f"API 返回空响应 [{image_path}]")
-                return None
-            if result.get("content_filtered"):
-                logger.warning(f"图片被内容审查拦截 [{image_path}]")
-                return None
-
-            return await _save_generated_image(result["b64_json"], product_dir, index)
-        except Exception as e:
-            if attempt < MAX_RETRIES:
-                wait = RETRY_DELAY * (2 ** attempt)
-                logger.warning(f"第{attempt+1}次失败，{wait}s后重试: {e}")
-                await asyncio.sleep(wait)
-            else:
-                logger.error(f"图片处理最终失败 [{image_path}]: {e}")
-                return None
+    result = await _call_api_images_edit(clothing_path, prompt, model_path)
+    if result is None:
+        logger.error(f"API 返回空响应 [{clothing_path}]")
+        return None
+    if result.get("content_filtered"):
+        logger.warning(f"图片被内容审查拦截 [{clothing_path}]")
+        return None
+    return await _save_generated_image(result["b64_json"], product_dir, index)
 
 
 async def run_ai_process(db_factory: async_sessionmaker, task_id: int):
@@ -148,7 +176,6 @@ async def run_ai_process(db_factory: async_sessionmaker, task_id: int):
     force = config.get("force", False)
     preview = config.get("preview", False)
 
-    # 先估算总数
     estimated_total = 0
     for pid in product_ids:
         async with db_factory() as s:
@@ -173,20 +200,15 @@ async def run_ai_process(db_factory: async_sessionmaker, task_id: int):
     failed_count = 0
     skipped_count = 0
     processed = 0
-    total_images = estimated_total
 
     for pid in product_ids:
         await asyncio.sleep(RATE_LIMIT_DELAY)
 
-        # 检查取消
         async with db_factory() as s:
             t = await s.get(Task, task_id)
             if t and t.status == "cancelled":
-                async with db_factory() as s2:
-                    t2 = await s2.get(Task, task_id)
-                    if t2:
-                        t2.result_json = json.dumps({"cancelled": True, "processed": processed}, ensure_ascii=False)
-                        await s2.commit()
+                t.result_json = json.dumps({"cancelled": True, "processed": processed}, ensure_ascii=False)
+                await s.commit()
                 return
 
         async with db_factory() as s:
@@ -199,6 +221,7 @@ async def run_ai_process(db_factory: async_sessionmaker, task_id: int):
                 continue
 
             product_dir = os.path.dirname(main_images[0])
+            model_path = _get_model_image_path(product.gender or "")
 
             # 特征提取（仅首次）
             if force or not product.ai_features_json or product.ai_features_json == "{}":
@@ -209,7 +232,7 @@ async def run_ai_process(db_factory: async_sessionmaker, task_id: int):
                 product.ai_features_json = json.dumps(features, ensure_ascii=False)
                 await s.commit()
 
-            # per-product 随机模特
+            # per-product 随机模特参数（用于 prompt 中的文字描述）
             random.seed(pid)
             model_params = generate_model_params(product.gender or "")
 
@@ -226,8 +249,8 @@ async def run_ai_process(db_factory: async_sessionmaker, task_id: int):
                     processed += 1
                     continue
 
-                prompt = build_prompt(scene, product, model_params, idx)
-                result_path = await _process_single_image(img_path, prompt, product_dir, idx)
+                prompt = build_prompt(scene, product, model_params, idx, has_model_image=bool(model_path))
+                result_path = await _process_single_image(img_path, prompt, product_dir, idx, model_path)
 
                 if result_path:
                     ai_list[idx] = result_path
@@ -238,17 +261,15 @@ async def run_ai_process(db_factory: async_sessionmaker, task_id: int):
 
                 product.ai_images = json.dumps(ai_list, ensure_ascii=False)
                 processed += 1
-                total_images = processed
                 await s.commit()
 
-                # 进度写入 task
                 task.result_json = json.dumps({
                     "success_count": success_count,
                     "failed_count": failed_count,
                     "skipped_count": skipped_count,
                     "total_products": len(product_ids),
                     "completed_products": product_ids.index(pid) + (1 if idx == len(main_images) - 1 else 0),
-                    "total_images": total_images,
+                    "total_images": processed,
                     "current_product_id": pid,
                     "current_product_title": product.title,
                 }, ensure_ascii=False)

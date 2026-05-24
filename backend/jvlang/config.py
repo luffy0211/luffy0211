@@ -240,6 +240,10 @@ OPENAI_IMAGE_MODEL = "gpt-image-2-all"
 OPENAI_IMAGE_QUALITY = "high"
 OPENAI_IMAGE_SIZE = "1024x1024"
 
+# 固定模特参考图（用 GPT Image 2 预生成，保证所有商品模特一致）
+AI_MODEL_IMAGE_GIRL = os.path.join(IMAGE_ROOT, "model_template_girl.png")
+AI_MODEL_IMAGE_BOY = ""  # 后续生成男童模特
+
 AI_IMAGE_SUBDIR = "gpt_processed"
 AI_IMAGE_FORMAT = "JPEG"
 AI_IMAGE_QUALITY = 95

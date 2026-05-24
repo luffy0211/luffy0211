@@ -4,6 +4,549 @@
 > 最新在顶部。用于下次启动时快速知道"上次做到哪"。
 
 
+## 2026-05-24 13:35
+
+**最后一条 commit**: c0f4bbe feat(ai): Prompt模板完全重写 + API切换images.edit — 基于40+社区最佳实践 (10 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/services/ai_image_processor.py
+  - JOURNAL.md
+  - MODULE_RELEASE.json
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+  ?? build/
+  ?? model_ref.jpg
+  ?? test_ref_img_01.jpg
+```
+
+---
+
+## 2026-05-24 13:32
+
+**最后一条 commit**: c0f4bbe feat(ai): Prompt模板完全重写 + API切换images.edit — 基于40+社区最佳实践 (7 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/services/ai_image_processor.py
+  - backend/jvlang/services/ai_prompt_builder.py
+  - JOURNAL.md
+  - MODULE_RELEASE.json
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+  ?? build/
+  ?? test_ref_img_01.jpg
+```
+
+---
+
+## 2026-05-24 13:28
+
+**最后一条 commit**: c0f4bbe feat(ai): Prompt模板完全重写 + API切换images.edit — 基于40+社区最佳实践 (3 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/config.py
+  - backend/jvlang/services/ai_image_processor.py
+  - backend/jvlang/services/ai_prompt_builder.py
+  - MODULE_RELEASE.json
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+  ?? build/
+  ?? test_ref_img_01.jpg
+```
+
+---
+
+## 2026-05-24 13:17
+
+**最后一条 commit**: 948fe7a fix: ai_images 路由去掉重复 prefix，避免 /ai/ai/ 双前缀 (22 minutes ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+  ?? build/
+  ?? test_ref_img_01.jpg
+```
+
+---
+
+## 2026-05-24 13:10
+
+**最后一条 commit**: 948fe7a fix: ai_images 路由去掉重复 prefix，避免 /ai/ai/ 双前缀 (15 minutes ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+  ?? build/
+  ?? test_ref_img_01.jpg
+```
+
+---
+
+## 2026-05-24 13:08
+
+**最后一条 commit**: 948fe7a fix: ai_images 路由去掉重复 prefix，避免 /ai/ai/ 双前缀 (13 minutes ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+  ?? build/
+```
+
+---
+
+## 2026-05-24 13:04
+
+**最后一条 commit**: 948fe7a fix: ai_images 路由去掉重复 prefix，避免 /ai/ai/ 双前缀 (8 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/routers/ai_images.py
+  - JOURNAL.md
+  - MODULE_RELEASE.json
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+  ?? build/
+```
+
+---
+
+## 2026-05-24 13:02
+
+**最后一条 commit**: 948fe7a fix: ai_images 路由去掉重复 prefix，避免 /ai/ai/ 双前缀 (7 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/routers/ai_images.py
+  - frontend/src/components/jvlang/Products.tsx
+  - JOURNAL.md
+  - MODULE_RELEASE.json
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+  ?? build/
+```
+
+---
+
+## 2026-05-24 13:01
+
+**最后一条 commit**: 948fe7a fix: ai_images 路由去掉重复 prefix，避免 /ai/ai/ 双前缀 (5 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/routers/ai_images.py
+  - frontend/src/components/jvlang/Products.tsx
+  - frontend/src/components/jvlang/workflow/StepReview.tsx
+  - frontend/src/components/jvlang/workflow/StepUpload.tsx
+  - JOURNAL.md
+  - MODULE_RELEASE.json
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+  ?? build/
+```
+
+---
+
+## 2026-05-24 12:59
+
+**最后一条 commit**: 948fe7a fix: ai_images 路由去掉重复 prefix，避免 /ai/ai/ 双前缀 (4 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/routers/ai_images.py
+  - frontend/src/components/jvlang/Products.tsx
+  - frontend/src/components/jvlang/workflow/StepReview.tsx
+  - frontend/src/components/jvlang/workflow/StepUpload.tsx
+  - frontend/src/lib/jvlang-api.ts
+  - JOURNAL.md
+  - MODULE_RELEASE.json
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+  ?? build/
+```
+
+---
+
+## 2026-05-24 12:57
+
+**最后一条 commit**: 948fe7a fix: ai_images 路由去掉重复 prefix，避免 /ai/ai/ 双前缀 (2 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/router.py
+  - backend/jvlang/routers/ai_images.py
+  - backend/jvlang/services/ai_image_processor.py
+  - backend/jvlang/services/task_executor.py
+  - frontend/src/components/jvlang/Products.tsx
+  - frontend/src/components/jvlang/workflow/StepReview.tsx
+  - frontend/src/components/jvlang/workflow/StepUpload.tsx
+  - frontend/src/lib/jvlang-api.ts
+  - JOURNAL.md
+  - MODULE_RELEASE.json
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+  ?? build/
+```
+
+---
+
+## 2026-05-24 12:50
+
+**最后一条 commit**: b92d3cf feat: AI 图片处理器 + API端点 + task_executor集成 (66 seconds ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/config.py
+  - backend/jvlang/models.py
+  - backend/jvlang/router.py
+  - backend/jvlang/routers/ai_images.py
+  - backend/jvlang/services/ai_image_processor.py
+  - backend/jvlang/services/ai_prompt_builder.py
+  - backend/jvlang/services/task_executor.py
+  - docs/superpowers/plans/2026-05-24-ai-image-unification.md
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+  ?? build/
+```
+
+---
+
+## 2026-05-24 12:46
+
+**最后一条 commit**: 0e6653f feat: AI Prompt Builder — 4场景模板 + per-product随机模特 (65 seconds ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/config.py
+  - backend/jvlang/models.py
+  - backend/jvlang/services/ai_prompt_builder.py
+  - docs/superpowers/plans/2026-05-24-ai-image-unification.md
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+  ?? build/
+```
+
+---
+
+## 2026-05-24 12:45
+
+**最后一条 commit**: f5f82e0 feat: Product 新增 ai_images + ai_features_json 字段 + OpenAI 配置 (50 seconds ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/config.py
+  - backend/jvlang/models.py
+  - docs/superpowers/plans/2026-05-24-ai-image-unification.md
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+  ?? build/
+```
+
+---
+
+## 2026-05-24 12:43
+
+**最后一条 commit**: d3a4fbc docs: AI图片风格统一 spec + implementation plan (56 seconds ago)
+
+**本次会话改动的文件**:
+  - docs/superpowers/plans/2026-05-24-ai-image-unification.md
+  - docs/superpowers/specs/2026-05-24-ai-image-unification-design.md
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+  ?? build/
+```
+
+---
+
+## 2026-05-24 12:41
+
+**最后一条 commit**: 59ac955 feat(monitor): ProductListing表 + 店铺级精准匹配 + browser.isolated_context修复 + 前端手动触发按钮 (46 minutes ago)
+
+**本次会话改动的文件**:
+  - docs/superpowers/plans/2026-05-24-ai-image-unification.md
+  - docs/superpowers/specs/2026-05-24-ai-image-unification-design.md
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+  ?? build/
+  ?? docs/superpowers/plans/2026-05-24-ai-image-unification.md
+  ?? docs/superpowers/specs/2026-05-24-ai-image-unification-design.md
+```
+
+---
+
+## 2026-05-24 12:35
+
+**最后一条 commit**: 59ac955 feat(monitor): ProductListing表 + 店铺级精准匹配 + browser.isolated_context修复 + 前端手动触发按钮 (39 minutes ago)
+
+**本次会话改动的文件**:
+  - docs/superpowers/specs/2026-05-24-ai-image-unification-design.md
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+  ?? build/
+  ?? docs/superpowers/specs/2026-05-24-ai-image-unification-design.md
+```
+
+---
+
+## 2026-05-24 12:27
+
+**最后一条 commit**: 59ac955 feat(monitor): ProductListing表 + 店铺级精准匹配 + browser.isolated_context修复 + 前端手动触发按钮 (31 minutes ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+  ?? build/
+```
+
+---
+
+## 2026-05-24 12:25
+
+**最后一条 commit**: 59ac955 feat(monitor): ProductListing表 + 店铺级精准匹配 + browser.isolated_context修复 + 前端手动触发按钮 (30 minutes ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+  ?? build/
+```
+
+---
+
+## 2026-05-24 12:24
+
+**最后一条 commit**: 59ac955 feat(monitor): ProductListing表 + 店铺级精准匹配 + browser.isolated_context修复 + 前端手动触发按钮 (28 minutes ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+  ?? build/
+```
+
+---
+
+## 2026-05-24 12:22
+
+**最后一条 commit**: 59ac955 feat(monitor): ProductListing表 + 店铺级精准匹配 + browser.isolated_context修复 + 前端手动触发按钮 (27 minutes ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+  ?? build/
+```
+
+---
+
+## 2026-05-24 12:15
+
+**最后一条 commit**: 59ac955 feat(monitor): ProductListing表 + 店铺级精准匹配 + browser.isolated_context修复 + 前端手动触发按钮 (20 minutes ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+  ?? build/
+```
+
+---
+
+## 2026-05-24 12:14
+
+**最后一条 commit**: 59ac955 feat(monitor): ProductListing表 + 店铺级精准匹配 + browser.isolated_context修复 + 前端手动触发按钮 (19 minutes ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+  ?? build/
+```
+
+---
+
+## 2026-05-24 12:12
+
+**最后一条 commit**: 59ac955 feat(monitor): ProductListing表 + 店铺级精准匹配 + browser.isolated_context修复 + 前端手动触发按钮 (17 minutes ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+  ?? build/
+```
+
+---
+
+## 2026-05-24 12:11
+
+**最后一条 commit**: 59ac955 feat(monitor): ProductListing表 + 店铺级精准匹配 + browser.isolated_context修复 + 前端手动触发按钮 (16 minutes ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+  ?? build/
+```
+
+---
+
+## 2026-05-24 12:10
+
+**最后一条 commit**: 59ac955 feat(monitor): ProductListing表 + 店铺级精准匹配 + browser.isolated_context修复 + 前端手动触发按钮 (15 minutes ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+  ?? build/
+```
+
+---
+
+## 2026-05-24 12:08
+
+**最后一条 commit**: 59ac955 feat(monitor): ProductListing表 + 店铺级精准匹配 + browser.isolated_context修复 + 前端手动触发按钮 (12 minutes ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+  ?? build/
+```
+
+---
+
+## 2026-05-24 12:07
+
+**最后一条 commit**: 59ac955 feat(monitor): ProductListing表 + 店铺级精准匹配 + browser.isolated_context修复 + 前端手动触发按钮 (12 minutes ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+  ?? build/
+```
+
+---
+
+## 2026-05-24 12:07
+
+**最后一条 commit**: 59ac955 feat(monitor): ProductListing表 + 店铺级精准匹配 + browser.isolated_context修复 + 前端手动触发按钮 (11 minutes ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+  ?? build/
+```
+
+---
+
+## 2026-05-24 11:59
+
+**最后一条 commit**: 59ac955 feat(monitor): ProductListing表 + 店铺级精准匹配 + browser.isolated_context修复 + 前端手动触发按钮 (4 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/models.py
+  - backend/jvlang/services/sales_monitor.py
+  - backend/jvlang/services/task_executor.py
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+  ?? build/
+```
+
+---
+
+## 2026-05-24 11:56
+
+**最后一条 commit**: 59ac955 feat(monitor): ProductListing表 + 店铺级精准匹配 + browser.isolated_context修复 + 前端手动触发按钮 (12 seconds ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/models.py
+  - backend/jvlang/services/sales_monitor.py
+  - backend/jvlang/services/task_executor.py
+  - JOURNAL.md
+
+**未提交改动**:
+```
+  ?? build/
+```
+
+---
+
 ## 2026-05-24 11:51
 
 **最后一条 commit**: 9a3711a fix: 任务栏闪烁 + 价格显示统一 + 去除5分钟等待 (84 minutes ago)
@@ -2455,546 +2998,3 @@
 
 **最后一条 commit**: bb43c29 fix(upload): 尺码模板XPath修复 + 新增从主图填入步骤 (4 minutes ago)
 
-**本次会话改动的文件**:
-  - backend/jvlang/agent_scripts/txt33.py
-  - backend/jvlang/agent_scripts/txt33update.py
-  - backend/jvlang/uploader/doudian_uploader.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_scripts/txt33.py
-   M backend/jvlang/agent_scripts/txt33update.py
-   M backend/jvlang/database.py
-   M backend/jvlang/jvlang-agent.spec
-```
-
----
-
-## 2026-05-13 21:15
-
-**最后一条 commit**: 3fded35 Merge branch 'main' of https://github.com/2EU55/playwright- (25 minutes ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/agent_scripts/txt33.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_scripts/txt33.py
-   M backend/jvlang/agent_scripts/txt33update.py
-   M backend/jvlang/database.py
-   M backend/jvlang/jvlang-agent.spec
-```
-
----
-
-## 2026-05-13 21:13
-
-**最后一条 commit**: 3fded35 Merge branch 'main' of https://github.com/2EU55/playwright- (22 minutes ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/agent_scripts/txt33.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_scripts/txt33.py
-   M backend/jvlang/agent_scripts/txt33update.py
-   M backend/jvlang/database.py
-   M backend/jvlang/jvlang-agent.spec
-```
-
----
-
-## 2026-05-13 21:11
-
-**最后一条 commit**: 3fded35 Merge branch 'main' of https://github.com/2EU55/playwright- (21 minutes ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_scripts/txt33update.py
-   M backend/jvlang/database.py
-   M backend/jvlang/jvlang-agent.spec
-   M backend/jvlang/services/sales_monitor.py
-```
-
----
-
-## 2026-05-13 21:10
-
-**最后一条 commit**: 3fded35 Merge branch 'main' of https://github.com/2EU55/playwright- (19 minutes ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_scripts/txt33update.py
-   M backend/jvlang/database.py
-   M backend/jvlang/jvlang-agent.spec
-   M backend/jvlang/services/sales_monitor.py
-```
-
----
-
-## 2026-05-13 21:06
-
-**最后一条 commit**: 3fded35 Merge branch 'main' of https://github.com/2EU55/playwright- (16 minutes ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/agent_main.py
-  - backend/jvlang/services/sales_monitor.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_scripts/txt33update.py
-   M backend/jvlang/database.py
-   M backend/jvlang/jvlang-agent.spec
-   M backend/jvlang/services/sales_monitor.py
-```
-
----
-
-## 2026-05-13 21:01
-
-**最后一条 commit**: 3fded35 Merge branch 'main' of https://github.com/2EU55/playwright- (10 minutes ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/agent_main.py
-  - backend/jvlang/crawler/doudian_product_crawler.py
-  - backend/jvlang/services/product_matcher.py
-  - backend/jvlang/services/sales_monitor.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_scripts/txt33update.py
-   M backend/jvlang/database.py
-   M backend/jvlang/jvlang-agent.spec
-   M backend/jvlang/services/sales_monitor.py
-```
-
----
-
-## 2026-05-13 21:00
-
-**最后一条 commit**: 3fded35 Merge branch 'main' of https://github.com/2EU55/playwright- (10 minutes ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/agent_main.py
-  - backend/jvlang/crawler/doudian_product_crawler.py
-  - backend/jvlang/services/product_matcher.py
-  - backend/jvlang/services/sales_monitor.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_scripts/txt33update.py
-   M backend/jvlang/database.py
-   M backend/jvlang/jvlang-agent.spec
-   M backend/jvlang/services/sales_monitor.py
-```
-
----
-
-## 2026-05-13 20:54
-
-**最后一条 commit**: 3fded35 Merge branch 'main' of https://github.com/2EU55/playwright- (3 minutes ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/crawler/doudian_product_crawler.py
-  - backend/jvlang/services/product_matcher.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_scripts/txt33update.py
-   M backend/jvlang/database.py
-   M backend/jvlang/jvlang-agent.spec
-   M backend/jvlang/services/uploader_service.py
-```
-
----
-
-## 2026-05-13 20:53
-
-**最后一条 commit**: 3fded35 Merge branch 'main' of https://github.com/2EU55/playwright- (3 minutes ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/crawler/doudian_product_crawler.py
-  - backend/jvlang/services/product_matcher.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_scripts/txt33update.py
-   M backend/jvlang/database.py
-   M backend/jvlang/jvlang-agent.spec
-   M backend/jvlang/services/uploader_service.py
-```
-
----
-
-## 2026-05-13 20:52
-
-**最后一条 commit**: 2d3f737 chore: bump version to 1.1.20 (2 hours ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_scripts/txt33update.py
-   M backend/jvlang/database.py
-   M backend/jvlang/jvlang-agent.spec
-   M backend/jvlang/services/uploader_service.py
-```
-
----
-
-## 2026-05-13 20:47
-
-**最后一条 commit**: 2d3f737 chore: bump version to 1.1.20 (2 hours ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/agent_scripts/txt33update.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_scripts/txt33update.py
-   M backend/jvlang/database.py
-   M backend/jvlang/jvlang-agent.spec
-   M backend/jvlang/services/uploader_service.py
-```
-
----
-
-## 2026-05-13 20:43
-
-**最后一条 commit**: 2d3f737 chore: bump version to 1.1.20 (2 hours ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/agent_scripts/txt33update.py
-  - backend/jvlang/services/uploader_service.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_scripts/txt33update.py
-   M backend/jvlang/database.py
-   M backend/jvlang/jvlang-agent.spec
-   M backend/jvlang/services/uploader_service.py
-```
-
----
-
-## 2026-05-13 20:41
-
-**最后一条 commit**: 2d3f737 chore: bump version to 1.1.20 (2 hours ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/agent_scripts/txt33update.py
-  - backend/jvlang/services/uploader_service.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_scripts/txt33update.py
-   M backend/jvlang/database.py
-   M backend/jvlang/jvlang-agent.spec
-   M backend/jvlang/services/uploader_service.py
-```
-
----
-
-## 2026-05-13 20:40
-
-**最后一条 commit**: 2d3f737 chore: bump version to 1.1.20 (2 hours ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/agent_main.py
-  - backend/jvlang/agent_scripts/txt33update.py
-  - backend/jvlang/services/uploader_service.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_scripts/txt33update.py
-   M backend/jvlang/database.py
-   M backend/jvlang/jvlang-agent.spec
-   M backend/jvlang/services/uploader_service.py
-```
-
----
-
-## 2026-05-13 20:38
-
-**最后一条 commit**: 2d3f737 chore: bump version to 1.1.20 (2 hours ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/agent_main.py
-  - backend/jvlang/agent_scripts/txt33update.py
-  - backend/jvlang/services/uploader_service.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_scripts/txt33update.py
-   M backend/jvlang/database.py
-   M backend/jvlang/jvlang-agent.spec
-   M backend/jvlang/services/uploader_service.py
-   M backend/requirements.prod.txt
-   M backend/uvicorn_output.log
-```
-
----
-
-## 2026-05-13 20:37
-
-**最后一条 commit**: 2d3f737 chore: bump version to 1.1.20 (2 hours ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/agent_main.py
-  - backend/jvlang/services/uploader_service.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/database.py
-   M backend/jvlang/jvlang-agent.spec
-   M backend/jvlang/services/uploader_service.py
-   M backend/requirements.prod.txt
-   M backend/uvicorn_output.log
-```
-
----
-
-## 2026-05-13 20:34
-
-**最后一条 commit**: 2d3f737 chore: bump version to 1.1.20 (2 hours ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/agent_main.py
-  - backend/jvlang/services/uploader_service.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/database.py
-   M backend/jvlang/jvlang-agent.spec
-   M backend/jvlang/services/uploader_service.py
-   M backend/requirements.prod.txt
-   M backend/uvicorn_output.log
-```
-
----
-
-## 2026-05-13 20:33
-
-**最后一条 commit**: 2d3f737 chore: bump version to 1.1.20 (2 hours ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/agent_main.py
-  - backend/jvlang/services/uploader_service.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/database.py
-   M backend/jvlang/jvlang-agent.spec
-   M backend/jvlang/services/uploader_service.py
-   M backend/requirements.prod.txt
-   M backend/uvicorn_output.log
-```
-
----
-
-## 2026-05-13 20:29
-
-**最后一条 commit**: 2d3f737 chore: bump version to 1.1.20 (2 hours ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M backend/jvlang/database.py
-   M backend/jvlang/jvlang-agent.spec
-   M backend/jvlang/services/uploader_service.py
-   M backend/requirements.prod.txt
-   M backend/uvicorn_output.log
-```
-
----
-
-## 2026-05-13 20:27
-
-**最后一条 commit**: 2d3f737 chore: bump version to 1.1.20 (2 hours ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/database.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M backend/jvlang/database.py
-   M backend/jvlang/jvlang-agent.spec
-   M backend/jvlang/services/uploader_service.py
-   M backend/requirements.prod.txt
-   M backend/uvicorn_output.log
-```
-
----
-
-## 2026-05-13 20:18
-
-**最后一条 commit**: 2d3f737 chore: bump version to 1.1.20 (81 minutes ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/database.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M backend/jvlang/database.py
-   M backend/jvlang/jvlang-agent.spec
-   M backend/jvlang/services/uploader_service.py
-   M backend/requirements.prod.txt
-   M backend/uvicorn_output.log
-```
-
----
-
-## 2026-05-13 20:09
-
-**最后一条 commit**: 2d3f737 chore: bump version to 1.1.20 (72 minutes ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M backend/jvlang/jvlang-agent.spec
-   M backend/jvlang/services/uploader_service.py
-   M backend/requirements.prod.txt
-```
-
----
-
-## 2026-05-13 20:02
-
-**最后一条 commit**: 2d3f737 chore: bump version to 1.1.20 (65 minutes ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M backend/jvlang/jvlang-agent.spec
-   M backend/jvlang/services/uploader_service.py
-   M backend/requirements.prod.txt
-```
-
----
-
-## 2026-05-13 20:00
-
-**最后一条 commit**: 2d3f737 chore: bump version to 1.1.20 (63 minutes ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M backend/jvlang/jvlang-agent.spec
-   M backend/jvlang/services/uploader_service.py
-   M backend/requirements.prod.txt
-```
-
----
-
-## 2026-05-13 19:59
-
-**最后一条 commit**: 2d3f737 chore: bump version to 1.1.20 (62 minutes ago)
-
-**本次会话改动的文件**:
