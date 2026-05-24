@@ -419,7 +419,7 @@ async def select_age_multiple(page, sizes: str):
 
 
 async def fill_colors(page, colors: list[str]):
-    """在 Shadow DOM 中逐个填写颜色输入框，用 querySelectorAll 代替 XPath"""
+    """模拟真人逐字填入颜色（点击→全选→键盘输入）"""
     if not colors:
         return
 
@@ -427,30 +427,24 @@ async def fill_colors(page, colors: list[str]):
 
     for i, color in enumerate(colors):
         try:
-            result = await page.evaluate(_shadow_js_with_arg(f"""
-                const inputs = shadowRoot.querySelectorAll(
-                    '.goods-attr-item input[placeholder="请输入颜色"]'
-                );
-                if (inputs.length > {i}) {{
-                    const input = inputs[{i}];
-                    input.value = arg;
-                    input.dispatchEvent(new Event('input', {{ bubbles: true }}));
-                    input.dispatchEvent(new Event('change', {{ bubbles: true }}));
-                    return {{ success: true, index: {i} }};
-                }}
-                return {{ success: false, reason: 'color input not found at index {i}' }};
-            """), color)
-
-            if result.get("success"):
+            sel = f".goods-attr-item input[placeholder='请输入颜色'] >> nth={i}"
+            inp = page.locator(sel)
+            if await inp.is_visible(timeout=5000):
+                await inp.click()
+                await page.wait_for_timeout(100)
+                await page.keyboard.press("Control+a")
+                await page.wait_for_timeout(50)
+                await page.keyboard.type(color, delay=50)
+                await page.keyboard.press("Enter")
                 logger.info(f"颜色 {i+1} 已填写: {color}")
             else:
-                logger.warning(f"颜色 {i+1} 填写失败: {result.get('reason')}")
-            await page.wait_for_timeout(500)
+                logger.warning(f"颜色 {i+1} 输入框未找到")
         except Exception as e:
             logger.error(f"颜色 {i+1} 填写异常: {e}")
 
 
 async def fill_sizes(page, sizes: list[str]):
+    """模拟真人逐字填入尺码（点击→全选→键盘输入→回车）"""
     if not sizes:
         return
 
@@ -458,25 +452,18 @@ async def fill_sizes(page, sizes: list[str]):
 
     for i, size in enumerate(sizes):
         try:
-            result = await page.evaluate(_shadow_js_with_arg(f"""
-                const inputs = shadowRoot.querySelectorAll(
-                    '.goods-attr-item input[placeholder="请输入尺码"]'
-                );
-                if (inputs.length > {i}) {{
-                    const input = inputs[{i}];
-                    input.value = arg;
-                    input.dispatchEvent(new Event('input', {{ bubbles: true }}));
-                    input.dispatchEvent(new Event('change', {{ bubbles: true }}));
-                    return {{ success: true, index: {i} }};
-                }}
-                return {{ success: false, reason: 'size input not found at index {i}' }};
-            """), size)
-
-            if result.get("success"):
+            sel = f".goods-attr-item input[placeholder='请输入尺码'] >> nth={i}"
+            inp = page.locator(sel)
+            if await inp.is_visible(timeout=5000):
+                await inp.click()
+                await page.wait_for_timeout(100)
+                await page.keyboard.press("Control+a")
+                await page.wait_for_timeout(50)
+                await page.keyboard.type(size, delay=50)
+                await page.keyboard.press("Enter")
                 logger.info(f"尺码 {i+1} 已填写: {size}")
             else:
-                logger.warning(f"尺码 {i+1} 填写失败: {result.get('reason')}")
-            await page.wait_for_timeout(500)
+                logger.warning(f"尺码 {i+1} 输入框未找到")
         except Exception as e:
             logger.error(f"尺码 {i+1} 填写异常: {e}")
 
@@ -562,6 +549,36 @@ async def click_upload_button(page) -> bool:
         return False
 
 
+async def upload_sku_images(page, colors: list[str], color_image_paths: str):
+    """为每个颜色上传 SKU 图片（共用 SKU 目录）"""
+    if not colors or not color_image_paths:
+        return
+    sku_dir = color_image_paths.split()[0].strip() if color_image_paths else ""
+    image_files = get_images_from_folder(sku_dir) if sku_dir else []
+    if not image_files:
+        logger.warning(f"SKU 目录 {sku_dir} 无图片")
+        return
+    logger.info(f"准备为 {len(colors)} 个颜色上传 SKU 图片: {sku_dir}")
+    for color_name in colors:
+        try:
+            # 按颜色值定位卡片 → 取里面的占位图标
+            trigger = page.locator(
+                f".attr-value:has(input[value='{color_name}']) .property_entry_item_upload_icon"
+            ).first
+            if await trigger.count() == 0:
+                # 兜底：找所有占位图标中的第 n 个
+                trigger = page.locator(".property_entry_item_upload_icon").first
+            await trigger.wait_for(state="visible", timeout=5000)
+            async with page.expect_file_chooser(timeout=10000) as fc:
+                await trigger.click()
+            file_chooser = await fc.value
+            await file_chooser.set_files(image_files)
+            logger.info(f"SKU {color_name} 已上传 {len(image_files)} 张图")
+            await page.wait_for_timeout(2000)
+        except Exception as e:
+            logger.warning(f"SKU {color_name} 上传异常: {e}")
+
+
 async def process_single_item(page, item: dict, index: int) -> bool:
     """处理单个商品上架，返回是否成功"""
     logger.info(f"\n--- 正在处理第 {index} 条 ---")
@@ -574,6 +591,7 @@ async def process_single_item(page, item: dict, index: int) -> bool:
     sizes = item.get("sizes")
     safety_level = item.get("safety_level", "")
     season = item.get("season", "")
+    color_image_paths = item.get("color_image_paths", "")
     attrs = item.get("attrs", {})
 
     logger.info(f"标题: {title} | 图片: {image_path}")
@@ -686,11 +704,71 @@ async def process_single_item(page, item: dict, index: int) -> bool:
         except Exception as e:
             logger.warning(f"删除尺码异常: {e}")
 
-        # 16. 填写售价和库存
-        if price:
-            await fill_price(page, float(price))
-        stock = item.get("stock") or 10
-        await fill_stock(page, int(stock))
+        # 16. 全部售价填39、库存0 → 再单独改每个颜色第一个为29
+        price_inputs = page.locator("input[placeholder='输入售卖价格']")
+        count = await price_inputs.count()
+        for i in range(count):
+            inp = price_inputs.nth(i)
+            if await inp.is_visible(timeout=2000):
+                await inp.click()
+                await page.keyboard.press("Control+a")
+                await page.keyboard.type("39", delay=20)
+        logger.info(f"全部 {count} 个售价已填写: 39")
+        # 每个颜色的第一个价格改为 29
+        first_prices = page.locator("input[placeholder='输入售卖价格'][value='39']")
+        fc = await first_prices.count()
+        for i in range(0, fc, 2):  # 每隔一行（尺码行跳过）
+            inp = first_prices.nth(i)
+            if await inp.is_visible(timeout=2000):
+                await inp.click()
+                await page.keyboard.press("Control+a")
+                await page.keyboard.type("29", delay=20)
+        logger.info(f"每个颜色首个价格已改为: 29")
+        # 库存全部填0
+        stock_inputs = page.locator("input[placeholder='输入库存']")
+        sc = await stock_inputs.count()
+        for i in range(sc):
+            inp = stock_inputs.nth(i)
+            if await inp.is_visible(timeout=2000):
+                await inp.click()
+                await page.keyboard.press("Control+a")
+                await page.keyboard.type("0", delay=20)
+        logger.info(f"全部 {sc} 个库存已填写: 0")
+        # 17. 点击设置按钮（批量应用到所有 SKU）
+        try:
+            set_btn = page.locator("button.weui-desktop-btn_default:has-text('设置')").first
+            if await set_btn.is_visible(timeout=5000):
+                await set_btn.click()
+                logger.info("已点击设置按钮")
+                await page.wait_for_timeout(500)
+            else:
+                logger.warning("设置按钮未找到")
+        except Exception as e:
+            logger.warning(f"点击设置异常: {e}")
+
+        # 18. 删除多余的空颜色卡片（只保留有填值的）
+        await page.evaluate("""() => {
+            const sr = document.querySelector('micro-app[name="goods"]').shadowRoot;
+            const inputs = sr.querySelectorAll('input[placeholder="请输入颜色"]');
+            const icons = sr.querySelectorAll('.iconItem img');
+            for (let i = inputs.length - 1; i >= 0; i--) {
+                if (!inputs[i].value.trim()) {
+                    // 找同级的删除按钮
+                    const card = inputs[i].closest('.attr-value') || inputs[i].closest('[class*="attr"]');
+                    if (card) {
+                        const dels = card.querySelectorAll('.iconItem img, [class*="delete"], [class*="trash"]');
+                        for (const d of dels) { d.click(); break; }
+                    }
+                }
+            }
+        }""")
+        logger.info("已删除空白颜色卡")
+        await page.wait_for_timeout(1000)
+
+        # 19. 上传 SKU 图片（每个颜色都要上传）
+        if color:
+            colors = [c.strip() for c in str(color).split() if c.strip()]
+            await upload_sku_images(page, colors, color_image_paths)
 
     await page.wait_for_timeout(3000)
     logger.info(f"第 {index} 条处理完成")
