@@ -196,3 +196,19 @@ class SalesSnapshot(Base):
     sales_30d: Mapped[int] = mapped_column(Integer, default=0)
     stock: Mapped[int] = mapped_column(Integer, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+
+
+class ProductListing(Base):
+    """商品上架记录 — 一个品可以上到多个店铺，监控按店铺+标题匹配"""
+    __tablename__ = "product_listings"
+    __table_args__ = (
+        UniqueConstraint("product_id", "shop_account_id", name="uq_listing_product_shop"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    product_id: Mapped[int] = mapped_column(ForeignKey("products.id"), index=True)
+    shop_account_id: Mapped[int] = mapped_column(ForeignKey("shop_accounts.id"), index=True)
+    sale_title: Mapped[str] = mapped_column(String(500), default="")
+    sale_price: Mapped[str] = mapped_column(String(50), default="")
+    listed_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)

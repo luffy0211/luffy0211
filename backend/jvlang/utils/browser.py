@@ -147,6 +147,7 @@ class BrowserSession:
     def __init__(self):
         self._pw: Optional[Playwright] = None
         self._ctx: Optional[BrowserContext] = None
+        self._browser: Optional[Browser] = None  # persistent context 的底层 Browser 引用
         self._browser_for_cdp: Optional[Browser] = None
         self._user_data_dir = Path(AGENT_EDGE_PROFILE_DIR)
         self._channel = os.getenv("JVLANG_BROWSER_CHANNEL", "msedge")
@@ -215,19 +216,26 @@ class BrowserSession:
 
         if not force_cdp:
             try:
-                self._ctx = await self._pw.chromium.launch_persistent_context(
-                    user_data_dir=str(self._user_data_dir),
+                self._browser = await self._pw.chromium.launch(
                     channel=self._channel,
                     headless=False,
-                    no_viewport=True,
-                    args=BROWSER_ARGS_SAFE,
+                    args=[
+                        f"--user-data-dir={self._user_data_dir}",
+                        *BROWSER_ARGS_SAFE,
+                    ],
                     ignore_default_args=["--enable-automation"],
-                    accept_downloads=True,
                     timeout=60_000,
-                    locale="zh-CN",
-                    timezone_id="Asia/Shanghai",
-                    user_agent=DEFAULT_USER_AGENT,
                 )
+                if self._browser.contexts:
+                    self._ctx = self._browser.contexts[0]
+                else:
+                    self._ctx = await self._browser.new_context(
+                        no_viewport=True,
+                        accept_downloads=True,
+                        locale="zh-CN",
+                        timezone_id="Asia/Shanghai",
+                        user_agent=DEFAULT_USER_AGENT,
+                    )
                 self._mode = "persistent"
                 self._ctx_dead = False
                 self._attach_death_watch(self._ctx)
@@ -311,6 +319,11 @@ class BrowserSession:
         except Exception:
             pass
         try:
+            if self._browser is not None:
+                await self._browser.close()
+        except Exception:
+            pass
+        try:
             if self._browser_for_cdp is not None:
                 await self._browser_for_cdp.close()
         except Exception:
@@ -321,6 +334,7 @@ class BrowserSession:
         except Exception:
             pass
         self._ctx = None
+        self._browser = None
         self._browser_for_cdp = None
         self._pw = None
         self._mode = "uninitialized"
@@ -560,9 +574,8 @@ class _CompatBrowser:
         ctx = self._session.context
         if ctx is None:
             raise RuntimeError("BrowserSession context 不可用")
-        browser = ctx.browser
+        browser = ctx.browser or self._session._browser
         if browser is None:
-            # CDP 模式下兜底用 _browser_for_cdp
             if self._session._mode == "cdp" and self._session._browser_for_cdp is not None:
                 browser = self._session._browser_for_cdp
             else:

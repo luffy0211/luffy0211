@@ -192,11 +192,33 @@ async def _run_upload(db, task):
                     item.status = "success"
                     if idx < len(item_dicts):
                         used_title = item_dicts[idx].get("title", "")
+                        sale_price = item_dicts[idx].get("sale_price", "")
                         if used_title:
                             product = await db.get(Product, item.product_id)
                             if product:
                                 product.sale_title = used_title
                                 product.status = "listed"
+                                if account_id:
+                                    from jvlang.models import ProductListing
+                                    from sqlalchemy import select as sa_select
+                                    existing = (await db.execute(
+                                        sa_select(ProductListing).where(
+                                            ProductListing.product_id == product.id,
+                                            ProductListing.shop_account_id == account_id,
+                                        )
+                                    )).scalars().first()
+                                    if existing:
+                                        existing.sale_title = used_title
+                                        existing.sale_price = sale_price
+                                        existing.listed_at = datetime.now()
+                                    else:
+                                        db.add(ProductListing(
+                                            product_id=product.id,
+                                            shop_account_id=account_id,
+                                            sale_title=used_title,
+                                            sale_price=sale_price,
+                                            listed_at=datetime.now(),
+                                        ))
                 else:
                     item.status = "failed"
                     item.error_msg = r.get("error", "上架失败")

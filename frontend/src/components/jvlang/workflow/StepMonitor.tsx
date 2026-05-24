@@ -1,8 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { BarChart3, TrendingUp, AlertTriangle, Loader2, Package, Search, RefreshCw, ChevronLeft, ChevronRight, X } from "lucide-react";
-import { getHotProducts, getDelistCandidates, getProducts, type Product } from "@/lib/jvlang-api";
+import { Play, BarChart3, TrendingUp, AlertTriangle, Loader2, Package, Search, RefreshCw, ChevronLeft, ChevronRight, X } from "lucide-react";
+import { getHotProducts, getDelistCandidates, getProducts, runDailyBatch, type Product } from "@/lib/jvlang-api";
+import { toast } from "sonner";
 
 const PAGE_SIZE = 12;
 
@@ -17,6 +18,7 @@ export default function StepMonitor() {
   const [page, setPage] = useState(1);
   const [autoRefresh, setAutoRefresh] = useState(false);
   const [lastUpdated, setLastUpdated] = useState("");
+  const [batchRunning, setBatchRunning] = useState(false);
 
   const load = useCallback(() => {
     Promise.all([
@@ -39,6 +41,20 @@ export default function StepMonitor() {
     return () => clearInterval(timer);
   }, [autoRefresh, load]);
 
+  const handleDailyBatch = async () => {
+    setBatchRunning(true);
+    try {
+      const { data } = await runDailyBatch();
+      toast.success(`快照 ${data.snapshots.snapshots_count} · 爆品 ${data.hot_triggered} · 下架 ${data.delisted} · 归档 ${data.archived}`);
+      load();
+      setLoading(true);
+    } catch (e: any) {
+      toast.error(e.message || "批量任务失败");
+    } finally {
+      setBatchRunning(false);
+    }
+  };
+
   const tabs = [
     { key: "listed" as const, label: "在售", icon: Package, count: totalListed, cls: "text-blue-600 bg-blue-50" },
     { key: "hot" as const, label: "爆品", icon: TrendingUp, count: hotProducts.length, cls: "text-emerald-600 bg-emerald-50" },
@@ -60,6 +76,10 @@ export default function StepMonitor() {
           </p>
         </div>
         <div className="flex items-center gap-2">
+          <button onClick={handleDailyBatch} disabled={batchRunning} className="dd-button text-xs gap-1.5">
+            {batchRunning ? <Loader2 className="w-3 h-3 animate-spin" /> : <Play className="w-3 h-3" />}
+            {batchRunning ? "执行中..." : "触发批量"}
+          </button>
           <button onClick={() => { load(); setLoading(true); }} className="dd-button-soft text-xs gap-1">
             <RefreshCw className={`w-3 h-3 ${loading ? "animate-spin" : ""}`} />
             刷新

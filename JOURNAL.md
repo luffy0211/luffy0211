@@ -4,6 +4,226 @@
 > 最新在顶部。用于下次启动时快速知道"上次做到哪"。
 
 
+## 2026-05-24 11:51
+
+**最后一条 commit**: 9a3711a fix: 任务栏闪烁 + 价格显示统一 + 去除5分钟等待 (84 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/models.py
+  - backend/jvlang/services/sales_monitor.py
+  - backend/jvlang/services/task_executor.py
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+   M VERSION
+   M backend/jvlang/VERSION
+   M backend/jvlang/agent_rpc/rpc_after_sale_query.py
+   M backend/jvlang/agent_rpc/rpc_tracking_export.py
+   M backend/jvlang/models.py
+   M backend/jvlang/services/sales_monitor.py
+```
+
+---
+
+## 2026-05-24 11:20
+
+**最后一条 commit**: 9a3711a fix: 任务栏闪烁 + 价格显示统一 + 去除5分钟等待 (53 minutes ago)
+
+**本次会话改动的文件**:
+  - build_modules.py
+  - MODULE_RELEASE.json
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+   M VERSION
+   M backend/jvlang/VERSION
+   M backend/jvlang/agent_rpc/rpc_after_sale_query.py
+   M backend/jvlang/agent_rpc/rpc_tracking_export.py
+   M backend/jvlang/utils/browser.py
+   M build_modules.py
+```
+
+---
+
+## 2026-05-24 11:05
+
+**最后一条 commit**: 9a3711a fix: 任务栏闪烁 + 价格显示统一 + 去除5分钟等待 (38 minutes ago)
+
+**本次会话改动的文件**:
+  - build_modules.py
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+   M VERSION
+   M backend/jvlang/VERSION
+   M backend/jvlang/agent_rpc/rpc_after_sale_query.py
+   M backend/jvlang/agent_rpc/rpc_tracking_export.py
+   M backend/jvlang/utils/browser.py
+   M build_modules.py
+```
+
+---
+
+## 2026-05-24 11:00
+
+**最后一条 commit**: 9a3711a fix: 任务栏闪烁 + 价格显示统一 + 去除5分钟等待 (33 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/utils/browser.py
+  - build_modules.py
+  - JOURNAL.md
+  - MODULE_RELEASE.json
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+   M VERSION
+   M backend/jvlang/VERSION
+   M backend/jvlang/agent_rpc/rpc_after_sale_query.py
+   M backend/jvlang/agent_rpc/rpc_tracking_export.py
+   M backend/jvlang/utils/browser.py
+   M build_modules.py
+```
+
+---
+
+## 2026-05-24 10:51
+
+**最后一条 commit**: 9a3711a fix: 任务栏闪烁 + 价格显示统一 + 去除5分钟等待 (24 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/agent_rpc/rpc_after_sale_query.py
+  - backend/jvlang/agent_rpc/rpc_tracking_export.py
+  - backend/jvlang/utils/browser.py
+  - JOURNAL.md
+  - MODULE_RELEASE.json
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+   M VERSION
+   M backend/jvlang/VERSION
+   M backend/jvlang/agent_rpc/rpc_after_sale_query.py
+   M backend/jvlang/agent_rpc/rpc_tracking_export.py
+   M backend/jvlang/utils/browser.py
+  ?? build/
+```
+
+---
+
+## 2026-05-24 10:47
+
+**最后一条 commit**: 9a3711a fix: 任务栏闪烁 + 价格显示统一 + 去除5分钟等待 (20 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/agent_rpc/rpc_after_sale_query.py
+  - backend/jvlang/agent_rpc/rpc_tracking_export.py
+  - backend/jvlang/utils/browser.py
+  - JOURNAL.md
+  - MODULE_RELEASE.json
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+   M VERSION
+   M backend/jvlang/VERSION
+   M backend/jvlang/agent_rpc/rpc_after_sale_query.py
+   M backend/jvlang/agent_rpc/rpc_tracking_export.py
+   M backend/jvlang/utils/browser.py
+  ?? build/
+```
+
+---
+
+## 2026-05-24 10:44
+
+**最后一条 commit**: 9a3711a fix: 任务栏闪烁 + 价格显示统一 + 去除5分钟等待 (16 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/utils/browser.py
+  - MODULE_RELEASE.json
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+   M VERSION
+   M backend/jvlang/VERSION
+   M backend/jvlang/utils/browser.py
+  ?? build/
+```
+
+---
+
+## 2026-05-24 10:31
+
+**最后一条 commit**: 9a3711a fix: 任务栏闪烁 + 价格显示统一 + 去除5分钟等待 (4 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/agent_rpc/rpc_after_sale_query.py
+  - backend/jvlang/agent_rpc/rpc_tracking_export.py
+  - JOURNAL.md
+  - MODULE_RELEASE.json
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+   M VERSION
+   M backend/jvlang/VERSION
+  ?? build/
+```
+
+---
+
+## 2026-05-24 10:29
+
+**最后一条 commit**: 9a3711a fix: 任务栏闪烁 + 价格显示统一 + 去除5分钟等待 (2 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/agent_rpc/rpc_after_sale_query.py
+  - backend/jvlang/agent_rpc/rpc_tracking_export.py
+  - JOURNAL.md
+  - MODULE_RELEASE.json
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+   M VERSION
+   M backend/jvlang/VERSION
+  ?? build/
+```
+
+---
+
+## 2026-05-24 10:27
+
+**最后一条 commit**: 9a3711a fix: 任务栏闪烁 + 价格显示统一 + 去除5分钟等待 (12 seconds ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/agent_rpc/rpc_after_sale_query.py
+  - backend/jvlang/agent_rpc/rpc_tracking_export.py
+  - JOURNAL.md
+  - MODULE_RELEASE.json
+
+**未提交改动**:
+```
+  ?? build/
+```
+
+---
+
 ## 2026-05-24 10:26
 
 **最后一条 commit**: 9242edd fix(workflow): 采集价前端显示除以10 (40 minutes ago)
@@ -2778,223 +2998,3 @@
 **最后一条 commit**: 2d3f737 chore: bump version to 1.1.20 (62 minutes ago)
 
 **本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M backend/jvlang/jvlang-agent.spec
-   M backend/jvlang/services/uploader_service.py
-   M backend/requirements.prod.txt
-```
-
----
-
-## 2026-05-13 19:56
-
-**最后一条 commit**: 2d3f737 chore: bump version to 1.1.20 (59 minutes ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M backend/jvlang/jvlang-agent.spec
-   M backend/jvlang/services/uploader_service.py
-   M backend/requirements.prod.txt
-```
-
----
-
-## 2026-05-13 19:53
-
-**最后一条 commit**: 2d3f737 chore: bump version to 1.1.20 (56 minutes ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M backend/jvlang/jvlang-agent.spec
-   M backend/jvlang/services/uploader_service.py
-   M backend/requirements.prod.txt
-```
-
----
-
-## 2026-05-13 19:51
-
-**最后一条 commit**: 2d3f737 chore: bump version to 1.1.20 (54 minutes ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M backend/jvlang/jvlang-agent.spec
-   M backend/jvlang/services/uploader_service.py
-   M backend/requirements.prod.txt
-```
-
----
-
-## 2026-05-13 19:50
-
-**最后一条 commit**: 2d3f737 chore: bump version to 1.1.20 (53 minutes ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M backend/jvlang/jvlang-agent.spec
-   M backend/jvlang/services/uploader_service.py
-   M backend/requirements.prod.txt
-```
-
----
-
-## 2026-05-13 19:49
-
-**最后一条 commit**: 2d3f737 chore: bump version to 1.1.20 (52 minutes ago)
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M backend/jvlang/jvlang-agent.spec
-   M backend/jvlang/services/uploader_service.py
-   M backend/requirements.prod.txt
-```
-
----
-
-## 2026-05-13 18:57
-
-**最后一条 commit**: 2d3f737 chore: bump version to 1.1.20 (14 seconds ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/agent_main.py
-  - backend/jvlang/dist/.jvlang_token.json
-  - backend/jvlang/services/selection/runner.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M backend/jvlang/jvlang-agent.spec
-   M backend/jvlang/services/uploader_service.py
-   M backend/requirements.prod.txt
-```
-
----
-
-## 2026-05-13 18:49
-
-**最后一条 commit**: a997eb8 docs: CODE_MAP.md 同步三轮整理变更 (3 hours ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/services/selection/runner.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/database.py
-   M backend/jvlang/jvlang-agent.spec
-   M backend/jvlang/services/selection/runner.py
-   M backend/jvlang/services/uploader_service.py
-   M backend/requirements.prod.txt
-```
-
----
-
-## 2026-05-13 18:47
-
-**最后一条 commit**: a997eb8 docs: CODE_MAP.md 同步三轮整理变更 (3 hours ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/database.py
-   M backend/jvlang/jvlang-agent.spec
-   M backend/jvlang/services/selection/runner.py
-   M backend/jvlang/services/uploader_service.py
-   M backend/requirements.prod.txt
-```
-
----
-
-## 2026-05-13 18:46
-
-**最后一条 commit**: a997eb8 docs: CODE_MAP.md 同步三轮整理变更 (3 hours ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/database.py
-   M backend/jvlang/jvlang-agent.spec
-   M backend/jvlang/services/selection/runner.py
-   M backend/jvlang/services/uploader_service.py
-   M backend/requirements.prod.txt
-```
-
----
-
-## 2026-05-13 18:42
-
-**最后一条 commit**: a997eb8 docs: CODE_MAP.md 同步三轮整理变更 (3 hours ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/database.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/database.py
-   M backend/jvlang/jvlang-agent.spec
-   M backend/jvlang/services/selection/runner.py
-   M backend/jvlang/services/uploader_service.py
-   M backend/requirements.prod.txt
-```
-
----
-
-## 2026-05-13 18:37
-
-**最后一条 commit**: a997eb8 docs: CODE_MAP.md 同步三轮整理变更 (3 hours ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/database.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/database.py
-   M backend/jvlang/jvlang-agent.spec
-   M backend/jvlang/services/selection/runner.py
-   M backend/jvlang/services/uploader_service.py
-   M backend/requirements.prod.txt
-```
-

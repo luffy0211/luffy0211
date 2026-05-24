@@ -129,6 +129,18 @@ export default function StepReview({ onDone }: { onDone: () => void }) {
           </p>
         </div>
         <div className="flex items-center gap-2">
+          <button
+            onClick={() => {
+              setLoading(true);
+              getProducts({ page_size: 50 })
+                .then(r => { setProducts(r.data.items || []); setTaskId(null); })
+                .catch(() => toast.error("加载失败"))
+                .finally(() => setLoading(false));
+            }}
+            className="dd-button-soft text-xs"
+          >
+            手动加载
+          </button>
           <button onClick={toggleAll} className="dd-button-soft text-xs">
             {selected.size === products.length && products.length > 0 ? "取消全选" : "全选"}
           </button>

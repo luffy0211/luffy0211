@@ -44,7 +44,7 @@ HOT_RELOAD_FILES = [
     "services/crawler_service.py", "services/uploader_service.py",
     "services/pricing.py",
     "ai/image_utils.py",
-    "agent_scripts/txt33.py",
+    "agent_scripts/txt33.py", "agent_scripts/txt33update.py",
 ]
 
 BASE_MODULES = {
@@ -169,7 +169,8 @@ def setup_build_dir(build_dir):
                 shutil.copy2(s, d)
 
     # Ensure __init__.py in jvlang subdirs (but NOT jvlang/ itself — namespace package)
-    for subdir in ["services", "ai", "agent_scripts"]:
+    # agent_scripts 保持命名空间包（无 __init__.py），否则 import fallback 到 EXE 内置模块失效
+    for subdir in ["services", "ai"]:
         init = os.path.join(jvlang_dir, subdir, "__init__.py")
         os.makedirs(os.path.dirname(init), exist_ok=True)
         if not os.path.exists(init):

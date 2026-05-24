@@ -60,17 +60,17 @@ async def _fetch_doudian_products_via_agent(db, account) -> list[dict]:
     return products
 
 
-async def _match_and_snapshot(db, db_products: list, doudian_products: list[dict]):
-    """抖店商品标题精确匹配 DB sale_title，写入 SalesSnapshot"""
+async def _match_and_snapshot(db, listings: list, doudian_products: list[dict], account_id: int):
+    """按店铺 + 上架标题精确匹配抖店商品，写入 SalesSnapshot"""
     from jvlang.models import SalesSnapshot
 
     today = datetime.now().strftime("%Y-%m-%d")
 
-    title_to_product = {}
-    for p in db_products:
-        key = (p.sale_title or "").strip()
+    title_to_pid = {}
+    for listing in listings:
+        key = (listing.sale_title or "").strip()
         if key:
-            title_to_product[key] = p
+            title_to_pid[key] = listing.product_id
 
     matched = 0
     for dp in doudian_products:
@@ -78,12 +78,12 @@ async def _match_and_snapshot(db, db_products: list, doudian_products: list[dict
         if not dp_title:
             continue
 
-        product = title_to_product.get(dp_title)
-        if product is None:
+        pid = title_to_pid.get(dp_title)
+        if pid is None:
             continue
 
         snap = SalesSnapshot(
-            product_id=product.id,
+            product_id=pid,
             platform="doudian",
             snapshot_date=today,
             sales_7d=dp.get("sales_7d", 0) or 0,
@@ -95,24 +95,27 @@ async def _match_and_snapshot(db, db_products: list, doudian_products: list[dict
 
     if matched:
         await db.commit()
-    logger.info(f"抖店精确匹配: {matched}/{len(doudian_products)} 件为本系统商品，"
+    logger.info(f"抖店 [{account_id}] 精确匹配: {matched}/{len(doudian_products)} 件为本系统商品，"
                 f"过滤 {len(doudian_products) - matched} 件非本系统商品")
     return matched
 
 
 async def take_snapshot_for_platform(db: AsyncSession, platform: str) -> dict | None:
     """拉取单平台销量快照，返回 {products_count, snapshots_count} 或 None"""
-    from jvlang.models import Product, ShopAccount
+    from jvlang.models import Product, ProductListing, ShopAccount
 
     if platform != "doudian":
         return None
 
+    # 查询所有 active listing（关联的商品未归档）
     result = await db.execute(
-        select(Product).where(Product.status == "listed")
+        select(ProductListing).join(Product).where(
+            Product.status.in_(["listed", "hot", "delisted"])
+        )
     )
-    db_products = result.scalars().all()
-    if not db_products:
-        logger.info("没有 listed 状态的商品，跳过")
+    all_listings = result.scalars().all()
+    if not all_listings:
+        logger.info("没有 ProductListing 记录，跳过")
         return {"products_count": 0, "snapshots_count": 0}
 
     result = await db.execute(
@@ -128,7 +131,7 @@ async def take_snapshot_for_platform(db: AsyncSession, platform: str) -> dict | 
     for account in accounts:
         doudian_products = await _fetch_doudian_products_via_agent(db, account)
         if doudian_products:
-            matched = await _match_and_snapshot(db, db_products, doudian_products)
+            matched = await _match_and_snapshot(db, all_listings, doudian_products, account.id)
             total_checked += len(doudian_products)
             total_snapshots += matched
         await asyncio.sleep(3)

@@ -14,7 +14,7 @@ else:
 async def rpc_tracking_export(params: dict) -> dict:
     """导出抖店物流单号（基于 txt1.py 逻辑），结果写入桌面历史文件"""
     from playwright.async_api import async_playwright, TimeoutError as PlaywrightTimeoutError
-    from utils.browser import launch_browser, create_context
+    from utils.browser import launch_browser
     from config import get_state_file, BROWSER_CHANNEL
     from datetime import datetime as _dt
 
@@ -136,7 +136,9 @@ async def rpc_tracking_export(params: dict) -> dict:
             logger.info("[tracking] 正在启动浏览器...")
             browser = await launch_browser(p, channel=BROWSER_CHANNEL)
             logger.info("[tracking] 正在创建隔离上下文...")
-            context = await create_context(browser, state_file=state_file, no_viewport=True)
+            context = await browser.new_isolated_context(
+                storage_state=state_file, no_viewport=True
+            )
             try:
                 logger.info("[tracking] 正在打开抖店首页...")
                 page = await context.new_page()
