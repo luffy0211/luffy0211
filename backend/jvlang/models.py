@@ -47,6 +47,8 @@ class Product(Base):
     main_images: Mapped[str] = mapped_column(Text, default="")
     sku_images: Mapped[str] = mapped_column(Text, default="")
     oss_image_urls: Mapped[str] = mapped_column(Text, default="")
+    ai_images: Mapped[str] = mapped_column(Text, default="[]")
+    ai_features_json: Mapped[str] = mapped_column(Text, default="{}")
     source: Mapped[str] = mapped_column(String(50), default="tmall")
     status: Mapped[str] = mapped_column(String(20), default="pending")
     crawled_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)

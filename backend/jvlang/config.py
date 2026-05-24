@@ -232,3 +232,15 @@ RETRY_DELAY = 3
 
 # ==================== 图片扩展名 ====================
 IMAGE_EXTENSIONS = [".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp"]
+
+# ── AI 图片处理 ──
+OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
+OPENAI_IMAGE_MODEL = "gpt-image-2"
+OPENAI_IMAGE_QUALITY = "high"
+OPENAI_IMAGE_SIZE = "1024x1024"
+
+AI_IMAGE_SUBDIR = "gpt_processed"
+AI_IMAGE_FORMAT = "JPEG"
+AI_IMAGE_QUALITY = 95
+MAX_IMAGES_PER_TASK = 50
+RATE_LIMIT_DELAY = 2
