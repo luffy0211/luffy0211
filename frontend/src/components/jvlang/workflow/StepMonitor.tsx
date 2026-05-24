@@ -159,7 +159,7 @@ export default function StepMonitor() {
                           </p>
                           <div className="flex items-center justify-between text-[10px] text-neutral-400">
                             <span>{p.created_at?.slice(0, 10)}</span>
-                            {p.price && <span className="font-semibold text-[#c850c0]">¥{p.price}</span>}
+                            {p.price && <span className="font-semibold text-[#c850c0]">¥{(parseFloat(p.price) / 10).toFixed(2)}</span>}
                           </div>
                         </div>
                       </div>

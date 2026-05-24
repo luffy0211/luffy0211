@@ -344,11 +344,7 @@ async def process_single_item(page: Page, item: dict, index: int):
     # 13. 联盟达人带货
     await setup_alliance(page)
 
-    # 14. 提交前等待人工检查（5分钟，期间浏览器不关）
-    logger.info("=== 请在浏览器中检查表单，5分钟后自动提交 ===")
-    await page.wait_for_timeout(300000)
-
-    # 15. 提交商品
+    # 14. 提交商品
     logger.info("提交商品...")
     submit_btn = page.locator('xpath=//button[contains(.,"提交") or contains(.,"发布")]').first
     if await submit_btn.count() > 0 and await submit_btn.is_visible(timeout=3000):

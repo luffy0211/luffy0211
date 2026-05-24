@@ -96,10 +96,10 @@ export default function Products({ onTaskCreated }: { onTaskCreated?: () => void
     if (denominator <= 0) { setPreviewPrices([]); return; }
     const selectedItems = items.filter((item) => selected.has(item.id));
     const preview = selectedItems.map((item) => {
-      const cost = parseFloat(item.price || '0');
+      const cost = parseFloat(item.price || '0') / 10;
       const raw = (cost + shippingTerm) / denominator;
       const sale = Math.floor(raw) + 0.9;
-      return { id: item.id, title: item.title || '未命名', cost: item.price || '0', sale: Math.max(0.9, sale) };
+      return { id: item.id, title: item.title || '未命名', cost: String(cost), sale: Math.max(0.9, sale) };
     });
     setPreviewPrices(preview);
   };
@@ -131,10 +131,10 @@ export default function Products({ onTaskCreated }: { onTaskCreated?: () => void
           if (denominator > 0) {
             const selectedItems = items.filter((item) => selected.has(item.id));
             const preview = selectedItems.map((item) => {
-              const cost = parseFloat(item.price || '0');
+              const cost = parseFloat(item.price || '0') / 10;
               const raw = (cost + shippingTerm) / denominator;
               const sale = Math.floor(raw) + 0.9;
-              return { id: item.id, title: item.title || '未命名', cost: item.price || '0', sale: Math.max(0.9, sale) };
+              return { id: item.id, title: item.title || '未命名', cost: String(cost), sale: Math.max(0.9, sale) };
             });
             setPreviewPrices(preview);
           }
@@ -357,11 +357,11 @@ export default function Products({ onTaskCreated }: { onTaskCreated?: () => void
                 <td className="p-4 text-sm">
                   {item.sale_price ? (
                     <>
-                      <div className="font-bold text-red-600">¥ {item.sale_price}</div>
-                      <div className="text-xs text-gray-400 line-through">¥ {item.price}</div>
+                      <div className="font-bold text-red-600">¥ {(parseFloat(item.sale_price) / 10).toFixed(2)}</div>
+                      <div className="text-xs text-gray-400 line-through">¥ {(parseFloat(item.price) / 10).toFixed(2)}</div>
                     </>
                   ) : (
-                    <span className="font-bold text-red-600">¥ {item.price || '—'}</span>
+                    <span className="font-bold text-red-600">¥ {(parseFloat(item.price || '0') / 10).toFixed(2)}</span>
                   )}
                 </td>
                 <td className="p-4">
@@ -406,12 +406,12 @@ export default function Products({ onTaskCreated }: { onTaskCreated?: () => void
               <div className="grid grid-cols-2 gap-3 text-sm">
                 <div className="flex items-center gap-2">
                   <span className="text-gray-500">成本价</span>
-                  <span className="text-gray-700">{detailProduct.price || '—'}</span>
+                  <span className="text-gray-700">¥ {(parseFloat(detailProduct.price || '0') / 10).toFixed(2)}</span>
                 </div>
                 {detailProduct.sale_price && (
                   <div className="flex items-center gap-2">
                     <span className="text-gray-500">售价</span>
-                    <span className="text-red-600 font-semibold text-base">¥ {detailProduct.sale_price}</span>
+                    <span className="text-red-600 font-semibold text-base">¥ {(parseFloat(detailProduct.sale_price) / 10).toFixed(2)}</span>
                   </div>
                 )}
                 {detailProduct.sale_title && (
@@ -681,7 +681,7 @@ export default function Products({ onTaskCreated }: { onTaskCreated?: () => void
                     {previewPrices.map((p) => (
                       <div key={p.id} className="flex items-center justify-between rounded-lg border border-[rgba(199,210,254,0.4)] bg-white/60 px-3 py-2 text-sm">
                         <span className="truncate flex-1 mr-2 text-gray-700">{p.title}</span>
-                        <span className="text-gray-400 shrink-0">¥{p.cost}</span>
+                        <span className="text-gray-400 shrink-0">¥{parseFloat(p.cost).toFixed(2)}</span>
                         <span className="mx-2 text-gray-300">→</span>
                         <span className="font-bold text-red-600 shrink-0">¥{p.sale.toFixed(2)}</span>
                       </div>

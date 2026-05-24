@@ -279,7 +279,7 @@ export default function Notes() {
               <option value="">-- 手动输入 --</option>
               {products.map((p) => (
                 <option key={p.id} value={p.id}>
-                  [{p.source}] {p.title} — ¥{p.price}
+                  [{p.source}] {p.title} — ¥{(parseFloat(p.price) / 10).toFixed(2)}
                 </option>
               ))}
             </select>

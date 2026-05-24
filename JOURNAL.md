@@ -4,6 +4,513 @@
 > 最新在顶部。用于下次启动时快速知道"上次做到哪"。
 
 
+## 2026-05-24 10:26
+
+**最后一条 commit**: 9242edd fix(workflow): 采集价前端显示除以10 (40 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/agent_rpc/rpc_after_sale_query.py
+  - backend/jvlang/agent_rpc/rpc_tracking_export.py
+  - JOURNAL.md
+  - MODULE_RELEASE.json
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+   M backend/jvlang/agent_rpc/rpc_after_sale_query.py
+   M backend/jvlang/agent_rpc/rpc_tracking_export.py
+   M backend/jvlang/agent_scripts/txt33update.py
+   M frontend/src/components/jvlang/Notes.tsx
+   M frontend/src/components/jvlang/Products.tsx
+   M frontend/src/components/jvlang/workflow/StepMonitor.tsx
+```
+
+---
+
+## 2026-05-24 10:25
+
+**最后一条 commit**: 9242edd fix(workflow): 采集价前端显示除以10 (38 minutes ago)
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+   M backend/jvlang/agent_scripts/txt33update.py
+   M frontend/src/components/jvlang/Notes.tsx
+   M frontend/src/components/jvlang/Products.tsx
+   M frontend/src/components/jvlang/workflow/StepMonitor.tsx
+  ?? build/
+```
+
+---
+
+## 2026-05-24 10:09
+
+**最后一条 commit**: 9242edd fix(workflow): 采集价前端显示除以10 (23 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/agent_scripts/txt33update.py
+  - JOURNAL.md
+  - MODULE_RELEASE.json
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+   M backend/jvlang/agent_scripts/txt33update.py
+   M frontend/src/components/jvlang/Notes.tsx
+   M frontend/src/components/jvlang/Products.tsx
+   M frontend/src/components/jvlang/workflow/StepMonitor.tsx
+  ?? build/
+```
+
+---
+
+## 2026-05-24 10:07
+
+**最后一条 commit**: 9242edd fix(workflow): 采集价前端显示除以10 (21 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/agent_scripts/txt33update.py
+  - JOURNAL.md
+  - MODULE_RELEASE.json
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+   M backend/jvlang/agent_scripts/txt33update.py
+   M frontend/src/components/jvlang/Notes.tsx
+   M frontend/src/components/jvlang/Products.tsx
+   M frontend/src/components/jvlang/workflow/StepMonitor.tsx
+  ?? build/
+```
+
+---
+
+## 2026-05-24 10:04
+
+**最后一条 commit**: 9242edd fix(workflow): 采集价前端显示除以10 (18 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/agent_scripts/txt33update.py
+  - frontend/src/components/jvlang/Notes.tsx
+  - frontend/src/components/jvlang/Products.tsx
+  - frontend/src/components/jvlang/workflow/StepMonitor.tsx
+  - JOURNAL.md
+  - MODULE_RELEASE.json
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+   M backend/jvlang/agent_scripts/txt33update.py
+   M frontend/src/components/jvlang/Notes.tsx
+   M frontend/src/components/jvlang/Products.tsx
+   M frontend/src/components/jvlang/workflow/StepMonitor.tsx
+  ?? build/
+```
+
+---
+
+## 2026-05-24 10:00
+
+**最后一条 commit**: 9242edd fix(workflow): 采集价前端显示除以10 (13 minutes ago)
+
+**本次会话改动的文件**:
+  - frontend/src/components/jvlang/Notes.tsx
+  - frontend/src/components/jvlang/Products.tsx
+  - frontend/src/components/jvlang/workflow/StepMonitor.tsx
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+   M frontend/src/components/jvlang/Notes.tsx
+   M frontend/src/components/jvlang/Products.tsx
+   M frontend/src/components/jvlang/workflow/StepMonitor.tsx
+  ?? build/
+```
+
+---
+
+## 2026-05-24 09:56
+
+**最后一条 commit**: 9242edd fix(workflow): 采集价前端显示除以10 (10 minutes ago)
+
+**本次会话改动的文件**:
+  - frontend/src/components/jvlang/Notes.tsx
+  - frontend/src/components/jvlang/Products.tsx
+  - frontend/src/components/jvlang/workflow/StepMonitor.tsx
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+   M frontend/src/components/jvlang/Notes.tsx
+   M frontend/src/components/jvlang/Products.tsx
+   M frontend/src/components/jvlang/workflow/StepMonitor.tsx
+  ?? build/
+```
+
+---
+
+## 2026-05-24 09:33
+
+**最后一条 commit**: 8641b2d fix(monitor): 每日批量快照返回值对齐前端类型 — products_count/snapshots_count (65 seconds ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/services/sales_monitor.py
+  - JOURNAL.md
+  - MODULE_RELEASE.json
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+  ?? build/
+```
+
+---
+
+## 2026-05-24 09:33
+
+**最后一条 commit**: 8641b2d fix(monitor): 每日批量快照返回值对齐前端类型 — products_count/snapshots_count (56 seconds ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/services/sales_monitor.py
+  - MODULE_RELEASE.json
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+  ?? build/
+```
+
+---
+
+## 2026-05-23 18:28
+
+**最后一条 commit**: 47ec628 docs: 重写 README — v2.0 热更新架构 + 完整开发参考 (43 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/agent_rpc/rpc_login.py
+  - backend/jvlang/login/qianniu_login.py
+  - backend/jvlang/login/shipinhao_login.py
+  - backend/jvlang/main.py
+  - backend/jvlang/state/qianniu_state.json
+  - backend/jvlang/state/shipinhao_state.json
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/jvlang/agent_rpc/rpc_login.py
+   M backend/jvlang/login/qianniu_login.py
+   M backend/jvlang/login/shipinhao_login.py
+   M backend/jvlang/main.py
+  ?? build/
+```
+
+---
+
+## 2026-05-23 18:28
+
+**最后一条 commit**: 47ec628 docs: 重写 README — v2.0 热更新架构 + 完整开发参考 (42 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/agent_rpc/rpc_login.py
+  - backend/jvlang/login/qianniu_login.py
+  - backend/jvlang/login/shipinhao_login.py
+  - backend/jvlang/main.py
+  - backend/jvlang/state/qianniu_state.json
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/jvlang/agent_rpc/rpc_login.py
+   M backend/jvlang/login/qianniu_login.py
+   M backend/jvlang/login/shipinhao_login.py
+   M backend/jvlang/main.py
+  ?? build/
+```
+
+---
+
+## 2026-05-23 18:24
+
+**最后一条 commit**: 47ec628 docs: 重写 README — v2.0 热更新架构 + 完整开发参考 (39 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/agent_rpc/rpc_login.py
+  - backend/jvlang/login/qianniu_login.py
+  - backend/jvlang/login/shipinhao_login.py
+  - backend/jvlang/main.py
+  - backend/jvlang/state/qianniu_state.json
+  - backend/jvlang/state/shipinhao_state.json
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/jvlang/agent_rpc/rpc_login.py
+   M backend/jvlang/login/qianniu_login.py
+   M backend/jvlang/login/shipinhao_login.py
+   M backend/jvlang/main.py
+  ?? build/
+```
+
+---
+
+## 2026-05-23 18:23
+
+**最后一条 commit**: 47ec628 docs: 重写 README — v2.0 热更新架构 + 完整开发参考 (38 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/agent_rpc/rpc_login.py
+  - backend/jvlang/login/qianniu_login.py
+  - backend/jvlang/login/shipinhao_login.py
+  - backend/jvlang/main.py
+  - backend/jvlang/state/qianniu_state.json
+  - backend/jvlang/state/shipinhao_state.json
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/jvlang/agent_rpc/rpc_login.py
+   M backend/jvlang/login/qianniu_login.py
+   M backend/jvlang/login/shipinhao_login.py
+   M backend/jvlang/main.py
+  ?? build/
+```
+
+---
+
+## 2026-05-23 18:22
+
+**最后一条 commit**: 47ec628 docs: 重写 README — v2.0 热更新架构 + 完整开发参考 (37 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/agent_rpc/rpc_login.py
+  - backend/jvlang/login/qianniu_login.py
+  - backend/jvlang/login/shipinhao_login.py
+  - backend/jvlang/main.py
+  - backend/jvlang/state/qianniu_state.json
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/jvlang/agent_rpc/rpc_login.py
+   M backend/jvlang/login/qianniu_login.py
+   M backend/jvlang/login/shipinhao_login.py
+   M backend/jvlang/main.py
+  ?? build/
+```
+
+---
+
+## 2026-05-23 18:22
+
+**最后一条 commit**: 47ec628 docs: 重写 README — v2.0 热更新架构 + 完整开发参考 (37 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/agent_rpc/rpc_login.py
+  - backend/jvlang/login/qianniu_login.py
+  - backend/jvlang/login/shipinhao_login.py
+  - backend/jvlang/main.py
+  - backend/jvlang/state/qianniu_state.json
+  - backend/jvlang/state/shipinhao_state.json
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/jvlang/agent_rpc/rpc_login.py
+   M backend/jvlang/login/qianniu_login.py
+   M backend/jvlang/login/shipinhao_login.py
+   M backend/jvlang/main.py
+  ?? build/
+```
+
+---
+
+## 2026-05-23 18:21
+
+**最后一条 commit**: 47ec628 docs: 重写 README — v2.0 热更新架构 + 完整开发参考 (36 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/agent_rpc/rpc_login.py
+  - backend/jvlang/login/qianniu_login.py
+  - backend/jvlang/login/shipinhao_login.py
+  - backend/jvlang/main.py
+  - backend/jvlang/state/qianniu_state.json
+  - backend/jvlang/state/shipinhao_state.json
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/jvlang/agent_rpc/rpc_login.py
+   M backend/jvlang/login/qianniu_login.py
+   M backend/jvlang/login/shipinhao_login.py
+   M backend/jvlang/main.py
+  ?? build/
+```
+
+---
+
+## 2026-05-23 18:14
+
+**最后一条 commit**: 47ec628 docs: 重写 README — v2.0 热更新架构 + 完整开发参考 (29 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/login/qianniu_login.py
+  - backend/jvlang/login/shipinhao_login.py
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/jvlang/login/qianniu_login.py
+   M backend/jvlang/login/shipinhao_login.py
+  ?? build/
+```
+
+---
+
+## 2026-05-23 18:14
+
+**最后一条 commit**: 47ec628 docs: 重写 README — v2.0 热更新架构 + 完整开发参考 (28 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/login/qianniu_login.py
+  - backend/jvlang/login/shipinhao_login.py
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/jvlang/login/qianniu_login.py
+   M backend/jvlang/login/shipinhao_login.py
+  ?? build/
+```
+
+---
+
+## 2026-05-23 17:59
+
+**最后一条 commit**: 47ec628 docs: 重写 README — v2.0 热更新架构 + 完整开发参考 (14 minutes ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+  ?? build/
+```
+
+---
+
+## 2026-05-23 17:56
+
+**最后一条 commit**: 47ec628 docs: 重写 README — v2.0 热更新架构 + 完整开发参考 (11 minutes ago)
+
+**未提交改动**:
+```
+   M JOURNAL.md
+  ?? build/
+```
+
+---
+
+## 2026-05-23 17:46
+
+**最后一条 commit**: 47ec628 docs: 重写 README — v2.0 热更新架构 + 完整开发参考 (13 seconds ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+  - README.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+  ?? build/
+```
+
+---
+
+## 2026-05-23 17:39
+
+**最后一条 commit**: a0b77d9 chore: update JOURNAL.md (7 minutes ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+  ?? build/
+```
+
+---
+
+## 2026-05-23 17:36
+
+**最后一条 commit**: a0b77d9 chore: update JOURNAL.md (4 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/agent_rpc/rpc_get_login_status.py
+  - JOURNAL.md
+  - MODULE_RELEASE_BETA.json
+
+**未提交改动**:
+```
+   M JOURNAL.md
+  ?? build/
+```
+
+---
+
+## 2026-05-23 17:35
+
+**最后一条 commit**: a0b77d9 chore: update JOURNAL.md (3 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/agent_rpc/rpc_get_login_status.py
+  - JOURNAL.md
+  - MODULE_RELEASE_BETA.json
+
+**未提交改动**:
+```
+   M JOURNAL.md
+  ?? build/
+```
+
+---
+
+## 2026-05-23 17:32
+
+**最后一条 commit**: a0b77d9 chore: update JOURNAL.md (5 seconds ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/agent_rpc/rpc_get_login_status.py
+  - JOURNAL.md
+  - MODULE_RELEASE.json
+  - MODULE_RELEASE_BETA.json
+
+**未提交改动**:
+```
+  ?? build/
+```
+
+---
+
 ## 2026-05-23 17:31
 
 **最后一条 commit**: b758649 release: v2.0.0 — agent hot-reload system (60 seconds ago)
@@ -2490,511 +2997,4 @@
    M backend/jvlang/services/uploader_service.py
    M backend/requirements.prod.txt
 ```
-
----
-
-## 2026-05-13 18:36
-
-**最后一条 commit**: a997eb8 docs: CODE_MAP.md 同步三轮整理变更 (3 hours ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/database.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/database.py
-   M backend/jvlang/jvlang-agent.spec
-   M backend/jvlang/services/selection/runner.py
-   M backend/jvlang/services/uploader_service.py
-   M backend/requirements.prod.txt
-```
-
----
-
-## 2026-05-13 18:32
-
-**最后一条 commit**: a997eb8 docs: CODE_MAP.md 同步三轮整理变更 (3 hours ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/jvlang-agent.spec
-   M backend/jvlang/services/selection/runner.py
-   M backend/jvlang/services/uploader_service.py
-   M backend/requirements.prod.txt
-```
-
----
-
-## 2026-05-13 18:29
-
-**最后一条 commit**: a997eb8 docs: CODE_MAP.md 同步三轮整理变更 (3 hours ago)
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/jvlang-agent.spec
-   M backend/jvlang/services/selection/runner.py
-   M backend/jvlang/services/uploader_service.py
-   M backend/requirements.prod.txt
-```
-
----
-
-## 2026-05-13 17:58
-
-**最后一条 commit**: a997eb8 docs: CODE_MAP.md 同步三轮整理变更 (2 hours ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/agent_main.py
-  - backend/jvlang/services/selection/runner.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/jvlang-agent.spec
-   M backend/jvlang/services/selection/runner.py
-   M backend/jvlang/services/uploader_service.py
-   M backend/requirements.prod.txt
-```
-
----
-
-## 2026-05-13 17:51
-
-**最后一条 commit**: a997eb8 docs: CODE_MAP.md 同步三轮整理变更 (2 hours ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/agent_main.py
-  - backend/jvlang/services/selection/runner.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/jvlang-agent.spec
-   M backend/jvlang/services/selection/runner.py
-   M backend/jvlang/services/uploader_service.py
-   M backend/requirements.prod.txt
-```
-
----
-
-## 2026-05-13 17:47
-
-**最后一条 commit**: a997eb8 docs: CODE_MAP.md 同步三轮整理变更 (2 hours ago)
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/jvlang-agent.spec
-   M backend/jvlang/services/uploader_service.py
-   M backend/requirements.prod.txt
-```
-
----
-
-## 2026-05-13 17:20
-
-**最后一条 commit**: a997eb8 docs: CODE_MAP.md 同步三轮整理变更 (2 hours ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/services/uploader_service.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/jvlang-agent.spec
-   M backend/jvlang/services/uploader_service.py
-   M backend/requirements.prod.txt
-```
-
----
-
-## 2026-05-13 17:13
-
-**最后一条 commit**: a997eb8 docs: CODE_MAP.md 同步三轮整理变更 (2 hours ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/services/uploader_service.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/jvlang-agent.spec
-   M backend/jvlang/services/uploader_service.py
-   M backend/requirements.prod.txt
-```
-
----
-
-## 2026-05-13 17:12
-
-**最后一条 commit**: a997eb8 docs: CODE_MAP.md 同步三轮整理变更 (2 hours ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/jvlang-agent.spec
-   M backend/requirements.prod.txt
-```
-
----
-
-## 2026-05-13 17:09
-
-**最后一条 commit**: a997eb8 docs: CODE_MAP.md 同步三轮整理变更 (88 minutes ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/jvlang-agent.spec
-   M backend/requirements.prod.txt
-```
-
----
-
-## 2026-05-13 17:03
-
-**最后一条 commit**: a997eb8 docs: CODE_MAP.md 同步三轮整理变更 (82 minutes ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/agent_main.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/jvlang-agent.spec
-   M backend/requirements.prod.txt
-```
-
----
-
-## 2026-05-13 17:02
-
-**最后一条 commit**: a997eb8 docs: CODE_MAP.md 同步三轮整理变更 (81 minutes ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/agent_main.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/jvlang-agent.spec
-   M backend/requirements.prod.txt
-```
-
----
-
-## 2026-05-13 17:00
-
-**最后一条 commit**: a997eb8 docs: CODE_MAP.md 同步三轮整理变更 (79 minutes ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/agent_main.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/jvlang-agent.spec
-   M backend/requirements.prod.txt
-```
-
----
-
-## 2026-05-13 16:57
-
-**最后一条 commit**: a997eb8 docs: CODE_MAP.md 同步三轮整理变更 (75 minutes ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/agent_main.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/jvlang-agent.spec
-   M backend/requirements.prod.txt
-```
-
----
-
-## 2026-05-13 16:54
-
-**最后一条 commit**: a997eb8 docs: CODE_MAP.md 同步三轮整理变更 (73 minutes ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/agent_main.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/jvlang-agent.spec
-   M backend/requirements.prod.txt
-```
-
----
-
-## 2026-05-13 16:49
-
-**最后一条 commit**: a997eb8 docs: CODE_MAP.md 同步三轮整理变更 (68 minutes ago)
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/jvlang-agent.spec
-   M backend/requirements.prod.txt
-```
-
----
-
-## 2026-05-13 16:36
-
-**最后一条 commit**: a997eb8 docs: CODE_MAP.md 同步三轮整理变更 (55 minutes ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/jvlang-agent.spec
-   M backend/requirements.prod.txt
-```
-
----
-
-## 2026-05-13 16:27
-
-**最后一条 commit**: a997eb8 docs: CODE_MAP.md 同步三轮整理变更 (46 minutes ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/jvlang-agent.spec
-   M backend/requirements.prod.txt
-```
-
----
-
-## 2026-05-13 16:23
-
-**最后一条 commit**: a997eb8 docs: CODE_MAP.md 同步三轮整理变更 (42 minutes ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/jvlang-agent.spec
-```
-
----
-
-## 2026-05-13 16:19
-
-**最后一条 commit**: a997eb8 docs: CODE_MAP.md 同步三轮整理变更 (38 minutes ago)
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/jvlang-agent.spec
-```
-
----
-
-## 2026-05-13 16:05
-
-**最后一条 commit**: a997eb8 docs: CODE_MAP.md 同步三轮整理变更 (24 minutes ago)
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/jvlang-agent.spec
-```
-
----
-
-## 2026-05-13 15:54
-
-**最后一条 commit**: a997eb8 docs: CODE_MAP.md 同步三轮整理变更 (13 minutes ago)
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/jvlang-agent.spec
-```
-
----
-
-## 2026-05-13 15:41
-
-**最后一条 commit**: a997eb8 docs: CODE_MAP.md 同步三轮整理变更 (7 seconds ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/services/crawler_service.py
-  - CODE_MAP.md
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/jvlang-agent.spec
-```
-
----
-
-## 2026-05-13 15:37
-
-**最后一条 commit**: 12de76c refactor: crawler_service 复用 tmall_crawler.extract_params (3 minutes ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/services/crawler_service.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/jvlang-agent.spec
-```
-
----
-
-## 2026-05-13 15:34
-
-**最后一条 commit**: 12de76c refactor: crawler_service 复用 tmall_crawler.extract_params (17 seconds ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/services/crawler_service.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/jvlang-agent.spec
-```
-
----
-
-## 2026-05-13 15:32
-
-**最后一条 commit**: 6507a68 chore: 同步远程变更 — VERSION统一 + agent构建脚本更新 (43 minutes ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/jvlang-agent.spec
-```
-
----
-
-## 2026-05-13 15:32
-
-**最后一条 commit**: 6507a68 chore: 同步远程变更 — VERSION统一 + agent构建脚本更新 (43 minutes ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/jvlang-agent.spec
-```
-
----
-
-## 2026-05-13 15:30
-
-**最后一条 commit**: 6507a68 chore: 同步远程变更 — VERSION统一 + agent构建脚本更新 (41 minutes ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/jvlang-agent.spec
-```
-
----
-
-## 2026-05-13 15:26
-
-**最后一条 commit**: 6507a68 chore: 同步远程变更 — VERSION统一 + agent构建脚本更新 (38 minutes ago)
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M backend/jvlang/jvlang-agent.spec
-```
-
----
 

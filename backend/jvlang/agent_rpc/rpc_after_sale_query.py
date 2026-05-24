@@ -7,7 +7,7 @@ logger = logging.getLogger("agent.rpc_after_sale_query")
 async def rpc_after_sale_query(params: dict) -> dict:
     """抖店售后工作台 — 查询待商家收货的已发货订单，匹配关键字"""
     from playwright.async_api import TimeoutError as PlaywrightTimeoutError
-    from utils.browser import launch_browser
+    from utils.browser import launch_browser, create_context
     from config import get_state_file, BROWSER_CHANNEL
 
     HOMEPAGE_URL = "https://fxg.jinritemai.com/ffa/mshop/homepage/index"
@@ -19,9 +19,7 @@ async def rpc_after_sale_query(params: dict) -> dict:
 
     try:
         browser = await launch_browser(None, channel=BROWSER_CHANNEL)
-        context = await browser.new_isolated_context(
-            storage_state=state_file, no_viewport=True
-        )
+        context = await create_context(browser, state_file=state_file, no_viewport=True)
         try:
             page = await context.new_page()
 
