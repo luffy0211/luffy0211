@@ -16,7 +16,7 @@ function ProductDetailModal({ product, onClose }: { product: Product; onClose: (
     { label: "安全类别", value: (product as any).safety_level },
     { label: "风格", value: (product as any).style },
     { label: "来源", value: (product as any).source },
-    { label: "采集价", value: product.price ? `¥${product.price}` : undefined },
+    { label: "采集价", value: product.price ? `¥${(parseFloat(product.price) / 10).toFixed(2)}` : undefined },
   ].filter(f => f.value);
 
   return (
@@ -208,7 +208,7 @@ export default function StepReview({ onDone }: { onDone: () => void }) {
                   <div className="p-2.5 pb-1.5 space-y-1">
                     <p className="text-xs font-medium text-neutral-800 line-clamp-2 leading-snug">{p.title || "未命名"}</p>
                     <div className="flex items-center gap-2 text-[11px] text-neutral-500">
-                      {p.price && <span className="font-semibold text-[#c850c0]">¥{p.price}</span>}
+                      {p.price && <span className="font-semibold text-[#c850c0]">¥{(parseFloat(p.price) / 10).toFixed(2)}</span>}
                       {(p as any).height && <span className="text-neutral-400">{(p as any).height.split(";")[0]}</span>}
                     </div>
                   </div>

@@ -187,7 +187,7 @@ export default function StepUpload({ onDone }: { onDone: () => void }) {
                   </div>
                   <div className="min-w-0 flex-1 pr-5">
                     <p className="truncate font-medium text-neutral-700">{p.title || "未命名"}</p>
-                    <p className="text-[10px] text-neutral-400">{p.price ? `¥${p.price}` : ""} {p.source}</p>
+                    <p className="text-[10px] text-neutral-400">{p.price ? `¥${(parseFloat(p.price) / 10).toFixed(2)}` : ""} {p.source}</p>
                   </div>
                   <button
                     onClick={() => removeProduct(p.id)}
