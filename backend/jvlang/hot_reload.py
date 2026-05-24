@@ -276,15 +276,14 @@ async def ensure_modules_loaded(update_channel: str = "stable") -> Optional[str]
     active_version = manifest.get("active_version")
     cached_sha256 = manifest.get("module_sha256", "")
 
-    if active_version == module_version and cached_sha256 == module_sha256:
+    if active_version == module_version:
         active_dir = base_dir / module_version
         if active_dir.is_dir():
-            logger.info("[hot-reload] modules up to date: %s", module_version)
+            if cached_sha256 != module_sha256:
+                logger.info("[hot-reload] SHA256 changed but version %s unchanged, using cache", module_version)
+            else:
+                logger.info("[hot-reload] modules up to date: %s", module_version)
             return str(active_dir)
-    elif active_version == module_version and cached_sha256 != module_sha256:
-        logger.info("[hot-reload] SHA256 changed (%s... → %s...), re-downloading",
-                    cached_sha256[:16] if cached_sha256 else "none",
-                    module_sha256[:16])
 
     # 4. Check disk space
     if not check_disk_space():

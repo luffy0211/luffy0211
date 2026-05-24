@@ -508,11 +508,26 @@ async def check_for_update(force: bool = False):
         else:
             logger.info(f"发现新版本: v{VERSION} → v{server_version}")
 
+        # 防死循环：记录尝试过的更新版本，下载后EXE版本不变则不再重试
+        update_state_file = os.path.join(os.path.dirname(sys.executable), ".update_attempted")
+        attempted = ""
+        try:
+            if os.path.exists(update_state_file):
+                with open(update_state_file) as f:
+                    attempted = f.read().strip()
+        except Exception:
+            pass
+        if attempted == server_version:
+            logger.warning(f"上一轮已尝试更新到 v{server_version} 但 EXE 版本未变，跳过（OSS EXE 可能未重建）")
+            return
+
         print()
         print("=" * 50)
         print(f"  新版本可用! v{VERSION} → v{server_version}")
         print("  正在下载更新...")
         print("=" * 50)
+        with open(update_state_file, "w") as f:
+            f.write(server_version)
         await perform_self_update(download_url)
 
     except Exception as e:
