@@ -235,7 +235,8 @@ IMAGE_EXTENSIONS = [".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp"]
 
 # ── AI 图片处理 ──
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
-OPENAI_IMAGE_MODEL = "gpt-image-2"
+OPENAI_BASE_URL = os.getenv("OPENAI_BASE_URL", "https://api.apiyi.com/v1")
+OPENAI_IMAGE_MODEL = "gpt-image-2-all"
 OPENAI_IMAGE_QUALITY = "high"
 OPENAI_IMAGE_SIZE = "1024x1024"
 
