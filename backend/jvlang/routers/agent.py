@@ -59,17 +59,23 @@ async def agent_version(channel: str = "stable"):
     channel=stable（默认）: 生产版本
     channel=beta: 测试版本
     """
+    # EXE 版本：仅当 EXE 实际重建并上传 OSS 后才更新
+    # 优先读 EXE_VERSION，不存在时回退到 VERSION（兼容旧部署）
     version = "0.0.0"
-    version_path = _VERSION_PATH
+    exe_version_path = os.path.join(os.path.dirname(_VERSION_PATH), "EXE_VERSION")
+    if os.path.exists(exe_version_path):
+        version_path = exe_version_path
+    else:
+        version_path = _VERSION_PATH
     if channel == "beta":
-        beta_path = os.path.join(os.path.dirname(_VERSION_PATH), "VERSION_BETA")
+        beta_path = os.path.join(os.path.dirname(_VERSION_PATH), "EXE_VERSION_BETA")
         if os.path.exists(beta_path):
             version_path = beta_path
     try:
         with open(version_path, "r", encoding="utf-8") as f:
             version = f.read().strip()
     except Exception:
-        logger.exception("Failed to read VERSION file")
+        logger.exception("Failed to read EXE_VERSION file")
 
     download_url_env = "AGENT_DOWNLOAD_URL"
     if channel == "beta":
