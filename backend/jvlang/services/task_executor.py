@@ -79,6 +79,8 @@ async def run_task(task_id: int):
                 await _run_tracking_export(db, task)
             elif task.type == "after-sale-query":
                 await _run_after_sale_query(db, task)
+            elif task.type == "ai-process":
+                await _run_ai_process_wrapper(db, task)
 
             # 重新加载状态 — 子函数可能因 cancel 提前返回，或被其他 session 取消
             await db.refresh(task)
@@ -314,3 +316,31 @@ async def _run_after_sale_query(db, task):
         task.result_json = json.dumps({"error": str(e)[:500]}, ensure_ascii=False)
     task.finished_at = datetime.now()
     await db.commit()
+
+
+async def _run_ai_process_wrapper(db, task):
+    """AI 处理不需要 agent，直接调用 processor"""
+    from jvlang.database import async_session as session_factory
+    from jvlang.services.ai_image_processor import run_ai_process
+
+    task.status = "running"
+    task.started_at = datetime.now()
+    await db.commit()
+
+    try:
+        await run_ai_process(session_factory, task.id)
+    except Exception as e:
+        logger.exception(f"AI 处理任务 {task.id} 崩溃")
+        async with session_factory() as s:
+            t = await s.get(Task, task.id)
+            if t and t.status not in ("failed", "cancelled"):
+                t.status = "failed"
+                t.result_json = json.dumps({"error": str(e)[:500]})
+                t.finished_at = datetime.now()
+                await s.commit()
+    finally:
+        async with session_factory() as s:
+            t = await s.get(Task, task.id)
+            if t and t.finished_at is None:
+                t.finished_at = datetime.now()
+                await s.commit()
