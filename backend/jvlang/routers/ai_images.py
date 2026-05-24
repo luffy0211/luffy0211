@@ -9,7 +9,7 @@ from jvlang.database import async_session
 from jvlang.models import Task, User
 from jvlang.routers.auth import get_current_user
 
-router = APIRouter(prefix="/ai", tags=["ai-images"])
+router = APIRouter(tags=["ai-images"])
 
 
 class ProcessRequest(BaseModel):
