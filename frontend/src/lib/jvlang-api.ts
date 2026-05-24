@@ -391,6 +391,9 @@ export const getSelectionTask = (id: number) =>
 export const deleteSelectionTask = (id: number) =>
   req<{ message: string }>("DELETE", `/selection/tasks/${id}`);
 
+export const cancelSelectionTask = (id: number) =>
+  req<{ message: string }>("POST", `/selection/tasks/${id}/cancel`);
+
 export const getSelectionTaskProducts = (taskId: number) =>
   req<Product[]>("GET", `/selection/tasks/${taskId}/products`);
 

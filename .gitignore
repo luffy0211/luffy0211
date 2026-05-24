@@ -88,3 +88,5 @@ playwright-/
 # ── OS ──
 .DS_Store
 Thumbs.db
+cache/
+clip_interrogator/

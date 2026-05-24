@@ -2,9 +2,9 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { Sparkles, Trash2 } from "lucide-react";
+import { Ban, Sparkles, Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import { createSelectionTask, getSelectionTasks, deleteSelectionTask, type SelectionTask } from "@/lib/jvlang-api";
+import { createSelectionTask, getSelectionTasks, deleteSelectionTask, cancelSelectionTask, type SelectionTask } from "@/lib/jvlang-api";
 import { statusBadge } from "@/lib/task-utils";
 import PlatformLoginBar from "../PlatformLoginBar";
 
@@ -49,6 +49,16 @@ export function SelectionPanel() {
       load();
     } catch (e: any) {
       toast.error(e.message || "删除失败");
+    }
+  };
+
+  const handleCancel = async (id: number) => {
+    try {
+      await cancelSelectionTask(id);
+      toast.success("已取消");
+      load();
+    } catch (e: any) {
+      toast.error(e.message || "取消失败");
     }
   };
 
@@ -113,6 +123,11 @@ export function SelectionPanel() {
                     {t.created_at?.slice(0, 16) || "-"}
                   </td>
                   <td className="px-4 py-3">
+                    {(t.status === "pending" || t.status === "running") && (
+                      <button onClick={() => handleCancel(t.id)} className="text-neutral-300 hover:text-red-500 transition-colors" title="取消任务">
+                        <Ban className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                     {(t.status === "done" || t.status === "failed") && (
                       <button onClick={() => handleDelete(t.id)} className="text-neutral-300 hover:text-red-500 transition-colors">
                         <Trash2 className="w-3.5 h-3.5" />

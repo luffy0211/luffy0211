@@ -1,4 +1,5 @@
 """3e3e 选品执行器 — 通过 Agent RPC 在本地执行爬取 → 写入 Product 表 → OSS 上传首图"""
+import asyncio
 import json
 import logging
 from datetime import datetime
@@ -36,6 +37,14 @@ async def run_selection(task_id: int):
         result = await agent_registry.call(
             conn.agent_id, "3e3e_selection", {"max_items": 0, "user_id": task.user_id}, timeout=3600.0,
         )
+    except asyncio.CancelledError:
+        async with async_session() as db:
+            task = await db.get(SelectionTask, task_id)
+            task.status = "failed"
+            task.error_msg = "用户取消"
+            task.finished_at = datetime.now()
+            await db.commit()
+        raise
     except Exception as e:
         async with async_session() as db:
             task = await db.get(SelectionTask, task_id)
@@ -67,27 +76,36 @@ async def run_selection(task_id: int):
 
     product_ids = []
     total = len(products_data)
-    for idx, pdata in enumerate(products_data):
-        async with async_session() as db:
-            from jvlang.services.product_factory import build_product_from_crawl, upload_first_image_oss
-            product = build_product_from_crawl(pdata, task.user_id, "3e3e", normalize=True)
-            db.add(product)
-            await db.commit()
-            await db.refresh(product)
-
-            await upload_first_image_oss(
-                product,
-                oss_b64=pdata.get("oss_image_b64", ""),
-                image_urls=pdata.get("image_urls", []),
-            )
-            if product.oss_image_urls:
+    try:
+        for idx, pdata in enumerate(products_data):
+            async with async_session() as db:
+                from jvlang.services.product_factory import build_product_from_crawl, upload_first_image_oss
+                product = build_product_from_crawl(pdata, task.user_id, "3e3e", normalize=True)
+                db.add(product)
                 await db.commit()
+                await db.refresh(product)
 
-            product_ids.append(product.id)
+                await upload_first_image_oss(
+                    product,
+                    oss_b64=pdata.get("oss_image_b64", ""),
+                    image_urls=pdata.get("image_urls", []),
+                )
+                if product.oss_image_urls:
+                    await db.commit()
 
+                product_ids.append(product.id)
+
+                task = await db.get(SelectionTask, task_id)
+                task.progress_pct = 5 + int((idx + 1) / total * 90)
+                await db.commit()
+    except asyncio.CancelledError:
+        async with async_session() as db:
             task = await db.get(SelectionTask, task_id)
-            task.progress_pct = 5 + int((idx + 1) / total * 90)
+            task.status = "failed"
+            task.error_msg = "用户取消"
+            task.finished_at = datetime.now()
             await db.commit()
+        raise
 
     async with async_session() as db:
         task = await db.get(SelectionTask, task_id)

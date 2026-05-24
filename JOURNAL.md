@@ -4,6 +4,111 @@
 > 最新在顶部。用于下次启动时快速知道"上次做到哪"。
 
 
+## 2026-05-24 15:28
+
+**最后一条 commit**: fd1686c chore: 清理临时文件 + 更新日志 (44 minutes ago)
+
+**本次会话改动的文件**:
+  - frontend/src/components/jvlang/selection/SelectionPanel.tsx
+  - frontend/src/components/jvlang/workflow/StepSelection.tsx
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/jvlang/routers/selection.py
+   M backend/jvlang/services/selection/runner.py
+   M frontend/src/components/jvlang/selection/SelectionPanel.tsx
+   M frontend/src/components/jvlang/workflow/StepSelection.tsx
+   M frontend/src/lib/jvlang-api.ts
+  ?? cache/
+```
+
+---
+
+## 2026-05-24 15:23
+
+**最后一条 commit**: fd1686c chore: 清理临时文件 + 更新日志 (39 minutes ago)
+
+**本次会话改动的文件**:
+  - frontend/src/components/jvlang/selection/SelectionPanel.tsx
+  - frontend/src/components/jvlang/workflow/StepSelection.tsx
+  - frontend/src/lib/jvlang-api.ts
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/jvlang/routers/selection.py
+   M backend/jvlang/services/selection/runner.py
+   M frontend/src/components/jvlang/selection/SelectionPanel.tsx
+   M frontend/src/components/jvlang/workflow/StepSelection.tsx
+   M frontend/src/lib/jvlang-api.ts
+  ?? cache/
+```
+
+---
+
+## 2026-05-24 15:21
+
+**最后一条 commit**: fd1686c chore: 清理临时文件 + 更新日志 (37 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/routers/selection.py
+  - frontend/src/components/jvlang/selection/SelectionPanel.tsx
+  - frontend/src/components/jvlang/workflow/StepSelection.tsx
+  - frontend/src/lib/jvlang-api.ts
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/jvlang/routers/selection.py
+   M backend/jvlang/services/selection/runner.py
+   M frontend/src/components/jvlang/selection/SelectionPanel.tsx
+   M frontend/src/components/jvlang/workflow/StepSelection.tsx
+   M frontend/src/lib/jvlang-api.ts
+  ?? cache/
+```
+
+---
+
+## 2026-05-24 14:51
+
+**最后一条 commit**: fd1686c chore: 清理临时文件 + 更新日志 (7 minutes ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+```
+
+---
+
+## 2026-05-24 14:48
+
+**最后一条 commit**: fd1686c chore: 清理临时文件 + 更新日志 (4 minutes ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+```
+
+---
+
+## 2026-05-24 14:44
+
+**最后一条 commit**: fd1686c chore: 清理临时文件 + 更新日志 (6 seconds ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+---
+
 ## 2026-05-24 14:43
 
 **最后一条 commit**: 0a2f4f1 fix(agent): 分离 EXE 版本 — 防止 EXE 更新死循环 (14 minutes ago)
@@ -2893,108 +2998,3 @@
    M JOURNAL.md
    M VERSION
    M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_scripts/txt33.py
-   M backend/jvlang/agent_scripts/txt33update.py
-   M backend/jvlang/database.py
-   M backend/jvlang/jvlang-agent.spec
-```
-
----
-
-## 2026-05-13 22:23
-
-**最后一条 commit**: 17fd5d4 fix(upload): fill_material_composition 新建按钮使用位置索引 nth 替代 first (36 minutes ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/services/sales_monitor.py
-  - backend/jvlang/services/task_executor.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_scripts/txt33.py
-   M backend/jvlang/agent_scripts/txt33update.py
-   M backend/jvlang/database.py
-   M backend/jvlang/jvlang-agent.spec
-```
-
----
-
-## 2026-05-13 22:22
-
-**最后一条 commit**: 17fd5d4 fix(upload): fill_material_composition 新建按钮使用位置索引 nth 替代 first (35 minutes ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/services/sales_monitor.py
-  - backend/jvlang/services/task_executor.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_scripts/txt33.py
-   M backend/jvlang/agent_scripts/txt33update.py
-   M backend/jvlang/database.py
-   M backend/jvlang/jvlang-agent.spec
-```
-
----
-
-## 2026-05-13 22:19
-
-**最后一条 commit**: 17fd5d4 fix(upload): fill_material_composition 新建按钮使用位置索引 nth 替代 first (31 minutes ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_scripts/txt33.py
-   M backend/jvlang/agent_scripts/txt33update.py
-   M backend/jvlang/database.py
-   M backend/jvlang/jvlang-agent.spec
-```
-
----
-
-## 2026-05-13 22:15
-
-**最后一条 commit**: 17fd5d4 fix(upload): fill_material_composition 新建按钮使用位置索引 nth 替代 first (27 minutes ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/uploader/doudian_uploader.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_scripts/txt33.py
-   M backend/jvlang/agent_scripts/txt33update.py
-   M backend/jvlang/database.py
-   M backend/jvlang/jvlang-agent.spec
-```
-
----
-
-## 2026-05-13 22:11
-
-**最后一条 commit**: 17fd5d4 fix(upload): fill_material_composition 新建按钮使用位置索引 nth 替代 first (23 minutes ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/uploader/doudian_uploader.py
-  - JOURNAL.md

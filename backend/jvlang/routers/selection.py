@@ -18,6 +18,9 @@ router = APIRouter()
 ACTIVE_STATUSES = ["pending", "running"]
 MAX_CONCURRENT = 3
 
+# 追踪正在运行的选品任务，用于 cancel
+_running_selection_tasks: dict[int, asyncio.Task] = {}
+
 
 # ═══════════════════════════════════════
 # Schemas
@@ -64,9 +67,36 @@ async def create_task(
     await db.refresh(task)
 
     from jvlang.services.selection.runner import run_selection
-    asyncio.create_task(run_selection(task.id))
+
+    bg_task = asyncio.create_task(run_selection(task.id))
+    _running_selection_tasks[task.id] = bg_task
+    bg_task.add_done_callback(lambda _t: _running_selection_tasks.pop(task.id, None))
 
     return task
+
+
+@router.post("/tasks/{task_id}/cancel")
+async def cancel_task(
+    task_id: int,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    task = await db.get(SelectionTask, task_id)
+    if not task or task.user_id != user.id:
+        raise HTTPException(404, "任务不存在")
+    if task.status not in ACTIVE_STATUSES:
+        raise HTTPException(400, "任务未在运行中")
+
+    t = _running_selection_tasks.get(task_id)
+    if t and not t.done():
+        t.cancel()
+        return {"message": "已取消"}
+    else:
+        task.status = "failed"
+        task.error_msg = "用户取消"
+        task.finished_at = datetime.now()
+        await db.commit()
+        return {"message": "已取消（任务已不在运行）"}
 
 
 @router.get("/tasks", response_model=TaskListOut)

@@ -1,9 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Sparkles, Loader2, Play, ArrowRight } from "lucide-react";
+import { Ban, Sparkles, Loader2, Play, ArrowRight } from "lucide-react";
 import { toast } from "sonner";
-import { createSelectionTask, getSelectionTasks } from "@/lib/jvlang-api";
+import { createSelectionTask, getSelectionTasks, cancelSelectionTask } from "@/lib/jvlang-api";
 
 export default function StepSelection({ onDone }: { onDone: () => void }) {
   const [tasks, setTasks] = useState<any[]>([]);
@@ -45,6 +45,16 @@ export default function StepSelection({ onDone }: { onDone: () => void }) {
       toast.error(e.message || "创建失败");
     } finally {
       setCreating(false);
+    }
+  };
+
+  const handleCancel = async (id: number) => {
+    try {
+      await cancelSelectionTask(id);
+      toast.success("已取消");
+      load();
+    } catch (e: any) {
+      toast.error(e.message || "取消失败");
     }
   };
 
@@ -105,6 +115,7 @@ export default function StepSelection({ onDone }: { onDone: () => void }) {
                 <th className="px-4 py-2.5 text-left font-medium">进度</th>
                 <th className="px-4 py-2.5 text-left font-medium">结果</th>
                 <th className="px-4 py-2.5 text-left font-medium">时间</th>
+                <th className="px-4 py-2.5 w-10"></th>
               </tr>
             </thead>
             <tbody>
@@ -133,6 +144,13 @@ export default function StepSelection({ onDone }: { onDone: () => void }) {
                       ) : <span className="text-neutral-400">-</span>}
                     </td>
                     <td className="px-4 py-3 text-xs text-neutral-500">{t.created_at?.slice(0, 16) || "-"}</td>
+                    <td className="px-4 py-3">
+                      {(t.status === "pending" || t.status === "running") && (
+                        <button onClick={() => handleCancel(t.id)} className="text-neutral-300 hover:text-red-500 transition-colors" title="取消任务">
+                          <Ban className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </td>
                   </tr>
                 );
               })}

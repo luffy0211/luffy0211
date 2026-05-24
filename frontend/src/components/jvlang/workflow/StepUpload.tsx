@@ -235,19 +235,3 @@ export default function StepUpload({ onDone }: { onDone: () => void }) {
     </div>
   );
 }
-
-function getImageDirForUpload(product: any): string | null {
-  try {
-    const aiImages: (string | null)[] = JSON.parse(product.ai_images || "[]");
-    const valid = aiImages.filter(Boolean);
-    if (valid.length > 0 && valid.length === aiImages.length) {
-      const firstPath = valid[0] as string;
-      return firstPath.substring(0, firstPath.lastIndexOf("\\"));
-    }
-  } catch {}
-  const main = (product.main_images || "").split(";").filter(Boolean);
-  if (main.length > 0) {
-    return main[0].substring(0, main[0].lastIndexOf("\\"));
-  }
-  return null;
-}

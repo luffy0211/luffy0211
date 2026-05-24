@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Eye, CheckCircle2, Loader2, Package, ArrowRight, X, Sparkles } from "lucide-react";
+import { Eye, CheckCircle2, Loader2, Package, ArrowRight, X } from "lucide-react";
 import { toast } from "sonner";
-import { getSelectionTasks, getSelectionTaskProducts, getProducts, startAIProcess, getAIProcessProgress, cancelAIProcess, type Product } from "@/lib/jvlang-api";
+import { getSelectionTasks, getSelectionTaskProducts, getProducts, type Product } from "@/lib/jvlang-api";
 
 function ProductDetailModal({ product, onClose }: { product: Product; onClose: () => void }) {
   const fields = [
@@ -108,67 +108,12 @@ export default function StepReview({ onDone }: { onDone: () => void }) {
       });
   }, []);
 
-  const [aiModal, setAiModal] = useState(false);
-  const [aiScene, setAiScene] = useState<string>("outdoor");
-  const [aiPreview, setAiPreview] = useState(true);
-  const [aiForce, setAiForce] = useState(false);
-  const [aiTaskId, setAiTaskId] = useState<number | null>(null);
-  const [aiProgress, setAiProgress] = useState<{
-    total_products: number; completed_products: number;
-    total_images: number; current_product_title?: string;
-  } | null>(null);
-  const [aiRunning, setAiRunning] = useState(false);
-
   const toggle = (id: number) => {
     setSelected(prev => { const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n; });
   };
   const toggleAll = () => {
     if (selected.size === products.length) setSelected(new Set());
     else setSelected(new Set(products.map(p => p.id)));
-  };
-
-  const handleAIProcess = () => {
-    if (selected.size === 0) { toast.error("请先勾选商品"); return; }
-    setAiModal(true);
-  };
-
-  const confirmAIProcess = async () => {
-    setAiModal(false);
-    setAiRunning(true);
-    try {
-      const { data } = await startAIProcess([...selected], aiScene, aiPreview, aiForce);
-      setAiTaskId(data.task_id);
-      pollProgress(data.task_id);
-    } catch (e: any) {
-      toast.error(e.response?.data?.detail || e.message || "启动失败");
-      setAiRunning(false);
-    }
-  };
-
-  const pollProgress = (tid: number) => {
-    const timer = setInterval(async () => {
-      try {
-        const { data } = await getAIProcessProgress(tid);
-        const t = data.task;
-        setAiProgress(t.progress);
-        if (t.status === "done") {
-          clearInterval(timer);
-          setAiRunning(false);
-          toast.success(`AI 处理完成：成功 ${t.result.success_count} 张，跳过 ${t.result.skipped_count} 张`);
-          setAiTaskId(null); setAiProgress(null);
-        } else if (t.status === "failed" || t.status === "cancelled") {
-          clearInterval(timer);
-          setAiRunning(false);
-          toast.error(t.status === "cancelled" ? "已取消" : "AI 处理失败");
-          setAiTaskId(null); setAiProgress(null);
-        }
-      } catch { /* 轮询容错 */ }
-    }, 3000);
-  };
-
-  const handleCancelAI = async () => {
-    if (!aiTaskId) return;
-    try { await cancelAIProcess(aiTaskId); } catch { /* */ }
   };
 
   return (
@@ -198,14 +143,6 @@ export default function StepReview({ onDone }: { onDone: () => void }) {
           </button>
           <button onClick={toggleAll} className="dd-button-soft text-xs">
             {selected.size === products.length && products.length > 0 ? "取消全选" : "全选"}
-          </button>
-          <button
-            onClick={handleAIProcess}
-            disabled={selected.size === 0 || aiRunning}
-            className="dd-button text-xs gap-1.5 bg-gradient-to-r from-[#c850c0] to-[#4158d0]"
-          >
-            <Sparkles className="w-3.5 h-3.5" />
-            AI 处理
           </button>
           <button
             onClick={() => {
@@ -238,25 +175,6 @@ export default function StepReview({ onDone }: { onDone: () => void }) {
             <div className="dd-panel p-3 flex items-center gap-3 text-sm bg-[rgba(65,88,208,0.04)] border-[rgba(65,88,208,0.2)]">
               <CheckCircle2 className="w-4 h-4 text-[#4158d0]" />
               <span className="font-semibold text-[#4158d0]">已选择 {selected.size} / {products.length} 件</span>
-            </div>
-          )}
-
-          {aiRunning && aiProgress && (
-            <div className="dd-panel p-4 border-[rgba(65,88,208,0.3)] bg-[rgba(65,88,208,0.02)] flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <Loader2 className="w-5 h-5 animate-spin text-[#4158d0]" />
-                <div>
-                  <p className="text-sm font-semibold text-neutral-800">
-                    AI 处理中 {aiProgress.completed_products}/{aiProgress.total_products} 商品
-                  </p>
-                  <p className="text-xs text-neutral-500">
-                    {aiProgress.current_product_title || ""}
-                  </p>
-                </div>
-              </div>
-              <button onClick={handleCancelAI} className="dd-button-soft text-xs text-red-500">
-                取消
-              </button>
             </div>
           )}
 
@@ -322,50 +240,6 @@ export default function StepReview({ onDone }: { onDone: () => void }) {
 
           {detailProduct && (
             <ProductDetailModal product={detailProduct} onClose={() => setDetailProduct(null)} />
-          )}
-
-          {aiModal && (
-            <div className="fixed inset-0 z-50 flex items-center justify-center p-4" onClick={() => setAiModal(false)}>
-              <div className="absolute inset-0 bg-black/40" />
-              <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-md p-5 space-y-4" onClick={e => e.stopPropagation()}>
-                <h3 className="text-base font-bold text-neutral-800">选择 AI 场景风格</h3>
-                <div className="grid grid-cols-2 gap-2">
-                  {[
-                    { key: "outdoor", label: "🌿 户外自然", desc: "草地/花园/阳光" },
-                    { key: "studio", label: "⬜ 简约白底", desc: "电商标准白底图" },
-                    { key: "indoor", label: "🏠 室内生活", desc: "温馨居家场景" },
-                    { key: "store", label: "🛍️ 店铺展示", desc: "精致童装店" },
-                  ].map(s => (
-                    <button
-                      key={s.key}
-                      onClick={() => setAiScene(s.key)}
-                      className={`p-3 rounded-xl border-2 text-left transition-all ${
-                        aiScene === s.key ? "border-[#4158d0] bg-[rgba(65,88,208,0.04)]" : "border-neutral-200 hover:border-neutral-300"
-                      }`}
-                    >
-                      <p className="text-sm font-semibold">{s.label}</p>
-                      <p className="text-[11px] text-neutral-400 mt-0.5">{s.desc}</p>
-                    </button>
-                  ))}
-                </div>
-                <div className="space-y-2">
-                  <label className="flex items-center gap-2 text-xs text-neutral-600">
-                    <input type="checkbox" checked={aiPreview} onChange={e => setAiPreview(e.target.checked)} className="rounded" />
-                    先预览一张（推荐：确认效果后再批量处理）
-                  </label>
-                  <label className="flex items-center gap-2 text-xs text-neutral-600">
-                    <input type="checkbox" checked={aiForce} onChange={e => setAiForce(e.target.checked)} className="rounded" />
-                    强制重新生成（忽略已有 AI 图）
-                  </label>
-                </div>
-                <div className="flex gap-2 justify-end">
-                  <button onClick={() => setAiModal(false)} className="dd-button-soft text-xs">取消</button>
-                  <button onClick={confirmAIProcess} className="dd-button text-xs gap-1.5">
-                    <Sparkles className="w-3 h-3" />开始处理
-                  </button>
-                </div>
-              </div>
-            </div>
           )}
         </>
       )}
