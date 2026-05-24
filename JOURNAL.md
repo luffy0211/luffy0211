@@ -4,6 +4,156 @@
 > 最新在顶部。用于下次启动时快速知道"上次做到哪"。
 
 
+## 2026-05-24 14:43
+
+**最后一条 commit**: 0a2f4f1 fix(agent): 分离 EXE 版本 — 防止 EXE 更新死循环 (14 minutes ago)
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   D model_ref.jpg
+   D test_ref_img_01.jpg
+```
+
+---
+
+## 2026-05-24 14:31
+
+**最后一条 commit**: 0a2f4f1 fix(agent): 分离 EXE 版本 — 防止 EXE 更新死循环 (2 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/agent_main.py
+  - backend/jvlang/hot_reload.py
+  - backend/jvlang/routers/agent.py
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   D model_ref.jpg
+   D test_ref_img_01.jpg
+```
+
+---
+
+## 2026-05-24 14:27
+
+**最后一条 commit**: 10c94e3 fix(agent): 修复重复更新循环 (76 seconds ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/agent_main.py
+  - backend/jvlang/hot_reload.py
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   D model_ref.jpg
+   D test_ref_img_01.jpg
+```
+
+---
+
+## 2026-05-24 14:23
+
+**最后一条 commit**: d9065d1 feat(ai): 固定模特图 + 双参考图模式 + httpx API直连 (43 minutes ago)
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   D model_ref.jpg
+   D test_ref_img_01.jpg
+```
+
+---
+
+## 2026-05-24 13:57
+
+**最后一条 commit**: d9065d1 feat(ai): 固定模特图 + 双参考图模式 + httpx API直连 (17 minutes ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   D model_ref.jpg
+   D test_ref_img_01.jpg
+```
+
+---
+
+## 2026-05-24 13:54
+
+**最后一条 commit**: d9065d1 feat(ai): 固定模特图 + 双参考图模式 + httpx API直连 (14 minutes ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   D model_ref.jpg
+   D test_ref_img_01.jpg
+```
+
+---
+
+## 2026-05-24 13:47
+
+**最后一条 commit**: d9065d1 feat(ai): 固定模特图 + 双参考图模式 + httpx API直连 (7 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/services/ai_image_processor.py
+  - backend/jvlang/services/ai_prompt_builder.py
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   D model_ref.jpg
+   D test_ref_img_01.jpg
+```
+
+---
+
+## 2026-05-24 13:45
+
+**最后一条 commit**: d9065d1 feat(ai): 固定模特图 + 双参考图模式 + httpx API直连 (5 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/config.py
+  - backend/jvlang/services/ai_image_processor.py
+  - backend/jvlang/services/ai_prompt_builder.py
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   D model_ref.jpg
+   D test_ref_img_01.jpg
+```
+
+---
+
+## 2026-05-24 13:41
+
+**最后一条 commit**: d9065d1 feat(ai): 固定模特图 + 双参考图模式 + httpx API直连 (2 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/config.py
+  - backend/jvlang/services/ai_image_processor.py
+  - backend/jvlang/services/ai_prompt_builder.py
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   D model_ref.jpg
+   D test_ref_img_01.jpg
+```
+
+---
+
 ## 2026-05-24 13:35
 
 **最后一条 commit**: c0f4bbe feat(ai): Prompt模板完全重写 + API切换images.edit — 基于40+社区最佳实践 (10 minutes ago)
@@ -2848,153 +2998,3 @@
 **本次会话改动的文件**:
   - backend/jvlang/uploader/doudian_uploader.py
   - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_scripts/txt33.py
-   M backend/jvlang/agent_scripts/txt33update.py
-   M backend/jvlang/database.py
-   M backend/jvlang/jvlang-agent.spec
-```
-
----
-
-## 2026-05-13 22:08
-
-**最后一条 commit**: 17fd5d4 fix(upload): fill_material_composition 新建按钮使用位置索引 nth 替代 first (20 minutes ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/uploader/doudian_uploader.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_scripts/txt33.py
-   M backend/jvlang/agent_scripts/txt33update.py
-   M backend/jvlang/database.py
-   M backend/jvlang/jvlang-agent.spec
-```
-
----
-
-## 2026-05-13 22:04
-
-**最后一条 commit**: 17fd5d4 fix(upload): fill_material_composition 新建按钮使用位置索引 nth 替代 first (16 minutes ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_scripts/txt33.py
-   M backend/jvlang/agent_scripts/txt33update.py
-   M backend/jvlang/database.py
-   M backend/jvlang/jvlang-agent.spec
-```
-
----
-
-## 2026-05-13 21:59
-
-**最后一条 commit**: 17fd5d4 fix(upload): fill_material_composition 新建按钮使用位置索引 nth 替代 first (12 minutes ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/uploader/doudian_uploader.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_scripts/txt33.py
-   M backend/jvlang/agent_scripts/txt33update.py
-   M backend/jvlang/database.py
-   M backend/jvlang/jvlang-agent.spec
-```
-
----
-
-## 2026-05-13 21:56
-
-**最后一条 commit**: 17fd5d4 fix(upload): fill_material_composition 新建按钮使用位置索引 nth 替代 first (8 minutes ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/uploader/doudian_uploader.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_scripts/txt33.py
-   M backend/jvlang/agent_scripts/txt33update.py
-   M backend/jvlang/database.py
-   M backend/jvlang/jvlang-agent.spec
-```
-
----
-
-## 2026-05-13 21:53
-
-**最后一条 commit**: 17fd5d4 fix(upload): fill_material_composition 新建按钮使用位置索引 nth 替代 first (6 minutes ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/uploader/doudian_uploader.py
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_scripts/txt33.py
-   M backend/jvlang/agent_scripts/txt33update.py
-   M backend/jvlang/database.py
-   M backend/jvlang/jvlang-agent.spec
-```
-
----
-
-## 2026-05-13 21:23
-
-**最后一条 commit**: bb43c29 fix(upload): 尺码模板XPath修复 + 新增从主图填入步骤 (5 minutes ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/agent_scripts/txt33update.py
-  - backend/jvlang/uploader/doudian_uploader.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_scripts/txt33.py
-   M backend/jvlang/agent_scripts/txt33update.py
-   M backend/jvlang/database.py
-   M backend/jvlang/jvlang-agent.spec
-```
-
----
-
-## 2026-05-13 21:22
-
-**最后一条 commit**: bb43c29 fix(upload): 尺码模板XPath修复 + 新增从主图填入步骤 (4 minutes ago)
-
