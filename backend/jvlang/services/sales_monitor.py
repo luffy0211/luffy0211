@@ -97,14 +97,15 @@ async def _match_and_snapshot(db, db_products: list, doudian_products: list[dict
         await db.commit()
     logger.info(f"抖店精确匹配: {matched}/{len(doudian_products)} 件为本系统商品，"
                 f"过滤 {len(doudian_products) - matched} 件非本系统商品")
+    return matched
 
 
-async def take_snapshot_for_platform(db: AsyncSession, platform: str):
-    """拉取单平台销量快照"""
+async def take_snapshot_for_platform(db: AsyncSession, platform: str) -> dict | None:
+    """拉取单平台销量快照，返回 {products_count, snapshots_count} 或 None"""
     from jvlang.models import Product, ShopAccount
 
     if platform != "doudian":
-        return
+        return None
 
     result = await db.execute(
         select(Product).where(Product.status == "listed")
@@ -112,7 +113,7 @@ async def take_snapshot_for_platform(db: AsyncSession, platform: str):
     db_products = result.scalars().all()
     if not db_products:
         logger.info("没有 listed 状态的商品，跳过")
-        return
+        return {"products_count": 0, "snapshots_count": 0}
 
     result = await db.execute(
         select(ShopAccount).where(ShopAccount.platform_code == "doudian")
@@ -120,21 +121,33 @@ async def take_snapshot_for_platform(db: AsyncSession, platform: str):
     accounts = result.scalars().all()
     if not accounts:
         logger.info("没有抖店账号，跳过")
-        return
+        return {"products_count": 0, "snapshots_count": 0}
 
+    total_checked = 0
+    total_snapshots = 0
     for account in accounts:
         doudian_products = await _fetch_doudian_products_via_agent(db, account)
         if doudian_products:
-            await _match_and_snapshot(db, db_products, doudian_products)
+            matched = await _match_and_snapshot(db, db_products, doudian_products)
+            total_checked += len(doudian_products)
+            total_snapshots += matched
         await asyncio.sleep(3)
+
+    return {"products_count": total_checked, "snapshots_count": total_snapshots}
 
 
 async def take_all_snapshots(db: AsyncSession) -> dict:
-    for platform in PLATFORMS:
-        await take_snapshot_for_platform(db, platform)
+    total_checked = 0
+    total_snapshots = 0
 
-    logger.info("快照完成")
-    return {"platforms": PLATFORMS}
+    for platform in PLATFORMS:
+        result = await take_snapshot_for_platform(db, platform)
+        if result:
+            total_checked += result["products_count"]
+            total_snapshots += result["snapshots_count"]
+
+    logger.info(f"快照完成: {total_checked} 商品, {total_snapshots} 条快照")
+    return {"products_count": total_checked, "snapshots_count": total_snapshots}
 
 
 async def get_7day_total(db: AsyncSession, product_id: int) -> dict:
