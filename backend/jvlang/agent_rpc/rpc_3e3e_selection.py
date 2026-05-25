@@ -320,6 +320,19 @@ async def rpc_3e3e_selection(params: dict) -> dict:
                 logger.info(f"[3e3e-selection] 跳过(无90及以下尺码): sizes={sorted(size_nums)} {detail.get('title', '')[:30]}")
                 continue
 
+        main_paths = r.get("main_image_paths", [])
+        main_urls = r.get("main_image_urls", [])
+
+        # 白底图 base64：第6张（3e3e thumblist li[6]）
+        oss_bg_b64 = ""
+        if len(main_paths) > 5 and os.path.isfile(main_paths[5]):
+            try:
+                import base64
+                with open(main_paths[5], "rb") as f:
+                    oss_bg_b64 = base64.b64encode(f.read()).decode()
+            except Exception:
+                logger.exception("白底图 base64 编码失败")
+
         products.append({
             "title": detail.get("title", ""),
             "price": detail.get("price", ""),
@@ -332,9 +345,10 @@ async def rpc_3e3e_selection(params: dict) -> dict:
             "safety_level": _attr_val(attrs_list, "安全等级"),
             "height": height,
             "gender": gender,
-            "main_images": ";".join(r.get("main_image_paths", [])),
+            "main_images": ";".join(main_paths),
             "sku_images": ";".join(r.get("sku_image_paths", [])),
-            "image_urls": r.get("main_image_urls", []),
+            "image_urls": main_urls,
+            "oss_bg_image_b64": oss_bg_b64,
         })
 
     logger.info(f"[3e3e-selection] 完成: {len(products)}/{len(raw_results)} 件（过滤 {len(raw_results)-len(products)} 件）")

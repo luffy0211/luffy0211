@@ -116,7 +116,11 @@ async def health():
 
 app.include_router(jvlang_router, prefix="/api", tags=["jvlang"])
 
-# Downloads（jvlang-agent.exe 等）
+# Static assets
+DATA_MODELS_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "data", "models")
+os.makedirs(DATA_MODELS_DIR, exist_ok=True)
+app.mount("/models", StaticFiles(directory=DATA_MODELS_DIR), name="models")
+
 DOWNLOADS_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "dist")
 if os.path.isdir(DOWNLOADS_DIR):
     app.mount("/downloads", StaticFiles(directory=DOWNLOADS_DIR), name="downloads")

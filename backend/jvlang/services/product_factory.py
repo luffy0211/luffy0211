@@ -111,3 +111,51 @@ async def upload_first_image_oss(
             os.unlink(tmp_path)
 
     return None
+
+
+async def upload_bg_image_oss(
+    product: Product,
+    oss_b64: str = "",
+    image_urls: Optional[list[str]] = None,
+) -> Optional[str]:
+    """将白底图（第6张）上传到 OSS，更新 product.bg_image_url。"""
+    from jvlang.utils.oss_upload import upload_bg_image as _oss_upload
+
+    tmp_path = ""
+
+    if oss_b64:
+        try:
+            img_data = base64.b64decode(oss_b64)
+            with tempfile.NamedTemporaryFile(suffix=".jpg", delete=False) as tmp:
+                tmp.write(img_data)
+                tmp_path = tmp.name
+        except Exception:
+            logger.exception("白底图 base64 解码失败 product=%s", product.id)
+            return None
+    elif image_urls and len(image_urls) > 5:
+        try:
+            async with httpx.AsyncClient(timeout=15) as client:
+                resp = await client.get(image_urls[5])
+                resp.raise_for_status()
+            with tempfile.NamedTemporaryFile(suffix=".jpg", delete=False) as tmp:
+                tmp.write(resp.content)
+                tmp_path = tmp.name
+        except Exception:
+            logger.exception("白底图下载失败 product=%s", product.id)
+            return None
+    else:
+        return None
+
+    try:
+        oss_url = _oss_upload(tmp_path, product.id)
+        if oss_url:
+            product.bg_image_url = oss_url
+            logger.info("OSS bg ok: product=%s", product.id)
+            return oss_url
+    except Exception:
+        logger.exception("OSS 白底图上传失败 product=%s", product.id)
+    finally:
+        if tmp_path and os.path.isfile(tmp_path):
+            os.unlink(tmp_path)
+
+    return None

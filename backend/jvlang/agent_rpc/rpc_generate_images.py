@@ -24,73 +24,82 @@ MAX_RETRIES = 2
 RETRY_DELAY = 3
 
 
-async def _call_apiyi_edit(clothing_path: str, prompt: str, model_path: str | None,
-                           ref_path: str | None, api_base: str, api_key: str) -> dict | None:
-    """调用 API易 images/edits 生成单张模特穿搭图。
-    参考图：image[0]=衣服, image[1]=固定模特, image[2]=用户上传参考图(场景/风格)"""
-    import httpx
+def _call_apiyi_edit_sync(clothing_path: str, prompt: str, model_path: str | None,
+                          ref_path: str | None, api_base: str, api_key: str, model: str) -> dict | None:
+    """同步调用 API易 images/edits（在 thread pool 中运行）。"""
+    import requests
 
     api_url = f"{api_base}/images/edits"
-    timeout = httpx.Timeout(180.0)
 
-    async with httpx.AsyncClient(timeout=timeout) as http:
-        for attempt in range(MAX_RETRIES + 1):
-            try:
-                form = {
-                    "model": (None, "gpt-image-2"),
-                    "prompt": (None, prompt),
-                    "response_format": (None, "b64_json"),
-                    "output_format": (None, "png"),
-                }
-                files = [
-                    ("image[]", (os.path.basename(clothing_path), open(clothing_path, "rb"), "image/jpeg"))
-                ]
-                if model_path and os.path.exists(model_path):
-                    files.append(
-                        ("image[]", (os.path.basename(model_path), open(model_path, "rb"), "image/png"))
-                    )
-                if ref_path and os.path.exists(ref_path):
-                    files.append(
-                        ("image[]", (os.path.basename(ref_path), open(ref_path, "rb"), "image/png"))
-                    )
-
-                resp = await http.post(
-                    api_url,
-                    headers={"Authorization": f"Bearer {api_key}"},
-                    data=form,
-                    files=files,
+    for attempt in range(MAX_RETRIES + 1):
+        try:
+            form = {
+                "model": (None, model),
+                "prompt": (None, prompt),
+                "response_format": (None, "b64_json"),
+            }
+            files = [
+                ("image", (os.path.basename(clothing_path), open(clothing_path, "rb"), "image/jpeg"))
+            ]
+            if model_path and os.path.exists(model_path):
+                files.append(
+                    ("image", (os.path.basename(model_path), open(model_path, "rb"), "image/png"))
+                )
+            if ref_path and os.path.exists(ref_path):
+                files.append(
+                    ("image", (os.path.basename(ref_path), open(ref_path, "rb"), "image/png"))
                 )
 
-                if resp.status_code != 200:
-                    error_text = resp.text[:500]
-                    if "content_filter" in error_text.lower() or "safety" in error_text.lower():
-                        return {"content_filtered": True}
-                    if resp.status_code == 429:
-                        wait = RETRY_DELAY * (2 ** attempt)
-                        logger.warning(f"[gen_images] 429 限流, {wait}s后重试")
-                        await asyncio.sleep(wait)
-                        continue
-                    logger.error(f"[gen_images] API {resp.status_code}: {error_text}")
-                    if attempt < MAX_RETRIES:
-                        await asyncio.sleep(RETRY_DELAY)
-                        continue
-                    return None
+            resp = requests.post(
+                api_url,
+                headers={"Authorization": f"Bearer {api_key}"},
+                data=form,
+                files=files,
+                timeout=180,
+            )
 
-                result = resp.json()
-                b64 = result.get("data", [{}])[0].get("b64_json", "")
-                if not b64:
-                    return None
-                if b64.startswith("data:"):
-                    b64 = b64.split(",", 1)[1]
-                return {"b64_json": b64}
-
-            except Exception as e:
+            if resp.status_code != 200:
+                error_text = resp.text[:500]
+                if "content_filter" in error_text.lower() or "safety" in error_text.lower():
+                    return {"content_filtered": True}
+                if resp.status_code == 429:
+                    wait = RETRY_DELAY * (2 ** attempt)
+                    logger.warning(f"[gen_images] 429 限流, {wait}s后重试")
+                    import time as _time
+                    _time.sleep(wait)
+                    continue
+                logger.error(f"[gen_images] API {resp.status_code}: {error_text}")
                 if attempt < MAX_RETRIES:
-                    logger.warning(f"[gen_images] 第{attempt+1}次失败: {e}")
-                    await asyncio.sleep(RETRY_DELAY)
-                else:
-                    logger.error(f"[gen_images] 最终失败: {e}")
-                    return None
+                    import time as _time
+                    _time.sleep(RETRY_DELAY)
+                    continue
+                return None
+
+            result = resp.json()
+            b64 = result.get("data", [{}])[0].get("b64_json", "")
+            if not b64:
+                return None
+            if b64.startswith("data:"):
+                b64 = b64.split(",", 1)[1]
+            return {"b64_json": b64}
+
+        except Exception as e:
+            if attempt < MAX_RETRIES:
+                logger.warning(f"[gen_images] 第{attempt+1}次失败: {e}")
+                import time as _time
+                _time.sleep(RETRY_DELAY)
+            else:
+                logger.error(f"[gen_images] 最终失败: {e}")
+                return None
+
+
+async def _call_apiyi_edit(clothing_path: str, prompt: str, model_path: str | None,
+                           ref_path: str | None, api_base: str, api_key: str, model: str) -> dict | None:
+    """调用 API易 images/edits — 在线程池中运行同步请求。"""
+    loop = asyncio.get_running_loop()
+    return await loop.run_in_executor(
+        None, _call_apiyi_edit_sync, clothing_path, prompt, model_path, ref_path, api_base, api_key, model
+    )
 
 
 def _save_image(b64: str, output_dir: str, index: int) -> str:
@@ -113,46 +122,49 @@ def _save_image(b64: str, output_dir: str, index: int) -> str:
 
 
 async def rpc_generate_images(params: dict) -> dict:
-    """Agent 本地调用 API易 生成模特穿搭图。
+    """Agent 本地调用 API易 生成 3 张模特穿搭图。v2.0.15-image-fix
 
     params:
-      prompt: str — 英文生图 prompt
-      clothing_images: list[str] — 衣服图路径（agent本地）
-      model_image: str | None — 固定模特参考图路径
-      ref_image_base64: str — 参考图 base64（用户上传的场景/风格图）
-      api_base: str — API易 base URL
-      api_key: str — API易 key
+      prompts: list[str] — 3 个英文 prompts（对应 3 张输出图）
+      clothing_images: list[str] — 白底衣服图（只用第一张）
+      model_image: str — 固定模特图路径
+      ref_image_base64: str — 用户上传参考图 base64
+      api_base: str
+      api_key: str
+      model: str
     """
-    prompt = params.get("prompt", "")
+    prompts = params.get("prompts", [])
     clothing_images = params.get("clothing_images", [])
     model_image = params.get("model_image", "")
     ref_image_base64 = params.get("ref_image_base64", "")
     api_base = params.get("api_base", "https://api.apiyi.com/v1")
     api_key = params.get("api_key", "")
+    model = params.get("model", "gpt-image-2-all")
 
     if not api_key:
         return {"success": False, "error": "缺少 api_key"}
     if not clothing_images:
         return {"success": False, "error": "没有衣服图片"}
-    if not prompt:
+    if not prompts:
         return {"success": False, "error": "缺少 prompt"}
 
-    # Validate images exist
-    valid_clothes = []
-    for p in clothing_images[:MAX_IMAGES]:
-        if os.path.exists(p):
-            valid_clothes.append(p)
-        else:
-            logger.warning(f"[gen_images] 图片不存在跳过: {p}")
+    # 只用第一张白底衣服图
+    clothing_path = clothing_images[0] if clothing_images else ""
+    if not clothing_path or not os.path.exists(clothing_path):
+        return {"success": False, "error": f"衣服图不存在: {clothing_path}"}
 
-    if not valid_clothes:
-        return {"success": False, "error": "所有衣服图片都不存在"}
-
-    model_path = model_image if model_image and os.path.exists(model_image) else None
+    # 查找模特图（多路径尝试）
+    model_path = None
+    search_paths = [model_image] if model_image else []
+    search_paths.append(os.path.join(os.environ.get("LOCALAPPDATA", ""), "Jvlang", "data", "models", "model_template_girl.png"))
+    for p in search_paths:
+        if p and os.path.exists(p):
+            model_path = p
+            break
     if model_path:
         logger.info(f"[gen_images] 固定模特图: {model_path}")
 
-    # 参考图：用户上传的 base64 → 临时文件
+    # 参考图：base64 → 临时文件
     ref_path = None
     if ref_image_base64:
         try:
@@ -166,30 +178,37 @@ async def rpc_generate_images(params: dict) -> dict:
         except Exception as e:
             logger.warning(f"[gen_images] 参考图保存失败: {e}")
 
-    output_dir = os.path.dirname(valid_clothes[0])
-    generated = []
-    failed = 0
+    output_dir = os.path.dirname(clothing_path)
 
-    for i, img_path in enumerate(valid_clothes):
-        logger.info(f"[gen_images] 生图 {i+1}/{len(valid_clothes)}: {os.path.basename(img_path)}")
-        # Merge model + ref into single third reference for API
-        result = await _call_apiyi_edit(img_path, prompt, model_path, ref_path, api_base, api_key)
-
+    async def gen_one(i: int, prompt: str):
+        logger.info(f"[gen_images] 生图 {i+1}/{len(prompts)}: {prompt[:80]}...")
+        result = await _call_apiyi_edit(clothing_path, prompt, model_path, ref_path, api_base, api_key, model)
         if result is None:
-            failed += 1
-            continue
+            return None
         if result.get("content_filtered"):
             logger.warning(f"[gen_images] {i+1} 被内容审查拦截")
-            failed += 1
-            continue
-
+            return None
         saved = _save_image(result["b64_json"], output_dir, i)
-        generated.append(saved)
         logger.info(f"[gen_images] 已保存: {saved}")
+        return saved
+
+    results = await asyncio.gather(*[gen_one(i, p) for i, p in enumerate(prompts)])
+    generated = [r for r in results if r is not None]
+    failed = len(results) - len(generated)
+
+    # 编码为 base64 传回服务端上传 OSS
+    generated_b64 = []
+    for path in generated:
+        try:
+            with open(path, "rb") as f:
+                generated_b64.append(base64.b64encode(f.read()).decode())
+        except Exception:
+            logger.exception("base64 编码失败: %s", path)
 
     return {
         "success": len(generated) > 0,
         "generated": generated,
+        "generated_b64": generated_b64,
         "failed": failed,
-        "total": len(valid_clothes),
+        "total": len(prompts),
     }

@@ -99,31 +99,24 @@ async def generate_images(
     if not main_images:
         raise HTTPException(400, "商品没有图片")
 
-    # ── 1. 提取特征 + 构建 prompt ──
+    # ── 1. 构建 3 张图的 prompts ──
     try:
-        from jvlang.services.ai_image_processor import _extract_features
-        from jvlang.services.ai_prompt_builder import build_prompt, generate_model_params
-        import random, json as _json
+        from jvlang.services.ai_prompt_builder import build_edit_prompts
+        import random as _random
 
-        features = _json.loads(product.ai_features_json or "{}")
-        if not features or not features.get("garment_type"):
-            features = await _extract_features(
-                product.title or "", product.color or "",
-                product.material or "", product.fabric or ""
-            )
-        random.seed(product.id)
-        model_params = generate_model_params(product.gender or "")
+        _random.seed(product.id)
+        prompts = build_edit_prompts(product.gender or "")
         model_path = (
             os.environ.get("AI_MODEL_IMAGE_GIRL", "")
             or os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), "data", "models", "model_template_girl.png")
         )
-        has_model = os.path.exists(model_path) if model_path else False
-        prompt = build_prompt("outdoor", product, model_params, 0, has_model_image=has_model)
+        if not os.path.exists(model_path):
+            model_path = ""
     except Exception as e:
         logger.exception("build prompt failed")
         return GenerateImagesResponse(success=False, error=f"prompt构建失败: {e}")
 
-    # ── 2. 委派 Agent ──
+    # ── 2. 委派 Agent 生成 3 张图 ──
     try:
         from jvlang.agent_registry import agent_registry, AgentNotConnected, AgentCallError
         import os as _os
@@ -132,16 +125,40 @@ async def generate_images(
             conn.agent_id,
             "generate_images",
             {
-                "prompt": prompt,
-                "clothing_images": main_images,
-                "model_image": model_path if has_model else "",
+                "prompts": [p["prompt"] for p in prompts],
+                "clothing_images": main_images[:1],  # 只用第一张白底衣服图
+                "model_image": model_path,
                 "ref_image_base64": body.ref_image_base64 or "",
                 "api_base": _os.getenv("OPENAI_BASE_URL", "https://api.apiyi.com/v1"),
                 "api_key": _os.getenv("OPENAI_API_KEY", ""),
+                "model": _os.getenv("OPENAI_IMAGE_MODEL", "gpt-image-2-all"),
             },
             timeout=600.0,
         )
-        return GenerateImagesResponse(**result)
+        # 上传 AI 图到 OSS
+        urls = []
+        if result.get("success") and result.get("generated_b64"):
+            from jvlang.utils.oss_upload import _upload_image
+            for i, b64 in enumerate(result["generated_b64"]):
+                try:
+                    import base64 as _b64, tempfile
+                    img_data = _b64.b64decode(b64)
+                    with tempfile.NamedTemporaryFile(suffix=".jpg", delete=False) as tmp:
+                        tmp.write(img_data)
+                        tmp_path = tmp.name
+                    oss_url = _upload_image(tmp_path, body.product_id, f"ai_{i+1}")
+                    if oss_url:
+                        urls.append(oss_url)
+                    os.unlink(tmp_path)
+                except Exception:
+                    logger.exception("OSS upload ai image failed")
+        return GenerateImagesResponse(
+            success=result.get("success", False),
+            generated=urls,
+            failed=result.get("failed", 0),
+            total=result.get("total", 0),
+            error=result.get("error", ""),
+        )
     except AgentNotConnected:
         return GenerateImagesResponse(success=False, error="本地代理未连接")
     except AgentCallError as e:
@@ -189,8 +206,15 @@ async def generate_copy(
         "sizes": product.height or "",
     }
 
-    # 主图路径列表
+    # 视觉分析只用：白底图 + AI生成第一张
     main_images = [p.strip() for p in (product.main_images or "").split(";") if p.strip()]
+    vision_images = []
+    if main_images:
+        vision_images.append(main_images[0])  # 白底图
+        ai_dir = os.path.join(os.path.dirname(main_images[0]), "gpt_processed")
+        ai_first = os.path.join(ai_dir, "img_01.jpg")
+        if os.path.exists(ai_first):
+            vision_images.append(ai_first)
 
     # ── 尝试走 Agent 端（可以做视觉分析） ──
     try:
@@ -202,7 +226,7 @@ async def generate_copy(
             "generate_note",
             {
                 "product": product_dict,
-                "images": main_images,
+                "images": vision_images,
                 "deepseek_key": _os.getenv("DEEPSEEK_API_KEY", ""),
                 "vision_key": _os.getenv("DASHSCOPE_API_KEY", ""),
                 "vision_base_url": "https://api.siliconflow.cn/v1",

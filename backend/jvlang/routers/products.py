@@ -40,6 +40,7 @@ class ProductOut(BaseModel):
     main_images: str
     sku_images: str
     oss_image_urls: str
+    bg_image_url: str
     source: str
     status: str
     crawled_at: Optional[datetime]
@@ -201,3 +202,37 @@ async def product_first_image(
         raise HTTPException(404, "图片文件不存在")
 
     return FileResponse(first_path, media_type="image/jpeg")
+
+
+@image_router.post("/images/{product_id}/upload-oss")
+async def upload_product_image_oss(product_id: int, token: str = Query(...), db: AsyncSession = Depends(get_db)):
+    """上传商品首图到 OSS，返回公网 URL。需要 token 鉴权。"""
+    from jvlang.routers.auth import _verify_token as vt
+    payload = vt(token)
+    if not payload or payload.get("type") != "access":
+        raise HTTPException(401, "登录已过期")
+
+    user = await db.get(User, int(payload["sub"]))
+    if not user or not user.is_active:
+        raise HTTPException(401, "账号不可用")
+
+    product = await db.get(Product, product_id)
+    if not product or product.user_id != user.id:
+        raise HTTPException(404, "商品不存在")
+
+    if product.oss_image_urls:
+        return {"success": True, "oss_url": product.oss_image_urls.split(";")[0].strip()}
+
+    # Try local file path first
+    paths = (product.main_images or "").split(";")
+    first_path = paths[0].strip() if paths else ""
+
+    from jvlang.utils.oss_upload import upload_first_image
+    oss_url = upload_first_image(first_path, product_id)
+
+    if oss_url:
+        product.oss_image_urls = oss_url
+        await db.commit()
+        return {"success": True, "oss_url": oss_url}
+
+    return {"success": False, "error": "本地文件不存在（ECS 无法访问本地文件，请在本地启动后端后上传）"}

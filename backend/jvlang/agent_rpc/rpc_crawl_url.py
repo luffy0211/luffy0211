@@ -18,17 +18,28 @@ async def rpc_crawl_url(params: dict) -> dict:
 
     # 将第一张主图 base64 编码，传给服务端上传 OSS
     oss_b64 = ""
+    oss_bg_b64 = ""
     main_images = result.get("main_images", "")
     if main_images:
-        first_path = main_images.split(";")[0].strip()
-        if first_path and os.path.isfile(first_path):
+        paths = [p.strip() for p in main_images.split(";") if p.strip()]
+        import base64
+        # 主图：第一张
+        if paths and os.path.isfile(paths[0]):
             try:
-                import base64
-                with open(first_path, "rb") as f:
+                with open(paths[0], "rb") as f:
                     oss_b64 = base64.b64encode(f.read()).decode()
-                logger.info(f"[RPC] 首图已编码 base64: {len(oss_b64)} chars")
+                logger.info(f"[RPC] 主图已编码 base64: {len(oss_b64)} chars")
             except Exception:
-                logger.exception("base64 编码失败")
+                logger.exception("主图 base64 编码失败")
+        # 白底图：第6张（3e3e thumblist li[6]）
+        if len(paths) > 5 and os.path.isfile(paths[5]):
+            try:
+                with open(paths[5], "rb") as f:
+                    oss_bg_b64 = base64.b64encode(f.read()).decode()
+                logger.info(f"[RPC] 白底图已编码 base64: {len(oss_bg_b64)} chars")
+            except Exception:
+                logger.exception("白底图 base64 编码失败")
     result["oss_image_b64"] = oss_b64
+    result["oss_bg_image_b64"] = oss_bg_b64
 
     return result

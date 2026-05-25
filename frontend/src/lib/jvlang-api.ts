@@ -134,6 +134,7 @@ export interface Product {
   main_images: string;
   sku_images: string;
   oss_image_urls: string;
+  bg_image_url: string;
   source: string;
   status: string;
   crawled_at: string | null;

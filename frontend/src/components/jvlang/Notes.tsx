@@ -1,9 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { FileText, Loader2, QrCode, RefreshCw, Send, Eye, Sparkles, Clock, ImagePlus } from "lucide-react";
 import { toast } from "sonner";
 import {
+  API_BASE,
   publishNote,
   generateNoteImages,
   generateNoteCopy,
@@ -39,6 +40,7 @@ export default function Notes() {
   const [productImages, setProductImages] = useState<string[]>([]);
   const [refImageFile, setRefImageFile] = useState<File | null>(null);
   const [refImagePreview, setRefImagePreview] = useState<string>("");
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const loadProducts = useCallback(async () => {
     try {
@@ -170,6 +172,8 @@ export default function Notes() {
 
   const selectedProduct = products.find((p) => p.id === selectedProductId);
 
+  const bgImageUrl = selectedProduct?.bg_image_url || "";
+
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
@@ -252,46 +256,48 @@ export default function Notes() {
           <div className="grid grid-cols-3 gap-4 mb-4">
             {/* 白底图 */}
             <div>
-              <div className="text-xs text-neutral-500 mb-2">白底图（商品衣服）</div>
-              <div className="flex gap-1.5 flex-wrap">
-                {productImages.slice(0, 4).map((img, i) => (
-                  <div key={i} className="w-16 h-20 rounded-lg border border-neutral-200 overflow-hidden bg-neutral-50">
-                    <img src={`/api/file/${encodeURIComponent(img.trim())}`} alt=""
-                      className="w-full h-full object-cover"
-                      onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }} />
-                  </div>
-                ))}
+              <div className="text-xs text-neutral-500 mb-2">白底图</div>
+              <div className="w-16 h-20 rounded-lg border border-neutral-200 overflow-hidden bg-neutral-50">
+                {bgImageUrl ? (
+                  <img src={bgImageUrl} alt="" className="w-full h-full object-cover"
+                    onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }} />
+                ) : (
+                  <div className="w-full h-full flex items-center justify-center text-[9px] text-neutral-300">暂无</div>
+                )}
               </div>
             </div>
 
             {/* 内置模特图 */}
             <div>
               <div className="text-xs text-neutral-500 mb-2">内置模特图</div>
-              <div className="w-16 h-20 rounded-lg border-2 border-dashed border-pink-200 bg-pink-50/30 flex items-center justify-center">
-                <span className="text-[9px] text-pink-400 text-center">固定<br/>模特</span>
+              <div className="w-16 h-20 rounded-lg border border-neutral-200 overflow-hidden bg-neutral-50">
+                <img src={`${API_BASE}/models/model_template_girl.png`} alt="固定模特"
+                  className="w-full h-full object-cover"
+                  onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }} />
               </div>
             </div>
 
             {/* 参考图 — 用户上传 */}
             <div>
               <div className="text-xs text-neutral-500 mb-2">参考图（场景/风格）</div>
-              <label className="w-16 h-20 rounded-lg border-2 border-dashed border-blue-200 bg-blue-50/30 flex items-center justify-center cursor-pointer hover:border-blue-400 transition-colors overflow-hidden">
+              <div onClick={() => fileInputRef.current?.click()}
+                className="w-16 h-20 rounded-lg border-2 border-dashed border-blue-200 bg-blue-50/30 flex items-center justify-center cursor-pointer hover:border-blue-400 transition-colors overflow-hidden">
                 {refImagePreview ? (
                   <img src={refImagePreview} alt="" className="w-full h-full object-cover" />
                 ) : (
                   <span className="text-[9px] text-blue-400 text-center">点击<br/>上传</span>
                 )}
-                <input type="file" accept="image/*" className="hidden"
-                  onChange={(e) => {
-                    const f = e.target.files?.[0];
-                    if (f) {
-                      setRefImageFile(f);
-                      const r = new FileReader();
-                      r.onload = () => setRefImagePreview(r.result as string);
-                      r.readAsDataURL(f);
-                    }
-                  }} />
-              </label>
+              </div>
+              <input ref={fileInputRef} type="file" accept="image/*" className="hidden"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (f) {
+                    setRefImageFile(f);
+                    const r = new FileReader();
+                    r.onload = () => setRefImagePreview(r.result as string);
+                    r.readAsDataURL(f);
+                  }
+                }} />
             </div>
           </div>
 
@@ -308,7 +314,7 @@ export default function Notes() {
               <div className="flex gap-2 flex-wrap">
                 {aiImages.map((img, i) => (
                   <div key={i} className="relative w-20 h-24 rounded-lg border-2 border-green-200 overflow-hidden bg-green-50">
-                    <img src={`/api/file/${encodeURIComponent(img)}`} alt=""
+                    <img src={img.startsWith("http") ? img : `/api/file/${encodeURIComponent(img)}`} alt=""
                       className="w-full h-full object-cover"
                       onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }} />
                     <span className="absolute bottom-0 right-0 bg-green-500 text-white text-[8px] px-1 rounded-tl">AI</span>

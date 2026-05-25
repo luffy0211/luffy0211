@@ -117,12 +117,13 @@ async def _run_crawl(db, task):
             source = global_source or detect_source(item.url)
             product_data = await agent_registry.call(conn.agent_id, "crawl_url", {"url": item.url, "source": source}, timeout=120.0)
 
-            from jvlang.services.product_factory import build_product_from_crawl, upload_first_image_oss
+            from jvlang.services.product_factory import build_product_from_crawl, upload_first_image_oss, upload_bg_image_oss
             product = build_product_from_crawl(product_data, task.user_id, source)
-            product.url = item.url  # 采集任务用 task_item 的 url，不用爬虫返回的
+            product.url = item.url
             db.add(product)
             await db.flush()
             await upload_first_image_oss(product, oss_b64=product_data.get("oss_image_b64", ""))
+            await upload_bg_image_oss(product, oss_b64=product_data.get("oss_bg_image_b64", ""))
             await db.flush()
 
             item.product_id = product.id

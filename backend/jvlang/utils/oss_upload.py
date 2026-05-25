@@ -21,8 +21,8 @@ def _bucket():
     return oss2.Bucket(auth, OSS_ENDPOINT, OSS_BUCKET_NAME)
 
 
-def upload_first_image(local_path: str, product_id: int) -> str | None:
-    """上传第一张主图到 OSS，覆盖同名文件。返回公网 URL。"""
+def _upload_image(local_path: str, product_id: int, suffix: str) -> str | None:
+    """上传单张图片到 OSS。返回公网 URL。"""
     key, secret = _get_credentials()
     if not key or not secret:
         logger.warning("OSS credentials not configured, skipping upload")
@@ -31,14 +31,24 @@ def upload_first_image(local_path: str, product_id: int) -> str | None:
         return None
     try:
         ext = os.path.splitext(local_path)[1] or ".jpg"
-        oss_key = f"{OSS_PREFIX}/{product_id}/main{ext}"
+        oss_key = f"{OSS_PREFIX}/{product_id}/{suffix}{ext}"
         _bucket().put_object_from_file(oss_key, local_path)
         url = f"https://{OSS_BUCKET_NAME}.oss-cn-hangzhou.aliyuncs.com/{oss_key}"
-        logger.info(f"OSS upload ok: product={product_id}")
+        logger.info(f"OSS upload ok: product={product_id} suffix={suffix}")
         return url
     except Exception as e:
         logger.error(f"OSS upload failed: product={product_id}, {e}")
         return None
+
+
+def upload_first_image(local_path: str, product_id: int) -> str | None:
+    """上传第一张主图到 OSS。返回公网 URL。"""
+    return _upload_image(local_path, product_id, "main")
+
+
+def upload_bg_image(local_path: str, product_id: int) -> str | None:
+    """上传白底图到 OSS。返回公网 URL。"""
+    return _upload_image(local_path, product_id, "bg")
 
 
 def cleanup_old_images(before_days: int = 7) -> int:

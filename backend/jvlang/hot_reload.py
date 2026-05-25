@@ -280,10 +280,10 @@ async def ensure_modules_loaded(update_channel: str = "stable") -> Optional[str]
         active_dir = base_dir / module_version
         if active_dir.is_dir():
             if cached_sha256 != module_sha256:
-                logger.info("[hot-reload] SHA256 changed but version %s unchanged, using cache", module_version)
+                logger.info("[hot-reload] SHA256 changed for version %s, re-downloading", module_version)
             else:
                 logger.info("[hot-reload] modules up to date: %s", module_version)
-            return str(active_dir)
+                return str(active_dir)
 
     # 4. Check disk space
     if not check_disk_space():

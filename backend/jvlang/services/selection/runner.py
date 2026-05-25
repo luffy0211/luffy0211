@@ -79,7 +79,7 @@ async def run_selection(task_id: int):
     try:
         for idx, pdata in enumerate(products_data):
             async with async_session() as db:
-                from jvlang.services.product_factory import build_product_from_crawl, upload_first_image_oss
+                from jvlang.services.product_factory import build_product_from_crawl, upload_first_image_oss, upload_bg_image_oss
                 product = build_product_from_crawl(pdata, task.user_id, "3e3e", normalize=True)
                 db.add(product)
                 await db.commit()
@@ -88,6 +88,11 @@ async def run_selection(task_id: int):
                 await upload_first_image_oss(
                     product,
                     oss_b64=pdata.get("oss_image_b64", ""),
+                    image_urls=pdata.get("image_urls", []),
+                )
+                await upload_bg_image_oss(
+                    product,
+                    oss_b64=pdata.get("oss_bg_image_b64", ""),
                     image_urls=pdata.get("image_urls", []),
                 )
                 if product.oss_image_urls:
