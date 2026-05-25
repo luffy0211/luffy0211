@@ -4,6 +4,52 @@
 > 最新在顶部。用于下次启动时快速知道"上次做到哪"。
 
 
+## 2026-05-25 22:55
+
+**最后一条 commit**: 043bb08 fix(agent): 修复 hot_reload SHA256 重下载 bug + EXE 版本升至 2.0.27 (21 seconds ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+```
+
+---
+
+## 2026-05-25 22:53
+
+**最后一条 commit**: b760afb feat: AI生图+文案流水线完善 + 三端同步 (12 minutes ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+```
+
+---
+
+## 2026-05-25 22:48
+
+**最后一条 commit**: b760afb feat: AI生图+文案流水线完善 + 三端同步 (8 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/agent_rpc/rpc_3e3e_selection.py
+  - backend/jvlang/agent_rpc/rpc_crawl_url.py
+  - backend/jvlang/agent_rpc/rpc_generate_images.py
+  - backend/jvlang/agent_scripts/txt33update.py
+  - backend/jvlang/agent_scripts/拼多多上架流程.md
+  - backend/jvlang/config.py
+  - backend/jvlang/hot_reload.py
+  - backend/jvlang/login/pinduoduo_login.py
+  - backend/jvlang/models.py
+  - backend/jvlang/routers/notes.py
+
+---
+
 ## 2026-05-25 22:37
 
 **最后一条 commit**: 42cc8d5 feat(agent): 重构文案生成prompt — 5个完整few-shot + 详细规则 + 参数优化 (13 minutes ago)
@@ -2952,49 +2998,3 @@
 ## 2026-05-24 16:59
 
 **最后一条 commit**: c86311b refactor(ai): AI图片处理从流水线拆出为独立功能 (86 minutes ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M EXE_VERSION
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_registry.py
-   M backend/jvlang/services/selection/runner.py
-```
-
----
-
-## 2026-05-24 16:56
-
-**最后一条 commit**: c86311b refactor(ai): AI图片处理从流水线拆出为独立功能 (84 minutes ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M EXE_VERSION
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_registry.py
-   M backend/jvlang/services/selection/runner.py
-```
-
----
-
-## 2026-05-24 16:54
-
-**最后一条 commit**: c86311b refactor(ai): AI图片处理从流水线拆出为独立功能 (81 minutes ago)
-
-**未提交改动**:
-```
-   M EXE_VERSION
-   M JOURNAL.md
-   M VERSION
