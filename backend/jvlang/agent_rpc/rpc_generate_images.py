@@ -25,8 +25,9 @@ RETRY_DELAY = 3
 
 
 async def _call_apiyi_edit(clothing_path: str, prompt: str, model_path: str | None,
-                           api_base: str, api_key: str) -> dict | None:
-    """调用 API易 images/edits 生成单张模特穿搭图。"""
+                           ref_path: str | None, api_base: str, api_key: str) -> dict | None:
+    """调用 API易 images/edits 生成单张模特穿搭图。
+    参考图：image[0]=衣服, image[1]=固定模特, image[2]=用户上传参考图(场景/风格)"""
     import httpx
 
     api_url = f"{api_base}/images/edits"
@@ -47,6 +48,10 @@ async def _call_apiyi_edit(clothing_path: str, prompt: str, model_path: str | No
                 if model_path and os.path.exists(model_path):
                     files.append(
                         ("image[]", (os.path.basename(model_path), open(model_path, "rb"), "image/png"))
+                    )
+                if ref_path and os.path.exists(ref_path):
+                    files.append(
+                        ("image[]", (os.path.basename(ref_path), open(ref_path, "rb"), "image/png"))
                     )
 
                 resp = await http.post(
@@ -114,12 +119,14 @@ async def rpc_generate_images(params: dict) -> dict:
       prompt: str — 英文生图 prompt
       clothing_images: list[str] — 衣服图路径（agent本地）
       model_image: str | None — 固定模特参考图路径
+      ref_image_base64: str — 参考图 base64（用户上传的场景/风格图）
       api_base: str — API易 base URL
       api_key: str — API易 key
     """
     prompt = params.get("prompt", "")
     clothing_images = params.get("clothing_images", [])
     model_image = params.get("model_image", "")
+    ref_image_base64 = params.get("ref_image_base64", "")
     api_base = params.get("api_base", "https://api.apiyi.com/v1")
     api_key = params.get("api_key", "")
 
@@ -145,13 +152,28 @@ async def rpc_generate_images(params: dict) -> dict:
     if model_path:
         logger.info(f"[gen_images] 固定模特图: {model_path}")
 
+    # 参考图：用户上传的 base64 → 临时文件
+    ref_path = None
+    if ref_image_base64:
+        try:
+            ref_dir = os.path.join(BASE_DIR, "data", "ref_images")
+            os.makedirs(ref_dir, exist_ok=True)
+            ref_path = os.path.join(ref_dir, f"ref_{int(__import__('time').time())}.png")
+            b64_padded = ref_image_base64 + "=" * ((4 - len(ref_image_base64) % 4) % 4)
+            with open(ref_path, "wb") as f:
+                f.write(base64.b64decode(b64_padded))
+            logger.info(f"[gen_images] 参考图已保存: {ref_path}")
+        except Exception as e:
+            logger.warning(f"[gen_images] 参考图保存失败: {e}")
+
     output_dir = os.path.dirname(valid_clothes[0])
     generated = []
     failed = 0
 
     for i, img_path in enumerate(valid_clothes):
         logger.info(f"[gen_images] 生图 {i+1}/{len(valid_clothes)}: {os.path.basename(img_path)}")
-        result = await _call_apiyi_edit(img_path, prompt, model_path, api_base, api_key)
+        # Merge model + ref into single third reference for API
+        result = await _call_apiyi_edit(img_path, prompt, model_path, ref_path, api_base, api_key)
 
         if result is None:
             failed += 1

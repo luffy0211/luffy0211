@@ -37,6 +37,8 @@ export default function Notes() {
   const [reviewMode, setReviewMode] = useState(false);
   const [aiImages, setAiImages] = useState<string[]>([]);
   const [productImages, setProductImages] = useState<string[]>([]);
+  const [refImageFile, setRefImageFile] = useState<File | null>(null);
+  const [refImagePreview, setRefImagePreview] = useState<string>("");
 
   const loadProducts = useCallback(async () => {
     try {
@@ -107,7 +109,16 @@ export default function Notes() {
     if (!agentOnline) { toast.error("本地代理未连接"); return; }
     setGeneratingImages(true);
     try {
-      const { data } = await generateNoteImages(selectedProductId);
+      // Read ref image as base64 if uploaded
+      let refImageBase64 = "";
+      if (refImageFile) {
+        refImageBase64 = await new Promise<string>((resolve) => {
+          const r = new FileReader();
+          r.onload = () => resolve((r.result as string).split(",")[1] || "");
+          r.readAsDataURL(refImageFile);
+        });
+      }
+      const { data } = await generateNoteImages(selectedProductId, refImageBase64);
       if (!data.success) { toast.error(data.error || "生图失败"); return; }
       setAiImages(data.generated || []);
       toast.success(`AI生图完成: ${data.generated?.length || 0}/${data.total} 张`);
@@ -233,29 +244,56 @@ export default function Notes() {
         </div>
       </div>
 
-      {/* Step 2: Product Images + AI Generate */}
+      {/* Step 2: Images — 白底图 + 内置模特图 + 参考图 → AI生图 */}
       {selectedProductId && (
         <div className="dd-panel p-5">
           <h3 className="text-sm font-bold text-neutral-700 mb-3">② 图片</h3>
 
-          {/* Original product images */}
-          {productImages.length > 0 && (
-            <div className="mb-4">
-              <div className="text-xs text-neutral-500 mb-2">商品原图（衣服图 + 固定模特参考图 → AI生图）</div>
-              <div className="flex gap-2 flex-wrap">
-                {productImages.slice(0, 6).map((img, i) => (
-                  <div key={i} className="relative w-20 h-24 rounded-lg border border-neutral-200 overflow-hidden bg-neutral-50">
+          <div className="grid grid-cols-3 gap-4 mb-4">
+            {/* 白底图 */}
+            <div>
+              <div className="text-xs text-neutral-500 mb-2">白底图（商品衣服）</div>
+              <div className="flex gap-1.5 flex-wrap">
+                {productImages.slice(0, 4).map((img, i) => (
+                  <div key={i} className="w-16 h-20 rounded-lg border border-neutral-200 overflow-hidden bg-neutral-50">
                     <img src={`/api/file/${encodeURIComponent(img.trim())}`} alt=""
                       className="w-full h-full object-cover"
                       onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }} />
                   </div>
                 ))}
-                <div className="w-20 h-24 rounded-lg border-2 border-dashed border-pink-200 bg-pink-50/30 flex items-center justify-center">
-                  <span className="text-[9px] text-pink-400 text-center leading-tight">固定<br/>模特图</span>
-                </div>
               </div>
             </div>
-          )}
+
+            {/* 内置模特图 */}
+            <div>
+              <div className="text-xs text-neutral-500 mb-2">内置模特图</div>
+              <div className="w-16 h-20 rounded-lg border-2 border-dashed border-pink-200 bg-pink-50/30 flex items-center justify-center">
+                <span className="text-[9px] text-pink-400 text-center">固定<br/>模特</span>
+              </div>
+            </div>
+
+            {/* 参考图 — 用户上传 */}
+            <div>
+              <div className="text-xs text-neutral-500 mb-2">参考图（场景/风格）</div>
+              <label className="w-16 h-20 rounded-lg border-2 border-dashed border-blue-200 bg-blue-50/30 flex items-center justify-center cursor-pointer hover:border-blue-400 transition-colors overflow-hidden">
+                {refImagePreview ? (
+                  <img src={refImagePreview} alt="" className="w-full h-full object-cover" />
+                ) : (
+                  <span className="text-[9px] text-blue-400 text-center">点击<br/>上传</span>
+                )}
+                <input type="file" accept="image/*" className="hidden"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) {
+                      setRefImageFile(f);
+                      const r = new FileReader();
+                      r.onload = () => setRefImagePreview(r.result as string);
+                      r.readAsDataURL(f);
+                    }
+                  }} />
+              </label>
+            </div>
+          </div>
 
           <button onClick={handleGenerateImages} disabled={generatingImages || !agentOnline}
             className="dd-button text-xs gap-2 disabled:opacity-50 mb-3">

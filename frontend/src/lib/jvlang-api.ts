@@ -345,8 +345,8 @@ export interface NoteHistoryItem {
   published_at: string;
 }
 
-export const generateNoteImages = (productId: number) =>
-  req<{ success: boolean; generated: string[]; failed: number; total: number; error?: string }>("POST", "/notes/generate-images", { product_id: productId });
+export const generateNoteImages = (productId: number, refImageBase64?: string) =>
+  req<{ success: boolean; generated: string[]; failed: number; total: number; error?: string }>("POST", "/notes/generate-images", { product_id: productId, ref_image_base64: refImageBase64 || "" });
 
 export const generateNoteCopy = (productId: number) =>
   req<{ success: boolean; title: string; content: string; tags: string[]; pinned_comment: string; error?: string }>("POST", "/notes/generate-copy", { product_id: productId });

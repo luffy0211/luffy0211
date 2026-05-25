@@ -70,6 +70,7 @@ class PublishNoteResponse(BaseModel):
 
 class GenerateImagesRequest(BaseModel):
     product_id: int
+    ref_image_base64: str = ""
 
 
 class GenerateImagesResponse(BaseModel):
@@ -134,6 +135,7 @@ async def generate_images(
                 "prompt": prompt,
                 "clothing_images": main_images,
                 "model_image": model_path if has_model else "",
+                "ref_image_base64": body.ref_image_base64 or "",
                 "api_base": _os.getenv("OPENAI_BASE_URL", "https://api.apiyi.com/v1"),
                 "api_key": _os.getenv("OPENAI_API_KEY", ""),
             },
