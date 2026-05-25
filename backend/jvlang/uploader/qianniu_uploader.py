@@ -10,12 +10,12 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from playwright.async_api import async_playwright, Page
 from jvlang.utils.browser import launch_browser, create_context, handle_popups
-from jvlang.utils.excel import read_upload_data
+from jvlang.utils.excel import load_txt33_data
 from jvlang.utils.image import get_images_from_folder
 from jvlang.utils.logger import setup_logger
 from jvlang.config import (
     QIANNIU_STATE_FILE, BROWSER_CHANNEL,
-    QIANNIU_UPLOAD_EXCEL, QIANNIU_UPLOAD_COLUMNS,
+    DEFAULT_SALE_PRICE, DEFAULT_SKU_FIRST_PRICE, DEFAULT_STOCK,
     QIANNIU_GOODS_URL, DESKTOP_PATH,
 )
 
@@ -1190,10 +1190,10 @@ async def process_single_item(page: Page, item: dict, index: int):
     await select_size_mapping(page)
     await random_pause(page, 1000, 2000)
 
-    # 步骤 10: 价格库存批量填写（售价39，库存0）
-    await fill_price_stock(page, "39", 0)
+    # 步骤 10: 价格库存批量填写
+    await fill_price_stock(page, DEFAULT_SALE_PRICE, int(DEFAULT_STOCK))
 
-    # 步骤 10b: 按颜色改第一个 SKU 价格为 29
+    # 步骤 10b: 按颜色改第一个 SKU 价格
     if colors:
         n_colors = len(colors)
         for c in range(n_colors):
@@ -1204,8 +1204,8 @@ async def process_single_item(page: Page, item: dict, index: int):
                 ).first
                 if await price_input.count() > 0:
                     await price_input.click()
-                    await price_input.fill("29")
-                    logger.info(f"颜色{c+1}({color_name}) 价格 → 29")
+                    await price_input.fill(DEFAULT_SKU_FIRST_PRICE)
+                    logger.info(f"颜色{c+1}({color_name}) 价格 → {DEFAULT_SKU_FIRST_PRICE}")
             except Exception as e:
                 logger.warning(f"颜色{c+1} SKU调价失败: {e}")
 
@@ -1214,68 +1214,6 @@ async def process_single_item(page: Page, item: dict, index: int):
     await page.wait_for_timeout(2000)
     logger.info(f"第 {index} 条处理完成")
     return True
-
-
-def _load_txt33_data() -> list[dict]:
-    """从 txt33_products.json 读取采集数据，转换为上架格式"""
-    json_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), "txt33_products.json")
-    if not os.path.exists(json_path):
-        return []
-
-    with open(json_path, "r", encoding="utf-8") as f:
-        raw = json.load(f)
-    items = raw.get("items", [])
-    if not items:
-        return []
-
-    def _parse_attrs(raw_attrs):
-        attrs = {}
-        for text in raw_attrs:
-            if "：" in text:
-                k, v = text.split("：", 1)
-                attrs[k.strip()] = v.strip()
-        return attrs
-
-    result = []
-    for item in items:
-        attrs = _parse_attrs(item.get("raw_attributes", []))
-        main_paths = item.get("main_image_paths", [])
-        sku_paths = item.get("sku_image_paths", [])
-
-        image_path = os.path.dirname(main_paths[0]) if main_paths else ""
-        sku_dirs = set()
-        for p in sku_paths:
-            d = os.path.dirname(p)
-            if d:
-                sku_dirs.add(d)
-        color_image_paths = " ".join(sorted(sku_dirs))
-
-        # 尺码：优先用 item.sizes，否则从身高属性提取
-        sizes = item.get("sizes", "")
-        if not sizes:
-            height_attr = attrs.get("身高", "")
-            if height_attr:
-                nums = re.findall(r'\d+', height_attr)
-                sizes = " ".join(nums)
-
-        result.append({
-            "title": item.get("title", ""),
-            "image_path": image_path,
-            "color": attrs.get("颜色分类", ""),
-            "color_image_paths": color_image_paths,
-            "sizes": sizes,
-            "style": attrs.get("风格", ""),
-            "season": attrs.get("适用季节", ""),
-            "fabric": attrs.get("面料", ""),
-            "safety_level": attrs.get("安全等级", ""),
-            "material_composition": attrs.get("材质成分", ""),
-            "price": item.get("price", ""),
-            "sale_price": str(item.get("min_price", item.get("price", ""))),
-            "attrs": attrs,
-        })
-
-    logger.info(f"从 {json_path} 加载 {len(result)} 条上架数据")
-    return result
 
 
 async def run_uploader():
@@ -1287,10 +1225,10 @@ async def run_uploader():
         logger.error("请先执行: python main.py login qianniu")
         return
 
-    # 读取上架数据（优先 JSON，否则 Excel）
-    data = _load_txt33_data() or read_upload_data(QIANNIU_UPLOAD_EXCEL, QIANNIU_UPLOAD_COLUMNS)
+    # 读取上架数据
+    data = load_txt33_data()
     if not data:
-        logger.error("无可用上架数据，请检查 txt33_products.json 或 Excel 文件")
+        logger.error("无可用上架数据，请检查 txt33_products.json 文件")
         return
 
     logger.info(f"共 {len(data)} 条商品待上架到千牛")

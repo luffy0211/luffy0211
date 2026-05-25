@@ -23,8 +23,6 @@ XHS_NOTE_STATE_FILE = os.path.join(STATE_DIR, "xhs_note_state.json")
 E3E3_STATE_FILE = os.path.join(STATE_DIR, "3e3e_state.json")
 
 # Excel 文件（桌面）
-UPLOAD_EXCEL = os.path.join(DESKTOP_PATH, "影刀上架参数.xlsx")
-SHIPINHAO_UPLOAD_EXCEL = os.path.join(DESKTOP_PATH, "影刀上架参数.xlsx")
 URLS_EXCEL = os.path.join(DESKTOP_PATH, "urls.xlsx")
 OUTPUT_EXCEL = os.path.join(DESKTOP_PATH, "taobao_products.xlsx")
 
@@ -106,17 +104,20 @@ OUTPUT_HEADERS = [
     "主图", "SKU图片", "商品链接", "抓取时间",
 ]
 
-# 上架 Excel 列映射（1-based）
+# 上架 Excel 列映射（1-based）— 已废弃，不再读 Excel
 UPLOAD_COLUMNS = {
-    "style": 6,       # F列：风格
-    "color": 7,       # G列：颜色（多个颜色空格分隔）
-    "material": 9,    # I列：面料材质
-    "safety_level": 11, # K列：安全等级
-    "image_path": 14, # N列：主图路径
-    "title": 15,      # O列：标题
-    "price": 16,      # P列：售卖价
-    "sizes": 19,      # S列：尺码（多个尺码空格分隔）
-    "color_image_paths": 18, # R列：颜色图片路径（多个路径空格分隔）
+    "price": 3,              # C列：价格
+    "style": 6,              # F列：风格
+    "color": 7,              # G列：颜色分类（空格分隔）
+    "season": 8,             # H列：适应季节
+    "material_composition": 9, # I列：材质成分（空格分隔）
+    "fabric": 10,            # J列：面料
+    "safety_level": 11,      # K列：安全等级
+    "image_path": 14,        # N列：主图路径
+    "title": 15,             # O列：商品标题
+    "sale_price": 16,        # P列：售价
+    "color_image_paths": 18, # R列：颜色图片路径（空格分隔）
+    "sizes": 19,             # S列：尺码（空格分隔）
 }
 
 # ==================== 微信上架选择器 ====================
@@ -130,87 +131,29 @@ SHIPINHAO_MICRO_APP = 'micro-app[name="goods"]'
 
 # ==================== 小红书上架配置 ====================
 XHS_GOODS_URL = "https://ark.xiaohongshu.com/app-item/good/create"
-XHS_UPLOAD_EXCEL = os.path.join(DESKTOP_PATH, "影刀上架参数.xlsx")
-
-# 小红书 Excel 列映射
-XHS_UPLOAD_COLUMNS = {
-    "price": 3,              # C列：价格（用于计算市场价 = 价格*3）
-    "style": 6,              # F列：风格
-    "color": 7,              # G列：颜色分类（空格分隔）
-    "season": 8,             # H列：适应季节
-    "material_composition": 9, # I列：材质成分（空格分隔，可多个）
-    "fabric": 10,            # J列：面料
-    "safety_level": 11,      # K列：安全等级
-    "image_path": 14,        # N列：主图路径
-    "title": 15,             # O列：商品标题
-    "sale_price": 16,        # P列：售价
-    "color_image_paths": 18, # R列：颜色图片路径（空格分隔）
-    "sizes": 19,             # S列：尺码（空格分隔，只取数字）
-}
 
 # ==================== 千牛上架配置 ====================
 QIANNIU_STATE_FILE = os.path.join(STATE_DIR, "qianniu_state.json")
 QIANNIU_GOODS_URL = "https://item.upload.taobao.com/sell/ai/category.htm"
-QIANNIU_UPLOAD_EXCEL = os.path.join(DESKTOP_PATH, "影刀上架参数.xlsx")
-
-# 千牛 Excel 列映射（与抖店相同）
-QIANNIU_UPLOAD_COLUMNS = {
-    "price": 3,              # C列：价格（用于计算市场价 = 价格*3）
-    "style": 6,              # F列：风格
-    "color": 7,              # G列：颜色分类（空格分隔）
-    "season": 8,             # H列：适应季节
-    "material_composition": 9, # I列：材质成分（空格分隔，可多个）
-    "fabric": 10,            # J列：面料
-    "safety_level": 11,      # K列：安全等级
-    "image_path": 14,        # N列：主图路径
-    "title": 15,             # O列：商品标题
-    "sale_price": 16,        # P列：售价
-    "color_image_paths": 18, # R列：颜色图片路径（空格分隔）
-    "sizes": 19,             # S列：尺码（空格分隔，只取数字）
-}
 
 # ==================== 抖店上架配置 ====================
 DOUDIAN_STATE_FILE = os.path.join(STATE_DIR, "doudian_state.json")
 DOUDIAN_GOODS_URL = "https://fxg.jinritemai.com/ffa/g/create"
 DOUDIAN_LOGIN_URL = "https://fxg.jinritemai.com/index.html"
-DOUDIAN_UPLOAD_EXCEL = os.path.join(DESKTOP_PATH, "影刀上架参数.xlsx")
-
-# 抖店 Excel 列映射（与小红书相同）
-DOUDIAN_UPLOAD_COLUMNS = {
-    "price": 3,              # C列：价格（用于计算市场价 = 价格*3）
-    "style": 6,              # F列：风格
-    "color": 7,              # G列：颜色分类（空格分隔）
-    "season": 8,             # H列：适应季节
-    "material_composition": 9, # I列：材质成分（空格分隔，可多个）
-    "fabric": 10,            # J列：面料
-    "safety_level": 11,      # K列：安全等级
-    "image_path": 14,        # N列：主图路径
-    "title": 15,             # O列：商品标题
-    "sale_price": 16,        # P列：售价
-    "color_image_paths": 18, # R列：颜色图片路径（空格分隔）
-    "sizes": 19,             # S列：尺码（空格分隔，只取数字）
-}
-
 # ==================== 拼多多上架配置 ====================
 PINDUODUO_STATE_FILE = os.path.join(STATE_DIR, "pinduoduo_state.json")
 PINDUODUO_GOODS_URL = "https://mms.pinduoduo.com/goods/create"
 PINDUODUO_LOGIN_URL = "https://mms.pinduoduo.com/login/"
-PINDUODUO_UPLOAD_EXCEL = os.path.join(DESKTOP_PATH, "影刀上架参数.xlsx")
 
-PINDUODUO_UPLOAD_COLUMNS = {
-    "price": 3,
-    "style": 6,
-    "color": 7,
-    "season": 8,
-    "material_composition": 9,
-    "fabric": 10,
-    "safety_level": 11,
-    "image_path": 14,
-    "title": 15,
-    "sale_price": 16,
-    "color_image_paths": 18,
-    "sizes": 19,
-}
+# ==================== 上架默认值 ====================
+DEFAULT_SALE_PRICE = "39"
+DEFAULT_SKU_FIRST_PRICE = "29"
+DEFAULT_SPOT_STOCK = "0"
+DEFAULT_PRESALE_STOCK = "100"
+DEFAULT_STOCK = "0"
+DEFAULT_COMMISSION_RATE = "15"
+DEFAULT_PURCHASE_LIMIT = "10"
+DEFAULT_PRESALE_DAYS = "15"
 
 # ==================== 抖店开放平台配置 ====================
 DOUDIAN_APP_KEY = os.getenv("DOUDIAN_APP_KEY", "")

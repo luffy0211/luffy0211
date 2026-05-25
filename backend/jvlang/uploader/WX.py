@@ -3,33 +3,7 @@ import os
 import json
 from pathlib import Path
 from playwright.async_api import async_playwright
-import openpyxl
 import time
-
-def read_excel_data(filename='影刀上架参数.xlsx'):
-    """从桌面Excel读取上传参数"""
-    desktop_path = str(Path.home() / "Desktop")
-    filepath = os.path.join(desktop_path, filename)
-    
-    if not os.path.exists(filepath):
-        print(f"错误：找不到文件 {filepath}")
-        return None
-    
-    wb = openpyxl.load_workbook(filepath)
-    ws = wb.active
-    
-    data = []
-    for row in range(2, ws.max_row + 1):
-        style = ws.cell(row=row, column=6).value    # F列：风格
-        color = ws.cell(row=row, column=7).value    # G列：颜色
-        material = ws.cell(row=row, column=9).value  # I列：面料材质
-        image_path = ws.cell(row=row, column=14).value  # N列
-        title = ws.cell(row=row, column=15).value       # O列
-        if image_path or title:
-            data.append({'style': style, 'color': color, 'material': material, 'image_path': image_path, 'title': title})
-    
-    print(f"从Excel读取了 {len(data)} 条数据")
-    return data
 
 def get_images_from_folder(folder_path):
     """获取文件夹下的所有图片文件"""
@@ -93,7 +67,8 @@ async def test_weixin_login():
         print(f"错误：找不到 {state_file}")
         return
     
-    excel_data = read_excel_data()
+    from jvlang.utils.excel import load_txt33_data
+    excel_data = load_txt33_data()
     if not excel_data: return
 
     async with async_playwright() as p:

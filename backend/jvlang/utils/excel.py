@@ -79,6 +79,77 @@ def read_upload_data(filepath: str, columns: dict) -> list[dict]:
     return data
 
 
+def load_txt33_data() -> list[dict]:
+    """从 txt33_products.json 读取采集数据，转换为上架格式。"""
+    import json
+    import re
+
+    json_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), "txt33_products.json")
+    if not os.path.exists(json_path):
+        logger.warning(f"未找到采集数据: {json_path}")
+        return []
+
+    with open(json_path, "r", encoding="utf-8") as f:
+        raw = json.load(f)
+
+    items = raw.get("items", [])
+    if not items:
+        logger.warning("采集数据为空")
+        return []
+
+    def _parse_attrs(raw_attrs):
+        attrs = {}
+        for text in raw_attrs:
+            if "：" in text:
+                k, v = text.split("：", 1)
+                attrs[k.strip()] = v.strip()
+        return attrs
+
+    result = []
+    for item in items:
+        attrs = _parse_attrs(item.get("raw_attributes", []))
+        main_paths = item.get("main_image_paths", [])
+        sku_paths = item.get("sku_image_paths", [])
+
+        image_path = os.path.dirname(main_paths[0]) if main_paths else ""
+        sku_dirs = set()
+        for p in sku_paths:
+            d = os.path.dirname(p)
+            if d:
+                sku_dirs.add(d)
+        color_image_paths = " ".join(sorted(sku_dirs))
+        sku_image_paths = sku_paths
+
+        sizes = item.get("sizes", "")
+        if not sizes:
+            height_attr = attrs.get("身高", "")
+            if height_attr:
+                nums = re.findall(r"\d+", height_attr)
+                sizes = " ".join(nums)
+
+        result.append({
+            "title": item.get("title", ""),
+            "image_path": image_path,
+            "color": attrs.get("颜色分类", ""),
+            "color_image_paths": color_image_paths,
+            "sku_image_paths": sku_image_paths,
+            "sizes": sizes,
+            "style": attrs.get("风格", ""),
+            "season": attrs.get("适用季节", ""),
+            "material": attrs.get("材质成分", ""),
+            "fabric": attrs.get("面料", ""),
+            "safety_level": attrs.get("安全等级", ""),
+            "material_composition": attrs.get("材质成分", ""),
+            "price": item.get("price", ""),
+            "min_price": item.get("min_price", ""),
+            "sale_price": item.get("min_price", item.get("price", "")),
+            "attrs": attrs,
+        })
+
+    logger.info(f"从 {json_path} 加载 {len(result)} 条上架数据")
+    return result
+
+
 def write_product_data(
     filepath: str,
     headers: list[str],

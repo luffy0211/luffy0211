@@ -8,13 +8,13 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from playwright.async_api import async_playwright
 from jvlang.utils.browser import launch_browser, create_context, handle_popups
-from jvlang.utils.excel import read_upload_data
+from jvlang.utils.excel import load_txt33_data
 from jvlang.utils.image import get_images_from_folder
 from jvlang.utils.logger import setup_logger
 from jvlang.config import (
     SHIPINHAO_STATE_FILE, BROWSER_CHANNEL,
-    SHIPINHAO_UPLOAD_EXCEL, UPLOAD_COLUMNS,
     SHIPINHAO_GOODS_URL, SHIPINHAO_MICRO_APP,
+    DEFAULT_SALE_PRICE, DEFAULT_SKU_FIRST_PRICE, DEFAULT_STOCK,
 )
 
 logger = setup_logger("shipinhao_uploader")
@@ -741,104 +741,40 @@ async def process_single_item(page, item: dict, index: int) -> bool:
         if color and sku_image_paths:
             await upload_sku_images(page, colors, sku_image_paths, color_image_paths)
 
-        # 17. 批量：售价填39 + 库存0 → 设置 → 再改颜色首价为29
+        # 17. 批量填写售价和库存
         batch_price = page.locator("input[placeholder='填写售卖价']").first
         if await batch_price.is_visible(timeout=3000):
             await batch_price.click()
             await page.keyboard.press("Control+a")
-            await page.keyboard.type("39", delay=20)
-            logger.info("批量售价已填写: 39")
+            await page.keyboard.type(DEFAULT_SALE_PRICE, delay=20)
+            logger.info(f"批量售价已填写: {DEFAULT_SALE_PRICE}")
         batch_stock = page.locator("input[placeholder='输入库存']").first
         if await batch_stock.is_visible(timeout=3000):
             await batch_stock.click()
             await page.keyboard.press("Control+a")
-            await page.keyboard.type("0", delay=20)
-            logger.info("批量库存已填写: 0")
+            await page.keyboard.type(DEFAULT_STOCK, delay=20)
+            logger.info(f"批量库存已填写: {DEFAULT_STOCK}")
         set_btn = page.locator("button.weui-desktop-btn_default:has-text('设置')").first
         if await set_btn.is_visible(timeout=5000):
             await set_btn.click()
             logger.info("已点击设置按钮")
             await page.wait_for_timeout(1000)
-        # 每8个价格一组，每组第一个填29，其余39
-        await page.evaluate("""() => {
+        # 每8个价格一组，每组第一个填首价，其余默认价
+        sp = DEFAULT_SKU_FIRST_PRICE
+        dp = DEFAULT_SALE_PRICE
+        await page.evaluate(f"""() => {{
             const sr = document.querySelector('micro-app[name="goods"]').shadowRoot;
             const prices = sr.querySelectorAll('input[placeholder="输入售卖价格"]');
-            for (let i = 0; i < prices.length; i++) {
-                prices[i].value = (i % 8 === 0) ? '29' : '39';
-                prices[i].dispatchEvent(new Event('input', {bubbles:true}));
-            }
-        }""")
-        logger.info("每个颜色首价29，其余39")
+            for (let i = 0; i < prices.length; i++) {{
+                prices[i].value = (i % 8 === 0) ? '{sp}' : '{dp}';
+                prices[i].dispatchEvent(new Event('input', {{bubbles:true}}));
+            }}
+        }}""")
+        logger.info(f"每个颜色首价{sp}，其余{dp}")
 
     await page.wait_for_timeout(3000)
     logger.info(f"第 {index} 条处理完成")
     return True
-
-
-def _load_txt33_data() -> list[dict]:
-    """从 txt33_products.json 读取采集数据，转换为上架格式"""
-    json_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), "txt33_products.json")
-    if not os.path.exists(json_path):
-        return []
-
-    with open(json_path, "r", encoding="utf-8") as f:
-        raw = json.load(f)
-    items = raw.get("items", [])
-    if not items:
-        return []
-
-    def _parse_attrs(raw_attrs):
-        attrs = {}
-        for text in raw_attrs:
-            if "：" in text:
-                k, v = text.split("：", 1)
-                attrs[k.strip()] = v.strip()
-        return attrs
-
-    result = []
-    for item in items:
-        attrs = _parse_attrs(item.get("raw_attributes", []))
-        main_paths = item.get("main_image_paths", [])
-        sku_paths = item.get("sku_image_paths", [])
-
-        image_path = os.path.dirname(main_paths[0]) if main_paths else ""
-        sku_dirs = set()
-        for p in sku_paths:
-            d = os.path.dirname(p)
-            if d:
-                sku_dirs.add(d)
-        color_image_paths = " ".join(sorted(sku_dirs))
-        sku_image_paths = sku_paths  # 保留原始文件路径，按颜色索引对应
-
-        # 尺码
-        sizes = item.get("sizes", "")
-        if not sizes:
-            height_attr = attrs.get("身高", "")
-            if height_attr:
-                nums = re.findall(r'\d+', height_attr)
-                sizes = " ".join(nums)
-
-        result.append({
-            "title": item.get("title", ""),
-            "image_path": image_path,
-            "color": attrs.get("颜色分类", ""),
-            "color_image_paths": color_image_paths,
-            "sku_image_paths": sku_image_paths,
-            "sizes": sizes,
-            "style": attrs.get("风格", ""),
-            "season": attrs.get("适用季节", ""),
-            "material": attrs.get("材质成分", ""),
-            "fabric": attrs.get("面料", ""),
-            "safety_level": attrs.get("安全等级", ""),
-            "material_composition": attrs.get("材质成分", ""),
-            "price": item.get("price", ""),
-            "sale_price": str(item.get("min_price", item.get("price", ""))),
-            "stock": 100,
-            "attrs": attrs,
-        })
-
-    logger.info(f"从 {json_path} 加载 {len(result)} 条上架数据")
-    return result
 
 
 async def run_uploader():
@@ -846,9 +782,9 @@ async def run_uploader():
         logger.error(f"未找到 {SHIPINHAO_STATE_FILE}，请先运行登录")
         return
 
-    data = _load_txt33_data() or read_upload_data(SHIPINHAO_UPLOAD_EXCEL, UPLOAD_COLUMNS)
+    data = load_txt33_data()
     if not data:
-        logger.error("无可用上架数据，请检查 txt33_products.json 或 Excel 文件")
+        logger.error("无可用上架数据，请检查 txt33_products.json")
         return
 
     logger.info(f"共 {len(data)} 条商品待上架")
