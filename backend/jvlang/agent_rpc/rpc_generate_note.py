@@ -89,22 +89,22 @@ async def rpc_generate_note(params: dict) -> dict:
     if not product.get("name"):
         return {"success": False, "error": "缺少商品名称"}
 
-    # ── 1. 选图：优先 AI 生成图 ──
+    # ── 1. 选图：白底图 + AI 生成第一张 ──
     analyze_images = []
     for img in images[:10]:
         if not os.path.exists(img):
             continue
-        # Check for AI images
-        img_dir = os.path.dirname(img)
-        ai_dir = os.path.join(img_dir, "gpt_processed")
+        analyze_images.append(img)  # 白底图
+        # AI 生成图只取第一张
+        ai_dir = os.path.join(os.path.dirname(img), "gpt_processed")
         if os.path.isdir(ai_dir):
             ai_files = sorted([
                 os.path.join(ai_dir, f) for f in os.listdir(ai_dir)
                 if os.path.splitext(f)[1].lower() in (".jpg", ".jpeg", ".png")
             ])
-            analyze_images.extend(ai_files[:3])
-        if not analyze_images:
-            analyze_images.append(img)
+            if ai_files:
+                analyze_images.append(ai_files[0])
+        break  # 只看第一个商品目录
 
     if not analyze_images:
         analyze_images = images[:3]
