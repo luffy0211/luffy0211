@@ -87,7 +87,7 @@ async def generate_copy(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """AI 生成笔记文案（不发布，仅返回预览）。"""
+    """AI 生成笔记文案 — 优先走 Agent 端（可视觉分析本地图片），Agent 不在线则云端降级。"""
     result = await db.execute(
         select(Product).where(Product.id == body.product_id, Product.user_id == user.id)
     )
@@ -95,20 +95,53 @@ async def generate_copy(
     if not product:
         raise HTTPException(404, "商品不存在")
 
+    product_dict = {
+        "name": product.title or "",
+        "category": "童装",
+        "price": product.price or "",
+        "style": product.style or "",
+        "season": product.season or "",
+        "material": product.material or "",
+        "color": product.color or "",
+        "sizes": product.height or "",
+    }
+
+    # 主图路径列表
+    main_images = [p.strip() for p in (product.main_images or "").split(";") if p.strip()]
+
+    # ── 尝试走 Agent 端（可以做视觉分析） ──
+    try:
+        from jvlang.agent_registry import agent_registry, AgentNotConnected, AgentCallError
+        import os as _os
+        conn = agent_registry.get_any_for_user(user.id)
+        note = await agent_registry.call(
+            conn.agent_id,
+            "generate_note",
+            {
+                "product": product_dict,
+                "images": main_images,
+                "deepseek_key": _os.getenv("DEEPSEEK_API_KEY", ""),
+                "vision_key": _os.getenv("DASHSCOPE_API_KEY", ""),
+                "vision_base_url": "https://api.siliconflow.cn/v1",
+                "vision_model": "Qwen/Qwen3-VL-32B-Instruct",
+            },
+            timeout=180.0,
+        )
+        if note.get("success"):
+            return GenerateCopyResponse(
+                success=True,
+                title=note["title"],
+                content=note["content"],
+                tags=note["tags"],
+                pinned_comment=note.get("pinned_comment", ""),
+            )
+        logger.warning(f"Agent generate_note 失败: {note.get('error')}, 降级云端")
+    except (AgentNotConnected, AgentCallError, Exception) as e:
+        logger.warning(f"Agent generate_note 不可用 ({e}), 降级云端纯文本生成")
+
+    # ── 降级：云端纯文本生成 (DeepSeek-V4, 无视觉) ──
     try:
         from jvlang.ai.note_copywriter import generate_note
-
-        product_dict = {
-            "name": product.title or "",
-            "category": "童装",
-            "price": product.price or "",
-            "style": product.style or "",
-            "season": product.season or "",
-            "material": product.material or "",
-            "color": product.color or "",
-            "sizes": product.height or "",
-        }
-
         note = await generate_note(product_dict, [])
         return GenerateCopyResponse(
             success=True,
