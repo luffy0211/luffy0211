@@ -47,6 +47,7 @@ export default function Dashboard() {
     doudian: ShoppingBag,
     taobao: ShoppingBag,
     qianniu: ShoppingBag,
+    pinduoduo: ShoppingBag,
     '3e3e': ShoppingBag,
   };
 

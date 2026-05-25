@@ -68,7 +68,7 @@ export default function UploadPanel() {
 
   return (
     <div className="space-y-4 relative">
-      <PlatformLoginBar codes={["shipinhao", "xhs", "doudian", "qianniu"]} />
+      <PlatformLoginBar codes={["shipinhao", "xhs", "doudian", "qianniu", "pinduoduo"]} />
       <Products onTaskCreated={load} />
 
       {/* Floating batch action bar */}

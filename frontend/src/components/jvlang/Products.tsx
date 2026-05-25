@@ -520,7 +520,7 @@ export default function Products({ onTaskCreated }: { onTaskCreated?: () => void
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-3">目标分发平台 (多选)</label>
                 <div className="grid grid-cols-2 gap-3">
-                  {platforms.filter((p) => ["shipinhao", "xhs", "doudian", "qianniu"].includes(p.code)).map((p) => {
+                  {platforms.filter((p) => ["shipinhao", "xhs", "doudian", "qianniu", "pinduoduo"].includes(p.code)).map((p) => {
                     const disabled = !p.login_active;
                     const checked = selectedPlatforms.has(p.code);
                     return (
