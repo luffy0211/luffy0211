@@ -29,17 +29,38 @@ async def login_and_save_state(account_name=None):
         await page.goto(PINDUODUO_LOGIN_URL, timeout=60000)
 
         logger.info("=" * 60)
-        logger.info("请在浏览器中完成登录（扫码或账号密码，最长5分钟）")
+        logger.info("请在浏览器中完成登录（扫码或账号密码）")
+        logger.info("登录成功后手动关闭浏览器窗口，自动保存状态")
         logger.info("=" * 60)
 
-        logger.info("登录完成后请在浏览器控制台(F12)输入: __pdd_login_ok__ = true")
+        # 等待浏览器被手动关闭，或页面跳转到非登录页
         login_ok = False
         try:
-            await page.wait_for_function("() => window.__pdd_login_ok__ === true", timeout=600000)
+            await page.wait_for_url("**/mms.pinduoduo.com/**goods**", timeout=600000)
             login_ok = True
-            logger.info("检测到登录确认！正在保存状态...")
+            logger.info("检测到已进入商品管理页面！正在保存状态...")
         except Exception:
-            logger.error("等待超时或未确认登录")
+            pass
+
+        if not login_ok:
+            try:
+                await page.wait_for_url("**/mms.pinduoduo.com/home**", timeout=600000)
+                login_ok = True
+                logger.info("检测到已进入首页！正在保存状态...")
+                await asyncio.sleep(2)
+            except Exception:
+                pass
+
+        if not login_ok:
+            try:
+                await page.wait_for_event("close", timeout=600)
+                login_ok = True
+                logger.info("检测到浏览器已关闭！正在保存状态...")
+            except Exception:
+                pass
+
+        if login_ok or page.url != PINDUODUO_LOGIN_URL:
+            login_ok = True
 
         if login_ok:
             try:

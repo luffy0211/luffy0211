@@ -17,12 +17,12 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from playwright.async_api import async_playwright, Page
 from jvlang.utils.browser import launch_browser, create_context, handle_popups
-from jvlang.utils.excel import read_upload_data
+from jvlang.utils.excel import load_txt33_data
 from jvlang.utils.image import get_images_from_folder
 from jvlang.utils.logger import setup_logger
 from jvlang.config import (
     DOUDIAN_STATE_FILE, BROWSER_CHANNEL,
-    DOUDIAN_UPLOAD_EXCEL, DOUDIAN_UPLOAD_COLUMNS,
+    DEFAULT_SALE_PRICE, DEFAULT_SKU_FIRST_PRICE, DEFAULT_STOCK,
     DOUDIAN_GOODS_URL, DOUDIAN_LOGIN_URL, DESKTOP_PATH,
 )
 
@@ -93,8 +93,8 @@ async def batch_fill_price_stock_fixed(page: Page):
         )
         if await sale_price_input.is_visible(timeout=5000):
             await sale_price_input.click()
-            await sale_price_input.fill("39")
-            logger.info("已填写批量售价: 39")
+            await sale_price_input.fill(DEFAULT_SALE_PRICE)
+            logger.info(f"已填写批量售价: {DEFAULT_SALE_PRICE}")
 
         # 填写批量现货库存 0
         spot_stock_input = page.locator(
@@ -102,8 +102,8 @@ async def batch_fill_price_stock_fixed(page: Page):
         )
         if await spot_stock_input.count() > 0 and await spot_stock_input.is_visible(timeout=3000):
             await spot_stock_input.click()
-            await spot_stock_input.fill("0")
-            logger.info("已填写批量现货库存: 0")
+            await spot_stock_input.fill(DEFAULT_STOCK)
+            logger.info(f"已填写批量现货库存: {DEFAULT_STOCK}")
 
         # 填写批量预售库存 100
         presale_stock_input = page.locator(
@@ -156,8 +156,8 @@ async def batch_fill_price_stock_fixed(page: Page):
                 logger.info(f"  {color_name} 第1个 → 19")
             if rs >= 2 and price_idx + 1 < total_inputs:
                 await price_inputs.nth(price_idx + 1).click()
-                await price_inputs.nth(price_idx + 1).fill("29")
-                logger.info(f"  {color_name} 第2个 → 29")
+                await price_inputs.nth(price_idx + 1).fill(DEFAULT_SKU_FIRST_PRICE)
+                logger.info(f"  {color_name} 第2个 → {DEFAULT_SKU_FIRST_PRICE}")
             price_idx += rs
 
         await page.wait_for_timeout(1000)
@@ -358,61 +358,6 @@ async def process_single_item(page: Page, item: dict, index: int):
     return True
 
 
-def load_txt33_data(json_path: str) -> list[dict]:
-    """从 txt33_products.json 读取采集数据，转换为上架格式"""
-    if not os.path.exists(json_path):
-        logger.error(f"未找到采集数据文件: {json_path}")
-        return []
-
-    with open(json_path, "r", encoding="utf-8") as f:
-        data = json.load(f)
-
-    items = data.get("items", [])
-    if not items:
-        logger.error("采集数据为空")
-        return []
-
-    def _parse_attrs(raw):
-        """解析所有属性为 {中文名: 值} 字典"""
-        attrs = {}
-        for text in raw:
-            if "：" in text:
-                k, v = text.split("：", 1)
-                attrs[k.strip()] = v.strip()
-        return attrs
-
-    result = []
-    for item in items:
-        raw = item.get("raw_attributes", [])
-        parsed = _parse_attrs(raw)
-        main_paths = item.get("main_image_paths", [])
-        sku_paths = item.get("sku_image_paths", [])
-
-        # 主图目录
-        image_path = os.path.dirname(main_paths[0]) if main_paths else ""
-
-        # SKU 图目录（多个时用空格分隔）
-        sku_dirs = set()
-        for p in sku_paths:
-            d = os.path.dirname(p)
-            if d:
-                sku_dirs.add(d)
-        color_image_paths = " ".join(sorted(sku_dirs))
-
-        result.append({
-            "title": item.get("title", ""),
-            "image_path": image_path,
-            "color": parsed.get("颜色分类", ""),
-            "color_image_paths": color_image_paths,
-            "attrs": parsed,                      # 全部属性
-            "material_composition": parsed.get("材质成分", ""),
-            "price": item.get("price", ""),
-            "sale_price": item.get("min_price", item.get("price", "")),
-        })
-
-    logger.info(f"从 {json_path} 加载 {len(result)} 条上架数据")
-    return result
-
 
 async def run_uploader():
     """抖店批量上架入口（改造版）"""
@@ -420,12 +365,7 @@ async def run_uploader():
         logger.error(f"未找到登录状态文件: {DOUDIAN_STATE_FILE}")
         return
 
-    # 读取采集 JSON
-    json_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), "txt33_products.json")
-    if not os.path.exists(json_path):
-        logger.error(f"未找到采集数据: {json_path}")
-        return
-    data = load_txt33_data(json_path)
+    data = load_txt33_data()
 
     if not data:
         logger.error("无可用上架数据")

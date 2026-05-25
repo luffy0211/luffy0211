@@ -12,6 +12,7 @@ const PLATFORM_NAMES: Record<string, string> = {
   shipinhao: "视频号",
   doudian: "抖店",
   qianniu: "千牛",
+  pinduoduo: "拼多多",
   e3e3: "3e3e",
   "3e3e": "3e3e",
 };

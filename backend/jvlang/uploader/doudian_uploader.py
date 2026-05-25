@@ -7,12 +7,13 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from playwright.async_api import async_playwright, Page
 from jvlang.utils.browser import launch_browser, create_context, handle_popups
-from jvlang.utils.excel import read_upload_data
+from jvlang.utils.excel import load_txt33_data
 from jvlang.utils.image import get_images_from_folder
 from jvlang.utils.logger import setup_logger
 from jvlang.config import (
     DOUDIAN_STATE_FILE, BROWSER_CHANNEL,
-    DOUDIAN_UPLOAD_EXCEL, DOUDIAN_UPLOAD_COLUMNS,
+    DEFAULT_SALE_PRICE, DEFAULT_SKU_FIRST_PRICE,
+    DEFAULT_SPOT_STOCK, DEFAULT_PRESALE_STOCK, DEFAULT_PURCHASE_LIMIT,
     DOUDIAN_GOODS_URL, DOUDIAN_LOGIN_URL, DESKTOP_PATH,
 )
 
@@ -23,7 +24,8 @@ async def is_page_closed(page: Page) -> bool:
     """检查页面是否已关闭"""
     try:
         return page.is_closed()
-    except:
+    except Exception:
+        logger.warning("页面已关闭检查失败")
         return True
 
 
@@ -110,10 +112,10 @@ async def generate_title_ai(page: Page):
             await page.wait_for_timeout(2000)
             first_recommend = page.locator('xpath=//li[1]//span[contains(@style,"rgb(86, 89, 96)")]').first
             await first_recommend.click()
-            logger.info("已点击推荐标题")   
+            logger.info("已点击推荐标题")
             return True
-        except:
-            pass
+        except Exception:
+            logger.warning("推荐标题点击失败")
         await page.wait_for_timeout(5000)
         logger.warning("标题输入框不可见，可能未生成标题")
         return False
@@ -130,8 +132,8 @@ async def wait_category_ready(page: Page, max_wait: int = 20):
             if await category.is_visible(timeout=1000):
                 logger.info("类目加载完成")
                 return True
-        except:
-            pass
+        except Exception:
+            logger.warning("类目可见性检查失败")
         await page.wait_for_timeout(1000)
 
     logger.warning("类目加载超时")
@@ -155,8 +157,8 @@ async def click_confirm_next(page: Page):
                     logger.info("已点击下一步")
                     await page.wait_for_timeout(3000)
                     return True
-            except:
-                pass
+            except Exception:
+                logger.warning("下一步按钮状态检查失败")
             await page.wait_for_timeout(500)
 
         return False
@@ -335,8 +337,8 @@ async def fill_colors(page: Page, colors: list[str]):
                     await confirm_btn.click()
                     logger.info(f"已点击确定")
                     await page.wait_for_timeout(1000)
-            except:
-                pass
+            except Exception:
+                logger.warning("颜色确定按钮检查失败")
 
             logger.info(f"已填写颜色 {i+1}: {color}")
             await page.wait_for_timeout(1500)
@@ -417,8 +419,8 @@ async def fill_sizes(page: Page, sizes: list[str]):
                     await confirm_btn.click()
                     logger.info(f"已点击确定")
                     await page.wait_for_timeout(1000)
-            except:
-                pass
+            except Exception:
+                logger.warning("尺码确定按钮检查失败")
 
             logger.info(f"已填写尺码 {i+1}: {size}")
             await page.wait_for_timeout(1500)
@@ -479,8 +481,8 @@ async def dismiss_guide_overlay(page: Page):
             await overlay.click()
             await page.wait_for_timeout(500)
             return True
-    except:
-        pass
+    except Exception:
+        logger.warning("关闭引导蒙层失败")
     return False
 
 
@@ -839,8 +841,8 @@ async def batch_fill_price_stock(page: Page, sale_price: str, market_price: str,
         spot_stock_input = page.locator('xpath=//div[contains(@class,"styles_inputBox__IyUnP")]//input[@placeholder="现货库存"]')
         if await spot_stock_input.is_visible(timeout=5000):
             await spot_stock_input.click()
-            await spot_stock_input.fill("0")
-            logger.info("已填写现货库存: 0")
+            await spot_stock_input.fill(DEFAULT_SPOT_STOCK)
+            logger.info(f"已填写现货库存: {DEFAULT_SPOT_STOCK}")
 
         # 预售库存
         presale_stock_input = page.locator('xpath=//div[contains(@class,"styles_inputBox__IyUnP")]//input[@placeholder="预售库存"]')
@@ -909,7 +911,7 @@ async def process_single_item(page: Page, item: dict, index: int):
         more_btn = page.locator('xpath=//button[contains(@class,"ecom-g-btn-link") and .//span[text()="更多推荐"]]')
         await more_btn.wait_for(state="visible", timeout=15000)
         logger.info("已检测到'更多推荐'元素，页面加载正常")
-    except:
+    except Exception:
         logger.warning("未检测到'更多推荐'元素，继续执行")
         # 检查是否跳到了登录页（真正异常才重试）
         current_url = page.url
@@ -969,7 +971,7 @@ async def process_single_item(page: Page, item: dict, index: int):
     # 14. 批量填写价格库存
     if sale_price and price:
         market_price = str(round(float(price) * 3, 2))
-        await batch_fill_price_stock(page, str(sale_price), market_price, 10)
+        await batch_fill_price_stock(page, str(sale_price), market_price, int(DEFAULT_PURCHASE_LIMIT))
 
     # 15. 提交商品
     try:
@@ -995,9 +997,9 @@ async def run_uploader():
         return
 
     # 读取上架数据
-    data = read_upload_data(DOUDIAN_UPLOAD_EXCEL, DOUDIAN_UPLOAD_COLUMNS)
+    data = load_txt33_data()
     if not data:
-        logger.error("无可用上架数据，请检查 Excel 文件")
+        logger.error("无可用上架数据，请检查 txt33_products.json 文件")
         return
 
     logger.info(f"共 {len(data)} 条商品待上架到抖店")
