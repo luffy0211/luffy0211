@@ -345,6 +345,9 @@ export interface NoteHistoryItem {
   published_at: string;
 }
 
+export const generateNoteCopy = (productId: number) =>
+  req<{ success: boolean; title: string; content: string; tags: string[]; pinned_comment: string; error?: string }>("POST", "/notes/generate-copy", { product_id: productId });
+
 export const publishNote = (body: {
   product_id?: number;
   title?: string;
@@ -353,6 +356,7 @@ export const publishNote = (body: {
   images?: string[];
   product_name?: string;
   dry_run?: boolean;
+  review_seconds?: number;
 }) => req<{ success: boolean; task_id: string; message: string }>("POST", "/notes/publish", body);
 
 export const getNoteStatus = (taskId: string) => req<NoteTaskStatus>("GET", `/notes/status/${taskId}`);

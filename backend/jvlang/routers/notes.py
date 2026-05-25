@@ -68,6 +68,60 @@ class PublishNoteResponse(BaseModel):
     message: str = ""
 
 
+class GenerateCopyRequest(BaseModel):
+    product_id: int
+
+
+class GenerateCopyResponse(BaseModel):
+    success: bool
+    title: str = ""
+    content: str = ""
+    tags: list[str] = []
+    pinned_comment: str = ""
+    error: str = ""
+
+
+@router.post("/generate-copy", response_model=GenerateCopyResponse)
+async def generate_copy(
+    body: GenerateCopyRequest,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """AI 生成笔记文案（不发布，仅返回预览）。"""
+    result = await db.execute(
+        select(Product).where(Product.id == body.product_id, Product.user_id == user.id)
+    )
+    product = result.scalars().first()
+    if not product:
+        raise HTTPException(404, "商品不存在")
+
+    try:
+        from jvlang.ai.note_copywriter import generate_note
+
+        product_dict = {
+            "name": product.title or "",
+            "category": "童装",
+            "price": product.price or "",
+            "style": product.style or "",
+            "season": product.season or "",
+            "material": product.material or "",
+            "color": product.color or "",
+            "sizes": product.height or "",
+        }
+
+        note = await generate_note(product_dict, [])
+        return GenerateCopyResponse(
+            success=True,
+            title=note["title"],
+            content=note["content"],
+            tags=note["tags"],
+            pinned_comment=note.get("pinned_comment", ""),
+        )
+    except Exception as e:
+        logger.exception("generate-copy failed")
+        return GenerateCopyResponse(success=False, error=str(e)[:500])
+
+
 @router.post("/publish", response_model=PublishNoteResponse)
 async def create_note_publish(
     body: PublishNoteRequest,

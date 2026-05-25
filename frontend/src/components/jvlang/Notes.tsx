@@ -1,10 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { FileText, Loader2, QrCode, RefreshCw, Send, Eye } from "lucide-react";
+import { FileText, Loader2, QrCode, RefreshCw, Send, Eye, Sparkles, Clock } from "lucide-react";
 import { toast } from "sonner";
 import {
   publishNote,
+  generateNoteCopy,
   getNoteHistory,
   getNoteStatus,
   getProducts,
@@ -21,7 +22,9 @@ export default function Notes() {
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
   const [tags, setTags] = useState("");
+  const [pinnedComment, setPinnedComment] = useState("");
   const [publishing, setPublishing] = useState(false);
+  const [generating, setGenerating] = useState(false);
   const [taskId, setTaskId] = useState("");
   const [history, setHistory] = useState<NoteHistoryItem[]>([]);
   const [agentOnline, setAgentOnline] = useState(false);
@@ -29,6 +32,7 @@ export default function Notes() {
   const [loggingIn, setLoggingIn] = useState(false);
   const [showQr, setShowQr] = useState(false);
   const [polling, setPolling] = useState(false);
+  const [reviewMode, setReviewMode] = useState(false);
 
   const loadProducts = useCallback(async () => {
     try {
@@ -47,8 +51,6 @@ export default function Notes() {
   const checkLogin = useCallback(async () => {
     try {
       const { data } = await getPlatforms();
-      // xhs_note is checked as part of platforms, look for login_active on it
-      // The platforms endpoint returns all platforms including xhs_note if registered
       const xhsNotePlatform = data.find((p: { code: string; login_active: boolean }) => p.code === "xhs_note");
       if (xhsNotePlatform) {
         setLoginActive(xhsNotePlatform.login_active);
@@ -118,6 +120,31 @@ export default function Notes() {
         .map((t) => `#${t}`)
         .join(" "));
       setContent("");
+      setPinnedComment("");
+    }
+  };
+
+  const handleGenerateCopy = async () => {
+    if (!selectedProductId) {
+      toast.error("请先选择商品");
+      return;
+    }
+    setGenerating(true);
+    try {
+      const { data } = await generateNoteCopy(selectedProductId);
+      if (!data.success) {
+        toast.error(data.error || "文案生成失败");
+        return;
+      }
+      setTitle(data.title);
+      setContent(data.content);
+      setTags(data.tags.join(" "));
+      setPinnedComment(data.pinned_comment || "");
+      toast.success("文案已生成 (DeepSeek-V4)");
+    } catch (err: unknown) {
+      toast.error((err as Error).message || "文案生成失败");
+    } finally {
+      setGenerating(false);
     }
   };
 
@@ -149,9 +176,12 @@ export default function Notes() {
         images,
         product_name: title.trim(),
         dry_run: dryRun,
+        review_seconds: reviewMode ? 300 : 0,
       });
       setTaskId(data.task_id);
-      if (dryRun) {
+      if (reviewMode) {
+        toast.success("审查模式：浏览器填完后停留5分钟，不会自动发布");
+      } else if (dryRun) {
         toast.success("预览模式已启动，请查看弹出的浏览器");
       } else {
         toast.success(`笔记发布任务已创建 (${data.task_id})`);
@@ -197,7 +227,7 @@ export default function Notes() {
       <div className="flex items-center justify-between">
         <div>
           <h2 className="text-lg font-bold text-neutral-800">笔记发布</h2>
-          <p className="text-sm text-neutral-500 mt-0.5">全自动发布小红书图文笔记</p>
+          <p className="text-sm text-neutral-500 mt-0.5">DeepSeek-V4 文案 + CloakBrowser 反检测发布</p>
         </div>
         <div className="flex items-center gap-3 text-xs">
           <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full ${
@@ -265,24 +295,34 @@ export default function Notes() {
         <h3 className="text-sm font-bold text-neutral-700 mb-4">发布笔记</h3>
 
         <div className="space-y-4">
-          {/* Product selector */}
-          <div>
-            <label className="block text-xs font-medium text-neutral-500 mb-1.5">选择商品（可选）</label>
-            <select
-              value={selectedProductId || ""}
-              onChange={(e) => {
-                const id = parseInt(e.target.value);
-                if (id) handleSelectProduct(id);
-              }}
-              className="dd-input w-full px-3 py-2 text-sm"
+          {/* Product selector + AI buttons row */}
+          <div className="flex gap-3 items-end">
+            <div className="flex-1">
+              <label className="block text-xs font-medium text-neutral-500 mb-1.5">选择商品</label>
+              <select
+                value={selectedProductId || ""}
+                onChange={(e) => {
+                  const id = parseInt(e.target.value);
+                  if (id) handleSelectProduct(id);
+                }}
+                className="dd-input w-full px-3 py-2 text-sm"
+              >
+                <option value="">-- 手动输入 --</option>
+                {products.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    [{p.source}] {p.title} — ¥{(parseFloat(p.price) / 10).toFixed(2)}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <button
+              onClick={handleGenerateCopy}
+              disabled={generating || !selectedProductId}
+              className="dd-button text-xs gap-2 disabled:opacity-50 whitespace-nowrap"
             >
-              <option value="">-- 手动输入 --</option>
-              {products.map((p) => (
-                <option key={p.id} value={p.id}>
-                  [{p.source}] {p.title} — ¥{(parseFloat(p.price) / 10).toFixed(2)}
-                </option>
-              ))}
-            </select>
+              {generating ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+              AI 生成文案
+            </button>
           </div>
 
           {/* Title */}
@@ -293,7 +333,7 @@ export default function Notes() {
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               className="dd-input w-full px-3 py-2 text-sm"
-              placeholder="8-20字，标题要有品类词+卖点钩子"
+              placeholder="8-20字，品类词+钩子，AI可自动生成"
               maxLength={30}
             />
           </div>
@@ -305,8 +345,8 @@ export default function Notes() {
               value={content}
               onChange={(e) => setContent(e.target.value)}
               className="dd-input w-full px-3 py-2 text-sm min-h-[120px] resize-y"
-              placeholder="50-300字，信息密度高，面料/版型/尺码/做工"
-              maxLength={500}
+              placeholder="250-500字，面料/版型/尺码/做工 ≥3项数据，AI可自动生成"
+              maxLength={600}
             />
           </div>
 
@@ -318,9 +358,19 @@ export default function Notes() {
               value={tags}
               onChange={(e) => setTags(e.target.value)}
               className="dd-input w-full px-3 py-2 text-sm"
-              placeholder="#童装 #夏季上新 #法式风格"
+              placeholder="#童装 #夏季穿搭 #纯棉透气"
             />
           </div>
+
+          {/* Pinned Comment Preview */}
+          {pinnedComment && (
+            <div className="p-3 rounded-lg bg-amber-50 border border-amber-100">
+              <div className="flex items-center gap-1.5 mb-1">
+                <span className="text-[10px] font-medium text-amber-500 bg-amber-100 px-1.5 py-0.5 rounded">置顶评论</span>
+              </div>
+              <p className="text-xs text-amber-800">{pinnedComment}</p>
+            </div>
+          )}
 
           {/* Image preview */}
           {selectedProduct?.main_images && (
@@ -340,8 +390,23 @@ export default function Notes() {
             </div>
           )}
 
-          {/* Buttons */}
-          <div className="flex gap-3 pt-2">
+          {/* Review mode toggle + buttons */}
+          <div className="flex items-center justify-between pt-2">
+            <label className="flex items-center gap-2 cursor-pointer select-none">
+              <div
+                onClick={() => setReviewMode(!reviewMode)}
+                className={`relative w-9 h-5 rounded-full transition-colors ${reviewMode ? "bg-amber-400" : "bg-neutral-200"}`}
+              >
+                <div className={`absolute top-0.5 w-4 h-4 rounded-full bg-white shadow transition-all ${reviewMode ? "left-4" : "left-0.5"}`} />
+              </div>
+              <span className="text-xs text-neutral-500 flex items-center gap-1">
+                <Clock className="w-3 h-3" />
+                审查模式（停留5分钟不发布）
+              </span>
+            </label>
+          </div>
+
+          <div className="flex gap-3">
             <button
               onClick={() => handlePublish(true)}
               disabled={publishing || !title.trim()}
@@ -356,7 +421,7 @@ export default function Notes() {
               className="dd-button flex-1 gap-2 disabled:opacity-50"
             >
               {publishing ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
-              立即发布
+              {reviewMode ? "填充并审查" : "立即发布"}
             </button>
           </div>
           {taskId && publishing && (

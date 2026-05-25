@@ -17,12 +17,20 @@ const TABS = [
 ];
 
 export default function TasksPage() {
-  const [activeTab, setActiveTab] = useState("crawl");
+  const [activeTab, setActiveTab] = useState(() => {
+    if (typeof window !== "undefined") {
+      const urlTab = new URLSearchParams(window.location.search).get("tab");
+      if (urlTab && TABS.some(t => t.key === urlTab)) return urlTab;
+      const saved = localStorage.getItem("jvlang_active_tab");
+      if (saved && TABS.some(t => t.key === saved)) return saved;
+    }
+    return "crawl";
+  });
 
-  useEffect(() => {
-    const tab = new URLSearchParams(window.location.search).get("tab");
-    if (tab && TABS.some(t => t.key === tab)) setActiveTab(tab);
-  }, []);
+  const handleTabChange = (tab: string) => {
+    setActiveTab(tab);
+    try { localStorage.setItem("jvlang_active_tab", tab); } catch {}
+  };
 
   return (
     <div className="flex h-full">
@@ -31,7 +39,7 @@ export default function TasksPage() {
         {TABS.map((tab) => (
           <button
             key={tab.key}
-            onClick={() => setActiveTab(tab.key)}
+            onClick={() => handleTabChange(tab.key)}
             className={`flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-sm font-medium transition-all text-left ${
               activeTab === tab.key
                 ? "bg-gradient-to-r from-[rgba(65,88,208,0.1)] to-[rgba(200,80,192,0.06)] text-[#4158d0] shadow-sm"
