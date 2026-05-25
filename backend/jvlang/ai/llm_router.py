@@ -1,4 +1,4 @@
-"""统一多模型 LLM 路由层 — Doubao 主 + DeepSeek 备 + Qwen-VL 视觉"""
+"""统一多模型 LLM 路由层 — DeepSeek-V4 文案 + Doubao 主 + Qwen-VL 视觉"""
 import os
 import time
 import json
@@ -38,12 +38,14 @@ class LLMCall:
 class LLMRouter:
     PRIMARY = "doubao-1-5-pro-32k-250115"
     VERIFIER = "deepseek-chat"
+    COPYWRITER = "deepseek-chat"  # DeepSeek-V4 — 笔记文案主力
     VISION = "qwen3-vl-plus"
 
     PRICING = {
-        PRIMARY:  {"input": 0.8,  "output": 2.0,  "cached": 0.16},
-        VERIFIER: {"input": 2.0,  "output": 8.0,  "cached": 0.5},
-        VISION:   {"input": 8.0,  "output": 24.0, "cached": 1.6},
+        PRIMARY:    {"input": 0.8,  "output": 2.0,  "cached": 0.16},
+        VERIFIER:   {"input": 2.0,  "output": 8.0,  "cached": 0.5},
+        COPYWRITER: {"input": 2.0,  "output": 8.0,  "cached": 0.5},
+        VISION:     {"input": 8.0,  "output": 24.0, "cached": 1.6},
     }
 
     def __init__(self):
@@ -57,6 +59,8 @@ class LLMRouter:
             return self.dashscope, self.VISION
         if role == "verifier":
             return self.deepseek, self.VERIFIER
+        if role == "copywriter":
+            return self.deepseek, self.COPYWRITER
         return self.doubao, self.PRIMARY
 
     def _get_fallback(self, role: str):

@@ -93,9 +93,9 @@ async def run_note_pipeline(
     """执行笔记发布 pipeline — 云端做文案生成，实际发布委派给 agent。
 
     步骤：
-      [1/3] 云端：准备数据 + 选图（按用户提交的图片或 product 主图路径，不验证文件存在性 — 文件在 agent 端）
-      [2/3] 云端：AI 生成标题/内容/标签（如未提供）
-      [3/3] Agent RPC：图片裁切 + EXIF 注入 + Playwright 发布
+      [1/3] 云端：准备数据 + 选图
+      [2/3] 云端：DeepSeek-V4 生成标题/内容/标签/置顶评论（如未提供）
+      [3/3] Agent RPC：优选AI生图 + 裁切3:4 + CloakBrowser发布
     """
     tags = tags or []
     images = images or []
@@ -141,21 +141,22 @@ async def run_note_pipeline(
             product_dict = {"name": title or "商品", "category": "童装", "price": ""}
 
         # ══════════════════════════════════════════════════════════════════════
-        # [2/3] AI 文案生成（云端做）
+        # [2/3] DeepSeek-V4 文案生成（云端）
         # ══════════════════════════════════════════════════════════════════════
-        _update_status(task_id, 2, 3, "AI 生成种草文案...")
+        _update_status(task_id, 2, 3, "DeepSeek-V4 生成种草文案...")
 
+        pinned_comment = ""
         if not title or not content:
             try:
                 from jvlang.ai.note_copywriter import generate_note
-                # 云端不做 vision（图片不在云端），只用文本字段
                 note = await generate_note(product_dict, [])
                 title = note["title"]
                 content = note["content"]
                 tags = note["tags"]
+                pinned_comment = note.get("pinned_comment", "")
                 logger.info(f"[Pipeline] 标题: {title}")
             except Exception as e:
-                logger.error(f"[Pipeline] AI 文案生成失败: {e}，使用手动输入")
+                logger.error(f"[Pipeline] DeepSeek-V4 文案生成失败: {e}，使用手动输入")
 
         # ══════════════════════════════════════════════════════════════════════
         # [3/3] Agent RPC：图片处理 + Playwright 发布
@@ -166,7 +167,8 @@ async def run_note_pipeline(
             _update_status(task_id, 3, 3, "失败: 没有图片", "failed")
             _save_result({
                 "task_id": task_id, "user_id": user_id, "success": False,
-                "error": "没有图片可发布", "title": title, "content": content, "tags": tags,
+                "error": "没有图片可发布", "title": title, "content": content,
+                "tags": tags, "pinned_comment": pinned_comment,
                 "published_at": datetime.now().isoformat(),
             })
             return
@@ -180,7 +182,8 @@ async def run_note_pipeline(
             _update_status(task_id, 3, 3, f"失败: {msg}", "failed")
             _save_result({
                 "task_id": task_id, "user_id": user_id, "success": False,
-                "error": msg, "title": title, "content": content, "tags": tags,
+                "error": msg, "title": title, "content": content,
+                "tags": tags, "pinned_comment": pinned_comment,
                 "published_at": datetime.now().isoformat(),
             })
             return
@@ -196,6 +199,7 @@ async def run_note_pipeline(
                     "images": images,
                     "product_name": product_name,
                     "dry_run": dry_run,
+                    "pinned_comment": pinned_comment,
                 },
                 timeout=600.0,
             )
@@ -212,6 +216,7 @@ async def run_note_pipeline(
             "title": title,
             "content": content,
             "tags": tags,
+            "pinned_comment": pinned_comment,
             "images": images,
             "url": result.get("url", ""),
             "error": result.get("error", ""),

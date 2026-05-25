@@ -1,9 +1,8 @@
 """
-小红书笔记发布器 — 全自动发布图文笔记到创作者中心（Microsoft Edge）。
+小红书笔记发布器 — 全自动发布图文笔记到创作者中心。
 
-集成完整反检测体系：stealth + 人类行为 + 暖机浏览。
-使用项目统一的 launch_browser(channel="msedge") + create_context(state_file=...) 模式。
-便携自 xhs-automation/note/publish/playwright-publisher.js。
+默认使用 CloakBrowser 反检测 Chromium（源码级指纹补丁 + humanize 人类行为模拟）。
+可通过 use_stealth=False 回退到 Edge persistent profile 模式。
 
 用法：
     from jvlang.uploader.xhs_note_publisher import publish_note
@@ -118,8 +117,10 @@ async def publish_note(
     product_id: str = None,
     product_name: str = None,
     dry_run: bool = False,
+    use_stealth: bool = True,
+    review_seconds: int = 0,
 ) -> dict:
-    """发布一篇小红书笔记（Microsoft Edge）。
+    """发布一篇小红书笔记（CloakBrowser 反检测 Chromium）。
 
     Args:
         title: 笔记标题（最多20字）
@@ -130,6 +131,8 @@ async def publish_note(
         product_id: 平台商品ID（挂链接用）
         product_name: 商品名称（挂链接备选搜索词）
         dry_run: True 时截图但不点击发布
+        use_stealth: True 时用 CloakBrowser 反检测浏览器（默认开启）
+        review_seconds: >0 时填完内容后在页面停留指定秒数再关闭（不发布）
 
     Returns:
         { success: bool, url?: string, error?: string, screenshot?: string }
@@ -137,15 +140,21 @@ async def publish_note(
     state = state_file or DEFAULT_STATE
 
     if not os.path.exists(state):
-        return {"success": False, "error": f"未找到登录状态文件: {state}，请先在 Edge 中登录小红书创作者中心"}
+        return {"success": False, "error": f"未找到登录状态文件: {state}，请先登录小红书创作者中心"}
 
     if not images:
         return {"success": False, "error": "没有图片"}
 
-    logger.info("[Publisher] 启动 Edge...")
+    logger.info("[Publisher] 启动浏览器 (CloakBrowser 反检测)...")
 
     async with __import__("playwright.async_api").async_playwright() as p:
-        browser = await launch_browser(p, channel="msedge")
+        browser = await launch_browser(
+            p,
+            use_stealth=use_stealth,
+            stealth_timezone="Asia/Shanghai",
+            stealth_locale="zh-CN",
+            stealth_human_preset="normal",
+        )
         context = await create_context(
             browser, state_file=state, no_viewport=False, browser_type="edge"
         )
@@ -266,8 +275,12 @@ async def publish_note(
             await page.screenshot(path=screenshot_path, full_page=False)
             logger.info(f"[Publisher] 截图保存: {screenshot_path}")
 
-            if dry_run:
-                logger.info("[Publisher] dryRun 模式，不点击发布")
+            if dry_run or review_seconds > 0:
+                if review_seconds > 0:
+                    logger.info(f"[Publisher] 审查模式：停留 {review_seconds}s 供人工检查，不点击发布")
+                    await asyncio.sleep(review_seconds)
+                else:
+                    logger.info("[Publisher] dryRun 模式，不点击发布")
                 await browser.close()
                 return {"success": True, "dry_run": True, "screenshot": screenshot_path}
 

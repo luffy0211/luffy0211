@@ -233,10 +233,14 @@ RETRY_DELAY = 3
 # ==================== 图片扩展名 ====================
 IMAGE_EXTENSIONS = [".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp"]
 
-# ── AI 图片处理 ──
+# ── AI 文案生成（DeepSeek V4 官方） ──
+DEEPSEEK_V4_KEY = os.getenv("DEEPSEEK_API_KEY", "")
+DEEPSEEK_V4_MODEL = os.getenv("DEEPSEEK_V4_MODEL", "deepseek-chat")
+
+# ── AI 图片处理（API易） ──
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
 OPENAI_BASE_URL = os.getenv("OPENAI_BASE_URL", "https://api.apiyi.com/v1")
-OPENAI_IMAGE_MODEL = "gpt-image-2-all"
+OPENAI_IMAGE_MODEL = os.getenv("OPENAI_IMAGE_MODEL", "gpt-image-2")
 OPENAI_IMAGE_QUALITY = "high"
 OPENAI_IMAGE_SIZE = "1024x1024"
 

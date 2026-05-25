@@ -1,6 +1,7 @@
 """Agent RPC: rpc_publish_note"""
 import os
 import sys
+import time
 import logging
 
 logger = logging.getLogger("agent.rpc_publish_note")
@@ -24,6 +25,8 @@ async def rpc_publish_note(params: dict) -> dict:
     product_id = params.get("product_id", "")
     product_name = params.get("product_name", "")
     dry_run = bool(params.get("dry_run", False))
+    use_stealth = bool(params.get("use_stealth", True))
+    review_seconds = int(params.get("review_seconds", 0))
 
     if not images:
         return {"success": False, "error": "缺少图片"}
@@ -59,7 +62,27 @@ async def rpc_publish_note(params: dict) -> dict:
     if not safe_images:
         return {"success": False, "error": "所有图片路径都不在允许目录或不存在"}
 
-    # ── 1) 图片裁切到 3:4
+    # ── 1) 选图：优先用 AI 生成的模特穿搭图（gpt_processed/）
+    publish_images = []
+    for img in safe_images[:10]:
+        img_dir = os.path.dirname(img)
+        ai_dir = os.path.join(img_dir, "gpt_processed")
+        if os.path.isdir(ai_dir):
+            ai_files = sorted([
+                f for f in os.listdir(ai_dir)
+                if os.path.splitext(f)[1].lower() in (".jpg", ".jpeg", ".png", ".webp")
+            ])
+            for af in ai_files:
+                publish_images.append(os.path.join(ai_dir, af))
+        if not os.path.isdir(ai_dir) or not publish_images:
+            publish_images.append(img)
+
+    if not publish_images:
+        publish_images = safe_images[:10]
+
+    logger.info(f"[publish_note] 图片选择: {len(publish_images)} 张 (优先AI生图)")
+
+    # ── 2) 图片裁切到 3:4
     task_dir = os.path.join(BASE_DIR, "data", "note_tasks", str(int(time.time())))
     os.makedirs(task_dir, exist_ok=True)
 
@@ -69,7 +92,7 @@ async def rpc_publish_note(params: dict) -> dict:
         from jvlang.ai.image_utils import crop_to_3x4
 
     processed = []
-    for img in safe_images[:10]:  # 单次最多 10 张
+    for img in publish_images[:10]:
         try:
             dst = os.path.join(task_dir, os.path.basename(img))
             cropped = crop_to_3x4(img, dst)
@@ -95,6 +118,8 @@ async def rpc_publish_note(params: dict) -> dict:
             product_id=str(product_id) if product_id else None,
             product_name=product_name or None,
             dry_run=dry_run,
+            use_stealth=use_stealth,
+            review_seconds=review_seconds,
         )
         return result
     except Exception as e:

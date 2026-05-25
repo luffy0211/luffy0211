@@ -685,17 +685,51 @@ class _CompatContext:
         return getattr(ctx, name)
 
 
-async def _legacy_stealth_launch(playwright, headless: bool, args, channel: str):
-    """独立路径：CloakBrowser / Camoufox，不走单例（反检测需要独立浏览器进程）。"""
+async def _legacy_stealth_launch(
+    playwright,
+    headless: bool,
+    args,
+    channel: str,
+    timezone: str = None,
+    locale: str = None,
+    human_preset: str = "default",
+    proxy: str = None,
+):
+    """独立路径：CloakBrowser / Camoufox，不走单例（反检测需要独立浏览器进程）。
+
+    CloakBrowser 参数：
+      timezone: IANA 时区 (如 'Asia/Shanghai')
+      locale: BCP 47 语言 (如 'zh-CN')
+      human_preset: 'default' 或 'careful'
+      proxy: 代理 URL
+    """
     try:
         import cloakbrowser  # type: ignore
-        browser = await cloakbrowser.launch_async(
-            headless=headless, args=args, stealth_args=True, humanize=True
+        cb_kwargs = dict(
+            headless=headless,
+            args=args,
+            stealth_args=True,
+            humanize=True,
+            human_preset=human_preset,
         )
-        logger.info("浏览器已启动 (CloakBrowser 反检测)")
+        if timezone:
+            cb_kwargs["timezone"] = timezone
+        if locale:
+            cb_kwargs["locale"] = locale
+        if proxy:
+            cb_kwargs["proxy"] = proxy
+        browser = await cloakbrowser.launch_async(**cb_kwargs)
+        logger.info(
+            f"浏览器已启动 (CloakBrowser 反检测, humanize={human_preset}"
+            + (f", tz={timezone}" if timezone else "")
+            + (f", locale={locale}" if locale else "")
+            + ")"
+        )
         return browser
     except ImportError:
         pass
+    except Exception as e:
+        logger.warning(f"CloakBrowser 启动失败，尝试降级: {e!r}")
     try:
         from camoufox import Camoufox  # type: ignore
         browser = Camoufox(headless=headless, humanize=True)
@@ -719,16 +753,35 @@ async def launch_browser(
     foreground: bool = False,
     use_cloakbrowser: bool = False,
     use_stealth: bool = False,
+    stealth_timezone: str = None,
+    stealth_locale: str = None,
+    stealth_human_preset: str = "default",
+    stealth_proxy: str = None,
 ):
     """
     兼容入口：默认走 BrowserSession 单例；use_stealth=True 走独立反检测浏览器。
     返回值旧调用方用 `browser.close()` / `browser.new_context()` 都能工作。
+
+    CloakBrowser 参数（仅 use_stealth=True 时生效）：
+      stealth_timezone: IANA 时区，如 'Asia/Shanghai'
+      stealth_locale: BCP 47 语言，如 'zh-CN'
+      stealth_human_preset: 'default' 或 'careful'
+      stealth_proxy: 代理 URL
     """
     if args is None:
         args = BROWSER_ARGS_SAFE
 
     if use_cloakbrowser or use_stealth:
-        return await _legacy_stealth_launch(playwright, headless, args, channel)
+        return await _legacy_stealth_launch(
+            playwright,
+            headless,
+            args,
+            channel,
+            timezone=stealth_timezone,
+            locale=stealth_locale,
+            human_preset=stealth_human_preset,
+            proxy=stealth_proxy,
+        )
 
     sess = await BrowserSession.get()
     await sess.ensure_alive()

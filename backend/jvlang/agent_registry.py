@@ -15,6 +15,7 @@ from typing import Any
 from fastapi import WebSocket
 
 logger = logging.getLogger("jvlang.agent_registry")
+logger.setLevel(logging.INFO)
 
 
 class AgentNotConnected(Exception):
@@ -41,6 +42,7 @@ class AgentConnection:
         loop = asyncio.get_running_loop()
         fut: asyncio.Future = loop.create_future()
         self._pending[req_id] = fut
+        logger.info(f"[rpc-call] req_id={req_id} method={method} agent={self.agent_id} timeout={timeout}")
 
         async with self._send_lock:
             try:
@@ -53,6 +55,7 @@ class AgentConnection:
             return await asyncio.wait_for(fut, timeout=timeout)
         except asyncio.TimeoutError:
             self._pending.pop(req_id, None)
+            logger.warning(f"[rpc-timeout] req_id={req_id} method={method} timeout after {timeout}s")
             raise AgentCallError(f"agent call timeout: {method}")
         finally:
             self._pending.pop(req_id, None)
@@ -72,14 +75,23 @@ class AgentConnection:
             logger.warning("agent message missing req_id: %r", payload)
             return
         fut = self._pending.get(req_id)
-        if fut is None or fut.done():
+        if fut is None:
+            logger.warning(f"[dispatch] req_id={req_id} 无等待者 (已超时/已断开/已取消), pending_keys={list(self._pending.keys())}")
+            return
+        if fut.done():
+            logger.warning(f"[dispatch] req_id={req_id} future 已完成")
             return
         if "error" in payload:
+            logger.info(f"[dispatch] req_id={req_id} 返回错误: {str(payload['error'])[:100]}")
             fut.set_exception(AgentCallError(str(payload["error"])))
         else:
+            logger.info(f"[dispatch] req_id={req_id} 返回成功")
             fut.set_result(payload.get("result"))
 
     def fail_all(self, exc: BaseException) -> None:
+        pending_keys = list(self._pending.keys())
+        if pending_keys:
+            logger.warning(f"[fail_all] agent={self.agent_id} 清理 {len(pending_keys)} 个等待中的 future: {pending_keys}, reason={exc}")
         for fut in list(self._pending.values()):
             if not fut.done():
                 fut.set_exception(exc)

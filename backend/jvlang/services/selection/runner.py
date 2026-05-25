@@ -106,6 +106,15 @@ async def run_selection(task_id: int):
             task.finished_at = datetime.now()
             await db.commit()
         raise
+    except Exception as e:
+        logger.exception(f"[selection] 入库失败: task={task_id}")
+        async with async_session() as db:
+            task = await db.get(SelectionTask, task_id)
+            task.status = "failed"
+            task.error_msg = f"入库失败: {str(e)[:300]}"
+            task.finished_at = datetime.now()
+            await db.commit()
+        return
 
     async with async_session() as db:
         task = await db.get(SelectionTask, task_id)

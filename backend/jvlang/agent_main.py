@@ -299,6 +299,26 @@ async def ws_loop(agent_token: str):
                 token_reject_count = 0  # 连接成功，重置计数
 
                 try:
+                    # 发送队列：所有 ws.send 通过单一 sender task 串行化，
+                    # 避免 concurrent send/recv 竞态导致响应丢失
+                    send_queue: asyncio.Queue = asyncio.Queue()
+                    _send_queue_for_health.clear()
+                    _send_queue_for_health.append(send_queue)
+
+                    async def _sender():
+                        while True:
+                            data = await send_queue.get()
+                            if data is None:  # 停止信号
+                                break
+                            try:
+                                await ws.send(data)
+                            except Exception:
+                                logger.exception("[ws-sender] send failed")
+                            finally:
+                                send_queue.task_done()
+
+                    sender_task = asyncio.create_task(_sender())
+
                     async for raw_msg in ws:
                         payload = json.loads(raw_msg)
 
@@ -318,10 +338,16 @@ async def ws_loop(agent_token: str):
 
                         # 异步执行 RPC，不阻塞接收循环
                         asyncio.create_task(
-                            _handle_rpc(ws, req_id, method, params)
+                            _handle_rpc(send_queue, req_id, method, params)
                         )
                 finally:
-                    pass  # WebSocket 协议级 ping/pong 由 websockets 库自动管理
+                    # 停止 sender task
+                    await send_queue.put(None)
+                    sender_task.cancel()
+                    try:
+                        await sender_task
+                    except asyncio.CancelledError:
+                        pass
 
         except _WSInvalidStatus as e:
             sc = e.response.status_code if _WS_NEW_API else e.status_code
@@ -353,15 +379,16 @@ async def ws_loop(agent_token: str):
 
 
 _ws_for_health: list = []  # stores current WS connection reference for health reporting
+_send_queue_for_health: list = []  # stores current send queue for serialized ws.send
 
 
 async def send_health_event(status: str, module_version: str, errors: list = None):
-    """Send module health status to ECS via WebSocket."""
-    if not _ws_for_health:
+    """Send module health status to ECS via WebSocket (通过 send_queue 串行化)."""
+    if not _send_queue_for_health:
         return
-    ws = _ws_for_health[0]
+    q = _send_queue_for_health[0]
     try:
-        await ws.send(json.dumps({
+        await q.put(json.dumps({
             "kind": "event",
             "event": "module_health",
             "data": {
@@ -383,18 +410,18 @@ _BROWSER_DEAD_MARKERS = (
 )
 
 
-async def _handle_rpc(ws, req_id: int, method: str, params: dict):
-    """执行单个 RPC 调用并回传结果"""
+async def _handle_rpc(send_queue: asyncio.Queue, req_id: int, method: str, params: dict):
+    """执行单个 RPC 调用并回传结果（通过 send_queue 串行化发送）"""
     handler = RPC_METHODS.get(method)
     if not handler:
-        await ws.send(
+        await send_queue.put(
             json.dumps({"req_id": req_id, "error": f"未知方法: {method}"})
         )
         return
 
     try:
         result = await handler(params)
-        await ws.send(
+        await send_queue.put(
             json.dumps({"req_id": req_id, "result": result}, ensure_ascii=False)
         )
         logger.info(f"RPC 完成: method={method}, req_id={req_id}")
@@ -411,7 +438,7 @@ async def _handle_rpc(ws, req_id: int, method: str, params: dict):
                 logger.exception("[rpc] 浏览器重建失败")
         logger.error(f"RPC 执行失败: method={method}, error={e}")
         logger.error(traceback.format_exc())
-        await ws.send(
+        await send_queue.put(
             json.dumps({"req_id": req_id, "error": str(e)[:500]})
         )
 
@@ -419,10 +446,13 @@ async def _handle_rpc(ws, req_id: int, method: str, params: dict):
 # ---------- 发送事件（供 RPC handler 内部调用） ----------
 
 
-async def send_event(ws, event: str, data: dict):
-    """向服务器推送事件（如进度更新）"""
+async def send_event(event: str, data: dict):
+    """向服务器推送事件（如进度更新，通过 send_queue 串行化）"""
+    if not _send_queue_for_health:
+        return
+    q = _send_queue_for_health[0]
     try:
-        await ws.send(
+        await q.put(
             json.dumps(
                 {"kind": "event", "event": event, "data": data},
                 ensure_ascii=False,
