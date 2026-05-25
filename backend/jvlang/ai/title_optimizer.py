@@ -147,3 +147,86 @@ async def optimize_title(product, platform_code: str) -> str:
     except Exception as e:
         logger.error(f"Title optimization failed for product {product.id}: {e}")
         raise
+
+
+async def optimize_title_from_dict(item: dict, platform_code: str = "weixin") -> str:
+    """为上架器 dict 格式的商品生成 AI 标题（读本地图片）。"""
+    original_title = item.get("title", "")
+    image_dir = item.get("image_path", "")
+
+    # 读首张本地图片 → base64
+    img = None
+    if image_dir and os.path.isdir(image_dir):
+        for fname in sorted(os.listdir(image_dir)):
+            fpath = os.path.join(image_dir, fname)
+            if os.path.isfile(fpath) and fname.lower().endswith(
+                (".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp")
+            ):
+                try:
+                    with open(fpath, "rb") as f:
+                        img_data = f.read()
+                    b64 = base64.b64encode(img_data).decode("utf-8")
+                    mime = "image/jpeg"
+                    if fname.lower().endswith(".png"):
+                        mime = "image/png"
+                    elif fname.lower().endswith(".webp"):
+                        mime = "image/webp"
+                    elif fname.lower().endswith(".gif"):
+                        mime = "image/gif"
+                    img = {"base64": b64, "mimeType": mime}
+                    break
+                except Exception:
+                    continue
+
+    platform = PLATFORM_STYLES.get(platform_code, PLATFORM_STYLES["weixin"])
+
+    # 构建属性描述
+    attrs = item.get("attrs", {})
+    attr_parts = []
+    if item.get("style"):
+        attr_parts.append(f"风格: {item['style']}")
+    elif attrs.get("风格"):
+        attr_parts.append(f"风格: {attrs['风格']}")
+    if item.get("color"):
+        attr_parts.append(f"颜色: {item['color']}")
+    elif attrs.get("颜色分类"):
+        attr_parts.append(f"颜色: {attrs['颜色分类']}")
+    if item.get("material"):
+        attr_parts.append(f"材质: {item['material']}")
+    elif attrs.get("材质成分"):
+        attr_parts.append(f"材质: {attrs['材质成分']}")
+    if item.get("fabric"):
+        attr_parts.append(f"面料: {item['fabric']}")
+    elif attrs.get("面料"):
+        attr_parts.append(f"面料: {attrs['面料']}")
+    if item.get("season"):
+        attr_parts.append(f"季节: {item['season']}")
+    elif attrs.get("适用季节"):
+        attr_parts.append(f"季节: {attrs['适用季节']}")
+    if item.get("sizes"):
+        attr_parts.append(f"尺码: {item['sizes']}")
+    elif attrs.get("身高"):
+        attr_parts.append(f"尺码: {attrs['身高']}")
+    attr_text = "、".join(attr_parts) if attr_parts else "暂无属性信息"
+
+    prompt = f"""{platform['style']}
+
+商品属性信息：
+- 原标题：{original_title}
+- {attr_text}
+
+请根据{'商品图片和' if img else ''}属性信息，为{platform['name']}平台写一个不超过{platform['max_length']}字的商品标题。
+
+只返回标题文本，不要加引号、不要加解释、不要加平台名。"""
+
+    try:
+        if img:
+            result = await chat_vision(prompt, [img])
+        else:
+            from jvlang.ai.api_client import chat
+            result = await chat(prompt)
+        title = result.strip().strip('"').strip("'").strip()
+        return title if title else original_title
+    except Exception as e:
+        logger.error(f"optimize_title_from_dict failed: {e}")
+        return original_title

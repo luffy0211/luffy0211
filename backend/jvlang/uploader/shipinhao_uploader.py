@@ -368,16 +368,14 @@ async def select_age_multiple(page, sizes: str):
         mn, mx = min(nums), max(nums)
         # 匹配合适的年龄段标签
         targets = []
-        if mn < 80:
+        if mn <= 90:
             targets.append("3周岁以下")
-        if mn < 120 and mx >= 80:
+        if mx >= 90:
             targets.append("3周岁以上")
-        if mn < 140 and mx >= 100:
+        if mx >= 110:
             targets.append("6周岁以上")
-        if mx >= 120:
+        if mx >= 130:
             targets.append("8周岁以上")
-        if mx >= 140:
-            targets.append("14周岁以上")
         if not targets:
             return
 
@@ -549,34 +547,46 @@ async def click_upload_button(page) -> bool:
         return False
 
 
-async def upload_sku_images(page, colors: list[str], color_image_paths: str):
-    """为每个颜色上传 SKU 图片（共用 SKU 目录）"""
-    if not colors or not color_image_paths:
+async def upload_sku_images(page, colors: list[str], sku_files: list[str], fallback_dir: str = ""):
+    """为每个颜色上传对应的 SKU 图片（按索引一对一，不足时从目录补）"""
+    if not colors:
         return
-    sku_dir = color_image_paths.split()[0].strip() if color_image_paths else ""
-    image_files = get_images_from_folder(sku_dir) if sku_dir else []
-    if not image_files:
-        logger.warning(f"SKU 目录 {sku_dir} 无图片")
+    if not sku_files and not fallback_dir:
         return
-    logger.info(f"准备为 {len(colors)} 个颜色上传 SKU 图片: {sku_dir}")
-    for color_name in colors:
+
+    # 文件不够时从目录补全（去重：文件已占的跳过同名）
+    _fallback = fallback_dir.split()[0].strip() if fallback_dir else ""
+    if _fallback and os.path.isdir(_fallback):
+        existing_names = {os.path.basename(f) for f in sku_files}
+        raw_dir = sorted(get_images_from_folder(_fallback))
+        dir_files = [f for f in raw_dir if os.path.basename(f) not in existing_names]
+    else:
+        dir_files = []
+
+    # 合并：先 sku_files 再 dir_files
+    all_files = list(sku_files) + dir_files
+
+    logger.info(f"准备为 {len(colors)} 个颜色上传 SKU 图片（共 {len(all_files)} 张）")
+
+    for i, color_name in enumerate(colors):
+        img_file = all_files[i] if i < len(all_files) else ""
+
+        if not img_file or not os.path.isfile(img_file):
+            logger.warning(f"SKU 图片不足：颜色 {i+1}「{color_name}」无对应图片")
+            continue
         try:
-            # 按颜色值定位卡片 → 取里面的占位图标
-            trigger = page.locator(
-                f".attr-value:has(input[value='{color_name}']) .property_entry_item_upload_icon"
-            ).first
-            if await trigger.count() == 0:
-                # 兜底：找所有占位图标中的第 n 个
-                trigger = page.locator(".property_entry_item_upload_icon").first
-            await trigger.wait_for(state="visible", timeout=5000)
+            # 用 .first 而非 .nth(i)：上传完一个图标就变成 img，
+            # 下一个空图标自动成为新的 .first
+            trigger = page.locator(".property_entry_item_upload_icon.content").first
+            await trigger.wait_for(state="attached", timeout=5000)
             async with page.expect_file_chooser(timeout=10000) as fc:
-                await trigger.click()
+                await trigger.click(force=True)
             file_chooser = await fc.value
-            await file_chooser.set_files(image_files)
-            logger.info(f"SKU {color_name} 已上传 {len(image_files)} 张图")
+            await file_chooser.set_files(img_file)
+            logger.info(f"SKU「{color_name}」← {os.path.basename(img_file)}")
             await page.wait_for_timeout(2000)
         except Exception as e:
-            logger.warning(f"SKU {color_name} 上传异常: {e}")
+            logger.warning(f"SKU「{color_name}」上传异常: {e}")
 
 
 async def process_single_item(page, item: dict, index: int) -> bool:
@@ -592,6 +602,7 @@ async def process_single_item(page, item: dict, index: int) -> bool:
     safety_level = item.get("safety_level", "")
     season = item.get("season", "")
     color_image_paths = item.get("color_image_paths", "")
+    sku_image_paths = item.get("sku_image_paths", [])
     attrs = item.get("attrs", {})
 
     logger.info(f"标题: {title} | 图片: {image_path}")
@@ -605,9 +616,24 @@ async def process_single_item(page, item: dict, index: int) -> bool:
     else:
         logger.warning(f"路径 {image_path} 下未找到图片")
 
+    # 1.5 AI 生成标题
+    ai_title = None
+    try:
+        from jvlang.ai.title_optimizer import optimize_title_from_dict
+        ai_title = await optimize_title_from_dict(item, platform_code="weixin")
+        if ai_title:
+            ai_title = re.sub(
+                r'[^一-鿿\w]',
+                '', ai_title
+            )
+            logger.info(f"AI标题: {ai_title}")
+    except Exception as e:
+        logger.warning(f"AI标题生成失败，用原标题: {e}")
+
     # 2. 填写标题
-    if title:
-        await fill_title(page, title)
+    final_title = ai_title or title
+    if final_title:
+        await fill_title(page, final_title)
 
     # 3. 点击下一步 → 进入属性填写页
     if title or image_files:
@@ -694,66 +720,12 @@ async def process_single_item(page, item: dict, index: int) -> bool:
             size_list = [s.strip() for s in str(sizes).split() if s.strip()]
             await fill_sizes(page, size_list)
 
-        # 15. 删除尺码规格项（保留颜色）
-        try:
-            delete_btn = page.locator(".goods-attr-item .delete, .goods-attr-item a.delete").first
-            if await delete_btn.is_visible(timeout=3000):
-                await delete_btn.click()
-                logger.info("已点击删除尺码规格")
-                await page.wait_for_timeout(800)
-        except Exception as e:
-            logger.warning(f"删除尺码异常: {e}")
-
-        # 16. 全部售价填39、库存0 → 再单独改每个颜色第一个为29
-        price_inputs = page.locator("input[placeholder='输入售卖价格']")
-        count = await price_inputs.count()
-        for i in range(count):
-            inp = price_inputs.nth(i)
-            if await inp.is_visible(timeout=2000):
-                await inp.click()
-                await page.keyboard.press("Control+a")
-                await page.keyboard.type("39", delay=20)
-        logger.info(f"全部 {count} 个售价已填写: 39")
-        # 每个颜色的第一个价格改为 29
-        first_prices = page.locator("input[placeholder='输入售卖价格'][value='39']")
-        fc = await first_prices.count()
-        for i in range(0, fc, 2):  # 每隔一行（尺码行跳过）
-            inp = first_prices.nth(i)
-            if await inp.is_visible(timeout=2000):
-                await inp.click()
-                await page.keyboard.press("Control+a")
-                await page.keyboard.type("29", delay=20)
-        logger.info(f"每个颜色首个价格已改为: 29")
-        # 库存全部填0
-        stock_inputs = page.locator("input[placeholder='输入库存']")
-        sc = await stock_inputs.count()
-        for i in range(sc):
-            inp = stock_inputs.nth(i)
-            if await inp.is_visible(timeout=2000):
-                await inp.click()
-                await page.keyboard.press("Control+a")
-                await page.keyboard.type("0", delay=20)
-        logger.info(f"全部 {sc} 个库存已填写: 0")
-        # 17. 点击设置按钮（批量应用到所有 SKU）
-        try:
-            set_btn = page.locator("button.weui-desktop-btn_default:has-text('设置')").first
-            if await set_btn.is_visible(timeout=5000):
-                await set_btn.click()
-                logger.info("已点击设置按钮")
-                await page.wait_for_timeout(500)
-            else:
-                logger.warning("设置按钮未找到")
-        except Exception as e:
-            logger.warning(f"点击设置异常: {e}")
-
-        # 18. 删除多余的空颜色卡片（只保留有填值的）
+        # 15. 删除多余的空颜色卡片（只保留有填值的）
         await page.evaluate("""() => {
             const sr = document.querySelector('micro-app[name="goods"]').shadowRoot;
             const inputs = sr.querySelectorAll('input[placeholder="请输入颜色"]');
-            const icons = sr.querySelectorAll('.iconItem img');
             for (let i = inputs.length - 1; i >= 0; i--) {
                 if (!inputs[i].value.trim()) {
-                    // 找同级的删除按钮
                     const card = inputs[i].closest('.attr-value') || inputs[i].closest('[class*="attr"]');
                     if (card) {
                         const dels = card.querySelectorAll('.iconItem img, [class*="delete"], [class*="trash"]');
@@ -765,10 +737,38 @@ async def process_single_item(page, item: dict, index: int) -> bool:
         logger.info("已删除空白颜色卡")
         await page.wait_for_timeout(1000)
 
-        # 19. 上传 SKU 图片（每个颜色都要上传）
-        if color:
-            colors = [c.strip() for c in str(color).split() if c.strip()]
-            await upload_sku_images(page, colors, color_image_paths)
+        # 16. 上传 SKU 图片（删空色卡后，每色对应一张）
+        if color and sku_image_paths:
+            await upload_sku_images(page, colors, sku_image_paths, color_image_paths)
+
+        # 17. 批量：售价填39 + 库存0 → 设置 → 再改颜色首价为29
+        batch_price = page.locator("input[placeholder='填写售卖价']").first
+        if await batch_price.is_visible(timeout=3000):
+            await batch_price.click()
+            await page.keyboard.press("Control+a")
+            await page.keyboard.type("39", delay=20)
+            logger.info("批量售价已填写: 39")
+        batch_stock = page.locator("input[placeholder='输入库存']").first
+        if await batch_stock.is_visible(timeout=3000):
+            await batch_stock.click()
+            await page.keyboard.press("Control+a")
+            await page.keyboard.type("0", delay=20)
+            logger.info("批量库存已填写: 0")
+        set_btn = page.locator("button.weui-desktop-btn_default:has-text('设置')").first
+        if await set_btn.is_visible(timeout=5000):
+            await set_btn.click()
+            logger.info("已点击设置按钮")
+            await page.wait_for_timeout(1000)
+        # 每8个价格一组，每组第一个填29，其余39
+        await page.evaluate("""() => {
+            const sr = document.querySelector('micro-app[name="goods"]').shadowRoot;
+            const prices = sr.querySelectorAll('input[placeholder="输入售卖价格"]');
+            for (let i = 0; i < prices.length; i++) {
+                prices[i].value = (i % 8 === 0) ? '29' : '39';
+                prices[i].dispatchEvent(new Event('input', {bubbles:true}));
+            }
+        }""")
+        logger.info("每个颜色首价29，其余39")
 
     await page.wait_for_timeout(3000)
     logger.info(f"第 {index} 条处理完成")
@@ -808,6 +808,7 @@ def _load_txt33_data() -> list[dict]:
             if d:
                 sku_dirs.add(d)
         color_image_paths = " ".join(sorted(sku_dirs))
+        sku_image_paths = sku_paths  # 保留原始文件路径，按颜色索引对应
 
         # 尺码
         sizes = item.get("sizes", "")
@@ -822,6 +823,7 @@ def _load_txt33_data() -> list[dict]:
             "image_path": image_path,
             "color": attrs.get("颜色分类", ""),
             "color_image_paths": color_image_paths,
+            "sku_image_paths": sku_image_paths,
             "sizes": sizes,
             "style": attrs.get("风格", ""),
             "season": attrs.get("适用季节", ""),

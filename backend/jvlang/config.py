@@ -194,7 +194,7 @@ DOUDIAN_UPLOAD_COLUMNS = {
 # ==================== 拼多多上架配置 ====================
 PINDUODUO_STATE_FILE = os.path.join(STATE_DIR, "pinduoduo_state.json")
 PINDUODUO_GOODS_URL = "https://mms.pinduoduo.com/goods/create"
-PINDUODUO_LOGIN_URL = "https://mms.pinduoduo.com/login"
+PINDUODUO_LOGIN_URL = "https://mms.pinduoduo.com/login/"
 PINDUODUO_UPLOAD_EXCEL = os.path.join(DESKTOP_PATH, "影刀上架参数.xlsx")
 
 PINDUODUO_UPLOAD_COLUMNS = {
