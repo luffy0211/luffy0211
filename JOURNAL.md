@@ -4,6 +4,18 @@
 > 最新在顶部。用于下次启动时快速知道"上次做到哪"。
 
 
+## 2026-05-25 15:44
+
+**最后一条 commit**: b816d99 feat(xhs): 前端AI生文按钮 + 审查模式 + tab记忆 (12 seconds ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/routers/notes.py
+  - frontend/src/components/jvlang/Notes.tsx
+  - frontend/src/components/jvlang/TasksPage.tsx
+  - frontend/src/lib/jvlang-api.ts
+
+---
+
 ## 2026-05-25 15:21
 
 **最后一条 commit**: c86311b refactor(ai): AI图片处理从流水线拆出为独立功能 (24 hours ago)
@@ -2986,15 +2998,3 @@
 ## 2026-05-23 17:46
 
 **最后一条 commit**: 47ec628 docs: 重写 README — v2.0 热更新架构 + 完整开发参考 (13 seconds ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-  - README.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-  ?? build/
-```
-
----

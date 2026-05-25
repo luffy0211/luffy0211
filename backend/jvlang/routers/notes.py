@@ -68,6 +68,87 @@ class PublishNoteResponse(BaseModel):
     message: str = ""
 
 
+class GenerateImagesRequest(BaseModel):
+    product_id: int
+
+
+class GenerateImagesResponse(BaseModel):
+    success: bool
+    generated: list[str] = []
+    failed: int = 0
+    total: int = 0
+    error: str = ""
+
+
+@router.post("/generate-images", response_model=GenerateImagesResponse)
+async def generate_images(
+    body: GenerateImagesRequest,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """AI 生成模特穿搭图 — 云端构建 prompt，委派 Agent 调用 API易。"""
+    result = await db.execute(
+        select(Product).where(Product.id == body.product_id, Product.user_id == user.id)
+    )
+    product = result.scalars().first()
+    if not product:
+        raise HTTPException(404, "商品不存在")
+
+    main_images = [p.strip() for p in (product.main_images or "").split(";") if p.strip()]
+    if not main_images:
+        raise HTTPException(400, "商品没有图片")
+
+    # ── 1. 提取特征 + 构建 prompt ──
+    try:
+        from jvlang.services.ai_image_processor import _extract_features
+        from jvlang.services.ai_prompt_builder import build_prompt, generate_model_params
+        import random, json as _json
+
+        features = _json.loads(product.ai_features_json or "{}")
+        if not features or not features.get("garment_type"):
+            features = await _extract_features(
+                product.title or "", product.color or "",
+                product.material or "", product.fabric or ""
+            )
+        random.seed(product.id)
+        model_params = generate_model_params(product.gender or "")
+        model_path = (
+            os.environ.get("AI_MODEL_IMAGE_GIRL", "")
+            or os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), "data", "models", "model_template_girl.png")
+        )
+        has_model = os.path.exists(model_path) if model_path else False
+        prompt = build_prompt("outdoor", product, model_params, 0, has_model_image=has_model)
+    except Exception as e:
+        logger.exception("build prompt failed")
+        return GenerateImagesResponse(success=False, error=f"prompt构建失败: {e}")
+
+    # ── 2. 委派 Agent ──
+    try:
+        from jvlang.agent_registry import agent_registry, AgentNotConnected, AgentCallError
+        import os as _os
+        conn = agent_registry.get_any_for_user(user.id)
+        result = await agent_registry.call(
+            conn.agent_id,
+            "generate_images",
+            {
+                "prompt": prompt,
+                "clothing_images": main_images,
+                "model_image": model_path if has_model else "",
+                "api_base": _os.getenv("OPENAI_BASE_URL", "https://api.apiyi.com/v1"),
+                "api_key": _os.getenv("OPENAI_API_KEY", ""),
+            },
+            timeout=600.0,
+        )
+        return GenerateImagesResponse(**result)
+    except AgentNotConnected:
+        return GenerateImagesResponse(success=False, error="本地代理未连接")
+    except AgentCallError as e:
+        return GenerateImagesResponse(success=False, error=str(e)[:500])
+    except Exception as e:
+        logger.exception("generate-images failed")
+        return GenerateImagesResponse(success=False, error=str(e)[:500])
+
+
 class GenerateCopyRequest(BaseModel):
     product_id: int
 

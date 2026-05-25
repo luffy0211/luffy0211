@@ -10,6 +10,7 @@ from agent_rpc.rpc_logout import rpc_logout
 from agent_rpc.rpc_publish_note import rpc_publish_note
 from agent_rpc.rpc_doudian_monitor import rpc_doudian_monitor
 from agent_rpc.rpc_generate_note import rpc_generate_note
+from agent_rpc.rpc_generate_images import rpc_generate_images
 
 RPC_METHODS = {
     "crawl_url": rpc_crawl_url,
@@ -23,4 +24,5 @@ RPC_METHODS = {
     "publish_note": rpc_publish_note,
     "doudian_monitor": rpc_doudian_monitor,
     "generate_note": rpc_generate_note,
+    "generate_images": rpc_generate_images,
 }
