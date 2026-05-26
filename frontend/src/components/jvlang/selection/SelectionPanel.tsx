@@ -67,21 +67,26 @@ export function SelectionPanel() {
     <div className="space-y-4 p-4">
       <PlatformLoginBar codes={["3e3e"]} />
 
-      <div className="flex items-center gap-2">
-        <span className="text-xs text-neutral-400">采集上限</span>
-        <input
-          type="number"
-          min={0}
-          max={1000}
-          value={maxItems}
-          onChange={e => setMaxItems(Math.max(0, parseInt(e.target.value) || 0))}
-          className="dd-input w-16 px-2 py-1.5 text-xs text-center"
-          title="0 = 不限制，跑完全部"
-        />
+      <div className="flex items-center gap-3">
         <button onClick={handleCreate} disabled={creating} className="dd-button text-xs gap-1.5">
           <Sparkles className="w-3.5 h-3.5" />
           {creating ? "创建中..." : "新建 3e3e 选品"}
         </button>
+        <label className="flex items-center gap-1.5 text-xs text-neutral-400">
+          最多采集
+          <input
+            type="text"
+            inputMode="numeric"
+            value={maxItems || ""}
+            placeholder="不限"
+            onChange={e => {
+              const v = e.target.value.replace(/\D/g, "");
+              setMaxItems(v ? parseInt(v) : 0);
+            }}
+            className="dd-input w-14 px-2 py-1.5 text-xs text-center"
+          />
+          件
+        </label>
       </div>
 
       {loading ? (
