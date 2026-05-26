@@ -259,11 +259,18 @@ async def handle_size_template(page: Page, size_format: str = "90-140"):
             logger.info("已选择图片")
             await page.wait_for_timeout(1000)
         else:
-            # 第一次：素材库为空，上传本地尺码图（上传即应用，无需重搜）
-            logger.info("素材库无图片，上传本地尺码图...")
-            size_chart = os.path.join(os.path.dirname(os.path.dirname(__file__)), "state", "size-chart.png")
-            if not os.path.exists(size_chart):
-                logger.warning(f"本地尺码图不存在: {size_chart}，跳过")
+            # 第一次：素材库为空，从OSS下载尺码图上传
+            logger.info("素材库无图片，从OSS获取尺码图...")
+            SIZE_CHART_OSS = "https://jvlangai-downloads.oss-cn-hangzhou.aliyuncs.com/templates/size-chart.png"
+            import tempfile, urllib.request
+            tmp = tempfile.NamedTemporaryFile(suffix=".png", delete=False)
+            tmp.close()
+            try:
+                urllib.request.urlretrieve(SIZE_CHART_OSS, tmp.name)
+                size_chart = tmp.name
+                logger.info(f"OSS尺码图已下载: {os.path.getsize(size_chart)} bytes")
+            except Exception as e:
+                logger.warning(f"OSS下载失败: {e}")
                 return False
             try:
                 # 1. 点击"上传本地图片"按钮，打开上传面板
