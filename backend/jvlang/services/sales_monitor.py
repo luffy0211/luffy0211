@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 logger = logging.getLogger("sales_monitor")
 
 PLATFORMS = ["doudian", "xhs", "pinduoduo"]
-FETCHERS = {"doudian": True, "xhs": False, "pinduoduo": False}  # 向后兼容
+FETCHERS = {"doudian": True, "xhs": True, "pinduoduo": False}
 
 
 async def take_snapshot(db: AsyncSession, product_id: int, platform: str):
@@ -25,42 +25,51 @@ async def take_snapshot(db: AsyncSession, product_id: int, platform: str):
     return {"sales_7d": 0, "sales_30d": 0, "stock": 0}
 
 
-async def _fetch_doudian_products_via_agent(db, account) -> list[dict]:
-    """通过 Agent RPC 调用 DoudianProductCrawler 抓取抖店商品列表"""
+_RPC_METHOD = {"doudian": "doudian_monitor", "xhs": "xhs_monitor"}
+_PLATFORM_LABEL = {"doudian": "抖店", "xhs": "小红书"}
+
+async def _fetch_products_via_agent(db, account, platform: str) -> list[dict]:
+    """通过 Agent RPC 抓取平台商品列表"""
     from jvlang.agent_registry import agent_registry, AgentNotConnected, AgentCallError
     from jvlang.config import get_state_file
 
-    state_file = get_state_file("doudian", account.account_name)
+    label = _PLATFORM_LABEL.get(platform, platform)
+    rpc_method = _RPC_METHOD.get(platform)
+
+    state_file = get_state_file(platform, account.account_name)
     if not os.path.exists(state_file):
-        logger.warning(f"抖店 [{account.account_name}] 未登录，跳过")
+        logger.warning(f"{label} [{account.account_name}] 未登录，跳过")
         return []
 
     try:
         conn = agent_registry.get_any_for_user(account.user_id)
     except AgentNotConnected:
-        logger.warning("Agent 未连接，跳过抖店监控")
+        logger.warning(f"Agent 未连接，跳过{label}监控")
         return []
 
     try:
         result = await agent_registry.call(
-            conn.agent_id, "doudian_monitor",
+            conn.agent_id, rpc_method,
             {"account_name": account.account_name},
             timeout=300.0,
         )
     except AgentCallError as e:
-        logger.error(f"Agent RPC doudian_monitor 失败: {e}")
+        logger.error(f"Agent RPC {rpc_method} 失败: {e}")
         return []
 
     if not result.get("ok"):
-        logger.error(f"抖店抓取失败: {result.get('error', '未知')}")
+        logger.error(f"{label}抓取失败: {result.get('error', '未知')}")
         return []
 
     products = result.get("products", [])
-    logger.info(f"抖店 [{account.account_name}] 抓取 {len(products)} 件商品")
+    logger.info(f"{label} [{account.account_name}] 抓取 {len(products)} 件商品")
     return products
 
+# 向后兼容别名
+_fetch_doudian_products_via_agent = lambda db, account: _fetch_products_via_agent(db, account, "doudian")
 
-async def _match_and_snapshot(db, listings: list, doudian_products: list[dict], account_id: int):
+
+async def _match_and_snapshot(db, listings: list, products: list[dict], account_id: int, platform: str = "doudian"):
     """按店铺 + 上架标题精确匹配抖店商品，写入 SalesSnapshot"""
     from jvlang.models import SalesSnapshot
 
@@ -73,7 +82,7 @@ async def _match_and_snapshot(db, listings: list, doudian_products: list[dict], 
             title_to_pid[key] = listing.product_id
 
     matched = 0
-    for dp in doudian_products:
+    for dp in products:
         dp_title = dp.get("title", "").strip()
         if not dp_title:
             continue
@@ -84,7 +93,7 @@ async def _match_and_snapshot(db, listings: list, doudian_products: list[dict], 
 
         snap = SalesSnapshot(
             product_id=pid,
-            platform="doudian",
+            platform=platform,
             snapshot_date=today,
             sales_7d=dp.get("sales_7d", 0) or 0,
             sales_30d=dp.get("sales_30d", 0) or 0,
@@ -95,8 +104,8 @@ async def _match_and_snapshot(db, listings: list, doudian_products: list[dict], 
 
     if matched:
         await db.commit()
-    logger.info(f"抖店 [{account_id}] 精确匹配: {matched}/{len(doudian_products)} 件为本系统商品，"
-                f"过滤 {len(doudian_products) - matched} 件非本系统商品")
+    logger.info(f"[{platform}] [{account_id}] 精确匹配: {matched}/{len(products)} 件为本系统商品，"
+                f"过滤 {len(products) - matched} 件非本系统商品")
     return matched
 
 
@@ -104,7 +113,7 @@ async def take_snapshot_for_platform(db: AsyncSession, platform: str) -> dict | 
     """拉取单平台销量快照，返回 {products_count, snapshots_count} 或 None"""
     from jvlang.models import Product, ProductListing, ShopAccount
 
-    if platform != "doudian":
+    if platform not in ("doudian", "xhs"):
         return None
 
     # 查询所有 active listing（关联的商品未归档）
@@ -119,7 +128,7 @@ async def take_snapshot_for_platform(db: AsyncSession, platform: str) -> dict | 
         return {"products_count": 0, "snapshots_count": 0}
 
     result = await db.execute(
-        select(ShopAccount).where(ShopAccount.platform_code == "doudian")
+        select(ShopAccount).where(ShopAccount.platform_code == platform)
     )
     accounts = result.scalars().all()
     if not accounts:
@@ -129,9 +138,9 @@ async def take_snapshot_for_platform(db: AsyncSession, platform: str) -> dict | 
     total_checked = 0
     total_snapshots = 0
     for account in accounts:
-        doudian_products = await _fetch_doudian_products_via_agent(db, account)
-        if doudian_products:
-            matched = await _match_and_snapshot(db, all_listings, doudian_products, account.id)
+        products = await _fetch_products_via_agent(db, account, platform)
+        if products:
+            matched = await _match_and_snapshot(db, all_listings, products, account.id, platform)
             total_checked += len(doudian_products)
             total_snapshots += matched
         await asyncio.sleep(3)
