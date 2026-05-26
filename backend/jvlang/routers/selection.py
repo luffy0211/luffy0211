@@ -49,8 +49,13 @@ class TaskListOut(BaseModel):
 # Endpoints
 # ═══════════════════════════════════════
 
+class CreateTaskBody(BaseModel):
+    max_items: int = 0
+
+
 @router.post("/tasks", response_model=TaskOut, status_code=201)
 async def create_task(
+    body: CreateTaskBody = CreateTaskBody(),
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -68,7 +73,7 @@ async def create_task(
 
     from jvlang.services.selection.runner import run_selection
 
-    bg_task = asyncio.create_task(run_selection(task.id))
+    bg_task = asyncio.create_task(run_selection(task.id, max_items=body.max_items))
     _running_selection_tasks[task.id] = bg_task
     bg_task.add_done_callback(lambda _t: _running_selection_tasks.pop(task.id, None))
 

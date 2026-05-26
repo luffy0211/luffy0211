@@ -12,6 +12,7 @@ export function SelectionPanel() {
   const [tasks, setTasks] = useState<SelectionTask[]>([]);
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
+  const [maxItems, setMaxItems] = useState(20);
 
   const load = useCallback(() => {
     getSelectionTasks({ page_size: 50 })
@@ -32,8 +33,8 @@ export function SelectionPanel() {
   const handleCreate = async () => {
     setCreating(true);
     try {
-      await createSelectionTask();
-      toast.success("3e3e 选品任务已创建");
+      await createSelectionTask(maxItems);
+      toast.success(`3e3e 选品任务已创建 (上限 ${maxItems} 件)`);
       load();
     } catch (e: any) {
       toast.error(e.message || "创建失败");
@@ -67,6 +68,15 @@ export function SelectionPanel() {
       <PlatformLoginBar codes={["3e3e"]} />
 
       <div className="flex items-center gap-2">
+        <input
+          type="number"
+          min={1}
+          max={1000}
+          value={maxItems}
+          onChange={e => setMaxItems(Math.max(1, parseInt(e.target.value) || 20))}
+          className="dd-input w-20 px-2 py-1.5 text-xs text-center"
+          title="采集数量上限"
+        />
         <button onClick={handleCreate} disabled={creating} className="dd-button text-xs gap-1.5">
           <Sparkles className="w-3.5 h-3.5" />
           {creating ? "创建中..." : "新建 3e3e 选品"}

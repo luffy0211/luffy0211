@@ -382,8 +382,8 @@ export interface SelectionTask {
   created_at: string;
 }
 
-export const createSelectionTask = () =>
-  req<SelectionTask>("POST", "/selection/tasks");
+export const createSelectionTask = (max_items?: number) =>
+  req<SelectionTask>("POST", "/selection/tasks", { max_items: max_items ?? 0 });
 
 export const getSelectionTasks = (params?: { page?: number; page_size?: number; status?: string }) => {
   const sp = new URLSearchParams();
