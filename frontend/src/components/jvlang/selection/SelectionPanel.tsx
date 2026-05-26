@@ -12,7 +12,7 @@ export function SelectionPanel() {
   const [tasks, setTasks] = useState<SelectionTask[]>([]);
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
-  const [maxItems, setMaxItems] = useState(20);
+  const [maxItems, setMaxItems] = useState(0);
 
   const load = useCallback(() => {
     getSelectionTasks({ page_size: 50 })
@@ -68,14 +68,15 @@ export function SelectionPanel() {
       <PlatformLoginBar codes={["3e3e"]} />
 
       <div className="flex items-center gap-2">
+        <span className="text-xs text-neutral-400">采集上限</span>
         <input
           type="number"
-          min={1}
+          min={0}
           max={1000}
           value={maxItems}
-          onChange={e => setMaxItems(Math.max(1, parseInt(e.target.value) || 20))}
-          className="dd-input w-20 px-2 py-1.5 text-xs text-center"
-          title="采集数量上限"
+          onChange={e => setMaxItems(Math.max(0, parseInt(e.target.value) || 0))}
+          className="dd-input w-16 px-2 py-1.5 text-xs text-center"
+          title="0 = 不限制，跑完全部"
         />
         <button onClick={handleCreate} disabled={creating} className="dd-button text-xs gap-1.5">
           <Sparkles className="w-3.5 h-3.5" />
