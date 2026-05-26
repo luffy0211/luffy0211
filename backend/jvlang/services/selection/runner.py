@@ -100,12 +100,11 @@ async def run_selection(task_id: int):
                     oss_b64="",
                     image_urls=image_urls,
                 )
-                # 白底图用第 6 张 URL（3e3e thumblist li[6] 即 index 5）
-                bg_urls = [image_urls[5]] if len(image_urls) > 5 else []
+                # upload_bg_image_oss 内部用 image_urls[5]（第 6 张），传完整列表
                 await upload_bg_image_oss(
                     product,
                     oss_b64="",
-                    image_urls=bg_urls,
+                    image_urls=image_urls,
                 )
 
                 product_ids.append(product.id)
