@@ -216,26 +216,19 @@ class BrowserSession:
 
         if not force_cdp:
             try:
-                self._browser = await self._pw.chromium.launch(
+                self._ctx = await self._pw.chromium.launch_persistent_context(
+                    user_data_dir=str(self._user_data_dir),
                     channel=self._channel,
                     headless=False,
-                    args=[
-                        f"--user-data-dir={self._user_data_dir}",
-                        *BROWSER_ARGS_SAFE,
-                    ],
+                    args=BROWSER_ARGS_SAFE,
                     ignore_default_args=["--enable-automation"],
-                    timeout=60_000,
+                    no_viewport=True,
+                    accept_downloads=True,
+                    locale="zh-CN",
+                    timezone_id="Asia/Shanghai",
+                    user_agent=DEFAULT_USER_AGENT,
                 )
-                if self._browser.contexts:
-                    self._ctx = self._browser.contexts[0]
-                else:
-                    self._ctx = await self._browser.new_context(
-                        no_viewport=True,
-                        accept_downloads=True,
-                        locale="zh-CN",
-                        timezone_id="Asia/Shanghai",
-                        user_agent=DEFAULT_USER_AGENT,
-                    )
+                self._browser = self._ctx.browser
                 self._mode = "persistent"
                 self._ctx_dead = False
                 self._attach_death_watch(self._ctx)

@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState, useCallback } from "react";
-import { Shield, Play, RefreshCw, CheckCircle2, XCircle, AlertTriangle, Clock, Flame, Archive, Loader2, ShoppingBag } from "lucide-react";
-import { getRiskAudit, runDailyBatch, getHotProducts, getDelistCandidates, type RiskAudit, type HotProduct, type DelistCandidate } from "@/lib/jvlang-api";
+import { Shield, Play, RefreshCw, CheckCircle2, XCircle, AlertTriangle, Clock, Flame, Archive, Loader2, ShoppingBag, Trash2, Eye } from "lucide-react";
+import { getRiskAudit, runDailyBatch, getHotProducts, getDelistCandidates, getMonitoredProducts, removeMonitoredProduct, type RiskAudit, type HotProduct, type DelistCandidate, type MonitoredProduct } from "@/lib/jvlang-api";
 import { toast } from "@/lib/toast";
 
 const PLATFORM_LABELS: Record<string, string> = {
@@ -13,16 +13,18 @@ export default function MonitorPanel() {
   const [risk, setRisk] = useState<RiskAudit | null>(null);
   const [hotProducts, setHotProducts] = useState<HotProduct[]>([]);
   const [delistCandidates, setDelistCandidates] = useState<DelistCandidate[]>([]);
+  const [monitoredProducts, setMonitoredProducts] = useState<MonitoredProduct[]>([]);
   const [loading, setLoading] = useState(true);
   const [batchRunning, setBatchRunning] = useState(false);
+  const [deleting, setDeleting] = useState<number | null>(null);
   const [error, setError] = useState("");
   const mountedRef = useRef(true);
 
   const loadAll = useCallback(async () => {
     try {
-      const [riskRes, hotRes, delistRes] = await Promise.all([getRiskAudit(), getHotProducts(), getDelistCandidates()]);
+      const [riskRes, hotRes, delistRes, monitoredRes] = await Promise.all([getRiskAudit(), getHotProducts(), getDelistCandidates(), getMonitoredProducts()]);
       if (!mountedRef.current) return;
-      setRisk(riskRes.data); setHotProducts(hotRes.data); setDelistCandidates(delistRes.data);
+      setRisk(riskRes.data); setHotProducts(hotRes.data); setDelistCandidates(delistRes.data); setMonitoredProducts(monitoredRes.data);
       setError("");
     } catch (e: unknown) { if (mountedRef.current) setError((e as Error).message || "加载失败"); }
     if (mountedRef.current) setLoading(false);
@@ -40,6 +42,17 @@ export default function MonitorPanel() {
     setBatchRunning(false);
   };
 
+  const handleDelete = async (productId: number) => {
+    if (!confirm(`确定要从监控中移除商品 #${productId} 吗？`)) return;
+    setDeleting(productId);
+    try {
+      await removeMonitoredProduct(productId);
+      toast.success(`已移除 #${productId}`);
+      await loadAll();
+    } catch (e: unknown) { toast.error((e as Error).message || "移除失败"); }
+    setDeleting(null);
+  };
+
   if (loading) return <div className="flex items-center justify-center py-20"><div className="h-8 w-8 animate-spin rounded-full border-2 border-[#4158d0] border-t-transparent" /></div>;
   if (error) return <div className="dd-empty p-10 text-center text-sm text-red-500">{error}</div>;
 
@@ -51,6 +64,33 @@ export default function MonitorPanel() {
         </button>
         <button onClick={loadAll} className="dd-button-soft flex items-center gap-2 px-4"><RefreshCw size={14} /> 刷新数据</button>
       </div>
+
+      <section>
+        <div className="flex items-center gap-2 mb-3 text-sm font-bold text-neutral-700"><Eye size={16} className="text-[#4158d0]" /> 监控列表 ({monitoredProducts.length})</div>
+        {monitoredProducts.length === 0 ? (
+          <div className="dd-card p-6 text-center text-xs text-neutral-400">暂无上架商品被监控</div>
+        ) : (
+          <div className="dd-card overflow-hidden">
+            <table className="w-full text-xs">
+              <thead><tr className="text-neutral-500 border-b border-[rgba(199,210,254,0.3)]"><th className="text-left p-3 font-semibold">商品</th><th className="text-left p-3 font-semibold">上线标题</th><th className="text-right p-3 font-semibold">上架日期</th><th className="text-right p-3 font-semibold w-16">操作</th></tr></thead>
+              <tbody>
+                {monitoredProducts.map((p) => (
+                  <tr key={p.product_id} className="border-b border-[rgba(199,210,254,0.15)] hover:bg-[rgba(65,88,208,0.03)]">
+                    <td className="p-3 font-medium text-neutral-800">#{p.product_id}</td>
+                    <td className="p-3 text-neutral-700 max-w-[300px] truncate">{p.sale_title}</td>
+                    <td className="p-3 text-right text-neutral-400">{p.listed_at ? new Date(p.listed_at).toLocaleDateString("zh-CN") : "—"}</td>
+                    <td className="p-3 text-right">
+                      <button onClick={() => handleDelete(p.product_id)} disabled={deleting === p.product_id} className="text-red-400 hover:text-red-600 disabled:opacity-30" title="从监控中移除">
+                        {deleting === p.product_id ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
 
       {risk && (
         <section>

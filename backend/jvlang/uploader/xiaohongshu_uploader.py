@@ -259,9 +259,9 @@ async def handle_size_template(page: Page, size_format: str = "90-140"):
             logger.info("已选择图片")
             await page.wait_for_timeout(1000)
         else:
-            # 第一次：素材库为空，从OSS下载尺码图上传
+            # 素材库为空，从OSS下载尺码图上传
             logger.info("素材库无图片，从OSS获取尺码图...")
-            SIZE_CHART_OSS = "https://jvlangai-downloads.oss-cn-hangzhou.aliyuncs.com/templates/size-chart.png"
+            SIZE_CHART_OSS = "https://jvlangai-downloads.oss-cn-hangzhou.aliyuncs.com/assets/size-chart.png"
             import tempfile, urllib.request
             tmp = tempfile.NamedTemporaryFile(suffix=".png", delete=False)
             tmp.close()
@@ -273,14 +273,12 @@ async def handle_size_template(page: Page, size_format: str = "90-140"):
                 logger.warning(f"OSS下载失败: {e}")
                 return False
             try:
-                # 1. 点击"上传本地图片"按钮，打开上传面板
                 upload_local_btn = page.locator('button:has-text("上传本地图片")').first
                 await upload_local_btn.wait_for(state="visible", timeout=10000)
                 await upload_local_btn.click()
                 logger.info("已点击上传本地图片")
                 await page.wait_for_timeout(1500)
 
-                # 2. 点击上传区域触发文件选择（和SKU图上传一样用 .select-files-wrapper）
                 upload_trigger = page.locator('.select-files-wrapper').first
                 await upload_trigger.wait_for(state="visible", timeout=10000)
                 async with page.expect_file_chooser(timeout=15000) as fc:
@@ -698,10 +696,10 @@ async def process_single_item(page: Page, item: dict, index: int):
     image_files = get_images_from_folder(str(image_path)) if image_path else []
     if image_files:
         try:
-            from jvlang.ai.image_utils import crop_to_3x4
+            from jvlang.ai.image_utils import crop_to_3x4, resize_for_xhs
         except ImportError:
-            from ai.image_utils import crop_to_3x4
-        image_files = [crop_to_3x4(p) for p in image_files]
+            from ai.image_utils import crop_to_3x4, resize_for_xhs
+        image_files = [resize_for_xhs(crop_to_3x4(p)) for p in image_files]
         await upload_main_images(page, image_files)
 
         # 点击AI生成按钮
@@ -722,11 +720,7 @@ async def process_single_item(page: Page, item: dict, index: int):
     # 3. 点击下一步
     await click_confirm_next(page)
 
-    # 4. 填写标题（使用前端提供的标题）
-    if title:
-        await fill_title_manual(page, title)
-
-    # 5. 设置预售
+    # 4. 设置预售
     await set_presale_mode(page, 15)
 
     # 6. 选择尺码规格
@@ -751,10 +745,10 @@ async def process_single_item(page: Page, item: dict, index: int):
             
             if all_spec_images:
                 try:
-                    from jvlang.ai.image_utils import crop_to_3x4
+                    from jvlang.ai.image_utils import crop_to_3x4, resize_for_xhs
                 except ImportError:
-                    from ai.image_utils import crop_to_3x4
-                all_spec_images = [crop_to_3x4(p) for p in all_spec_images]
+                    from ai.image_utils import crop_to_3x4, resize_for_xhs
+                all_spec_images = [resize_for_xhs(crop_to_3x4(p)) for p in all_spec_images]
                 await upload_spec_images(page, all_spec_images)
     
     # 12. 填写尺码

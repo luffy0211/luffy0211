@@ -33,6 +33,7 @@ hidden = (
         "agent_rpc.rpc_tracking_export",
         "agent_rpc.rpc_upload_batch",
         "jvlang.ai.image_utils",
+        "PIL",
         "jvlang.database",
         "jvlang.models",
         "sqlalchemy",

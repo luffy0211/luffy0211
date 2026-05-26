@@ -4,6 +4,412 @@
 > 最新在顶部。用于下次启动时快速知道"上次做到哪"。
 
 
+## 2026-05-26 16:52
+
+**最后一条 commit**: 40e37de fix(qianniu): 主图白底图img_06排到第5张上传 (58 seconds ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/config.py
+  - backend/jvlang/routers/monitor.py
+  - backend/jvlang/services/sales_monitor.py
+  - backend/jvlang/uploader/qianniu_uploader.py
+  - backend/jvlang/uploader/xiaohongshu_uploader.py
+  - backend/jvlang/utils/browser.py
+  - frontend/src/components/jvlang/MonitorPanel.tsx
+  - frontend/src/lib/jvlang-api.ts
+  - JOURNAL.md
+  - MODULE_RELEASE.json
+
+**未提交改动**:
+```
+   M EXE_VERSION
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+   M VERSION
+   M backend/jvlang/VERSION
+   M backend/jvlang/config.py
+   M backend/jvlang/jvlang-agent.spec
+   M backend/jvlang/routers/monitor.py
+```
+
+---
+
+## 2026-05-26 16:31
+
+**最后一条 commit**: 5923bbd fix(pinduoduo): 去掉use_stealth + 填完自动点击提交并上架 fix(qianniu): 材质精确匹配normalize-space防彩棉 + SKU图倒序上传 + 以图发品 (13 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/agent_scripts/txt33update.py
+  - backend/jvlang/config.py
+  - backend/jvlang/routers/monitor.py
+  - backend/jvlang/services/sales_monitor.py
+  - backend/jvlang/uploader/doudian_uploader.py
+  - backend/jvlang/uploader/pinduoduo_uploader.py
+  - backend/jvlang/uploader/qianniu_uploader.py
+  - backend/jvlang/uploader/xiaohongshu_uploader.py
+  - backend/jvlang/utils/browser.py
+  - frontend/src/components/jvlang/MonitorPanel.tsx
+
+**未提交改动**:
+```
+  M  EXE_VERSION
+  M  JOURNAL.md
+  M  MODULE_RELEASE.json
+  M  VERSION
+  M  backend/jvlang/VERSION
+  M  backend/jvlang/config.py
+  M  backend/jvlang/jvlang-agent.spec
+  M  backend/jvlang/routers/monitor.py
+```
+
+---
+
+## 2026-05-26 16:19
+
+**最后一条 commit**: 857e434 chore: bump module version 2.0.27 → 2.0.28 (fix crash loop rollback) (5 hours ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/uploader/xiaohongshu_uploader.py
+  - JOURNAL.md
+  - MODULE_RELEASE.json
+
+**未提交改动**:
+```
+   M EXE_VERSION
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+   M VERSION
+   M backend/jvlang/VERSION
+   M backend/jvlang/config.py
+   M backend/jvlang/jvlang-agent.spec
+   M backend/jvlang/routers/monitor.py
+```
+
+---
+
+## 2026-05-26 16:17
+
+**最后一条 commit**: 857e434 chore: bump module version 2.0.27 → 2.0.28 (fix crash loop rollback) (5 hours ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/uploader/xiaohongshu_uploader.py
+  - MODULE_RELEASE.json
+
+**未提交改动**:
+```
+   M EXE_VERSION
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+   M VERSION
+   M backend/jvlang/VERSION
+   M backend/jvlang/config.py
+   M backend/jvlang/jvlang-agent.spec
+   M backend/jvlang/routers/monitor.py
+```
+
+---
+
+## 2026-05-26 15:35
+
+**最后一条 commit**: 857e434 chore: bump module version 2.0.27 → 2.0.28 (fix crash loop rollback) (4 hours ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/config.py
+  - backend/jvlang/routers/monitor.py
+  - backend/jvlang/services/sales_monitor.py
+  - backend/jvlang/uploader/xiaohongshu_uploader.py
+  - frontend/src/components/jvlang/MonitorPanel.tsx
+  - frontend/src/lib/jvlang-api.ts
+  - JOURNAL.md
+  - MODULE_RELEASE.json
+
+**未提交改动**:
+```
+   M EXE_VERSION
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+   M VERSION
+   M backend/jvlang/VERSION
+   M backend/jvlang/config.py
+   M backend/jvlang/jvlang-agent.spec
+   M backend/jvlang/routers/monitor.py
+```
+
+---
+
+## 2026-05-26 15:32
+
+**最后一条 commit**: 857e434 chore: bump module version 2.0.27 → 2.0.28 (fix crash loop rollback) (4 hours ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/routers/monitor.py
+  - backend/jvlang/services/sales_monitor.py
+  - frontend/src/components/jvlang/MonitorPanel.tsx
+  - frontend/src/lib/jvlang-api.ts
+  - MODULE_RELEASE.json
+
+**未提交改动**:
+```
+   M EXE_VERSION
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+   M VERSION
+   M backend/jvlang/VERSION
+   M backend/jvlang/jvlang-agent.spec
+   M backend/jvlang/routers/monitor.py
+   M backend/jvlang/services/sales_monitor.py
+```
+
+---
+
+## 2026-05-26 11:57
+
+**最后一条 commit**: 857e434 chore: bump module version 2.0.27 → 2.0.28 (fix crash loop rollback) (25 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/.venv/Lib/site-packages/PIL/AvifImagePlugin.py
+  - backend/jvlang/.venv/Lib/site-packages/PIL/BdfFontFile.py
+  - backend/jvlang/.venv/Lib/site-packages/PIL/BlpImagePlugin.py
+  - backend/jvlang/.venv/Lib/site-packages/PIL/BmpImagePlugin.py
+  - backend/jvlang/.venv/Lib/site-packages/PIL/BufrStubImagePlugin.py
+  - backend/jvlang/.venv/Lib/site-packages/PIL/ContainerIO.py
+  - backend/jvlang/.venv/Lib/site-packages/PIL/CurImagePlugin.py
+  - backend/jvlang/.venv/Lib/site-packages/PIL/DcxImagePlugin.py
+  - backend/jvlang/.venv/Lib/site-packages/PIL/DdsImagePlugin.py
+  - backend/jvlang/.venv/Lib/site-packages/PIL/EpsImagePlugin.py
+
+**未提交改动**:
+```
+   M EXE_VERSION
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+   M VERSION
+   M backend/jvlang/VERSION
+   M backend/jvlang/jvlang-agent.spec
+   M backend/jvlang/uploader/xiaohongshu_uploader.py
+   M backend/jvlang/utils/browser.py
+```
+
+---
+
+## 2026-05-26 11:56
+
+**最后一条 commit**: 857e434 chore: bump module version 2.0.27 → 2.0.28 (fix crash loop rollback) (25 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/.venv/Lib/site-packages/PIL/AvifImagePlugin.py
+  - backend/jvlang/.venv/Lib/site-packages/PIL/BdfFontFile.py
+  - backend/jvlang/.venv/Lib/site-packages/PIL/BlpImagePlugin.py
+  - backend/jvlang/.venv/Lib/site-packages/PIL/BmpImagePlugin.py
+  - backend/jvlang/.venv/Lib/site-packages/PIL/BufrStubImagePlugin.py
+  - backend/jvlang/.venv/Lib/site-packages/PIL/ContainerIO.py
+  - backend/jvlang/.venv/Lib/site-packages/PIL/CurImagePlugin.py
+  - backend/jvlang/.venv/Lib/site-packages/PIL/DcxImagePlugin.py
+  - backend/jvlang/.venv/Lib/site-packages/PIL/DdsImagePlugin.py
+  - backend/jvlang/.venv/Lib/site-packages/PIL/EpsImagePlugin.py
+
+**未提交改动**:
+```
+   M EXE_VERSION
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+   M VERSION
+   M backend/jvlang/VERSION
+   M backend/jvlang/jvlang-agent.spec
+   M backend/jvlang/uploader/xiaohongshu_uploader.py
+   M backend/jvlang/utils/browser.py
+```
+
+---
+
+## 2026-05-26 11:50
+
+**最后一条 commit**: 857e434 chore: bump module version 2.0.27 → 2.0.28 (fix crash loop rollback) (19 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/.venv/Lib/site-packages/PIL/AvifImagePlugin.py
+  - backend/jvlang/.venv/Lib/site-packages/PIL/BdfFontFile.py
+  - backend/jvlang/.venv/Lib/site-packages/PIL/BlpImagePlugin.py
+  - backend/jvlang/.venv/Lib/site-packages/PIL/BmpImagePlugin.py
+  - backend/jvlang/.venv/Lib/site-packages/PIL/BufrStubImagePlugin.py
+  - backend/jvlang/.venv/Lib/site-packages/PIL/ContainerIO.py
+  - backend/jvlang/.venv/Lib/site-packages/PIL/CurImagePlugin.py
+  - backend/jvlang/.venv/Lib/site-packages/PIL/DcxImagePlugin.py
+  - backend/jvlang/.venv/Lib/site-packages/PIL/DdsImagePlugin.py
+  - backend/jvlang/.venv/Lib/site-packages/PIL/EpsImagePlugin.py
+
+**未提交改动**:
+```
+   M EXE_VERSION
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+   M VERSION
+   M backend/jvlang/VERSION
+   M backend/jvlang/jvlang-agent.spec
+   M backend/jvlang/uploader/xiaohongshu_uploader.py
+   M backend/jvlang/utils/browser.py
+```
+
+---
+
+## 2026-05-26 11:48
+
+**最后一条 commit**: 857e434 chore: bump module version 2.0.27 → 2.0.28 (fix crash loop rollback) (17 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/.venv/Lib/site-packages/PIL/AvifImagePlugin.py
+  - backend/jvlang/.venv/Lib/site-packages/PIL/BdfFontFile.py
+  - backend/jvlang/.venv/Lib/site-packages/PIL/BlpImagePlugin.py
+  - backend/jvlang/.venv/Lib/site-packages/PIL/BmpImagePlugin.py
+  - backend/jvlang/.venv/Lib/site-packages/PIL/BufrStubImagePlugin.py
+  - backend/jvlang/.venv/Lib/site-packages/PIL/ContainerIO.py
+  - backend/jvlang/.venv/Lib/site-packages/PIL/CurImagePlugin.py
+  - backend/jvlang/.venv/Lib/site-packages/PIL/DcxImagePlugin.py
+  - backend/jvlang/.venv/Lib/site-packages/PIL/DdsImagePlugin.py
+  - backend/jvlang/.venv/Lib/site-packages/PIL/EpsImagePlugin.py
+
+**未提交改动**:
+```
+   M EXE_VERSION
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+   M VERSION
+   M backend/jvlang/VERSION
+   M backend/jvlang/jvlang-agent.spec
+   M backend/jvlang/uploader/xiaohongshu_uploader.py
+   M backend/jvlang/utils/browser.py
+```
+
+---
+
+## 2026-05-26 11:41
+
+**最后一条 commit**: 857e434 chore: bump module version 2.0.27 → 2.0.28 (fix crash loop rollback) (9 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/uploader/xiaohongshu_uploader.py
+  - backend/jvlang/utils/browser.py
+  - JOURNAL.md
+  - MODULE_RELEASE.json
+
+**未提交改动**:
+```
+   M EXE_VERSION
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+   M backend/jvlang/VERSION
+   M backend/jvlang/uploader/xiaohongshu_uploader.py
+   M backend/jvlang/utils/browser.py
+```
+
+---
+
+## 2026-05-26 11:35
+
+**最后一条 commit**: 857e434 chore: bump module version 2.0.27 → 2.0.28 (fix crash loop rollback) (3 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/uploader/xiaohongshu_uploader.py
+  - JOURNAL.md
+  - MODULE_RELEASE.json
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+   M backend/jvlang/uploader/xiaohongshu_uploader.py
+```
+
+---
+
+## 2026-05-26 11:32
+
+**最后一条 commit**: 857e434 chore: bump module version 2.0.27 → 2.0.28 (fix crash loop rollback) (22 seconds ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/login/pinduoduo_login.py
+  - backend/jvlang/login/shipinhao_login.py
+  - JOURNAL.md
+  - MODULE_RELEASE.json
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+```
+
+---
+
+## 2026-05-26 11:29
+
+**最后一条 commit**: f4f4004 fix(login): 修复拼多多/视频号登录 import + 拼多多登录检测改用 DOM (6 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/login/pinduoduo_login.py
+  - backend/jvlang/login/shipinhao_login.py
+  - JOURNAL.md
+  - MODULE_RELEASE.json
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+```
+
+---
+
+## 2026-05-26 11:27
+
+**最后一条 commit**: f4f4004 fix(login): 修复拼多多/视频号登录 import + 拼多多登录检测改用 DOM (4 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/login/pinduoduo_login.py
+  - backend/jvlang/login/shipinhao_login.py
+  - JOURNAL.md
+  - MODULE_RELEASE.json
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+```
+
+---
+
+## 2026-05-26 11:23
+
+**最后一条 commit**: f4f4004 fix(login): 修复拼多多/视频号登录 import + 拼多多登录检测改用 DOM (23 seconds ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/login/pinduoduo_login.py
+  - backend/jvlang/login/shipinhao_login.py
+  - JOURNAL.md
+  - MODULE_RELEASE.json
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+```
+
+---
+
+## 2026-05-26 11:19
+
+**最后一条 commit**: 16e61a2 fix(pinduoduo): 修复 Agent 端 import 路径 — jvlang. 前缀改为直接 import (37 seconds ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/login/pinduoduo_login.py
+  - JOURNAL.md
+  - MODULE_RELEASE.json
+
+**未提交改动**:
+```
+   M MODULE_RELEASE.json
+```
+
+---
+
 ## 2026-05-26 11:18
 
 **最后一条 commit**: 9d19dab fix(pinduoduo): RPC添加拼多多平台 + URL修正为goods/category (51 minutes ago)
@@ -2592,409 +2998,3 @@
 **最后一条 commit**: c86311b refactor(ai): AI图片处理从流水线拆出为独立功能 (7 hours ago)
 
 **本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M EXE_VERSION
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_registry.py
-   M backend/jvlang/services/selection/runner.py
-  ?? frontend/NEXT_SESSION.md
-```
-
----
-
-## 2026-05-24 22:19
-
-**最后一条 commit**: c86311b refactor(ai): AI图片处理从流水线拆出为独立功能 (7 hours ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M EXE_VERSION
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_registry.py
-   M backend/jvlang/services/selection/runner.py
-  ?? frontend/NEXT_SESSION.md
-```
-
----
-
-## 2026-05-24 22:16
-
-**最后一条 commit**: c86311b refactor(ai): AI图片处理从流水线拆出为独立功能 (7 hours ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M EXE_VERSION
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_registry.py
-   M backend/jvlang/services/selection/runner.py
-  ?? frontend/NEXT_SESSION.md
-```
-
----
-
-## 2026-05-24 22:11
-
-**最后一条 commit**: c86311b refactor(ai): AI图片处理从流水线拆出为独立功能 (7 hours ago)
-
-**未提交改动**:
-```
-   M EXE_VERSION
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_registry.py
-   M backend/jvlang/services/selection/runner.py
-  ?? frontend/NEXT_SESSION.md
-```
-
----
-
-## 2026-05-24 21:49
-
-**最后一条 commit**: c86311b refactor(ai): AI图片处理从流水线拆出为独立功能 (6 hours ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M EXE_VERSION
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_registry.py
-   M backend/jvlang/services/selection/runner.py
-  ?? frontend/NEXT_SESSION.md
-```
-
----
-
-## 2026-05-24 21:40
-
-**最后一条 commit**: c86311b refactor(ai): AI图片处理从流水线拆出为独立功能 (6 hours ago)
-
-**未提交改动**:
-```
-   M EXE_VERSION
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_registry.py
-   M backend/jvlang/services/selection/runner.py
-  ?? frontend/NEXT_SESSION.md
-```
-
----
-
-## 2026-05-24 21:29
-
-**最后一条 commit**: c86311b refactor(ai): AI图片处理从流水线拆出为独立功能 (6 hours ago)
-
-**未提交改动**:
-```
-   M EXE_VERSION
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_registry.py
-   M backend/jvlang/services/selection/runner.py
-  ?? frontend/NEXT_SESSION.md
-```
-
----
-
-## 2026-05-24 18:54
-
-**最后一条 commit**: c86311b refactor(ai): AI图片处理从流水线拆出为独立功能 (3 hours ago)
-
-**未提交改动**:
-```
-   M EXE_VERSION
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_registry.py
-   M backend/jvlang/services/selection/runner.py
-  ?? frontend/NEXT_SESSION.md
-```
-
----
-
-## 2026-05-24 18:04
-
-**最后一条 commit**: c86311b refactor(ai): AI图片处理从流水线拆出为独立功能 (3 hours ago)
-
-**本次会话改动的文件**:
-  - .claude/settings.local.json
-  - frontend/NEXT_SESSION.md
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M EXE_VERSION
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_registry.py
-   M backend/jvlang/services/selection/runner.py
-  ?? frontend/NEXT_SESSION.md
-```
-
----
-
-## 2026-05-24 18:03
-
-**最后一条 commit**: c86311b refactor(ai): AI图片处理从流水线拆出为独立功能 (3 hours ago)
-
-**本次会话改动的文件**:
-  - .claude/settings.local.json
-  - frontend/NEXT_SESSION.md
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M EXE_VERSION
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_registry.py
-   M backend/jvlang/services/selection/runner.py
-  ?? frontend/NEXT_SESSION.md
-```
-
----
-
-## 2026-05-24 18:01
-
-**最后一条 commit**: c86311b refactor(ai): AI图片处理从流水线拆出为独立功能 (2 hours ago)
-
-**本次会话改动的文件**:
-  - .claude/settings.local.json
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M EXE_VERSION
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_registry.py
-   M backend/jvlang/services/selection/runner.py
-```
-
----
-
-## 2026-05-24 17:59
-
-**最后一条 commit**: c86311b refactor(ai): AI图片处理从流水线拆出为独立功能 (2 hours ago)
-
-**本次会话改动的文件**:
-  - .claude/settings.local.json
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M EXE_VERSION
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_registry.py
-   M backend/jvlang/services/selection/runner.py
-```
-
----
-
-## 2026-05-24 17:58
-
-**最后一条 commit**: c86311b refactor(ai): AI图片处理从流水线拆出为独立功能 (2 hours ago)
-
-**本次会话改动的文件**:
-  - .claude/settings.local.json
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M EXE_VERSION
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_registry.py
-   M backend/jvlang/services/selection/runner.py
-```
-
----
-
-## 2026-05-24 17:57
-
-**最后一条 commit**: c86311b refactor(ai): AI图片处理从流水线拆出为独立功能 (2 hours ago)
-
-**本次会话改动的文件**:
-  - .claude/settings.local.json
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M EXE_VERSION
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_registry.py
-   M backend/jvlang/services/selection/runner.py
-```
-
----
-
-## 2026-05-24 17:56
-
-**最后一条 commit**: c86311b refactor(ai): AI图片处理从流水线拆出为独立功能 (2 hours ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M EXE_VERSION
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_registry.py
-   M backend/jvlang/services/selection/runner.py
-```
-
----
-
-## 2026-05-24 17:53
-
-**最后一条 commit**: c86311b refactor(ai): AI图片处理从流水线拆出为独立功能 (2 hours ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M EXE_VERSION
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_registry.py
-   M backend/jvlang/services/selection/runner.py
-```
-
----
-
-## 2026-05-24 17:53
-
-**最后一条 commit**: c86311b refactor(ai): AI图片处理从流水线拆出为独立功能 (2 hours ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M EXE_VERSION
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_registry.py
-   M backend/jvlang/services/selection/runner.py
-```
-
----
-
-## 2026-05-24 17:47
-
-**最后一条 commit**: c86311b refactor(ai): AI图片处理从流水线拆出为独立功能 (2 hours ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M EXE_VERSION
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_registry.py
-   M backend/jvlang/services/selection/runner.py
-```
-
----
-
-## 2026-05-24 17:46
-
-**最后一条 commit**: c86311b refactor(ai): AI图片处理从流水线拆出为独立功能 (2 hours ago)
-
-**未提交改动**:
-```
-   M EXE_VERSION
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_registry.py
-   M backend/jvlang/services/selection/runner.py
-```
-
----
-
-## 2026-05-24 17:33
-
-**最后一条 commit**: c86311b refactor(ai): AI图片处理从流水线拆出为独立功能 (2 hours ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M EXE_VERSION
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_registry.py
-   M backend/jvlang/services/selection/runner.py
-```
-
----
-
-## 2026-05-24 17:24
-
-**最后一条 commit**: c86311b refactor(ai): AI图片处理从流水线拆出为独立功能 (2 hours ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:

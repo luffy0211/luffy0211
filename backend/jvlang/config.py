@@ -131,6 +131,7 @@ SHIPINHAO_MICRO_APP = 'micro-app[name="goods"]'
 
 # ==================== 小红书上架配置 ====================
 XHS_GOODS_URL = "https://ark.xiaohongshu.com/app-item/good/create"
+XHS_SIZE_CHART_URL = "https://jvlangai-downloads.oss-cn-hangzhou.aliyuncs.com/assets/size-chart.png"
 
 # ==================== 千牛上架配置 ====================
 QIANNIU_STATE_FILE = os.path.join(STATE_DIR, "qianniu_state.json")

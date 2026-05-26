@@ -50,3 +50,16 @@ async def get_hot_products(db: AsyncSession = Depends(get_db), user: User = Depe
 async def get_delist_candidates(db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
     from jvlang.services.sales_monitor import check_delist_candidates
     return await check_delist_candidates(db)
+
+
+@router.get("/monitored-products")
+async def get_monitored_products(db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
+    from jvlang.services.sales_monitor import get_monitored_products as _get
+    return await _get(db)
+
+
+@router.delete("/monitored-products/{product_id}")
+async def delete_monitored_product(product_id: int, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
+    from jvlang.services.sales_monitor import remove_from_monitoring
+    ok = await remove_from_monitoring(db, product_id)
+    return {"ok": ok}

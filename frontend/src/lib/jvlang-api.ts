@@ -484,7 +484,10 @@ export const getRiskAudit = () => req<RiskAudit>("GET", "/monitor/risk-audit");
 export const runDailyBatch = () => req<DailyBatchResult>("POST", "/monitor/daily-batch");
 export const getHotProducts = () => req<HotProduct[]>("GET", "/monitor/hot-products");
 export const getDelistCandidates = () => req<DelistCandidate[]>("GET", "/monitor/delist-candidates");
+export const getMonitoredProducts = () => req<MonitoredProduct[]>("GET", "/monitor/monitored-products");
+export const removeMonitoredProduct = (id: number) => req<{ok: boolean}>("DELETE", `/monitor/monitored-products/${id}`);
 
 export interface HotProduct { product_id: number; title: string; total_7d: number; platforms: Record<string, number> }
 export interface DelistCandidate { product_id: number; title: string; listed_at: string | null; total_7d: number; platforms: Record<string, number> }
+export interface MonitoredProduct { product_id: number; title: string; sale_title: string; listed_at: string | null }
 export interface DailyBatchResult { snapshots: { products_count: number; snapshots_count: number }; hot_triggered: number; delisted: number; archived: number; fallback: number }

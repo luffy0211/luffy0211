@@ -180,6 +180,19 @@ async def get_7day_total(db: AsyncSession, product_id: int) -> dict:
     return {"product_id": product_id, "total_7d": total, "platforms": platforms}
 
 
+async def _get_sale_title(db: AsyncSession, product_id: int) -> str | None:
+    """获取商品最新一条 listing 的 sale_title"""
+    from jvlang.models import ProductListing
+    result = await db.execute(
+        select(ProductListing.sale_title)
+        .where(ProductListing.product_id == product_id)
+        .order_by(ProductListing.listed_at.desc())
+        .limit(1)
+    )
+    row = result.first()
+    return row[0] if row else None
+
+
 async def check_hot_products(db: AsyncSession) -> list[dict]:
     from jvlang.models import Product
 
@@ -193,7 +206,8 @@ async def check_hot_products(db: AsyncSession) -> list[dict]:
         pid, title = row[0], row[1]
         stats = await get_7day_total(db, pid)
         if stats["total_7d"] >= 100:
-            hot_list.append({"product_id": pid, "title": title, **stats})
+            sale_title = await _get_sale_title(db, pid)
+            hot_list.append({"product_id": pid, "title": sale_title or title, **stats})
 
     return hot_list
 
@@ -225,11 +239,60 @@ async def check_delist_candidates(db: AsyncSession) -> list[dict]:
         pid, title, listed_at = row[0], row[1], row[2]
         stats = await get_7day_total(db, pid)
         if stats["total_7d"] < 100:
+            sale_title = await _get_sale_title(db, pid)
             delist_list.append({
                 "product_id": pid,
-                "title": title,
+                "title": sale_title or title,
                 "listed_at": listed_at.isoformat() if listed_at else None,
                 **stats,
             })
 
     return delist_list
+
+
+async def get_monitored_products(db: AsyncSession) -> list[dict]:
+    """返回所有监控中的商品（status=listed），带 sale_title"""
+    from jvlang.models import Product, ProductListing
+
+    result = await db.execute(
+        select(
+            Product.id,
+            Product.title,
+            ProductListing.sale_title,
+            ProductListing.listed_at,
+        )
+        .join(ProductListing, Product.id == ProductListing.product_id)
+        .where(Product.status == "listed")
+        .order_by(ProductListing.listed_at.desc())
+    )
+    rows = result.all()
+
+    seen = set()
+    products = []
+    for row in rows:
+        pid = row[0]
+        if pid in seen:
+            continue
+        seen.add(pid)
+        products.append({
+            "product_id": pid,
+            "title": row[1],
+            "sale_title": row[2] or row[1],
+            "listed_at": row[3].isoformat() if row[3] else None,
+        })
+
+    return products
+
+
+async def remove_from_monitoring(db: AsyncSession, product_id: int) -> bool:
+    """从监控中移除商品（状态改回 pending）"""
+    from jvlang.models import Product
+
+    result = await db.execute(select(Product).where(Product.id == product_id))
+    product = result.scalar_one_or_none()
+    if not product or product.status != "listed":
+        return False
+
+    product.status = "pending"
+    await db.commit()
+    return True
