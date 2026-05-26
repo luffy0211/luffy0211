@@ -12,14 +12,12 @@ import os
 try:
     from jvlang.ai.llm_router import get_router, LLMCall
     from jvlang.ai.note_prompts import (
-        SYSTEM_PROMPT, FORBIDDEN, VISION_PROMPT,
-        build_product_text, build_fewshot_text,
+        SYSTEM_PROMPT, FORBIDDEN, VISION_PROMPT, build_user_prompt,
     )
 except ImportError:
     from ai.llm_router import get_router, LLMCall
     from ai.note_prompts import (
-        SYSTEM_PROMPT, FORBIDDEN, VISION_PROMPT,
-        build_product_text, build_fewshot_text,
+        SYSTEM_PROMPT, FORBIDDEN, VISION_PROMPT, build_user_prompt,
     )
 
 logger = logging.getLogger("ai.note_copywriter")
@@ -80,21 +78,7 @@ async def generate_note(
         logger.info(f"[Copywriter] 视觉分析完成: {len(vision_brief)} chars")
 
     # ── 2. 构建 prompt ──
-    product_text = build_product_text(product)
-
-    vision_text = f"视觉分析（白底图实物+AI穿搭效果）: {vision_brief}" if vision_brief else ""
-
-    user_prompt = f"""以下是5个童装店铺挂链接笔记的示例：
-
-{build_fewshot_text()}
-
-现在请为以下商品写一篇小红书挂链接笔记：
-
-{product_text}
-{vision_text}
-
-请严格遵循系统提示里的人设和规则，以 JSON 格式输出：
-{{"title": "标题", "content": "正文", "tags": ["标签1", "标签2", "标签3", "标签4", "标签5"], "pinned_comment": "置顶评论"}}"""
+    user_prompt = build_user_prompt(product, vision_brief)
 
     # ── 3. 调用 DeepSeek-V4 ──
     router = get_router()

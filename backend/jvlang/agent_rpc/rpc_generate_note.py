@@ -13,8 +13,7 @@ logger = logging.getLogger("agent.rpc_generate_note")
 
 # note_prompts 通过 hot-reload 模块加载
 from jvlang.ai.note_prompts import (
-    SYSTEM_PROMPT, VISION_PROMPT,
-    build_product_text, build_fewshot_text,
+    SYSTEM_PROMPT, VISION_PROMPT, build_user_prompt,
 )
 
 if getattr(sys, 'frozen', False):
@@ -133,19 +132,7 @@ async def rpc_generate_note(params: dict) -> dict:
     try:
         import urllib.request
 
-        product_text = build_product_text(product)
-
-        user_prompt = f"""以下是5个童装店铺挂链接笔记的示例：
-
-{build_fewshot_text()}
-
-现在请为以下商品写一篇小红书挂链接笔记：
-
-{product_text}
-视觉分析（白底图实物+AI穿搭效果）: {vision_brief if vision_brief else "无"}
-
-请严格遵循系统提示里的人设和规则，以 JSON 格式输出：
-{{"title": "标题", "content": "正文", "tags": ["标签1", "标签2", "标签3", "标签4", "标签5"], "pinned_comment": "置顶评论"}}"""
+        user_prompt = build_user_prompt(product, vision_brief if vision_brief else "无")
 
         body = json.dumps({
             "model": "deepseek-chat",
