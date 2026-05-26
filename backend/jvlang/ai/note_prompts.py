@@ -16,7 +16,7 @@ FORBIDDEN = [
     # 平台禁用 — 绝对化/夸大
     "闭眼入", "无脑入", "手慢无", "YYDS", "绝绝子", "天花板", "封神", "神仙",
     "宝藏", "超级软糯", "宝妈必备", "精工细作", "匠心之作", "完美无缺", "强烈推荐",
-    "最好", "第一", "顶级", "100%", "永久", "彻底解决", "全网最低",
+    "最好", "顶级", "100%", "永久", "彻底解决", "全网最低",
     # AI 腔禁用 — 机械化连接词
     "综上所述", "总的来说", "值得注意的是", "不难发现", "首先其次最后",
     "在当今", "随着...的发展", "让我们一起",
@@ -329,20 +329,27 @@ def build_user_prompt(product: dict, vision_brief: str) -> str:
 def scrub_content(text: str) -> str:
     """Post-processing: aggressively remove克重,打版 stories, fabricated工艺参数."""
     import re
-    # Nuke any sentence containing these fabricated-data keywords
+    # Nuke any sentence/clause containing these fabricated-data patterns
     keywords = [
-        r'克重',            # 克重 fabrication
-        r'第[一二三四五六七八九]版',  # 第一版/第二版 stories
-        r'\d{2,3}码.*?(?:实测|克)',  # 码实测
-        r'(?:改|调|修|换)[了过]?\s*\d+\s*(?:次|版|个)',  # 改了X次/版
-        r'(?:加深|收窄|放宽|前裆|袖笼|肩斜|袖口).*\d+\.?\d*\s*(?:cm|厘米|度)',  # 工艺参数
-        r'缩[率水]\s*\d+[%％]',  # 缩率
-        r'\d+\.?\d*\s*cm\s*(?:实测|左右)',  # Xcm实测
+        r'克重',            # 克重 (any context)
+        r'第[一二三四五六七八九]版',  # 第一版/第二版
+        r'\d{2,3}码.*?(?:实测|克)',  # 码实测/码克
+        r'(?:改|调|修|换|做)[了过]?\s*\d+\s*(?:次|版|个|遍)',  # 改了X次/版
+        r'打版[^。]{0,40}(?:改|调|修)',  # 打版改了/调了
+        r'(?:加深|收窄|放宽|前裆|袖笼|肩斜|肩线|袖口|裤长|衣长)[^。]{0,25}\d+\.?\d*\s*(?:cm|厘米|度)',  # 工艺参数+数字
+        r'缩[率水].*\d+[%％]',  # 缩率
+        r'\d+\.?\d*\s*cm\s*(?:实测|左右)',  # Xcm实测/左右
+        r'克重.*?\d+',  # 克重+数字 (any format)
+        r'\d{2,4}g[^a-zA-Z]',  # 孤立克数如"160g"
     ]
     for kw in keywords:
         text = re.sub(r'[^。\n]*' + kw + r'[^。\n]*[。]?', '', text)
+    # Also nuke any standalone "克重" even mid-clause
+    text = re.sub(r'[，,]\s*克重[^，,。\n]{0,30}', '', text)
     # Cleanup
     text = re.sub(r'\n{3,}', '\n\n', text)
     text = re.sub(r'。。+', '。', text)
     text = re.sub(r'^[，,]\s*', '', text)
+    text = re.sub(r'[，,]\s*$', '', text)
+    text = re.sub(r'，\s*。', '。', text)
     return text.strip()
