@@ -82,7 +82,7 @@ async function req<T>(method: string, path: string, body?: unknown, retryOn401 =
     body: body ? JSON.stringify(body) : undefined,
   });
 
-  if (r.status === 401 && retryOn401 && !path.startsWith("/auth/refresh")) {
+  if (r.status === 401 && retryOn401 && path !== "/auth/login" && !path.startsWith("/auth/refresh")) {
     const refreshed = await _refreshToken();
     if (refreshed) {
       const retryHeaders: Record<string, string> = { ...authHeaders() };
@@ -218,7 +218,7 @@ export const createCrawlTask = (data: {
 export const createUploadTask = (data: {
   product_ids: number[];
   platforms: string[];
-  account_id?: number;
+  account_ids?: Record<string, number>;
   schedule_type?: string;
   scheduled_at?: string;
   auto_pricing?: boolean;
@@ -361,6 +361,7 @@ export const publishNote = (body: {
   product_name?: string;
   dry_run?: boolean;
   review_seconds?: number;
+  ref_image_base64?: string;
 }) => req<{ success: boolean; task_id: string; message: string }>("POST", "/notes/publish", body);
 
 export const getNoteStatus = (taskId: string) => req<NoteTaskStatus>("GET", `/notes/status/${taskId}`);

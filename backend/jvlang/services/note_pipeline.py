@@ -52,6 +52,8 @@ def execute_note_task_background(
     images: list[str] | None = None,
     product_name: str = "",
     dry_run: bool = False,
+    review_seconds: int = 0,
+    ref_image_base64: str = "",
 ) -> None:
     """在后台线程中执行笔记发布 pipeline。"""
 
@@ -71,6 +73,8 @@ def execute_note_task_background(
                 images=images or [],
                 product_name=product_name,
                 dry_run=dry_run,
+                review_seconds=review_seconds,
+                ref_image_base64=ref_image_base64,
             ))
         finally:
             loop.close()
@@ -89,18 +93,21 @@ async def run_note_pipeline(
     images: list[str] | None = None,
     product_name: str = "",
     dry_run: bool = False,
+    review_seconds: int = 0,
+    ref_image_base64: str = "",
 ) -> None:
-    """执行笔记发布 pipeline — 云端做文案生成，实际发布委派给 agent。
+    """执行笔记发布 pipeline。
 
     步骤：
-      [1/3] 云端：准备数据 + 选图
-      [2/3] 云端：DeepSeek-V4 生成标题/内容/标签/置顶评论（如未提供）
-      [3/3] Agent RPC：优选AI生图 + 裁切3:4 + CloakBrowser发布
+      [1/3] 准备数据 + 选图
+      [2/3] AI 文案 (Agent 视觉分析 → 云端降级)
+      [3/3] Agent RPC：图片处理 + CloakBrowser 发布
     """
     tags = tags or []
     images = images or []
+    total_steps = 3
 
-    _task_status[task_id] = {"status": "running", "step": 0, "total": 3, "message": "准备中"}
+    _task_status[task_id] = {"status": "running", "step": 0, "total": total_steps, "message": "准备中"}
     _task_owner[task_id] = user_id
 
     os.makedirs(RESULTS_DIR, exist_ok=True)
@@ -112,11 +119,22 @@ async def run_note_pipeline(
         with open(result_file, "w", encoding="utf-8") as f:
             json.dump(payload, f, ensure_ascii=False, indent=2)
 
+    from jvlang.agent_registry import agent_registry, AgentNotConnected, AgentCallError
+
+    # 提前获取 agent 连接（后续步骤复用）
+    conn = None
+    agent_available = False
+    try:
+        conn = agent_registry.get_any_for_user(user_id)
+        agent_available = True
+    except AgentNotConnected:
+        logger.warning("[Pipeline] Agent 不在线，视觉分析不可用")
+
     try:
         # ══════════════════════════════════════════════════════════════════════
         # [1/3] 准备数据 + 选图
         # ══════════════════════════════════════════════════════════════════════
-        _update_status(task_id, 1, 3, "准备商品数据")
+        _update_status(task_id, 1, total_steps, "准备商品数据")
 
         if product:
             product_dict = {
@@ -130,7 +148,6 @@ async def run_note_pipeline(
                 "sizes": product.height or "",
             }
 
-            # 主图路径直接传给 agent — 不验证 os.path.exists（云端不一定有这些文件）
             main_images = product.main_images or ""
             if main_images and not images:
                 images = [p.strip() for p in main_images.split(";") if p.strip()]
@@ -141,30 +158,60 @@ async def run_note_pipeline(
             product_dict = {"name": title or "商品", "category": "童装", "price": ""}
 
         # ══════════════════════════════════════════════════════════════════════
-        # [2/3] DeepSeek-V4 文案生成（云端）
+        # [2/3] AI 文案 — Agent 视觉分析优先，云端降级
         # ══════════════════════════════════════════════════════════════════════
-        _update_status(task_id, 2, 3, "DeepSeek-V4 生成种草文案...")
+        _update_status(task_id, 2, total_steps, "AI 生成种草文案...")
 
         pinned_comment = ""
         if not title or not content:
-            try:
-                from jvlang.ai.note_copywriter import generate_note
-                note = await generate_note(product_dict, [])
-                title = note["title"]
-                content = note["content"]
-                tags = note["tags"]
-                pinned_comment = note.get("pinned_comment", "")
-                logger.info(f"[Pipeline] 标题: {title}")
-            except Exception as e:
-                logger.error(f"[Pipeline] DeepSeek-V4 文案生成失败: {e}，使用手动输入")
+            copy_ok = False
+            # 尝试 Agent 端（可视觉分析 AI 生图结果）
+            if agent_available:
+                try:
+                    vision_images = images[:2] if images else []
+                    note = await agent_registry.call(
+                        conn.agent_id,
+                        "generate_note",
+                        {
+                            "product": product_dict,
+                            "images": vision_images,
+                            "deepseek_key": os.getenv("DEEPSEEK_API_KEY", ""),
+                            "vision_key": os.getenv("DASHSCOPE_API_KEY", ""),
+                            "vision_base_url": "https://api.siliconflow.cn/v1",
+                            "vision_model": "Qwen/Qwen3-VL-32B-Instruct",
+                        },
+                        timeout=180.0,
+                    )
+                    if note.get("success"):
+                        title = note["title"]
+                        content = note["content"]
+                        tags = note["tags"]
+                        pinned_comment = note.get("pinned_comment", "")
+                        copy_ok = True
+                        logger.info(f"[Pipeline] Agent 文案+视觉分析: {title}")
+                except Exception as e:
+                    logger.warning(f"[Pipeline] Agent 文案失败: {e}，降级云端")
+
+            # 云端降级（纯文本，无视觉）
+            if not copy_ok:
+                try:
+                    from jvlang.ai.note_copywriter import generate_note
+                    note = await generate_note(product_dict, [])
+                    title = note["title"]
+                    content = note["content"]
+                    tags = note["tags"]
+                    pinned_comment = note.get("pinned_comment", "")
+                    logger.info(f"[Pipeline] 云端文案: {title}")
+                except Exception as e:
+                    logger.error(f"[Pipeline] 云端文案也失败: {e}，使用手动输入")
 
         # ══════════════════════════════════════════════════════════════════════
-        # [3/3] Agent RPC：图片处理 + Playwright 发布
+        # [3/3] Agent RPC：发布
         # ══════════════════════════════════════════════════════════════════════
-        _update_status(task_id, 3, 3, "委派 Agent 发布...")
+        _update_status(task_id, 3, total_steps, "委派 Agent 发布...")
 
         if not images:
-            _update_status(task_id, 3, 3, "失败: 没有图片", "failed")
+            _update_status(task_id, 3, total_steps, "失败: 没有图片", "failed")
             _save_result({
                 "task_id": task_id, "user_id": user_id, "success": False,
                 "error": "没有图片可发布", "title": title, "content": content,
@@ -173,13 +220,9 @@ async def run_note_pipeline(
             })
             return
 
-        from jvlang.agent_registry import agent_registry, AgentNotConnected, AgentCallError
-
-        try:
-            conn = agent_registry.get_any_for_user(user_id)
-        except AgentNotConnected:
+        if not agent_available:
             msg = "本地代理未连接，请先下载并运行 jvlang-agent.exe"
-            _update_status(task_id, 3, 3, f"失败: {msg}", "failed")
+            _update_status(task_id, 3, total_steps, f"失败: {msg}", "failed")
             _save_result({
                 "task_id": task_id, "user_id": user_id, "success": False,
                 "error": msg, "title": title, "content": content,
@@ -200,6 +243,7 @@ async def run_note_pipeline(
                     "product_name": product_name,
                     "dry_run": dry_run,
                     "pinned_comment": pinned_comment,
+                    "review_seconds": review_seconds,
                 },
                 timeout=600.0,
             )
@@ -224,15 +268,15 @@ async def run_note_pipeline(
         })
 
         if result.get("success"):
-            _update_status(task_id, 3, 3, "发布成功", "done")
+            _update_status(task_id, 3, total_steps, "发布成功", "done")
             logger.info(f"[Pipeline] 笔记发布成功: {result.get('url', '')}")
         else:
-            _update_status(task_id, 3, 3, f"发布失败: {result.get('error', '未知')}", "failed")
+            _update_status(task_id, 3, total_steps, f"发布失败: {result.get('error', '未知')}", "failed")
             logger.error(f"[Pipeline] 笔记发布失败: {result.get('error', '')}")
 
     except Exception as e:
         logger.exception(f"[Pipeline] 任务 {task_id} 异常")
-        _update_status(task_id, 0, 3, str(e)[:200], "failed")
+        _update_status(task_id, 0, total_steps, str(e)[:200], "failed")
         _save_result(
             {"task_id": task_id, "user_id": user_id, "success": False, "error": str(e)[:500]}
         )

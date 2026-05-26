@@ -1,15 +1,28 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Send, Loader2, ArrowRight, Package, Store, AlertCircle, CheckCircle2, AlertTriangle, X } from "lucide-react";
+import { Send, Loader2, ArrowRight, Package, Store, CheckCircle2, X } from "lucide-react";
 import { toast } from "sonner";
-import { getProducts, getShopAccounts, createUploadTask, getTasks, type Product, type ShopAccount, type Task } from "@/lib/jvlang-api";
+import { getProducts, getShopAccounts, getPlatforms, createUploadTask, getTasks, type Product, type ShopAccount, type Platform, type Task } from "@/lib/jvlang-api";
+
+const PLATFORM_CODES = ["doudian", "xhs", "weixin", "shipinhao", "qianniu", "pinduoduo"] as const;
+
+const PLATFORM_LABELS: Record<string, string> = {
+  doudian: "抖店",
+  xhs: "小红书",
+  weixin: "微信小商店",
+  shipinhao: "视频号",
+  qianniu: "千牛",
+  pinduoduo: "拼多多",
+};
 
 export default function StepUpload({ onDone }: { onDone: () => void }) {
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
-  const [shops, setShops] = useState<ShopAccount[]>([]);
-  const [selectedShops, setSelectedShops] = useState<Set<number>>(new Set());
+  const [platforms, setPlatforms] = useState<Platform[]>([]);
+  const [selectedPlatforms, setSelectedPlatforms] = useState<Set<string>>(new Set());
+  const [platformAccounts, setPlatformAccounts] = useState<Record<string, ShopAccount[]>>({});
+  const [accountIds, setAccountIds] = useState<Record<string, number>>({});
   const [uploading, setUploading] = useState(false);
   const [uploadTask, setUploadTask] = useState<Task | null>(null);
   const [loading, setLoading] = useState(true);
@@ -21,22 +34,25 @@ export default function StepUpload({ onDone }: { onDone: () => void }) {
 
     if (ids.length > 0) {
       getProducts({ page_size: ids.length > 100 ? ids.length : 100 })
-        .then(r => {
-          setProducts(r.data.items.filter(p => ids.includes(p.id)));
-        })
+        .then(r => setProducts(r.data.items.filter(p => ids.includes(p.id))))
         .catch(() => {})
         .finally(() => setLoading(false));
     } else {
       setLoading(false);
     }
 
-    getShopAccounts("doudian")
-      .then(r => {
-        const doudianShops = r.data || [];
-        setShops(doudianShops);
-        if (doudianShops.length > 0) setSelectedShops(new Set([doudianShops[0].id]));
-      })
-      .catch(() => {});
+    getPlatforms().then(r => setPlatforms(r.data || [])).catch(() => {});
+
+    // Load shop accounts for all 5 platforms
+    PLATFORM_CODES.forEach(code => {
+      getShopAccounts(code).then(r => {
+        const accounts = r.data || [];
+        setPlatformAccounts(prev => ({ ...prev, [code]: accounts }));
+        if (accounts.length > 0) {
+          setAccountIds(prev => ({ ...prev, [code]: accounts[0].id }));
+        }
+      }).catch(() => {});
+    });
   }, []);
 
   useEffect(() => {
@@ -54,14 +70,28 @@ export default function StepUpload({ onDone }: { onDone: () => void }) {
 
   const handleUpload = async () => {
     if (selectedIds.length === 0) { toast.error("没有可上架的商品"); return; }
-    if (selectedShops.size === 0) { toast.error("请至少选择一个抖店账号"); return; }
+    if (selectedPlatforms.size === 0) { toast.error("请至少选择一个平台"); return; }
+
+    const platformList = [...selectedPlatforms];
+    // Check that selected platforms have accounts
+    const missingAccounts = platformList.filter(p => platformAccounts[p]?.length > 0 && !accountIds[p]);
+    if (missingAccounts.length > 0) {
+      toast.error(`${missingAccounts.map(p => PLATFORM_LABELS[p]).join("、")} 未选择店铺`);
+      return;
+    }
+
+    // Only include platforms that have accounts selected
+    const validAccountIds: Record<string, number> = {};
+    for (const p of platformList) {
+      if (accountIds[p]) validAccountIds[p] = accountIds[p];
+    }
+
     setUploading(true);
     try {
-      const shopId = selectedShops.size === 1 ? [...selectedShops][0] : undefined;
       const { data } = await createUploadTask({
         product_ids: selectedIds,
-        platforms: ["doudian"],
-        account_id: shopId,
+        platforms: platformList,
+        account_ids: Object.keys(validAccountIds).length > 0 ? validAccountIds : undefined,
       });
       setUploadTask(data);
       toast.success(`上架任务已创建 #${data.id}`);
@@ -72,8 +102,12 @@ export default function StepUpload({ onDone }: { onDone: () => void }) {
     }
   };
 
-  const toggleShop = (id: number) => {
-    setSelectedShops(prev => { const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n; });
+  const togglePlatform = (code: string) => {
+    setSelectedPlatforms(prev => {
+      const n = new Set(prev);
+      n.has(code) ? n.delete(code) : n.add(code);
+      return n;
+    });
   };
 
   const removeProduct = (id: number) => {
@@ -96,15 +130,19 @@ export default function StepUpload({ onDone }: { onDone: () => void }) {
     return <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${b.cls}`}>{b.label}</span>;
   };
 
+  const getPlatformLoginStatus = (code: string) => {
+    return platforms.find(p => p.code === code);
+  };
+
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <div>
           <h2 className="text-base font-bold text-neutral-800 flex items-center gap-2">
             <Send className="w-5 h-5 text-[#4158d0]" />
-            第三步：上架到抖店
+            第三步：上架
           </h2>
-          <p className="text-xs text-neutral-500 mt-0.5">将审核通过的商品一键上架到抖店</p>
+          <p className="text-xs text-neutral-500 mt-0.5">勾选目标平台和店铺，一键上架到多平台</p>
         </div>
         <div className="flex items-center gap-2">
           {uploadTask?.status === "done" && (
@@ -118,9 +156,77 @@ export default function StepUpload({ onDone }: { onDone: () => void }) {
             className="dd-button text-xs gap-1.5"
           >
             {uploading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
-            {uploading ? "创建中..." : "一键上架到抖店"}
+            {uploading ? "创建中..." : "一键上架"}
           </button>
         </div>
+      </div>
+
+      {/* Platform selection — always visible */}
+      <div className="dd-panel p-4">
+        <h3 className="text-sm font-semibold text-neutral-700 mb-3 flex items-center gap-2">
+          <Store className="w-4 h-4" />
+          目标平台与店铺
+        </h3>
+
+        <div className="grid grid-cols-2 md:grid-cols-3 gap-3 mb-4">
+          {PLATFORM_CODES.map(code => {
+            const p = getPlatformLoginStatus(code);
+            const disabled = !p?.login_active;
+            const checked = selectedPlatforms.has(code);
+            return (
+              <label
+                key={code}
+                className={`relative flex items-center gap-2 rounded-xl border p-3 text-sm font-medium transition-colors ${
+                  disabled
+                    ? "cursor-not-allowed border-neutral-200 bg-neutral-50 text-neutral-400"
+                    : checked
+                      ? "cursor-pointer border-[rgba(117,106,255,0.5)] bg-[rgba(117,106,255,0.08)] text-[#4158d0]"
+                      : "cursor-pointer border-neutral-200 bg-white hover:bg-[rgba(65,88,208,0.04)]"
+                }`}
+              >
+                <input
+                  type="checkbox"
+                  disabled={disabled}
+                  checked={checked}
+                  onChange={() => { if (!disabled) togglePlatform(code); }}
+                  className="w-4 h-4 rounded text-blue-600"
+                />
+                {PLATFORM_LABELS[code] || code}
+                {disabled && (
+                  <span className="absolute -top-0.5 -right-0.5 text-[9px] bg-red-500 text-white px-1.5 py-0.5 rounded-full font-bold">未登录</span>
+                )}
+              </label>
+            );
+          })}
+        </div>
+
+        {/* Per-platform account selectors */}
+        {PLATFORM_CODES.filter(c => selectedPlatforms.has(c) && platformAccounts[c]?.length > 0).map(code => {
+          const accounts = platformAccounts[code] || [];
+          return (
+            <div key={code} className="mb-3 last:mb-0">
+              <label className="block text-xs font-medium text-neutral-600 mb-1.5">
+                {PLATFORM_LABELS[code]} 店铺
+              </label>
+              <select
+                value={accountIds[code] ?? ""}
+                onChange={e => setAccountIds(prev => ({ ...prev, [code]: Number(e.target.value) }))}
+                className="dd-input px-3 py-1.5 text-sm w-full max-w-xs"
+              >
+                {accounts.map(a => (
+                  <option key={a.id} value={a.id}>{a.account_name}</option>
+                ))}
+              </select>
+            </div>
+          );
+        })}
+
+        {/* Platforms with no accounts */}
+        {PLATFORM_CODES.filter(c => selectedPlatforms.has(c) && platformAccounts[c]?.length === 0).length > 0 && (
+          <p className="text-xs text-amber-600 mt-2">
+            部分平台暂无店铺账号，上架时将使用默认登录态。
+          </p>
+        )}
       </div>
 
       {loading ? (
@@ -131,44 +237,11 @@ export default function StepUpload({ onDone }: { onDone: () => void }) {
         <div className="dd-panel p-10 text-center space-y-3">
           <Package className="w-10 h-10 text-neutral-300 mx-auto" />
           <p className="text-sm text-neutral-500">还没有选择商品</p>
-          <p className="text-xs text-neutral-400">请先在「审核」步骤勾选要上架的商品，确认后再进入此步骤</p>
-          <p className="text-xs text-neutral-400">点击上方「审核」标签返回</p>
+          <p className="text-xs text-neutral-400">请先在「审核」步骤勾选要上架的商品</p>
         </div>
       ) : (
         <>
-          <div className="dd-panel p-4">
-            <h3 className="text-sm font-semibold text-neutral-700 mb-3 flex items-center gap-2">
-              <Store className="w-4 h-4" />
-              选择抖店账号
-              {shops.length === 0 && (
-                <span className="text-xs font-normal text-amber-600">
-                  <AlertTriangle className="w-3 h-3 inline mr-0.5" />
-                  暂无抖店账号，请先在「账号管理」中添加
-                </span>
-              )}
-            </h3>
-            {shops.length > 0 ? (
-              <div className="flex flex-wrap gap-2">
-                {shops.map(s => (
-                  <button
-                    key={s.id}
-                    onClick={() => toggleShop(s.id)}
-                    className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
-                      selectedShops.has(s.id)
-                        ? "bg-[rgba(65,88,208,0.12)] text-[#4158d0] ring-1 ring-[rgba(65,88,208,0.3)]"
-                        : "bg-neutral-100 text-neutral-500 hover:bg-neutral-200"
-                    }`}
-                  >
-                    <Store className="w-3 h-3" />
-                    {s.account_name}
-                  </button>
-                ))}
-              </div>
-            ) : (
-              <p className="text-xs text-neutral-400">需要先在抖店平台登录，系统会自动创建账号记录。</p>
-            )}
-          </div>
-
+          {/* Product list */}
           <div className="dd-panel p-4">
             <h3 className="text-sm font-semibold text-neutral-700 mb-3 flex items-center gap-2">
               <Package className="w-4 h-4" />
@@ -200,37 +273,37 @@ export default function StepUpload({ onDone }: { onDone: () => void }) {
               ))}
             </div>
           </div>
-
-          {uploadTask && (
-            <div className={`dd-panel p-4 ${
-              uploadTask.status === "done" ? "bg-emerald-50/50 border-emerald-200" :
-              uploadTask.status === "failed" ? "bg-red-50/50 border-red-200" :
-              "bg-blue-50/50 border-blue-200"
-            }`}>
-              <div className="flex items-center gap-3">
-                {uploadTask.status === "running" || uploadTask.status === "pending" ? (
-                  <Loader2 className="w-4 h-4 animate-spin text-blue-600" />
-                ) : uploadTask.status === "done" ? (
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                ) : (
-                  <AlertCircle className="w-4 h-4 text-red-500" />
-                )}
-                <div>
-                  <p className="text-sm font-semibold">
-                    上架任务 #{uploadTask.id} — {statusBadge(uploadTask.status)}
-                  </p>
-                  <p className="text-xs text-neutral-500 mt-0.5">
-                    {uploadTask.status === "done"
-                      ? "上架完成！商品已发布到抖店，进入下一步查看监控。"
-                      : uploadTask.status === "failed"
-                      ? `失败: ${uploadTask.result_json || "未知错误"}`
-                      : "正在通过本地 Agent 上架商品到抖店..."}
-                  </p>
-                </div>
-              </div>
-            </div>
-          )}
         </>
+      )}
+
+      {uploadTask && (
+        <div className={`dd-panel p-4 ${
+          uploadTask.status === "done" ? "bg-emerald-50/50 border-emerald-200" :
+          uploadTask.status === "failed" ? "bg-red-50/50 border-red-200" :
+          "bg-blue-50/50 border-blue-200"
+        }`}>
+          <div className="flex items-center gap-3">
+            {uploadTask.status === "running" || uploadTask.status === "pending" ? (
+              <Loader2 className="w-4 h-4 animate-spin text-blue-600" />
+            ) : uploadTask.status === "done" ? (
+              <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+            ) : (
+              <X className="w-4 h-4 text-red-500" />
+            )}
+            <div>
+              <p className="text-sm font-semibold">
+                上架任务 #{uploadTask.id} — {statusBadge(uploadTask.status)}
+              </p>
+              <p className="text-xs text-neutral-500 mt-0.5">
+                {uploadTask.status === "done"
+                  ? "上架完成！进入下一步查看监控。"
+                  : uploadTask.status === "failed"
+                  ? `失败: ${uploadTask.result_json || "未知错误"}`
+                  : "正在通过本地 Agent 上架商品..."}
+              </p>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

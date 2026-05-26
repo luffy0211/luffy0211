@@ -4,6 +4,181 @@
 > 最新在顶部。用于下次启动时快速知道"上次做到哪"。
 
 
+## 2026-05-26 11:18
+
+**最后一条 commit**: 9d19dab fix(pinduoduo): RPC添加拼多多平台 + URL修正为goods/category (51 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/login/pinduoduo_login.py
+  - frontend/src/components/jvlang/workflow/StepUpload.tsx
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+   D backend/jvlang/ai/prompts/selection/__init__.py
+   D backend/jvlang/ai/prompts/selection/blue_ocean.py
+   D backend/jvlang/ai/prompts/selection/common.py
+   D backend/jvlang/ai/prompts/selection/new_arrival.py
+   D backend/jvlang/ai/prompts/selection/profit.py
+   D backend/jvlang/ai/prompts/selection/season.py
+```
+
+---
+
+## 2026-05-26 11:16
+
+**最后一条 commit**: 9d19dab fix(pinduoduo): RPC添加拼多多平台 + URL修正为goods/category (48 minutes ago)
+
+**本次会话改动的文件**:
+  - frontend/src/components/jvlang/workflow/StepUpload.tsx
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+   D backend/jvlang/ai/prompts/selection/__init__.py
+   D backend/jvlang/ai/prompts/selection/blue_ocean.py
+   D backend/jvlang/ai/prompts/selection/common.py
+   D backend/jvlang/ai/prompts/selection/new_arrival.py
+   D backend/jvlang/ai/prompts/selection/profit.py
+   D backend/jvlang/ai/prompts/selection/season.py
+```
+
+---
+
+## 2026-05-26 11:09
+
+**最后一条 commit**: 9d19dab fix(pinduoduo): RPC添加拼多多平台 + URL修正为goods/category (42 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/agent_rpc/rpc_upload_batch.py
+  - backend/jvlang/config.py
+  - backend/jvlang/uploader/pinduoduo_uploader.py
+  - frontend/src/components/jvlang/workflow/StepUpload.tsx
+  - JOURNAL.md
+  - MODULE_RELEASE.json
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+   D backend/jvlang/ai/prompts/selection/__init__.py
+   D backend/jvlang/ai/prompts/selection/blue_ocean.py
+   D backend/jvlang/ai/prompts/selection/common.py
+   D backend/jvlang/ai/prompts/selection/new_arrival.py
+   D backend/jvlang/ai/prompts/selection/profit.py
+   D backend/jvlang/ai/prompts/selection/season.py
+```
+
+---
+
+## 2026-05-26 11:06
+
+**最后一条 commit**: 9d19dab fix(pinduoduo): RPC添加拼多多平台 + URL修正为goods/category (39 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/agent_rpc/rpc_upload_batch.py
+  - backend/jvlang/config.py
+  - backend/jvlang/uploader/pinduoduo_uploader.py
+  - frontend/src/components/jvlang/workflow/StepUpload.tsx
+  - JOURNAL.md
+  - MODULE_RELEASE.json
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+   D backend/jvlang/ai/prompts/selection/__init__.py
+   D backend/jvlang/ai/prompts/selection/blue_ocean.py
+   D backend/jvlang/ai/prompts/selection/common.py
+   D backend/jvlang/ai/prompts/selection/new_arrival.py
+   D backend/jvlang/ai/prompts/selection/profit.py
+   D backend/jvlang/ai/prompts/selection/season.py
+```
+
+---
+
+## 2026-05-26 11:00
+
+**最后一条 commit**: 422efc5 fix: 模块重建包含同事合并的上架器代码 + nginx SPA fallback 修复 (12 hours ago)
+
+**本次会话改动的文件**:
+  - frontend/src/app/jvlang/selection/[taskId]/detail.tsx
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   D backend/jvlang/ai/prompts/selection/__init__.py
+   D backend/jvlang/ai/prompts/selection/blue_ocean.py
+   D backend/jvlang/ai/prompts/selection/common.py
+   D backend/jvlang/ai/prompts/selection/new_arrival.py
+   D backend/jvlang/ai/prompts/selection/profit.py
+   D backend/jvlang/ai/prompts/selection/season.py
+   D backend/jvlang/ai/prompts/selection/trend.py
+```
+
+---
+
+## 2026-05-26 10:04
+
+**最后一条 commit**: 422efc5 fix: 模块重建包含同事合并的上架器代码 + nginx SPA fallback 修复 (11 hours ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/routers/notes.py
+  - backend/jvlang/services/note_pipeline.py
+  - frontend/src/lib/jvlang-api.ts
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M backend/jvlang/routers/notes.py
+   M backend/jvlang/services/note_pipeline.py
+   M frontend/src/lib/jvlang-api.ts
+```
+
+---
+
+## 2026-05-26 10:02
+
+**最后一条 commit**: 422efc5 fix: 模块重建包含同事合并的上架器代码 + nginx SPA fallback 修复 (11 hours ago)
+
+**本次会话改动的文件**:
+  - frontend/src/lib/jvlang-api.ts
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M frontend/src/lib/jvlang-api.ts
+```
+
+---
+
+## 2026-05-26 09:52
+
+**最后一条 commit**: 422efc5 fix: 模块重建包含同事合并的上架器代码 + nginx SPA fallback 修复 (11 hours ago)
+
+**未提交改动**:
+```
+   M JOURNAL.md
+```
+
+---
+
+## 2026-05-25 23:03
+
+**最后一条 commit**: 422efc5 fix: 模块重建包含同事合并的上架器代码 + nginx SPA fallback 修复 (23 seconds ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+  - MODULE_RELEASE.json
+
+---
+
 ## 2026-05-25 22:55
 
 **最后一条 commit**: 043bb08 fix(agent): 修复 hot_reload SHA256 重下载 bug + EXE 版本升至 2.0.27 (21 seconds ago)
@@ -2823,178 +2998,3 @@
   - JOURNAL.md
 
 **未提交改动**:
-```
-   M EXE_VERSION
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_registry.py
-   M backend/jvlang/services/selection/runner.py
-```
-
----
-
-## 2026-05-24 17:15
-
-**最后一条 commit**: c86311b refactor(ai): AI图片处理从流水线拆出为独立功能 (2 hours ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M EXE_VERSION
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_registry.py
-   M backend/jvlang/services/selection/runner.py
-```
-
----
-
-## 2026-05-24 17:15
-
-**最后一条 commit**: c86311b refactor(ai): AI图片处理从流水线拆出为独立功能 (2 hours ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M EXE_VERSION
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_registry.py
-   M backend/jvlang/services/selection/runner.py
-```
-
----
-
-## 2026-05-24 17:11
-
-**最后一条 commit**: c86311b refactor(ai): AI图片处理从流水线拆出为独立功能 (2 hours ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M EXE_VERSION
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_registry.py
-   M backend/jvlang/services/selection/runner.py
-```
-
----
-
-## 2026-05-24 17:10
-
-**最后一条 commit**: c86311b refactor(ai): AI图片处理从流水线拆出为独立功能 (2 hours ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M EXE_VERSION
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_registry.py
-   M backend/jvlang/services/selection/runner.py
-```
-
----
-
-## 2026-05-24 17:06
-
-**最后一条 commit**: c86311b refactor(ai): AI图片处理从流水线拆出为独立功能 (2 hours ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M EXE_VERSION
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_registry.py
-   M backend/jvlang/services/selection/runner.py
-```
-
----
-
-## 2026-05-24 17:03
-
-**最后一条 commit**: c86311b refactor(ai): AI图片处理从流水线拆出为独立功能 (2 hours ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M EXE_VERSION
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_registry.py
-   M backend/jvlang/services/selection/runner.py
-```
-
----
-
-## 2026-05-24 17:01
-
-**最后一条 commit**: c86311b refactor(ai): AI图片处理从流水线拆出为独立功能 (89 minutes ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M EXE_VERSION
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_registry.py
-   M backend/jvlang/services/selection/runner.py
-```
-
----
-
-## 2026-05-24 17:00
-
-**最后一条 commit**: c86311b refactor(ai): AI图片处理从流水线拆出为独立功能 (87 minutes ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M EXE_VERSION
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_registry.py
-   M backend/jvlang/services/selection/runner.py
-```
-
----
-
-## 2026-05-24 16:59
-
-**最后一条 commit**: c86311b refactor(ai): AI图片处理从流水线拆出为独立功能 (86 minutes ago)

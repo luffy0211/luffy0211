@@ -147,10 +147,19 @@ export default function Notes() {
     try {
       const images = aiImages.length > 0 ? aiImages : productImages;
       const tagList = tags.split(/[ ,]+/).filter(Boolean).map((t) => t.startsWith("#") ? t.slice(1) : t);
+      let refImageBase64 = "";
+      if (refImageFile) {
+        refImageBase64 = await new Promise<string>((resolve) => {
+          const r = new FileReader();
+          r.onload = () => resolve((r.result as string).split(",")[1] || "");
+          r.readAsDataURL(refImageFile);
+        });
+      }
       const { data } = await publishNote({
         product_id: selectedProductId || undefined,
         title: title.trim(), content: content.trim(), tags: tagList, images,
         product_name: title.trim(), dry_run: dryRun, review_seconds: reviewMode ? 300 : 0,
+        ref_image_base64: refImageBase64,
       });
       setTaskId(data.task_id);
       if (reviewMode) toast.success("审查模式：浏览器填完后停留5分钟");

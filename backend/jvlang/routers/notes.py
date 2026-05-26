@@ -60,6 +60,8 @@ class PublishNoteRequest(BaseModel):
     images: list[str] = []  # 图片路径列表
     product_name: str = ""  # 挂链接用
     dry_run: bool = False
+    review_seconds: int = 0  # 审查模式停留秒数
+    ref_image_base64: str = ""  # 参考图 base64，用于 AI 生图
 
 
 class PublishNoteResponse(BaseModel):
@@ -300,6 +302,8 @@ async def create_note_publish(
         images=safe_images,
         product_name=body.product_name,
         dry_run=body.dry_run,
+        review_seconds=body.review_seconds,
+        ref_image_base64=body.ref_image_base64,
     )
 
     return PublishNoteResponse(

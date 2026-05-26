@@ -63,7 +63,7 @@ class CrawlTaskCreate(BaseModel):
 class UploadTaskCreate(BaseModel):
     product_ids: list[int] = Field(max_length=MAX_PRODUCTS_PER_UPLOAD)
     platforms: list[str] = Field(max_length=MAX_PLATFORMS_PER_UPLOAD)
-    account_id: Optional[int] = None
+    account_ids: Optional[dict[str, int]] = None
     schedule_type: str = Field(default="immediate", max_length=20)
     cron_expr: str = Field(default="", max_length=100)
     scheduled_at: Optional[datetime] = None
@@ -311,8 +311,8 @@ async def create_upload_task(body: UploadTaskCreate, db: AsyncSession = Depends(
             raise HTTPException(403, f"商品不存在或无权操作: {missing}")
 
     config = {"platforms": body.platforms}
-    if body.account_id:
-        config["account_id"] = body.account_id
+    if body.account_ids:
+        config["account_ids"] = body.account_ids
     task = Task(
         user_id=user.id,
         type="upload",

@@ -92,7 +92,7 @@ export function SelectionTaskDetail() {
         await createUploadTask({
           product_ids: Array.from(selected),
           platforms: Array.from(selectedPlatforms),
-          account_id: shopId,
+          account_ids: shopId ? { doudian: shopId } : undefined,
           schedule_type: scheduleMode,
           ...(scheduleMode === "once" ? { scheduled_at: scheduledAt } : {}),
           auto_pricing: autoPricing,

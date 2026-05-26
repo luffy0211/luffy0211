@@ -22,8 +22,17 @@ async def run_selection(task_id: int):
         task.progress_pct = 5
         await db.commit()
 
+    if not task.user_id:
+        async with async_session() as db:
+            task = await db.get(SelectionTask, task_id)
+            task.status = "failed"
+            task.error_msg = "选品任务缺少用户关联"
+            task.finished_at = datetime.now()
+            await db.commit()
+        return
+
     try:
-        conn = agent_registry.get_any_for_user(task.user_id) if task.user_id else agent_registry.get_any()
+        conn = agent_registry.get_any_for_user(task.user_id)
     except AgentNotConnected:
         async with async_session() as db:
             task = await db.get(SelectionTask, task_id)
@@ -76,14 +85,14 @@ async def run_selection(task_id: int):
 
     product_ids = []
     total = len(products_data)
-    try:
-        for idx, pdata in enumerate(products_data):
-            async with async_session() as db:
-                from jvlang.services.product_factory import build_product_from_crawl, upload_first_image_oss, upload_bg_image_oss
+    from jvlang.services.product_factory import build_product_from_crawl, upload_first_image_oss, upload_bg_image_oss
+
+    async with async_session() as db:
+        try:
+            for idx, pdata in enumerate(products_data):
                 product = build_product_from_crawl(pdata, task.user_id, "3e3e", normalize=True)
                 db.add(product)
-                await db.commit()
-                await db.refresh(product)
+                await db.flush()
 
                 await upload_first_image_oss(
                     product,
@@ -95,31 +104,32 @@ async def run_selection(task_id: int):
                     oss_b64=pdata.get("oss_bg_image_b64", ""),
                     image_urls=pdata.get("image_urls", []),
                 )
-                if product.oss_image_urls:
-                    await db.commit()
 
                 product_ids.append(product.id)
 
                 task = await db.get(SelectionTask, task_id)
                 task.progress_pct = 5 + int((idx + 1) / total * 90)
-                await db.commit()
-    except asyncio.CancelledError:
-        async with async_session() as db:
-            task = await db.get(SelectionTask, task_id)
-            task.status = "failed"
-            task.error_msg = "用户取消"
-            task.finished_at = datetime.now()
+
             await db.commit()
-        raise
-    except Exception as e:
-        logger.exception(f"[selection] 入库失败: task={task_id}")
-        async with async_session() as db:
-            task = await db.get(SelectionTask, task_id)
-            task.status = "failed"
-            task.error_msg = f"入库失败: {str(e)[:300]}"
-            task.finished_at = datetime.now()
-            await db.commit()
-        return
+        except asyncio.CancelledError:
+            await db.rollback()
+            async with async_session() as db2:
+                task = await db2.get(SelectionTask, task_id)
+                task.status = "failed"
+                task.error_msg = "用户取消"
+                task.finished_at = datetime.now()
+                await db2.commit()
+            raise
+        except Exception as e:
+            await db.rollback()
+            logger.exception(f"[selection] 入库失败: task={task_id}")
+            async with async_session() as db2:
+                task = await db2.get(SelectionTask, task_id)
+                task.status = "failed"
+                task.error_msg = f"入库失败: {str(e)[:300]}"
+                task.finished_at = datetime.now()
+                await db2.commit()
+            return
 
     async with async_session() as db:
         task = await db.get(SelectionTask, task_id)

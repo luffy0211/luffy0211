@@ -199,27 +199,36 @@ async def check_hot_products(db: AsyncSession) -> list[dict]:
 
 
 async def check_delist_candidates(db: AsyncSession) -> list[dict]:
-    from jvlang.models import Product
+    from jvlang.models import Product, ProductListing
 
     seven_days_ago = datetime.now() - timedelta(days=7)
 
-    result = await db.execute(
-        select(Product.id, Product.title, Product.created_at).where(
-            Product.status == "listed",
-            Product.created_at <= seven_days_ago,
+    earliest = (
+        select(
+            ProductListing.product_id,
+            func.min(ProductListing.listed_at).label("earliest_listed"),
         )
+        .where(ProductListing.listed_at <= seven_days_ago)
+        .group_by(ProductListing.product_id)
+        .subquery()
+    )
+
+    result = await db.execute(
+        select(Product.id, Product.title, earliest.c.earliest_listed)
+        .join(earliest, Product.id == earliest.c.product_id)
+        .where(Product.status == "listed")
     )
     products = result.all()
 
     delist_list = []
     for row in products:
-        pid, title, created = row[0], row[1], row[2]
+        pid, title, listed_at = row[0], row[1], row[2]
         stats = await get_7day_total(db, pid)
         if stats["total_7d"] < 100:
             delist_list.append({
                 "product_id": pid,
                 "title": title,
-                "listed_at": created.isoformat() if created else None,
+                "listed_at": listed_at.isoformat() if listed_at else None,
                 **stats,
             })
 

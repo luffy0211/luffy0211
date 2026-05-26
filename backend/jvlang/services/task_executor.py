@@ -150,12 +150,15 @@ async def _run_upload(db, task):
         return
 
     config = json.loads(task.config_json) if task.config_json else {}
-    account_id = config.get("account_id")
-    account_name = None
-    if account_id:
-        acct = await db.get(ShopAccount, account_id)
-        if acct and acct.user_id == task.user_id:
-            account_name = acct.account_name
+    account_ids: dict[str, int] = config.get("account_ids") or {}
+    # Pre-resolve account names per platform
+    account_names: dict[str, str] = {}
+    if account_ids:
+        from jvlang.models import ShopAccount
+        for pcode, aid in account_ids.items():
+            acct = await db.get(ShopAccount, aid)
+            if acct and acct.user_id == task.user_id:
+                account_names[pcode] = acct.account_name
     conn = agent_registry.get_any_for_user(task.user_id) if task.user_id else agent_registry.get_any()
     groups: dict[str, list] = defaultdict(list)
     for item in task.items:
@@ -183,8 +186,8 @@ async def _run_upload(db, task):
 
         try:
             rpc_params = {"platform": platform, "items": item_dicts}
-            if account_name:
-                rpc_params["account_name"] = account_name
+            if platform in account_names:
+                rpc_params["account_name"] = account_names[platform]
             result = await agent_registry.call(
                 conn.agent_id, "upload_batch", rpc_params,
                 timeout=600.0,
@@ -201,13 +204,14 @@ async def _run_upload(db, task):
                             if product:
                                 product.sale_title = used_title
                                 product.status = "listed"
-                                if account_id:
+                                plat_account_id = account_ids.get(platform) if account_ids else None
+                                if plat_account_id:
                                     from jvlang.models import ProductListing
                                     from sqlalchemy import select as sa_select
                                     existing = (await db.execute(
                                         sa_select(ProductListing).where(
                                             ProductListing.product_id == product.id,
-                                            ProductListing.shop_account_id == account_id,
+                                            ProductListing.shop_account_id == plat_account_id,
                                         )
                                     )).scalars().first()
                                     if existing:
@@ -217,7 +221,7 @@ async def _run_upload(db, task):
                                     else:
                                         db.add(ProductListing(
                                             product_id=product.id,
-                                            shop_account_id=account_id,
+                                            shop_account_id=plat_account_id,
                                             sale_title=used_title,
                                             sale_price=sale_price,
                                             listed_at=datetime.now(),

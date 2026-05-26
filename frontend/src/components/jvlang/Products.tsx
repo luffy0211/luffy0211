@@ -217,7 +217,7 @@ export default function Products({ onTaskCreated }: { onTaskCreated?: () => void
     await createUploadTask({
       product_ids: Array.from(selected),
       platforms: Array.from(selectedPlatforms),
-      account_id: selectedAccountId,
+      account_ids: selectedAccountId ? { doudian: selectedAccountId } : undefined,
       schedule_type: scheduleMode,
       ...(scheduleMode === 'once' ? { scheduled_at: scheduledAt } : {}),
       auto_pricing: autoPricing,
