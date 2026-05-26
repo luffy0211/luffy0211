@@ -548,6 +548,11 @@ async def run_uploader():
                     logger.error("登录失败，终止上架")
                     break
 
+                # 登录后可能跳到首页，重新导航到分类页
+                if "category" not in page.url:
+                    await page.goto(PINDUODUO_GOODS_URL, wait_until="domcontentloaded")
+                    await asyncio.sleep(3)
+
                 await handle_popups(page)
                 await dismiss_overlay(page)
 

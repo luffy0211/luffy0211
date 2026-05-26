@@ -11,6 +11,8 @@ from agent_rpc.rpc_publish_note import rpc_publish_note
 from agent_rpc.rpc_doudian_monitor import rpc_doudian_monitor
 from agent_rpc.rpc_xhs_monitor import rpc_xhs_monitor
 from agent_rpc.rpc_qianniu_monitor import rpc_qianniu_monitor
+from agent_rpc.rpc_shipinhao_monitor import rpc_shipinhao_monitor
+from agent_rpc.rpc_pinduoduo_monitor import rpc_pinduoduo_monitor
 from agent_rpc.rpc_generate_note import rpc_generate_note
 from agent_rpc.rpc_generate_images import rpc_generate_images
 
@@ -27,6 +29,8 @@ RPC_METHODS = {
     "doudian_monitor": rpc_doudian_monitor,
     "xhs_monitor": rpc_xhs_monitor,
     "qianniu_monitor": rpc_qianniu_monitor,
+    "shipinhao_monitor": rpc_shipinhao_monitor,
+    "pinduoduo_monitor": rpc_pinduoduo_monitor,
     "generate_note": rpc_generate_note,
     "generate_images": rpc_generate_images,
 }
