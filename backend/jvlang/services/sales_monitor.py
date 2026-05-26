@@ -132,7 +132,7 @@ async def take_snapshot_for_platform(db: AsyncSession, platform: str) -> dict | 
     )
     accounts = result.scalars().all()
     if not accounts:
-        logger.info("没有抖店账号，跳过")
+        logger.info(f"没有{_PLATFORM_LABEL.get(platform, platform)}账号，跳过")
         return {"products_count": 0, "snapshots_count": 0}
 
     total_checked = 0
@@ -141,7 +141,7 @@ async def take_snapshot_for_platform(db: AsyncSession, platform: str) -> dict | 
         products = await _fetch_products_via_agent(db, account, platform)
         if products:
             matched = await _match_and_snapshot(db, all_listings, products, account.id, platform)
-            total_checked += len(doudian_products)
+            total_checked += len(products)
             total_snapshots += matched
         await asyncio.sleep(3)
 
