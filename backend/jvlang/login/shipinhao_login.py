@@ -8,9 +8,14 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from playwright.async_api import async_playwright
-from jvlang.utils.browser import launch_browser
-from jvlang.utils.logger import setup_logger
-from jvlang.config import BROWSER_CHANNEL, STATE_DIR, get_state_file, SHIPINHAO_LOGIN_URL
+from utils.browser import launch_browser
+from utils.logger import setup_logger
+import config as jvlang_config
+
+BROWSER_CHANNEL = jvlang_config.BROWSER_CHANNEL
+STATE_DIR = jvlang_config.STATE_DIR
+get_state_file = jvlang_config.get_state_file
+SHIPINHAO_LOGIN_URL = jvlang_config.SHIPINHAO_LOGIN_URL
 
 logger = setup_logger("shipinhao_login")
 

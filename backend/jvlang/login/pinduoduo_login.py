@@ -34,38 +34,37 @@ async def login_and_save_state(account_name=None):
         await page.goto(PINDUODUO_LOGIN_URL, timeout=60000)
 
         logger.info("=" * 60)
-        logger.info("请在浏览器中完成登录（扫码或账号密码）")
-        logger.info("登录成功后手动关闭浏览器窗口，自动保存状态")
+        logger.info("请在浏览器中完成登录（扫码或账号密码，最长10分钟）")
+        logger.info("登录成功后自动检测并保存状态")
         logger.info("=" * 60)
 
-        # 等待浏览器被手动关闭，或页面跳转到非登录页
         login_ok = False
         try:
-            await page.wait_for_url("**/mms.pinduoduo.com/**goods**", timeout=600000)
+            await page.wait_for_function(
+                """() => {
+                    const url = window.location.href;
+                    if (!url.includes('mms.pinduoduo.com')) return false;
+                    if (url.includes('login') || url.includes('passport')) return false;
+                    // 排除登录页特征
+                    if (document.querySelector('.qrcode, #qrcode, [class*="qrcode"], .login-form, .login-box, [class*="login-wrapper"]')) return false;
+                    // 确认有后台管理特征
+                    return document.querySelector('.sidebar, .menu, [class*="goods"], [class*="header"], [class*="nav"], [class*="tab"], [class*="container"]') !== null;
+                }""",
+                timeout=600000,
+            )
+            await asyncio.sleep(2)
+            logger.info("检测到登录成功！正在保存状态...")
             login_ok = True
-            logger.info("检测到已进入商品管理页面！正在保存状态...")
         except Exception:
-            pass
+            logger.warning("URL/DOM 检测超时，尝试从 URL 判断...")
 
-        if not login_ok:
+        if not login_ok and page.url != PINDUODUO_LOGIN_URL:
             try:
-                await page.wait_for_url("**/mms.pinduoduo.com/home**", timeout=600000)
-                login_ok = True
-                logger.info("检测到已进入首页！正在保存状态...")
                 await asyncio.sleep(2)
-            except Exception:
-                pass
-
-        if not login_ok:
-            try:
-                await page.wait_for_event("close", timeout=600)
                 login_ok = True
-                logger.info("检测到浏览器已关闭！正在保存状态...")
+                logger.info("URL 已变更，视为登录成功")
             except Exception:
                 pass
-
-        if login_ok or page.url != PINDUODUO_LOGIN_URL:
-            login_ok = True
 
         if login_ok:
             try:
