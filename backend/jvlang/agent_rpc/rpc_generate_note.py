@@ -13,7 +13,7 @@ logger = logging.getLogger("agent.rpc_generate_note")
 
 # note_prompts 通过 hot-reload 模块加载
 from jvlang.ai.note_prompts import (
-    SYSTEM_PROMPT, VISION_PROMPT, build_user_prompt,
+    SYSTEM_PROMPT, VISION_PROMPT, build_user_prompt, scrub_content,
 )
 
 if getattr(sys, 'frozen', False):
@@ -168,6 +168,10 @@ async def rpc_generate_note(params: dict) -> dict:
     except Exception as e:
         logger.exception("[generate_note] DeepSeek-V4 失败")
         return {"success": False, "error": f"文案生成失败: {e}"}
+
+    # 后处理清除编造数据
+    content = scrub_content(content)
+    title = scrub_content(title)
 
     return {
         "success": True,

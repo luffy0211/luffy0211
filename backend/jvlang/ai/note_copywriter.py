@@ -12,12 +12,12 @@ import os
 try:
     from jvlang.ai.llm_router import get_router, LLMCall
     from jvlang.ai.note_prompts import (
-        SYSTEM_PROMPT, FORBIDDEN, VISION_PROMPT, build_user_prompt,
+        SYSTEM_PROMPT, FORBIDDEN, VISION_PROMPT, build_user_prompt, scrub_content,
     )
 except ImportError:
     from ai.llm_router import get_router, LLMCall
     from ai.note_prompts import (
-        SYSTEM_PROMPT, FORBIDDEN, VISION_PROMPT, build_user_prompt,
+        SYSTEM_PROMPT, FORBIDDEN, VISION_PROMPT, build_user_prompt, scrub_content,
     )
 
 logger = logging.getLogger("ai.note_copywriter")
@@ -115,6 +115,10 @@ async def generate_note(
     for word in FORBIDDEN:
         if word in combined:
             logger.warning(f"[Copywriter] 检测到禁用词: {word}")
+
+    # 后处理清除编造数据
+    content = scrub_content(content)
+    title = scrub_content(title)
 
     return {
         "title": title,
