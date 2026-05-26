@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 logger = logging.getLogger("sales_monitor")
 
 PLATFORMS = ["doudian", "xhs", "pinduoduo"]
-FETCHERS = {"doudian": True, "xhs": True, "qianniu": True, "pinduoduo": False}
+FETCHERS = {"doudian": True, "xhs": True, "qianniu": True, "shipinhao": True, "pinduoduo": False}
 
 
 async def take_snapshot(db: AsyncSession, product_id: int, platform: str):
@@ -25,8 +25,8 @@ async def take_snapshot(db: AsyncSession, product_id: int, platform: str):
     return {"sales_7d": 0, "sales_30d": 0, "stock": 0}
 
 
-_RPC_METHOD = {"doudian": "doudian_monitor", "xhs": "xhs_monitor", "qianniu": "qianniu_monitor"}
-_PLATFORM_LABEL = {"doudian": "抖店", "xhs": "小红书", "qianniu": "千牛"}
+_RPC_METHOD = {"doudian": "doudian_monitor", "xhs": "xhs_monitor", "qianniu": "qianniu_monitor", "shipinhao": "shipinhao_monitor"}
+_PLATFORM_LABEL = {"doudian": "抖店", "xhs": "小红书", "qianniu": "千牛", "shipinhao": "视频号"}
 
 async def _fetch_products_via_agent(db, account, platform: str) -> list[dict]:
     """通过 Agent RPC 抓取平台商品列表"""
@@ -113,7 +113,7 @@ async def take_snapshot_for_platform(db: AsyncSession, platform: str) -> dict | 
     """拉取单平台销量快照，返回 {products_count, snapshots_count} 或 None"""
     from jvlang.models import Product, ProductListing, ShopAccount
 
-    if platform not in ("doudian", "xhs", "qianniu"):
+    if platform not in ("doudian", "xhs", "qianniu", "shipinhao"):
         return None
 
     # 查询所有 active listing（关联的商品未归档）
