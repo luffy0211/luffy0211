@@ -203,7 +203,6 @@ def build_angle_hint(product: dict) -> str:
     category = product.get("category", "").lower()
     style = product.get("style", "").lower()
     season = product.get("season", "").lower()
-    safety = product.get("safety_level", "").lower()
     gender = product.get("gender", "").lower()
 
     # 功能型：速干、加绒、拉绒、运动、卫衣、保暖、防风、发热、羽绒
@@ -222,10 +221,6 @@ def build_angle_hint(product: dict) -> str:
     season_keywords = ["秋冬", "冬", "羽绒", "棉服", "大衣", "毛衣", "针织"]
     is_seasonal = any(k in season or k in name or k in material for k in season_keywords)
 
-    # 婴童安全型：名称/品类含婴儿关键词（非仅 A 类——A 类覆盖所有童装）
-    safety_keywords = ["新生儿", "婴儿", "婴幼儿", "连体衣", "爬服", "哈衣", "和尚服"]
-    is_baby = any(k in name or k in category for k in safety_keywords)
-
     # 性价比型：价格低于 50 元
     price_str = product.get("price", "")
     try:
@@ -236,8 +231,6 @@ def build_angle_hint(product: dict) -> str:
 
     if is_functional:
         return '【角度指引】功能场景型——P1 从宝妈的实际痛点切入（出汗/怕冷/活动不便），P2 以功能原理+材质特性为核心展开，P3 写具体使用场景（体育课/户外/日常）。标题走痛点+数字路线，如「试了3套」「穿了2个月」.'
-    elif is_baby:
-        return "【角度指引】婴童安全型——P1 从宝妈的安全焦虑切入（面料会不会刺激/有没有荧光剂），P2 以安全标准+面料工艺为核心展开（A 类/无骨缝制/标签外缝），P3 写日常护理场景。标题走安全+信任路线。"
     elif is_design:
         return '【角度指引】设计特色型——P1 从设计亮点或花色切入，P2 以版型细节+上身效果为核心展开，P3 写搭配建议和适合的场合。标题走设计故事+数字路线，如「调了3次」「补了2次货」.'
     elif is_material_special:
