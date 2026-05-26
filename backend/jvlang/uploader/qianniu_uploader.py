@@ -1147,8 +1147,13 @@ async def process_single_item(page: Page, item: dict, index: int):
     except Exception as e:
         logger.warning(f"点击以图发品失败: {e}")
 
-    # 步骤 3: 上传主图
+    # 步骤 3: 上传主图（白底图 img_06 放在第5张）
     image_files = get_images_from_folder(str(image_path)) if image_path else []
+    # 白底图移到第5位（索引4）
+    white_bg = [f for f in image_files if os.path.basename(f).startswith("img_06")]
+    others = [f for f in image_files if not os.path.basename(f).startswith("img_06")]
+    if white_bg:
+        image_files = others[:4] + white_bg + others[4:]
     if image_files:
         result = await upload_main_images(page, image_files)
         if not result:
