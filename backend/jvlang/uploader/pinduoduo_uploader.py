@@ -28,9 +28,6 @@ from jvlang.config import (
     DEFAULT_PRESALE_STOCK, DEFAULT_STOCK,
 )
 
-# 拼多多商品发布入口
-PINDUODUO_CATEGORY_URL = "https://mms.pinduoduo.com/goods/category"
-
 logger = setup_logger("pinduoduo_uploader")
 
 RATE_LIMIT_DAILY = 20
@@ -537,7 +534,7 @@ async def run_uploader():
 
         for i, item in enumerate(data, 1):
             try:
-                await page.goto(PINDUODUO_CATEGORY_URL, wait_until="domcontentloaded")
+                await page.goto(PINDUODUO_GOODS_URL, wait_until="domcontentloaded")
                 await asyncio.sleep(3)
 
                 login_ok = await check_and_relogin(page, context)

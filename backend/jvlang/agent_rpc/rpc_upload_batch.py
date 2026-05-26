@@ -13,10 +13,11 @@ async def rpc_upload_batch(params: dict) -> dict:
     from config import (
         BROWSER_CHANNEL, get_state_file,
         WEIXIN_STATE_FILE, SHIPINHAO_STATE_FILE, XHS_STATE_FILE, DOUDIAN_STATE_FILE,
-        QIANNIU_STATE_FILE,
+        QIANNIU_STATE_FILE, PINDUODUO_STATE_FILE,
         WEIXIN_GOODS_URL, WEIXIN_MICRO_APP,
         SHIPINHAO_GOODS_URL, SHIPINHAO_MICRO_APP,
         XHS_GOODS_URL, DOUDIAN_GOODS_URL, QIANNIU_GOODS_URL,
+        PINDUODUO_GOODS_URL,
     )
 
     PLATFORM_CONFIG = {
@@ -49,6 +50,12 @@ async def rpc_upload_batch(params: dict) -> dict:
             "goods_url": QIANNIU_GOODS_URL,
             "micro_app": None,
             "module": "uploader.qianniu_uploader",
+        },
+        "pinduoduo": {
+            "state_file": PINDUODUO_STATE_FILE,
+            "goods_url": PINDUODUO_GOODS_URL,
+            "micro_app": None,
+            "module": "uploader.pinduoduo_uploader",
         },
     }
 

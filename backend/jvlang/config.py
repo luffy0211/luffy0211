@@ -142,7 +142,7 @@ DOUDIAN_GOODS_URL = "https://fxg.jinritemai.com/ffa/g/create"
 DOUDIAN_LOGIN_URL = "https://fxg.jinritemai.com/index.html"
 # ==================== 拼多多上架配置 ====================
 PINDUODUO_STATE_FILE = os.path.join(STATE_DIR, "pinduoduo_state.json")
-PINDUODUO_GOODS_URL = "https://mms.pinduoduo.com/goods/create"
+PINDUODUO_GOODS_URL = "https://mms.pinduoduo.com/goods/category"
 PINDUODUO_LOGIN_URL = "https://mms.pinduoduo.com/login/"
 
 # ==================== 上架默认值 ====================
