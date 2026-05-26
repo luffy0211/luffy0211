@@ -231,70 +231,94 @@ async def handle_size_template(page: Page, size_format: str = "90-140"):
         return False
     
     try:
-        # 检查是否存在尺码信息模板选择器
-        template_selector = 'xpath=//div[@id="anchor-尺码信息"]//div[text()="模板"]/ancestor::div[contains(@class,"d-select-wrapper")]'
-        template_element = page.locator(template_selector)
-        
-        if not await template_element.is_visible(timeout=3000):
-            logger.info("未找到尺码信息模板选择器，跳过")
-            return True
-        
-        logger.info("找到尺码信息模板选择器")
-        
-        # 点击模板选择器打开下拉框
-        await template_element.click()
-        await page.wait_for_timeout(1000)
-        
-        # 检查是否存在指定格式的选项
-        option_xpath = f'(//div[contains(@class,"d-option") and contains(.,"{size_format}")])[1]'
-        option = page.locator(f'xpath={option_xpath}')
-        
-        if await option.is_visible(timeout=2000):
-            # 存在选项，直接点击
-            await option.click()
-            logger.info(f"已选择尺码模板: {size_format}")
-            await page.wait_for_timeout(1000)
-            return True
-        
-        # 不存在选项，使用图片识别上传
-        logger.info(f"未找到尺码模板 {size_format}，使用图片识别上传")
-        
+        # 直接走图片识别上传
+        logger.info("开始图片识别上传尺码模板...")
+
         # 点击"上传图片识别"按钮
         upload_btn = page.locator('xpath=//div[@id="anchor-尺码信息"]//button[contains(.,"上传图片识别")]')
         await upload_btn.click()
         logger.info("已点击上传图片识别")
         await page.wait_for_timeout(2000)
-        
+
         # 在搜索框输入"尺码格式"
         search_input = page.locator('xpath=//div[@class="combine-search"]//input[@placeholder="输入关键词"]')
         await search_input.fill("尺码格式")
         logger.info("已输入搜索关键词: 尺码格式")
         await page.wait_for_timeout(500)
-        
+
         # 点击搜索按钮
         search_btn = page.locator('xpath=//div[@class="combine-search"]//button[contains(@class,"combine-button")]//span[text()=" 搜索 "]')
         await search_btn.click()
         logger.info("已点击搜索")
         await page.wait_for_timeout(2000)
-        
-        # 选择第一张图片
+
+        # 选择第一张图片（如果素材库有），否则从 OSS 下载上传
         image = page.locator('xpath=//div[@class="material-images-wrapper"]//img[@class="card-image"]').first
-        await image.click()
-        logger.info("已选择图片")
-        await page.wait_for_timeout(1000)
-        
-        # 点击确认按钮（抽屉底部）
-        confirm_drawer = page.locator('xpath=//div[@class="d-drawer-footer"]//button[contains(.,"确认")]')
-        await confirm_drawer.click()
-        logger.info("已点击确认（抽屉）")
-        await page.wait_for_timeout(1500)
-        
-        # 点击确定按钮（弹窗）
-        confirm_modal = page.locator('xpath=//div[contains(@class,"d-modal-footer")]//button[normalize-space()="确定"]')
-        await confirm_modal.click()
-        logger.info("已点击确定（弹窗）")
-        await page.wait_for_timeout(1000)
-        
+        if await image.count() > 0:
+            await image.click()
+            logger.info("已选择图片")
+            await page.wait_for_timeout(1000)
+        else:
+            # 第一次：素材库为空，上传本地尺码图（上传即应用，无需重搜）
+            logger.info("素材库无图片，上传本地尺码图...")
+            size_chart = os.path.join(os.path.dirname(os.path.dirname(__file__)), "state", "size-chart.png")
+            if not os.path.exists(size_chart):
+                logger.warning(f"本地尺码图不存在: {size_chart}，跳过")
+                return False
+            try:
+                # 1. 点击"上传本地图片"按钮，打开上传面板
+                upload_local_btn = page.locator('button:has-text("上传本地图片")').first
+                await upload_local_btn.wait_for(state="visible", timeout=10000)
+                await upload_local_btn.click()
+                logger.info("已点击上传本地图片")
+                await page.wait_for_timeout(1500)
+
+                # 2. 点击上传区域触发文件选择（和SKU图上传一样用 .select-files-wrapper）
+                upload_trigger = page.locator('.select-files-wrapper').first
+                await upload_trigger.wait_for(state="visible", timeout=10000)
+                async with page.expect_file_chooser(timeout=15000) as fc:
+                    await upload_trigger.click()
+                chooser = await fc.value
+                await chooser.set_files(size_chart)
+                logger.info("本地尺码图已上传")
+                await page.wait_for_timeout(3000)
+            except Exception as e:
+                logger.warning(f"本地尺码图上传失败: {e}")
+                try:
+                    await page.keyboard.press("Escape")
+                    await page.wait_for_timeout(500)
+                except Exception:
+                    pass
+                return False
+
+        # 点击确认按钮（抽屉底部），关闭抽屉
+        confirm_drawer = page.locator('xpath=//div[contains(@class,"d-drawer-footer")]//button[contains(.,"确认")]').last
+        if await confirm_drawer.count() > 0:
+            await confirm_drawer.click(force=True, timeout=5000)
+            logger.info("已点击确认（抽屉）")
+            await page.wait_for_timeout(1500)
+        else:
+            logger.info("未找到确认按钮，按Escape关闭")
+            await page.keyboard.press("Escape")
+            await page.wait_for_timeout(500)
+
+        # 点击确定按钮（弹窗，可能不出）
+        confirm_modal = page.locator('xpath=//div[contains(@class,"d-modal-footer")]//button[normalize-space()="确定"]').first
+        if await confirm_modal.count() > 0:
+            await confirm_modal.click(force=True, timeout=5000)
+            logger.info("已点击确定（弹窗）")
+            await page.wait_for_timeout(1000)
+
+        # 确保遮罩已消失
+        for _ in range(5):
+            mask = page.locator('xpath=//div[contains(@class,"d-drawer-mask")]')
+            if await mask.count() == 0:
+                break
+            await page.wait_for_timeout(300)
+        else:
+            await page.keyboard.press("Escape")
+            logger.info("已按Escape清理遮罩")
+
         return True
         
     except Exception as e:
@@ -446,6 +470,9 @@ async def fill_product_attributes(page: Page, item: dict):
     
     for key, attr_name in attributes.items():
         value = item.get(key)
+        # 面料没有值时默认填"其他"
+        if not value and key == "fabric":
+            value = "其他"
         if not value:
             continue
         
@@ -827,21 +854,6 @@ async def run_uploader():
                 await page.wait_for_timeout(2000)
         
         logger.info(f"\n全部完成！共处理 {len(data)} 条")
-        
-        # 生成 JSON 结果文件
-        import json
-        from datetime import datetime
-        
-        result_file = os.path.join(DESKTOP_PATH, f"xhs_upload_result_{datetime.now().strftime('%Y%m%d_%H%M%S')}.json")
-        with open(result_file, 'w', encoding='utf-8') as f:
-            json.dump({
-                "total": len(data),
-                "success": sum(1 for r in results if r.get("success")),
-                "failed": sum(1 for r in results if not r.get("success")),
-                "results": results
-            }, f, ensure_ascii=False, indent=2)
-        
-        logger.info(f"结果已保存到: {result_file}")
         
         # 关闭浏览器
         await browser.close()

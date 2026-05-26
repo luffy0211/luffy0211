@@ -1087,28 +1087,6 @@ async def run_uploader():
         logger.info(f"\n{'='*60}")
         logger.info(f"全部完成！共处理 {len(data)} 条，成功 {success_count}，失败 {failed_count}")
 
-        # 保存结果 JSON
-        import json
-        from datetime import datetime
-
-        result_file = os.path.join(
-            DESKTOP_PATH,
-            f"doudian_upload_result_{datetime.now().strftime('%Y%m%d_%H%M%S')}.json",
-        )
-        with open(result_file, "w", encoding="utf-8") as f:
-            json.dump(
-                {
-                    "total": len(data),
-                    "success": success_count,
-                    "failed": failed_count,
-                    "results": results,
-                },
-                f,
-                ensure_ascii=False,
-                indent=2,
-            )
-
-        logger.info(f"结果已保存到: {result_file}")
         await page.wait_for_timeout(5000)
         await browser.close()
         logger.info("浏览器已关闭")

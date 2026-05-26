@@ -437,12 +437,6 @@ async def run_uploader():
         success_count = sum(1 for r in results if r.get("success"))
         logger.info(f"\n全部完成！共处理 {len(data)} 条，成功 {success_count}，失败 {len(results) - success_count}")
 
-        import json
-        from datetime import datetime
-        result_file = os.path.join(DESKTOP_PATH, f"txt33update_result_{datetime.now().strftime('%Y%m%d_%H%M%S')}.json")
-        with open(result_file, "w", encoding="utf-8") as f:
-            json.dump({"total": len(data), "success": success_count, "failed": len(results) - success_count, "results": results}, f, ensure_ascii=False, indent=2)
-        logger.info(f"结果已保存到: {result_file}")
         await page.wait_for_timeout(5000)
         await browser.close()
 

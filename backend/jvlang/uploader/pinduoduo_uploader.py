@@ -14,7 +14,6 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from datetime import datetime
 from playwright.async_api import async_playwright, Page
 from jvlang.utils.browser import launch_browser, create_context, handle_popups
 from jvlang.utils.excel import load_txt33_data
@@ -567,19 +566,6 @@ async def run_uploader():
         failed_count = sum(1 for r in results if not r.get("success"))
         logger.info(f"\n拼多多上架完成！成功 {success_count}，失败 {failed_count}")
 
-        result_file = os.path.join(
-            DESKTOP_PATH,
-            f"pinduoduo_upload_result_{datetime.now().strftime('%Y%m%d_%H%M%S')}.json",
-        )
-        with open(result_file, "w", encoding="utf-8") as f:
-            json.dump({
-                "total": len(data),
-                "success": success_count,
-                "failed": failed_count,
-                "results": results,
-            }, f, ensure_ascii=False, indent=2)
-
-        logger.info(f"结果已保存到: {result_file}")
         try:
             await page.wait_for_timeout(1000)
             if not await is_page_closed(page):
