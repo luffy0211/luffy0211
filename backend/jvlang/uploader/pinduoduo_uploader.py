@@ -497,13 +497,20 @@ async def process_single_item(page: Page, item: dict, index: int):
     n_sizes = len(size_list) if size_list else 8
     await patch_table_prices(page, n_colors, n_sizes)
 
-    # 完成，等待人工检查提交
-    logger.info(f"第 {index} 条填写完成，请在浏览器中检查，关闭浏览器继续执行")
-    # 等待用户手动关闭浏览器
+    # 提交并上架
     try:
-        await page.wait_for_event("close", timeout=600000)
-    except Exception:
-        pass
+        submit_btn = page.locator('#submit_button').first
+        if await submit_btn.count() == 0:
+            submit_btn = page.locator('button:has-text("提交并上架")').first
+        if await submit_btn.count() == 0:
+            submit_btn = page.locator('[data-testid="beast-core-button"]:has-text("提交并上架")').first
+        await submit_btn.wait_for(state="visible", timeout=5000)
+        await submit_btn.click()
+        logger.info("已点击「提交并上架」")
+        await page.wait_for_timeout(3000)
+    except Exception as e:
+        logger.warning(f"点击提交按钮失败: {e}")
+
     return True
 
 
@@ -527,7 +534,7 @@ async def run_uploader():
 
     results = []
     async with async_playwright() as p:
-        browser = await launch_browser(p, channel=BROWSER_CHANNEL, use_stealth=True)
+        browser = await launch_browser(p, channel=BROWSER_CHANNEL)
         context = await create_context(browser, state_file=PINDUODUO_STATE_FILE, no_viewport=True)
         page = await context.new_page()
 

@@ -653,10 +653,10 @@ async def fill_material_qianniu(page: Page, material_str: str):
         opts_container = '//div[contains(@class,"sell-o-select-options")]'
         search_xpath = f'{opts_container}//div[contains(@class,"options-search")]//input'
 
+        # 精确匹配：title 或 text 等于材质名（不用 contains，避免"棉"匹配到"彩棉"）
         exact = page.locator(
             f'xpath={opts_container}//div[contains(@class,"options-item") and '
-            f'(@title="{mat["name"]}" or contains(text(),"{mat["name"]}") '
-            f'or contains(@title,"{mat["name"]}"))]'
+            f'(@title="{mat["name"]}" or normalize-space(text())="{mat["name"]}")]'
         ).first
         if await exact.is_visible(timeout=2000):
             await exact.click()
@@ -669,19 +669,20 @@ async def fill_material_qianniu(page: Page, material_str: str):
                 await random_pause(page, 1500, 2500)
                 exact2 = page.locator(
                     f'xpath={opts_container}//div[contains(@class,"options-item") and '
-                    f'(@title="{mat["name"]}" or contains(text(),"{mat["name"]}") '
-                    f'or contains(@title,"{mat["name"]}"))]'
+                    f'(@title="{mat["name"]}" or normalize-space(text())="{mat["name"]}")]'
                 ).first
                 if await exact2.is_visible(timeout=1000):
                     await exact2.click()
-                    logger.info(f"搜索后匹配材质: {mat['name']}")
+                    logger.info(f"搜索后精确匹配材质: {mat['name']}")
                 else:
-                    first_opt = page.locator(
-                        f'xpath=({opts_container}//div[contains(@class,"options-item")])[1]'
+                    # 兜底：模糊匹配，但选了之后还要验证
+                    fuzzy = page.locator(
+                        f'xpath={opts_container}//div[contains(@class,"options-item") and '
+                        f'contains(@title,"{mat["name"]}")]'
                     ).first
-                    if await first_opt.is_visible(timeout=1000):
-                        await first_opt.click()
-                        logger.info(f"模糊选择第一个材质选项")
+                    if await fuzzy.is_visible(timeout=1000):
+                        await fuzzy.click()
+                        logger.info(f"模糊匹配材质: {mat['name']}")
                     else:
                         logger.warning(f"未找到材质选项: {mat['name']}")
             else:
@@ -848,6 +849,9 @@ async def upload_color_images(page: Page, color_image_paths: list[str]):
     if not all_images:
         logger.warning("无有效SKU图片")
         return True
+
+    # 倒序上传（先上传的最后选，顺序对应颜色列表）
+    all_images = list(reversed(all_images))
 
     n_colors = len(all_images)
     logger.info(f"准备上传 {n_colors} 张SKU图片: {[os.path.basename(f) for f in all_images]}")
@@ -1132,6 +1136,16 @@ async def process_single_item(page: Page, item: dict, index: int):
 
     # 步骤 2: 关闭弹窗
     await dismiss_modal_popup(page)
+
+    # 步骤 2b: 点击"以图发品"切换模式
+    try:
+        tab_btn = page.locator('.item-tab .text:has-text("以图发品")').first
+        if await tab_btn.is_visible(timeout=3000):
+            await tab_btn.click()
+            logger.info("已点击「以图发品」")
+            await page.wait_for_timeout(1500)
+    except Exception as e:
+        logger.warning(f"点击以图发品失败: {e}")
 
     # 步骤 3: 上传主图
     image_files = get_images_from_folder(str(image_path)) if image_path else []
