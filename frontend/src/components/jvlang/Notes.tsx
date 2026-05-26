@@ -98,7 +98,7 @@ export default function Notes() {
     setSelectedProductId(id);
     const product = products.find((p) => p.id === id);
     if (product) {
-      setTitle(product.title || "");
+      setTitle(product.sale_title || product.title || "");
       setTags([product.style, product.season, product.material, "童装", "上新"].filter(Boolean).map((t) => `#${t}`).join(" "));
       setContent(""); setPinnedComment(""); setAiImages([]);
       const imgs = product.main_images ? product.main_images.split(";").filter(Boolean) : [];

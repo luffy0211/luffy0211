@@ -144,8 +144,11 @@ async def run_note_pipeline(
                 "style": product.style or "",
                 "season": product.season or "",
                 "material": product.material or "",
+                "fabric": product.fabric or "",
                 "color": product.color or "",
                 "sizes": product.height or "",
+                "gender": product.gender or "",
+                "safety_level": product.safety_level or "",
             }
 
             main_images = product.main_images or ""

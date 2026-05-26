@@ -204,8 +204,11 @@ async def generate_copy(
         "style": product.style or "",
         "season": product.season or "",
         "material": product.material or "",
+        "fabric": product.fabric or "",
         "color": product.color or "",
         "sizes": product.height or "",
+        "gender": product.gender or "",
+        "safety_level": product.safety_level or "",
     }
 
     # 视觉分析只用：白底图 + AI生成第一张
