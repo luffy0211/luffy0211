@@ -94,15 +94,18 @@ async def run_selection(task_id: int):
                 db.add(product)
                 await db.flush()
 
+                image_urls = pdata.get("image_urls", [])
                 await upload_first_image_oss(
                     product,
-                    oss_b64=pdata.get("oss_image_b64", ""),
-                    image_urls=pdata.get("image_urls", []),
+                    oss_b64="",
+                    image_urls=image_urls,
                 )
+                # 白底图用第 6 张 URL（3e3e thumblist li[6] 即 index 5）
+                bg_urls = [image_urls[5]] if len(image_urls) > 5 else []
                 await upload_bg_image_oss(
                     product,
-                    oss_b64=pdata.get("oss_bg_image_b64", ""),
-                    image_urls=pdata.get("image_urls", []),
+                    oss_b64="",
+                    image_urls=bg_urls,
                 )
 
                 product_ids.append(product.id)
