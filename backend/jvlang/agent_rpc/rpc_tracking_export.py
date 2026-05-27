@@ -106,7 +106,7 @@ async def rpc_tracking_export(params: dict) -> dict:
                     num = (await span.text_content() or "").strip()
                     # 去掉复制按钮等杂项，只取纯数字
                     import re
-                    m = re.search(r'\d{10,30}', num)
+                    m = re.search(r'[A-Za-z0-9]{10,40}', num)
                     if m:
                         num = m.group()
                         seen.add(num)
