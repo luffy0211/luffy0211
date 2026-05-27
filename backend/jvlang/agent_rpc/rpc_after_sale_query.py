@@ -107,21 +107,15 @@ async def rpc_after_sale_query(params: dict) -> dict:
                             continue
 
                         # 检查倒计时 < 3 天，第一个 ≥3天 → 停止全部匹配
-                        deadline_el = row_div.locator(
-                            "xpath=ancestor::tr//span[contains(@class,'normalDeadline')]"
-                        ).first
-                        deadline_ok = False
+                        # 直接取整行文本用正则提取"X天"（不依赖任何class）
+                        import re
                         order_snippet = (await row_div.locator("xpath=ancestor::tr").first.text_content() or "")[:60].replace("\n", " ")
-                        if await deadline_el.count() > 0:
-                            deadline_text = (await deadline_el.text_content() or "").strip()
-                            import re
-                            days_match = re.search(r'(\d+)\s*天', deadline_text)
-                            hours_match = re.search(r'(\d+)\s*小时', deadline_text)
-                            days = int(days_match.group(1)) if days_match else 0
-                            hours = int(hours_match.group(1)) if hours_match else 0
-                            if days < 3 or (days == 0 and hours > 0):
-                                deadline_ok = True
-                            logger.info(f"[after-sale] 第{i+1}条「{order_snippet}」剩余: {deadline_text} → {'符合' if deadline_ok else '≥3天，停止'}")
+                        row_text = (await row_div.locator("xpath=ancestor::tr").first.text_content() or "")
+                        m = re.search(r'(\d+)\s*天\s*(\d+)\s*小时\s*(\d+)?\s*分?\s*后自动同意', row_text)
+                        if m:
+                            days = int(m.group(1))
+                            deadline_ok = days < 3
+                            logger.info(f"[after-sale] 第{i+1}条「{order_snippet}」倒计时: {m.group(0)} → {'<3天 符合' if deadline_ok else '≥3天 停止'}")
                         else:
                             logger.info(f"[after-sale] 第{i+1}条「{order_snippet}」未找到倒计时，默认放行")
                             deadline_ok = True
