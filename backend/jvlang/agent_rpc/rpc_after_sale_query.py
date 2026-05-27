@@ -108,7 +108,7 @@ async def rpc_after_sale_query(params: dict) -> dict:
 
                         # 检查倒计时 < 3 天，第一个 ≥3天 → 停止全部匹配
                         deadline_el = row_div.locator(
-                            "xpath=ancestor::tr//span[contains(@class,'normalDeadline')]"
+                            "xpath=ancestor::tr//*[contains(@class,'countDown')]//span[contains(text(),'天')]"
                         ).first
                         deadline_ok = False
                         order_snippet = (await row_div.locator("xpath=ancestor::tr").first.text_content() or "")[:60].replace("\n", " ")
