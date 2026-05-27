@@ -99,15 +99,7 @@ async def rpc_after_sale_query(params: dict) -> dict:
                         break
                     row_div = rows.nth(i)
                     try:
-                        shipped = row_div.locator(
-                            "xpath=ancestor::tr//span[text()='已发货' or text()='已签收']"
-                        )
-                        if await shipped.count() == 0:
-                            logger.info(f"[after-sale] 第{i+1}条 未检测到'已发货'或'已签收'，跳过")
-                            continue
-
-                        # 检查倒计时 < 3 天，第一个 ≥3天 → 停止全部匹配
-                        # 直接取整行文本用正则提取"X天"（不依赖任何class）
+                        # 1️⃣ 先检查倒计时 < 3天（第一个 ≥3天 → 停止）
                         import re
                         order_snippet = (await row_div.locator("xpath=ancestor::tr").first.text_content() or "")[:60].replace("\n", " ")
                         row_text = (await row_div.locator("xpath=ancestor::tr").first.text_content() or "")
@@ -123,6 +115,14 @@ async def rpc_after_sale_query(params: dict) -> dict:
                         if not deadline_ok:
                             stopped = True
                             break
+
+                        # 2️⃣ 再检查"已发货/已签收"
+                        shipped = row_div.locator(
+                            "xpath=ancestor::tr//span[text()='已发货' or text()='已签收']"
+                        )
+                        if await shipped.count() == 0:
+                            logger.info(f"[after-sale] 第{i+1}条 未检测到'已发货'或'已签收'，跳过")
+                            continue
 
                         await shipped.first.click()
                         await asyncio.sleep(2)
