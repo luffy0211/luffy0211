@@ -30,7 +30,7 @@ HOT_RELOAD_FILES = [
     "agent_rpc/rpc_tracking_export.py", "agent_rpc/rpc_after_sale_query.py",
     "agent_rpc/rpc_logout.py", "agent_rpc/rpc_publish_note.py",
     "agent_rpc/rpc_doudian_monitor.py", "agent_rpc/rpc_generate_note.py",
-    "agent_rpc/rpc_generate_images.py", "agent_rpc/rpc_xhs_monitor.py",
+    "agent_rpc/rpc_generate_images.py", "agent_rpc/rpc_batch_generate.py", "agent_rpc/rpc_xhs_monitor.py",
     "agent_rpc/rpc_qianniu_monitor.py",
     "agent_rpc/rpc_pinduoduo_monitor.py", "agent_rpc/rpc_shipinhao_monitor.py",
     "uploader/__init__.py",

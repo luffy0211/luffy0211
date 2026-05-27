@@ -15,6 +15,7 @@ from agent_rpc.rpc_shipinhao_monitor import rpc_shipinhao_monitor
 from agent_rpc.rpc_pinduoduo_monitor import rpc_pinduoduo_monitor
 from agent_rpc.rpc_generate_note import rpc_generate_note
 from agent_rpc.rpc_generate_images import rpc_generate_images
+from agent_rpc.rpc_batch_generate import rpc_batch_generate
 
 RPC_METHODS = {
     "crawl_url": rpc_crawl_url,
@@ -33,4 +34,5 @@ RPC_METHODS = {
     "pinduoduo_monitor": rpc_pinduoduo_monitor,
     "generate_note": rpc_generate_note,
     "generate_images": rpc_generate_images,
+    "batch_generate": rpc_batch_generate,
 }
