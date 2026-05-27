@@ -93,19 +93,31 @@ async def rpc_tracking_export(params: dict) -> dict:
                 idx += 1
                 continue
             try:
+                # 找"发货物流单号"标签对应的值
                 span = page.locator(
-                    'xpath=//td[normalize-space()="物流单号"]/following-sibling::td//span'
+                    'xpath=//*[normalize-space()="发货物流单号"]/following-sibling::*//span[contains(@class,"value-text")]'
                 ).first
-                await span.wait_for(state="visible", timeout=10000)
-                num = (await span.text_content() or "").strip()
-                if not num:
-                    logger.info(f"[tracking][{idx+1}] 物流单号为空")
+                if await span.count() == 0:
+                    span = page.locator(
+                        'xpath=//*[contains(.,"物流单号")]/following-sibling::*//span[contains(@class,"value-text")]'
+                    ).first
+                if await span.count() > 0:
+                    await span.wait_for(state="visible", timeout=5000)
+                    num = (await span.text_content() or "").strip()
+                    # 去掉复制按钮等杂项，只取纯数字
+                    import re
+                    m = re.search(r'[A-Za-z0-9]{10,40}', num)
+                    if m:
+                        num = m.group()
+                        seen.add(num)
+                        new_list.append(num)
+                        save_seen(num)
+                        count += 1
+                        logger.info(f"[tracking][{idx+1}] 导出单号: {num}")
+                    else:
+                        logger.info(f"[tracking][{idx+1}] 无有效物流单号（可能未发货）")
                 else:
-                    seen.add(num)
-                    new_list.append(num)
-                    save_seen(num)
-                    count += 1
-                    logger.info(f"[tracking][{idx+1}] 导出单号: {num}")
+                    logger.info(f"[tracking][{idx+1}] 无物流信息（可能未发货），跳过")
             except Exception as e:
                 logger.warning(f"[tracking][{idx+1}] 获取单号失败: {e}")
             try:
