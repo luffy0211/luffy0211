@@ -111,7 +111,7 @@ async def rpc_after_sale_query(params: dict) -> dict:
                         import re
                         order_snippet = (await row_div.locator("xpath=ancestor::tr").first.text_content() or "")[:60].replace("\n", " ")
                         row_text = (await row_div.locator("xpath=ancestor::tr").first.text_content() or "")
-                        m = re.search(r'(\d+)\s*天\s*(\d+)?\s*小时?', row_text)
+                        m = re.search(r'(\d+)\s*天\s*(\d+)\s*小时\s*(\d+)?\s*分?\s*后自动同意', row_text)
                         if m:
                             days = int(m.group(1))
                             deadline_ok = days < 3
