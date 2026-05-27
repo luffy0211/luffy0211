@@ -112,7 +112,19 @@ async def rpc_after_sale_query(params: dict) -> dict:
                         ).first
                         deadline_ok = False
                         order_snippet = (await row_div.locator("xpath=ancestor::tr").first.text_content() or "")[:60].replace("\n", " ")
-                        if await deadline_el.count() > 0:
+                        if await deadline_el.count() == 0:
+                            # 兜底：直接搜整行文本找"X天"
+                            row_text = (await row_div.locator("xpath=ancestor::tr").first.text_content() or "")
+                            import re
+                            m = re.search(r'(\d+)\s*天\s*(\d+)?\s*小时?', row_text)
+                            if m:
+                                days = int(m.group(1))
+                                deadline_ok = days < 3
+                                logger.info(f"[after-sale] 第{i+1}条「{order_snippet}」兜底匹配: {m.group(0)} → {'符合' if deadline_ok else '≥3天，停止'}")
+                            else:
+                                logger.info(f"[after-sale] 第{i+1}条「{order_snippet}」未找到倒计时，默认放行")
+                                deadline_ok = True
+                        elif await deadline_el.count() > 0:
                             deadline_text = (await deadline_el.text_content() or "").strip()
                             import re
                             days_match = re.search(r'(\d+)\s*天', deadline_text)
