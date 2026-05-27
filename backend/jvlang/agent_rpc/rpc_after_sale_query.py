@@ -119,9 +119,6 @@ async def rpc_after_sale_query(params: dict) -> dict:
                         else:
                             logger.info(f"[after-sale] 第{i+1}条「{order_snippet}」未找到倒计时，默认放行")
                             deadline_ok = True
-                        else:
-                            logger.info(f"[after-sale] 第{i+1}条「{order_snippet}」未找到倒计时，默认放行")
-                            deadline_ok = True
 
                         if not deadline_ok:
                             stopped = True
