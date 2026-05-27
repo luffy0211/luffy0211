@@ -20,6 +20,53 @@ from jvlang.config import (
 logger = setup_logger("doudian_uploader")
 
 
+async def find_by_text(page: Page, text: str, tag: str = "", index: int = 0) -> str | None:
+    """标记元素 → 按文本匹配 → 返回 data-skyvern-id（XPath 兜底）"""
+    return await page.evaluate("""([text, tag, index]) => {
+        const interactables = ['button', 'a', 'input', 'select', 'span',
+            'div[role="button"]', 'div[class*="btn"]', 'div[class*="option"]',
+            'div[class*="clickable"]', 'label'];
+        const selector = interactables.join(',');
+        const all = document.querySelectorAll(selector);
+        let matchIdx = 0;
+        for (let i = 0; i < all.length; i++) {
+            const el = all[i];
+            el.setAttribute('data-skyvern-id', 's' + i);
+            if (tag && el.tagName.toLowerCase() !== tag.toLowerCase()) continue;
+            const inner = (el.textContent || '').replace(/\\s+/g, ' ').trim();
+            const placeholder = (el.getAttribute('placeholder') || '');
+            if (inner.includes(text) || placeholder.includes(text)) {
+                if (matchIdx === index) return 's' + i;
+                matchIdx++;
+            }
+        }
+        return null;
+    }""", [text, tag, index])
+
+
+async def find_by_text_click(page: Page, text: str, tag: str = "", index: int = 0, **kwargs) -> bool:
+    """按文本找元素并点击"""
+    sid = await find_by_text(page, text, tag, index)
+    if sid:
+        await page.locator(f'[data-skyvern-id="{sid}"]').click(**kwargs)
+        logger.info(f"find_by_text 点击: '{text}' → {sid}")
+        return True
+    return False
+
+
+async def find_by_text_fill(page: Page, text: str, value: str, tag: str = "", index: int = 0) -> bool:
+    """按文本找输入框并填入"""
+    sid = await find_by_text(page, text, tag, index)
+    if sid:
+        inp = page.locator(f'[data-skyvern-id="{sid}"]')
+        await inp.click()
+        await inp.fill("")
+        await page.keyboard.type(value, delay=30)
+        logger.info(f"find_by_text 填入: '{text}' ← '{value}'")
+        return True
+    return False
+
+
 async def is_page_closed(page: Page) -> bool:
     """检查页面是否已关闭"""
     try:
@@ -104,8 +151,17 @@ async def generate_title_ai(page: Page):
         await use_btn.click()
         logger.info("已点击'立即使用'，标题已应用")
         return True
-    except Exception as e:
-        logger.warning(f"智能生成标题失败（'立即使用'未出现或点击失败）: {e}")
+    except Exception:
+        # XPath 失败，兜底用标记匹配
+        logger.info("XPath未找到'立即使用'，尝试标记匹配...")
+        try:
+            await page.wait_for_timeout(3000)
+            if await find_by_text_click(page, "立即使用", tag="a"):
+                logger.info("标记匹配: 已点击'立即使用'")
+                return True
+        except Exception:
+            pass
+        logger.warning(f"智能生成标题失败（'立即使用'未出现或点击失败）")
         try:
             ai_ioc = page.locator('xpath=//div[@id="goods-title-wrapper"]//span[@class="ecom-g-input-suffix"]/span/img').first
             await ai_ioc.click()
@@ -161,6 +217,13 @@ async def click_confirm_next(page: Page):
                 logger.warning("下一步按钮状态检查失败")
             await page.wait_for_timeout(500)
 
+        # XPath 超时，兜底标记匹配
+        logger.info("'下一步'按钮未就绪，尝试标记匹配...")
+        try:
+            await page.wait_for_timeout(2000)
+            return await find_by_text_click(page, "下一步", tag="span")
+        except Exception:
+            pass
         return False
     except Exception as e:
         logger.error(f"点击下一步失败: {e}")
@@ -976,11 +1039,13 @@ async def process_single_item(page: Page, item: dict, index: int):
     # 15. 提交商品
     try:
         submit_btn = page.locator('xpath=//button[span[text()="发布商品"]]').first
-        await submit_btn.click()
+        await submit_btn.click(timeout=5000)
         logger.info("已点击提交商品")
         await page.wait_for_timeout(3000)
-    except Exception as e:
-        logger.error(f"提交商品失败: {e}")
+    except Exception:
+        logger.info("XPath未找到'发布商品'，尝试标记匹配...")
+        if not await find_by_text_click(page, "发布商品", tag="button", force=True):
+            logger.error("提交商品失败：XPath和标记匹配均未找到")
 
     await page.wait_for_timeout(2000)
     logger.info(f"第 {index} 条处理完成")

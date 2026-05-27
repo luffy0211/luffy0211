@@ -6,6 +6,30 @@ import logging
 
 logger = logging.getLogger("agent.rpc_tracking_export")
 
+
+async def _find_tracking_number(page) -> str | None:
+    """标记元素 → 按文本匹配 → 提取物流单号（XPath 兜底）"""
+    return await page.evaluate("""() => {
+        const all = document.querySelectorAll('*');
+        for (let i = 0; i < all.length; i++) {
+            const el = all[i];
+            el.setAttribute('data-skyvern-id', 't' + i);
+            const txt = (el.textContent || '').trim();
+            // 匹配 "物流单号" 或 "发货物流单号" 标签
+            if ((txt === '物流单号' || txt === '发货物流单号') && txt.length <= 7) {
+                // 向上找父容器，从中提取单号
+                const parent = el.closest('div, tr, section, [class*="base-info"]');
+                if (parent) {
+                    const text = parent.textContent || '';
+                    const m = text.match(/[A-Za-z0-9]{10,40}/);
+                    if (m) return m[0];
+                }
+            }
+        }
+        return null;
+    }""")
+
+
 if getattr(sys, 'frozen', False):
     BASE_DIR = os.path.dirname(sys.executable)
 else:
@@ -106,7 +130,18 @@ async def rpc_tracking_export(params: dict) -> dict:
                     if await el.count() > 0:
                         span = el
                         break
-                if span:
+                # 5级选择器都失败，兜底标记匹配
+                if not span:
+                    num = await _find_tracking_number(page)
+                    if num:
+                        seen.add(num)
+                        new_list.append(num)
+                        save_seen(num)
+                        count += 1
+                        logger.info(f"[tracking][{idx+1}] 标记匹配导出单号: {num}")
+                    else:
+                        logger.info(f"[tracking][{idx+1}] 无物流信息（可能未发货），跳过")
+                elif span:
                     await span.wait_for(state="visible", timeout=5000)
                     num = (await span.text_content() or "").strip()
                     # 去掉复制按钮等杂项，取字母数字混合单号
