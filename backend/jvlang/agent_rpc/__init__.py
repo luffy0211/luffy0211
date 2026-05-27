@@ -1,4 +1,11 @@
 """Agent RPC handlers — 每个 handler 一个文件，agent_main.py 从此导入调度"""
+try:
+    from agent_rpc.rpc_schemas import validate_rpc, SCHEMA_MAP  # noqa: F401
+except ImportError:
+    # EXE 未打包 pydantic 时回退到透传模式（参数不做验证）
+    def validate_rpc(method: str, params: dict) -> dict:
+        return params
+    SCHEMA_MAP: dict = {}
 from agent_rpc.rpc_crawl_url import rpc_crawl_url
 from agent_rpc.rpc_3e3e_selection import rpc_3e3e_selection
 from agent_rpc.rpc_upload_batch import rpc_upload_batch

@@ -1,5 +1,4 @@
 """Agent RPC: rpc_qianniu_monitor — 抓取千牛出售中商品列表（30天销量/库存）"""
-import asyncio
 import logging
 import os
 

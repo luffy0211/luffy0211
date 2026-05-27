@@ -4,15 +4,56 @@
 note_copywriter.py（服务端）和 rpc_generate_note.py（Agent 端）共用此文件。
 修改文案策略时只改这里，两端同步生效。
 
-基于 2025-2026 年小红书最新算法（CES 权重、搜索流量 65%+、AI 检测上线）
-和童装赛道爆文数据的综合优化。
+提示词外置：prompts/ 目录下的 .txt/.json 文件优先级高于内置默认值。
+修改提示词后只需热更新模块（125KB zip），无需重建 50MB EXE。
 """
 
+import json as _json
+import os as _os
+import sys as _sys
+
+
+def _prompts_dir() -> str:
+    """返回 prompts/ 目录路径。优先级：ai/ 同级目录（热更新）→ 项目根。"""
+    ai_dir = _os.path.dirname(_os.path.abspath(__file__))
+    local = _os.path.join(ai_dir, "prompts")
+    if _os.path.isdir(local):
+        return local
+    if getattr(_sys, "frozen", False):
+        return _os.path.join(_os.path.dirname(_sys.executable), "prompts")
+    root = _os.path.dirname(_os.path.dirname(_os.path.dirname(ai_dir)))
+    return _os.path.join(root, "prompts")
+
+
+def _load_prompt_file(filename: str, fallback: str) -> str:
+    try:
+        path = _os.path.join(_prompts_dir(), filename)
+        if _os.path.isfile(path):
+            with open(path, encoding="utf-8") as f:
+                content = f.read().strip()
+            if content:
+                return content
+    except Exception:
+        pass
+    return fallback
+
+
+def _load_prompt_json(filename: str, fallback):
+    try:
+        path = _os.path.join(_prompts_dir(), filename)
+        if _os.path.isfile(path):
+            with open(path, encoding="utf-8") as f:
+                return _json.load(f)
+    except Exception:
+        pass
+    return fallback
+
+
 # ══════════════════════════════════════════════════════════════════════════════
-# 禁用词（小红书合规 + AI 腔检测）
+# 禁用词（小红书合规 + AI 腔检测）— 优先从 prompts/forbidden.txt 加载
 # ══════════════════════════════════════════════════════════════════════════════
 
-FORBIDDEN = [
+FORBIDDEN_BUILTIN = [
     # 平台禁用 — 绝对化/夸大
     "闭眼入", "无脑入", "手慢无", "YYDS", "绝绝子", "天花板", "封神", "神仙",
     "宝藏", "超级软糯", "宝妈必备", "精工细作", "匠心之作", "完美无缺", "强烈推荐",
@@ -24,11 +65,27 @@ FORBIDDEN = [
     "克重", "110码实测", "120码实测", "90码实测", "130码实测", "140码实测",
 ]
 
+
+def _load_forbidden() -> list[str]:
+    path = _os.path.join(_prompts_dir(), "forbidden.txt")
+    try:
+        if _os.path.isfile(path):
+            with open(path, encoding="utf-8") as f:
+                words = [w.strip() for w in f if w.strip() and not w.strip().startswith("#")]
+            if words:
+                return words
+    except Exception:
+        pass
+    return FORBIDDEN_BUILTIN
+
+
+FORBIDDEN = _load_forbidden()
+
 # ══════════════════════════════════════════════════════════════════════════════
 # System Prompt — 挂链接的选品店老板人设（2026 版）
 # ══════════════════════════════════════════════════════════════════════════════
 
-SYSTEM_PROMPT = f"""你是童装店的老板，同时也是妈妈。店里的每一件衣服都是你亲手选的。
+SYSTEM_PROMPT_FALLBACK = f"""你是童装店的老板，同时也是妈妈。店里的每一件衣服都是你亲手选的。
 
 === 你的人设 ===
 - 你是卖家，坦诚告诉顾客这件衣服好在哪、注意什么。用事实说话。
@@ -122,11 +179,13 @@ SYSTEM_PROMPT = f"""你是童装店的老板，同时也是妈妈。店里的每
 
 出现任何一个直接判定失败。另外禁止感叹号超过 3 个、禁止 emoji 超过 4 个。"""
 
+SYSTEM_PROMPT = _load_prompt_file("system.txt", SYSTEM_PROMPT_FALLBACK)
+
 # ══════════════════════════════════════════════════════════════════════════════
 # Vision Prompt — 白底提取可验证事实 + AI 图只取氛围（2026 版）
 # ══════════════════════════════════════════════════════════════════════════════
 
-VISION_PROMPT = """你面前有几张图片。图 1-2 是白底商品图（实物拍摄，颜色和细节最准），图 3+ 是 AI 生成的模特穿搭图（效果示意图）。
+VISION_PROMPT_FALLBACK = """你面前有几张图片。图 1-2 是白底商品图（实物拍摄，颜色和细节最准），图 3+ 是 AI 生成的模特穿搭图（效果示意图）。
 
 按以下规则输出一段连续的描述（不要分段、不要编号、不要写"图 X 展示了..."）：
 
@@ -149,11 +208,14 @@ VISION_PROMPT = """你面前有几张图片。图 1-2 是白底商品图（实�
 
 输出一段连续的、口语化的中文描述，直接当写手素材用。"""
 
+VISION_PROMPT = _load_prompt_file("vision.txt", VISION_PROMPT_FALLBACK)
+
 # ══════════════════════════════════════════════════════════════════════════════
 # Few-shot 示例（5 条，含数字标题 + 开放式结尾 + 1+2+1+1 标签）
+# 优先从 prompts/fewshot.json 加载
 # ══════════════════════════════════════════════════════════════════════════════
 
-FEWSHOT_EXAMPLES = [
+FEWSHOT_EXAMPLES_FALLBACK = [
     {
         "product": "品名: 儿童棉麻套装\n品类: 童装/套装\n价格: 59元\n材质: 55%亚麻45%棉\n颜色: 卡其、灰绿、白色\n尺码: 90-140码\n季节: 夏季",
         "angle": "【角度指引】面料特色型——P1 写你对这块面料的了解，P2 以面料知识为核心（亚麻棉混纺好在哪、和纯棉的区别），P3 简写场景。标题含品类词+面料特点。",
@@ -210,6 +272,8 @@ FEWSHOT_EXAMPLES = [
         }
     },
 ]
+
+FEWSHOT_EXAMPLES = _load_prompt_json("fewshot.json", FEWSHOT_EXAMPLES_FALLBACK)
 
 # ══════════════════════════════════════════════════════════════════════════════
 # 角度选择（扩展版 — 增加母婴安全/季节痛点/场景关联）

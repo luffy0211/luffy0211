@@ -16,7 +16,6 @@ import json
 import logging
 import os
 import platform
-import random
 import secrets
 import string
 import subprocess
@@ -34,7 +33,6 @@ from hot_reload import (
     confirm_alive,
     check_crash_loop,
     get_fallback_version,
-    cleanup_old_versions,
 )
 # UPDATE_CHANNEL 必须在 _load_dotenv() 之后定义，见下方
 
@@ -43,19 +41,22 @@ if sys.platform.startswith("win"):
     asyncio.set_event_loop_policy(asyncio.WindowsProactorEventLoopPolicy())
 
 def _read_version_at_startup() -> str:
-    """运行时从 VERSION 文件读取版本号。
+    """读取 EXE 版本号。
 
-    EXE（frozen）：只从 _MEIPASS 读（PyInstaller 打包时嵌入的根 VERSION）。
-    dev 模式：从仓库根目录读（agent_main.py 向上 2 级 = 项目根）。
+    EXE（frozen）：从 _MEIPASS 读 PyInstaller 打包时嵌入的 EXE_VERSION（fallback VERSION）。
+    dev 模式：优先读 EXE_VERSION，不存在时回退到 VERSION。
     """
     candidates = []
     if getattr(sys, "frozen", False):
         mei = getattr(sys, "_MEIPASS", None)
         if mei:
+            candidates.append(os.path.join(mei, "EXE_VERSION"))
             candidates.append(os.path.join(mei, "VERSION"))
     else:
         here = os.path.dirname(os.path.abspath(__file__))
-        candidates.append(os.path.join(os.path.dirname(os.path.dirname(here)), "VERSION"))
+        root = os.path.dirname(os.path.dirname(here))
+        candidates.append(os.path.join(root, "EXE_VERSION"))
+        candidates.append(os.path.join(root, "VERSION"))
     for p in candidates:
         try:
             if os.path.isfile(p):
@@ -101,6 +102,9 @@ _load_dotenv()
 
 # UPDATE_CHANNEL 必须在 _load_dotenv() 之后读取，否则 .env 中的 JVLANG_UPDATE_CHANNEL 不会被加载
 UPDATE_CHANNEL = os.getenv("JVLANG_UPDATE_CHANNEL", "stable")
+SHOW_BROWSER = "--show-browser" in sys.argv
+if SHOW_BROWSER:
+    os.environ["JVLANG_SHOW_BROWSER"] = "1"
 
 # ---------- 路径修复（PyInstaller 解压目录） ----------
 if getattr(sys, "frozen", False):
@@ -121,8 +125,39 @@ logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
     datefmt="%H:%M:%S",
+    handlers=[logging.StreamHandler()],
 )
 logger = logging.getLogger("jvlang-agent")
+
+# 文件日志：滚动写入，5MB × 3 备份
+def _setup_file_logging():
+    try:
+        from logging.handlers import RotatingFileHandler
+        log_dir = os.path.join(BASE_DIR, "logs")
+        os.makedirs(log_dir, exist_ok=True)
+        fh = RotatingFileHandler(
+            os.path.join(log_dir, "agent.log"),
+            maxBytes=5 * 1024 * 1024, backupCount=3, encoding="utf-8",
+        )
+        fh.setFormatter(logging.Formatter(
+            "%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+            datefmt="%Y-%m-%d %H:%M:%S",
+        ))
+        logging.getLogger().addHandler(fh)
+    except Exception:
+        pass  # 日志文件不是关键路径，失败不阻塞启动
+
+_setup_file_logging()
+
+# 控制台标题更新（Windows）
+def _set_console_title(status: str):
+    if sys.platform != "win32":
+        return
+    try:
+        import ctypes
+        ctypes.windll.kernel32.SetConsoleTitleW(f"Jvlang v{VERSION} | {status}")
+    except Exception:
+        pass
 
 # ---------- 配置 ----------
 SERVER_BASE_URL = os.getenv("JVLANG_SERVER_URL", "https://jvlangai.com")
@@ -206,7 +241,7 @@ async def device_pair() -> tuple[str, str]:
 
     logger.info("=" * 50)
     logger.info(f"  设备配对码: {code}")
-    logger.info(f"  请在前端页面输入此配对码完成绑定")
+    logger.info("  请在前端页面输入此配对码完成绑定")
     logger.info("=" * 50)
 
     # 注册配对码
@@ -275,6 +310,7 @@ async def ws_loop(agent_token: str):
                 close_timeout=5,
             ) as ws:
                 logger.info("WebSocket 已连接！等待任务指令...")
+                _set_console_title("已连接，等待任务")
                 # 模块存活确认（30 秒后）
                 if _version_to_confirm:
                     async def _confirm_alive_delayed():
@@ -282,8 +318,8 @@ async def ws_loop(agent_token: str):
                         try:
                             confirm_alive(_manifest_path, _version_to_confirm)
                             logger.info(f"[main] 模块存活确认: {_version_to_confirm}")
-                        except Exception:
-                            pass
+                        except Exception as e:
+                            logger.error(f"[main] 模块存活确认失败: {e}", exc_info=True)
                     asyncio.create_task(_confirm_alive_delayed())
 
                 # 存储 WS 引用供健康上报
@@ -305,10 +341,13 @@ async def ws_loop(agent_token: str):
                     _send_queue_for_health.clear()
                     _send_queue_for_health.append(send_queue)
 
+                    # 跟踪 inflight RPC 任务，断开时取消
+                    _running_rpc_tasks: set[asyncio.Task] = set()
+
                     async def _sender():
                         while True:
                             data = await send_queue.get()
-                            if data is None:  # 停止信号
+                            if data is None:
                                 break
                             try:
                                 await ws.send(data)
@@ -317,7 +356,24 @@ async def ws_loop(agent_token: str):
                             finally:
                                 send_queue.task_done()
 
+                    async def _page_cleanup_loop():
+                        """每 30 分钟清理多余 page，防止 RPC handler 崩溃导致内存泄漏"""
+                        while True:
+                            await asyncio.sleep(1800)
+                            try:
+                                from utils.browser import BrowserSession
+                                sess = BrowserSession._instance
+                                if sess and sess.context and len(sess.context.pages) > 5:
+                                    for pg in list(sess.context.pages)[:-1]:
+                                        try:
+                                            await pg.close()
+                                        except Exception:
+                                            pass
+                            except Exception:
+                                logger.warning("[page-cleanup] cleanup cycle failed", exc_info=True)
+
                     sender_task = asyncio.create_task(_sender())
+                    cleanup_task = asyncio.create_task(_page_cleanup_loop())
 
                     async for raw_msg in ws:
                         payload = json.loads(raw_msg)
@@ -335,12 +391,35 @@ async def ws_loop(agent_token: str):
                             continue
 
                         logger.info(f"收到 RPC 请求: method={method}, req_id={req_id}")
+                        _set_console_title(f"执行: {method}")
 
                         # 异步执行 RPC，不阻塞接收循环
-                        asyncio.create_task(
+                        t = asyncio.create_task(
                             _handle_rpc(send_queue, req_id, method, params)
                         )
+                        _running_rpc_tasks.add(t)
+                        t.add_done_callback(lambda _t: _running_rpc_tasks.discard(_t))
                 finally:
+                    # 取消 inflight RPC 任务（优雅超时 10 秒）
+                    if _running_rpc_tasks:
+                        logger.info(f"[ws] 正在取消 {len(_running_rpc_tasks)} 个进行中的 RPC 任务...")
+                        for t in _running_rpc_tasks:
+                            t.cancel()
+                        try:
+                            await asyncio.wait_for(
+                                asyncio.gather(*_running_rpc_tasks, return_exceptions=True),
+                                timeout=10,
+                            )
+                        except asyncio.TimeoutError:
+                            logger.warning("[ws] RPC 任务取消超时（10s），继续清理")
+
+                    # 停止 page cleanup
+                    cleanup_task.cancel()
+                    try:
+                        await cleanup_task
+                    except asyncio.CancelledError:
+                        pass
+
                     # 停止 sender task
                     await send_queue.put(None)
                     sender_task.cancel()
@@ -371,6 +450,7 @@ async def ws_loop(agent_token: str):
                     "Token 已被服务器拒绝（设备可能在前端被删除），需要重新配对"
                 )
             logger.warning(f"WebSocket 断开: {e}")
+            _set_console_title(f"重连中 ({reconnect_delay}s)...")
 
         # 指数退避重连
         logger.info(f"{reconnect_delay} 秒后重连...")
@@ -380,26 +460,30 @@ async def ws_loop(agent_token: str):
 
 _ws_for_health: list = []  # stores current WS connection reference for health reporting
 _send_queue_for_health: list = []  # stores current send queue for serialized ws.send
+_current_rpc_info: dict = {}  # tracks current running RPC task for reconnection reporting
 
 
 async def send_health_event(status: str, module_version: str, errors: list = None):
-    """Send module health status to ECS via WebSocket (通过 send_queue 串行化)."""
+    """Send module health + running task status to ECS via WebSocket."""
     if not _send_queue_for_health:
         return
     q = _send_queue_for_health[0]
     try:
+        data = {
+            "exe_version": VERSION,
+            "module_version": module_version,
+            "status": status,
+            "errors": errors or [],
+        }
+        if _current_rpc_info:
+            data["running_task"] = _current_rpc_info
         await q.put(json.dumps({
             "kind": "event",
             "event": "module_health",
-            "data": {
-                "exe_version": VERSION,
-                "module_version": module_version,
-                "status": status,
-                "errors": errors or [],
-            }
+            "data": data,
         }, ensure_ascii=False))
     except Exception:
-        pass
+        logger.warning("[health] 发送健康事件失败", exc_info=True)
 
 
 _BROWSER_DEAD_MARKERS = (
@@ -420,11 +504,24 @@ async def _handle_rpc(send_queue: asyncio.Queue, req_id: int, method: str, param
         return
 
     try:
+        from agent_rpc.rpc_schemas import validate_rpc
+        params = validate_rpc(method, params)
+    except Exception as e:
+        logger.warning(f"RPC 参数验证失败: method={method}, error={e}")
+        await send_queue.put(
+            json.dumps({"req_id": req_id, "error": f"参数错误: {e}"})
+        )
+        return
+
+    try:
+        global _current_rpc_info
+        _current_rpc_info = {"method": method, "req_id": req_id, "started_at": int(time.time())}
         result = await handler(params)
         await send_queue.put(
             json.dumps({"req_id": req_id, "result": result}, ensure_ascii=False)
         )
         logger.info(f"RPC 完成: method={method}, req_id={req_id}")
+        _set_console_title("已连接，等待任务")
     except Exception as e:
         msg = str(e)
         if any(m in msg for m in _BROWSER_DEAD_MARKERS):
@@ -441,6 +538,9 @@ async def _handle_rpc(send_queue: asyncio.Queue, req_id: int, method: str, param
         await send_queue.put(
             json.dumps({"req_id": req_id, "error": str(e)[:500]})
         )
+    finally:
+        if _current_rpc_info:
+            _current_rpc_info = {}
 
 
 # ---------- 发送事件（供 RPC handler 内部调用） ----------
@@ -459,7 +559,7 @@ async def send_event(event: str, data: dict):
             )
         )
     except Exception:
-        pass
+        logger.warning("[health] 发送健康事件失败", exc_info=True)
 
 
 # ---------- 自动更新 ----------
@@ -478,38 +578,52 @@ def _version_newer(server: str, local: str) -> bool:
     return _parse_version(server) > _parse_version(local)
 
 
-UPDATER_BATCH_TEMPLATE = """@echo off
-rem updater: %1=old path (exe or dir)  %2=new path  %3=extra args
+UPDATER_BATCH_TEMPLATE = r"""@echo off
+chcp 65001 >nul
+setlocal enabledelayedexpansion
 set "OLD=%~1"
 set "NEW=%~2"
-set "EXTRA=%~3"
+set "PID=%~3"
 
-timeout /t 2 /nobreak >nul
+:: 仅强杀当前代理进程，不影响本机其他 jvlang-agent 实例
+if not "%PID%"=="" taskkill /f /PID %PID% 2>nul
+timeout /t 3 /nobreak >nul
 
-:retry
+set RETRIES=0
+:retry_del
 if not exist "%NEW%" exit /b 0
-
-if exist "%OLD%\\*" (
-    rd /s /q "%OLD%" 2>nul
-) else (
-    del /f /q "%OLD%" 2>nul
-)
+del /f /q "%OLD%" 2>nul
 if exist "%OLD%" (
+    set /a RETRIES+=1
+    if !RETRIES! gtr 30 exit /b 1
     timeout /t 1 /nobreak >nul
-    goto retry
+    goto retry_del
 )
 
-move /y "%NEW%" "%OLD%" 2>nul
+set RETRIES=0
+:retry_move
+move /Y "%NEW%" "%OLD%" 2>nul
 if not exist "%OLD%" (
+    if not exist "%NEW%" exit /b 0
+    set /a RETRIES+=1
+    if !RETRIES! gtr 10 exit /b 1
     timeout /t 1 /nobreak >nul
-    goto retry
+    goto retry_move
 )
 
-if exist "%OLD%\\jvlang-agent.exe" (
-    start "" "%OLD%\\jvlang-agent.exe" --skip-update
-) else (
-    start "" "%OLD%" --skip-update
+:: 收集额外参数（%4 及之后）
+set "ARGS=--skip-update"
+shift
+shift
+shift
+:arg_loop
+if not "%~1"=="" (
+    set "ARGS=!ARGS! "%~1""
+    shift
+    goto arg_loop
 )
+
+start "" /MIN "%OLD%" !ARGS!
 del "%~f0" & exit
 """
 
@@ -610,7 +724,7 @@ async def perform_self_update(download_url: str):
     args_extra = [a for a in sys.argv[1:] if a != "--force-update"]
 
     subprocess.Popen(
-        ["cmd", "/c", updater_path, old_target, new_target] + args_extra,
+        ["cmd", "/c", updater_path, old_target, new_target, str(os.getpid())] + args_extra,
         creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP,
         close_fds=True,
     )
@@ -624,29 +738,60 @@ async def main():
     skip_update = "--skip-update" in sys.argv
     force_update = "--force-update" in sys.argv
 
+    t_start = time.time()
+    _set_console_title("启动中...")
+
     print()
     print("=" * 50)
-    print(f"  巨浪 Jvlang Agent v{VERSION} (build {BUILD_TIME})")
+    print(f"  巨浪 Jvlang Agent v{VERSION}")
     print(f"  服务器: {SERVER_BASE_URL}")
     print(f"  工作目录: {BASE_DIR}")
     print("=" * 50)
     print()
 
+    # [1/4] 检查更新
     if not skip_update:
+        print("[1/4] 检查更新...")
+        _set_console_title("检查更新...")
         await check_for_update(force=force_update)
 
-    # 浏览器预热：一次性付清 Playwright driver + Edge 冷启动成本
-    # 消除"首次启动不可用、关掉重开才正常"问题
+    # [2/4] 浏览器预热
+    print("[2/4] 预热浏览器（首次约 10-30 秒）...", end="", flush=True)
+    _set_console_title("预热浏览器...")
+    t_browser = time.time()
     try:
         from utils.browser import BrowserSession
-        logger.info("[main] 正在预热浏览器（独立 Edge profile）...")
-        await asyncio.wait_for(BrowserSession.get(), timeout=90)
-        logger.info("[main] 浏览器预热完成")
+
+        async def _warmup_with_dots():
+            """后台打点，让用户知道没卡死"""
+            dots = 0
+            while not _warmup_done:
+                await asyncio.sleep(2)
+                if not _warmup_done:
+                    dots = (dots + 1) % 4
+                    print(".", end="", flush=True)
+        _warmup_done = False
+        dot_task = asyncio.create_task(_warmup_with_dots())
+        try:
+            await asyncio.wait_for(BrowserSession.get(), timeout=90)
+        finally:
+            _warmup_done = True
+            dot_task.cancel()
+            try:
+                await dot_task
+            except asyncio.CancelledError:
+                pass
+        elapsed = time.time() - t_browser
+        print(f" 完成 ({elapsed:.0f}s)")
+        logger.info(f"[main] 浏览器预热完成 ({elapsed:.0f}s)")
     except asyncio.TimeoutError:
+        print(" 超时")
         logger.warning("[main] 浏览器预热 90 秒超时，RPC 时会自动重试")
     except Exception as e:
+        print(f" 失败")
         logger.warning(f"[main] 浏览器预热失败（RPC 时会自动重试）: {e}")
 
+    _first_loop = True
     while True:
         # 第一步：设备配对（或使用已保存的 token）
         agent_id, agent_token = await device_pair()
@@ -656,11 +801,16 @@ async def main():
             global _version_to_confirm, _manifest_path
 
             # 第二步：加载热更新模块
+            if _first_loop:
+                print("[3/4] 加载业务模块...", end="", flush=True)
             module_dir = None
+            t_mod = time.time()
             try:
                 module_dir = await ensure_modules_loaded(UPDATE_CHANNEL)
             except Exception as e:
                 logger.warning(f"[main] 模块加载失败，使用 EXE 内置版本: {e}")
+            if _first_loop:
+                print(f" 完成 ({time.time() - t_mod:.0f}s)")
 
             # 检查崩溃循环
             _manifest_path = os.path.join(
@@ -670,7 +820,7 @@ async def main():
             active_version = read_manifest(_manifest_path).get("active_version", "")
             fallback_version = None
 
-            # 记录本次启动（每次启动都需递增 crash_count，崩溃循环检测依赖此计数）
+            # 记录本次启动（仅记录启动时间，crash_count 由 record_crash 在异常时递增）
             if active_version:
                 record_startup(_manifest_path, active_version)
 
@@ -702,8 +852,11 @@ async def main():
             if module_dir:
                 _module_health_status = "auto_rollback" if fallback_version else "ok"
                 _module_health_errors = [f"rolled back from {active_version}"] if fallback_version else []
-            else:
+            elif active_version:
                 _module_health_status = "fallback_builtin"
+                _module_health_errors = [f"failed to load version {active_version}"]
+            else:
+                _module_health_status = "builtin"
                 _module_health_errors = []
 
             # 确认存活的版本：如果用回退版本则确认回退版本，否则确认原始版本
@@ -723,6 +876,9 @@ async def main():
                 from agent_rpc import RPC_METHODS  # noqa: E402
 
             # 第四步：WebSocket 长连接
+            if _first_loop:
+                print(f"[4/4] 连接服务器...")
+                _first_loop = False
             await ws_loop(agent_token)
         except TokenInvalidError:
             # Token 失效，清除本地缓存并重新配对
@@ -737,6 +893,15 @@ async def main():
             logger.info("3 秒后开始重新配对...")
             await asyncio.sleep(3)
             # 循环回到 device_pair()
+        except Exception:
+            if active_version and _manifest_path:
+                try:
+                    from hot_reload import record_crash
+                    record_crash(_manifest_path, active_version)
+                    logger.error(f"[main] 已记录崩溃: version={active_version}")
+                except Exception as rc_err:
+                    logger.error(f"[main] record_crash 自身失败: {rc_err}", exc_info=True)
+            raise
 
 
 if __name__ == "__main__":
@@ -759,7 +924,6 @@ if __name__ == "__main__":
         print("check: imports...", end=" ")
         try:
             from utils.browser import BrowserSession
-            from config import BROWSER_CHANNEL
             print("OK")
         except Exception as e:
             print(f"FAIL: {e}")
@@ -771,10 +935,49 @@ if __name__ == "__main__":
         asyncio.run(main())
     except KeyboardInterrupt:
         logger.info("Agent 已停止")
+        print("\nAgent 已停止")
     except Exception as e:
-        logger.error(f"Agent 异常退出: {e}")
+        logger.error(f"Agent 异常退出: {e}", exc_info=True)
         traceback.print_exc()
-        input("按回车键退出...")
+
+        # 防死循环：5 分钟内崩溃超过 5 次则停止自动重启
+        crash_log = os.path.join(BASE_DIR, ".crash_count")
+        crash_limit = 5
+        crash_window = 300  # 5 分钟
+        try:
+            now = time.time()
+            records = []
+            if os.path.exists(crash_log):
+                with open(crash_log) as f:
+                    for line in f:
+                        try:
+                            records.append(float(line.strip()))
+                        except ValueError:
+                            pass
+            records = [t for t in records if now - t < crash_window]
+            records.append(now)
+            with open(crash_log, "w") as f:
+                f.write("\n".join(str(t) for t in records))
+            if len(records) >= crash_limit:
+                print(f"\n5 分钟内崩溃 {len(records)} 次，停止自动重启。请检查日志:")
+                print(f"  {os.path.join(BASE_DIR, 'logs', 'agent.log')}")
+                sys.exit(1)
+        except Exception:
+            pass  # 崩溃计数失败不影响重启逻辑
+
+        delay = 5
+        print(f"\nAgent 异常退出，{delay} 秒后自动重启...")
+        print(f"日志文件: {os.path.join(BASE_DIR, 'logs', 'agent.log')}")
+        time.sleep(delay)
+        try:
+            subprocess.Popen(
+                [sys.executable] + sys.argv,
+                creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP,
+                close_fds=True,
+            )
+        except Exception:
+            pass
+        sys.exit(1)
     finally:
         # 优雅关闭 BrowserSession，避免 Edge 进程残留导致下次启动 SingletonLock
         try:

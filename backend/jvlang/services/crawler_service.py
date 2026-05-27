@@ -3,10 +3,7 @@
 """
 import asyncio
 import random
-import json
 import os
-import sys
-from datetime import datetime
 
 
 from playwright.async_api import async_playwright

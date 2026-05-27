@@ -3,7 +3,6 @@ import asyncio
 import logging
 import os
 import sys
-import time
 import uuid
 from pathlib import Path
 
@@ -37,7 +36,7 @@ async def rpc_seedance_video(params: dict) -> dict:
     ratio = params.get("ratio", "9:16")
     resolution = params.get("resolution", "720p")
     duration = int(params.get("duration", 5))
-    output_dir = params.get("output_dir", os.path.join(BASE_DIR, "seedance_outputs"))
+    output_dir = params.get("output_dir") or os.path.join(BASE_DIR, "seedance_outputs")
     api_key = params.get("api_key", "")
     oss_bucket = params.get("oss_bucket", "")
     oss_endpoint = params.get("oss_endpoint", "https://oss-cn-hangzhou.aliyuncs.com")

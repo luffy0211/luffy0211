@@ -169,7 +169,7 @@ def run_seedance(api_key: str, prompt: str, image_path: str, video_url: str,
             content_out = result.get("content") or {}
             result_url = content_out.get("video_url")
             if not result_url:
-                raise SeedanceRetriableError(f"no video_url in result")
+                raise SeedanceRetriableError("no video_url in result")
             if not output_path:
                 output_path = str(Path(output_path or ".") / f"seedance_{tid[:8]}.mp4")
             download_result(result_url, output_path)

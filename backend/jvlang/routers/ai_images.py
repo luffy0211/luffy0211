@@ -3,7 +3,6 @@ import json
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
-from sqlalchemy import select
 
 from jvlang.database import async_session
 from jvlang.models import Task, User

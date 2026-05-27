@@ -54,7 +54,7 @@ def _mark_task_failed_sync(task_id: int):
 
 async def run_task(task_id: int):
     from jvlang.database import async_session
-    from jvlang.models import Task, TaskItem
+    from jvlang.models import Task
     from sqlalchemy import select
     from sqlalchemy.orm import selectinload
 
@@ -142,7 +142,7 @@ async def _run_crawl(db, task):
 
 async def _run_upload(db, task):
     from jvlang.agent_registry import agent_registry, AgentNotConnected, AgentCallError
-    from jvlang.models import Product, TaskItem, ShopAccount
+    from jvlang.models import Product, ShopAccount
     from jvlang.services.uploader_service import _build_item_dict
 
     await db.refresh(task)

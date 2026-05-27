@@ -11,8 +11,6 @@ Risk monitor — 风控自检定时任务
   - 小红书 <= 5 次/小时 / 发布间隔 >= 15min
   - 抖店 API <= 100/min / 拼多多 <= 20款/天/店 <= 3店/设备
 """
-import asyncio
-import logging
 import os
 import time
 from datetime import datetime

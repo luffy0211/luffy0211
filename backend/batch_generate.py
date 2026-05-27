@@ -119,7 +119,6 @@ def call_apiyi(clothing_path: str, model_path: str, ref_path: str,
         return base64.b64decode(b64_padded)
 
     except Exception as e:
-        import traceback
         print(f"  [ERR] {e}", file=sys.stderr)
         return None
 
@@ -187,9 +186,11 @@ def main():
     clothes = find_images(args.input)
     refs = find_ref_images(args.ref)
     if not clothes:
-        print("[ERROR] 没有找到衣服图片"); sys.exit(1)
+        print("[ERROR] 没有找到衣服图片")
+        sys.exit(1)
     if not refs:
-        print("[ERROR] 没有找到参考图"); sys.exit(1)
+        print("[ERROR] 没有找到参考图")
+        sys.exit(1)
 
     jobs = build_jobs(clothes, refs, args.all_refs, args.per_item)
     if args.start > 0:

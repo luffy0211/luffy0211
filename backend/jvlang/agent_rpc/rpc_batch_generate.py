@@ -1,12 +1,10 @@
 """Agent RPC: rpc_batch_generate — 批量 AI 模特生图（衣服换到模特+场景）"""
 import asyncio
 import base64
-import json
 import logging
 import os
 import sys
 import time
-from concurrent.futures import ThreadPoolExecutor
 from io import BytesIO
 from pathlib import Path
 

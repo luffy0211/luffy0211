@@ -22,6 +22,7 @@ hidden = (
         "jvlang.agent_scripts.txt33update",
         "jvlang.agent_scripts.txt33",
         "agent_rpc",
+        "agent_rpc.rpc_schemas",
         "agent_rpc.rpc_3e3e_selection",
         "agent_rpc.rpc_after_sale_query",
         "agent_rpc.rpc_crawl_url",
@@ -45,6 +46,7 @@ hidden = (
         "jvlang.models",
         "sqlalchemy",
         "aiosqlite",
+        "pydantic",
     ]
 )
 
@@ -63,7 +65,8 @@ a = Analysis(
         ('ai', 'jvlang\\ai'),
         ('agent_scripts', 'agent_scripts'),
         ('agent_rpc', 'agent_rpc'),
-        ('VERSION', '.'),
+        ('..\\..\\VERSION', '.'),
+        ('..\\..\\EXE_VERSION', '.'),
     ],
     hiddenimports=hidden,
     hookspath=[],

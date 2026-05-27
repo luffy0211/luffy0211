@@ -2,7 +2,6 @@
 抖店商品列表抓取器 — 从 fxg.jinritemai.com/ffa/g/list 抓取全部商品。
 支持分页翻页 + 虚拟滚动中间位置采集 + 标题去重。
 """
-import asyncio
 from typing import Optional
 
 from playwright.async_api import async_playwright, Page

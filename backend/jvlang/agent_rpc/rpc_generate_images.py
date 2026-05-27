@@ -1,7 +1,6 @@
 """Agent RPC: rpc_generate_images — 调用 API易 生成模特穿搭图"""
 import os
 import sys
-import json
 import base64
 import logging
 import asyncio

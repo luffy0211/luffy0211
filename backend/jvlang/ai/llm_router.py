@@ -5,7 +5,7 @@ import json
 import asyncio
 import logging
 from dataclasses import dataclass, field
-from typing import Any, Optional
+from typing import Optional
 from openai import AsyncOpenAI
 
 logger = logging.getLogger(__name__)

@@ -25,6 +25,7 @@ export default function NotificationCenter() {
   const [paused, setPaused] = useState(false);
   const esRef = useRef<EventSource | null>(null);
   const pausedQueue = useRef<NotifyEvent[]>([]);
+  const retryRef = useRef(0);
 
   const connect = useCallback(() => {
     const isDev = window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1";
@@ -32,7 +33,7 @@ export default function NotificationCenter() {
     const url = `${base.replace(/\/+$/, "")}/api/jvlang/notify/stream`;
     const es = new EventSource(url);
     esRef.current = es;
-    es.onopen = () => setConnected(true);
+    es.onopen = () => { setConnected(true); retryRef.current = 0; };
 
     const addEvent = (evt: NotifyEvent) => {
       if (paused) { pausedQueue.current = [evt, ...pausedQueue.current].slice(0, MAX_EVENTS); return; }
@@ -49,7 +50,13 @@ export default function NotificationCenter() {
     es.addEventListener("message", (e: MessageEvent) => {
       try { const evt = JSON.parse(e.data) as NotifyEvent; if (evt.type && evt.type !== "ping") addEvent(evt); } catch { /* */ }
     });
-    es.onerror = () => { setConnected(false); es.close(); setTimeout(connect, 5000); };
+    es.onerror = () => {
+      setConnected(false);
+      es.close();
+      retryRef.current = Math.min(retryRef.current + 1, 8);
+      const delay = Math.min(1000 * 2 ** retryRef.current, 60000);
+      setTimeout(connect, delay);
+    };
   }, []);
 
   useEffect(() => { connect(); return () => { esRef.current?.close(); }; }, [connect]);

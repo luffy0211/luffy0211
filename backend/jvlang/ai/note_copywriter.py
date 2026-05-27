@@ -4,7 +4,6 @@
 prompts/few-shot 统一维护在 note_prompts.py，与 Agent 端共享。
 """
 import base64
-import json
 import logging
 import mimetypes
 import os

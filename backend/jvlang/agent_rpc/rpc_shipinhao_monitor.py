@@ -1,5 +1,4 @@
 """Agent RPC: rpc_shipinhao_monitor — 抓取视频号商品列表（销量/库存）"""
-import asyncio
 import logging
 import os
 

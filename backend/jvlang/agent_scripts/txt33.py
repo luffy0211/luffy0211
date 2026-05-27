@@ -484,7 +484,7 @@ async def main(headless: bool = False, limit: int = 0, parallel: int = 4):
             video_dir = os.path.join(product_dir, "video")
             video_path = ""
             if video_url:
-                video_path = download_video_http(video_url, video_dir, f"video.mp4")
+                video_path = download_video_http(video_url, video_dir, "video.mp4")
 
             return {
                 "index": idx,

@@ -16,7 +16,7 @@ def _cleanup_old_3e3e_dirs(image_root: str, dry_run: bool = False):
     if not os.path.isdir(image_root):
         return 0
 
-    import re, time
+    import re
     from datetime import datetime, timedelta
 
     today = datetime.now().date()
@@ -85,11 +85,11 @@ def _existing_sku_images(sku_dir: str) -> list[str]:
 
 async def rpc_3e3e_selection(params: dict) -> dict:
     """3e3e 选品 — 调用 txt33.py 同事代码"""
-    import re, time as _time
+    import re
     from datetime import datetime
     from agent_scripts.txt33 import (
         load_cookies, get_session, fetch_all_links, fetch_detail_playwright,
-        download_images_http, download_video_http, START_URL,
+        download_video_http, START_URL,
     )
     from config import E3E3_STATE_FILE, IMAGE_ROOT, BROWSER_CHANNEL
     from utils.browser import launch_browser, create_context
@@ -205,7 +205,7 @@ async def rpc_3e3e_selection(params: dict) -> dict:
 
                 skip_reason = ""
                 if "男" in gender:
-                    skip_reason = f"男童"
+                    skip_reason = "男童"
                 elif size_nums:
                     if max(size_nums) > 140:
                         skip_reason = f"尺码超140 ({sorted(size_nums)})"
@@ -261,9 +261,11 @@ async def rpc_3e3e_selection(params: dict) -> dict:
                         gathered = await asyncio.gather(*dl_tasks)
                         i = 0
                         if main_imgs:
-                            main_paths = gathered[i]; i += 1
+                            main_paths = gathered[i]
+                            i += 1
                         if sku_imgs:
-                            sku_paths = gathered[i]; i += 1
+                            sku_paths = gathered[i]
+                            i += 1
 
                 async with results_lock:
                     done_count += 1

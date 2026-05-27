@@ -1,5 +1,4 @@
 """Agent RPC: rpc_pinduoduo_monitor — 抓取拼多多商品列表（30天销量/库存）"""
-import asyncio
 import logging
 import os
 

@@ -86,6 +86,10 @@ DEFAULT_USER_AGENT = (
 )
 
 
+# ═══════════════════════════════════════════════════════════════
+# Section 1 — Edge 工具函数（进程查找 / 端口 / 前台激活）
+# ═══════════════════════════════════════════════════════════════
+
 def _find_edge_exe() -> Optional[str]:
     for p in (
         "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
@@ -107,6 +111,29 @@ def _pick_free_port(default: int = 9222) -> int:
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
         s.bind(("127.0.0.1", 0))
         return s.getsockname()[1]
+
+
+async def _kill_port_owner(port: int):
+    """杀占用指定端口的进程（通常是上轮残留的 CDP Edge）。"""
+    if sys.platform != "win32":
+        return
+    try:
+        result = subprocess.run(
+            ["netstat", "-ano"], capture_output=True, text=True, timeout=5,
+        )
+        for line in result.stdout.splitlines():
+            if f":{port}" not in line or "LISTENING" not in line:
+                continue
+            parts = line.strip().split()
+            pid = parts[-1] if parts else ""
+            if pid.isdigit():
+                subprocess.run(
+                    ["taskkill", "/F", "/PID", pid],
+                    capture_output=True, timeout=3,
+                )
+                logger.info(f"[browser] 已终止端口 {port} 上的残留进程 PID={pid}")
+    except Exception:
+        pass  # port cleanup is best-effort
 
 
 def _bring_browser_to_foreground():
@@ -137,6 +164,10 @@ def _bring_browser_to_foreground():
     user32.SetForegroundWindow(hwnd)
     user32.keybd_event(VK_RMENU, 0, KEYEVENTF_KEYUP, 0)
 
+
+# ═══════════════════════════════════════════════════════════════════
+# Section 2 — BrowserSession 进程级单例（核心）
+# ═══════════════════════════════════════════════════════════════════
 
 class BrowserSession:
     """进程级单例：持有 Playwright driver + 一个 persistent BrowserContext。"""
@@ -184,6 +215,27 @@ class BrowserSession:
     def mode(self) -> str:
         return self._mode
 
+    async def show(self):
+        """将浏览器窗口移到可见区域，用于需要用户交互的操作（登录等）。"""
+        if not self._ctx:
+            return
+        try:
+            for page in self._ctx.pages:
+                await page.evaluate("() => window.moveTo(100, 100)")
+                await page.evaluate("() => window.focus()")
+        except Exception:
+            pass
+
+    async def hide(self):
+        """将浏览器窗口移到屏幕外，降低对用户的干扰。"""
+        if not self._ctx:
+            return
+        try:
+            for page in self._ctx.pages:
+                await page.evaluate("() => window.moveTo(-32000, -32000)")
+        except Exception:
+            pass
+
     async def ensure_alive(self):
         if self._ctx is None or self._ctx_dead:
             await self._hard_restart()
@@ -201,8 +253,17 @@ class BrowserSession:
 
     async def _start(self):
         self._user_data_dir.mkdir(parents=True, exist_ok=True)
+        # 预初始化：抑制 Edge 首次运行向导（空 profile 会导致 persistent launch 超时）
+        first_run = self._user_data_dir / "First Run"
+        if not first_run.exists():
+            first_run.touch()
+        local_state = self._user_data_dir / "Local State"
+        if not local_state.exists():
+            local_state.write_text('{"browser":{"enabled_labs_experiments":[]}}', encoding="utf-8")
         # preflight：清理可能占着 profile 的 Edge 进程（Win ProcessSingleton 会让新 Edge 静默退出）
-        self._force_kill_profile_owners()
+        await self._force_kill_profile_owners()
+        # 额外清理：杀端口 9222 上的残留进程（上轮 CDP 留下的 Edge）
+        await _kill_port_owner(9222)
 
         t0 = time.monotonic()
         logger.info(f"[browser] t0 prepare user_data_dir={self._user_data_dir}")
@@ -211,16 +272,22 @@ class BrowserSession:
         t1 = time.monotonic()
         logger.info(f"[browser] t1 driver 就绪 (+{t1 - t0:.1f}s)")
 
-        force_cdp = AGENT_BROWSER_MODE == "cdp"
-        primary_err: Optional[Exception] = None
+        show_browser = bool(os.getenv("JVLANG_SHOW_BROWSER"))
+        force_persistent = AGENT_BROWSER_MODE == "persistent"
 
-        if not force_cdp:
+        # 生产模式默认 CDP（隐藏窗口，不弹到前台），调试/强制 persistent 时优先持久化
+        try_persistent_first = show_browser or force_persistent
+
+        if try_persistent_first:
             try:
+                browser_args = list(BROWSER_ARGS_SAFE)
+                if not show_browser:
+                    browser_args.append("--window-position=-32000,-32000")
                 self._ctx = await self._pw.chromium.launch_persistent_context(
                     user_data_dir=str(self._user_data_dir),
                     channel=self._channel,
                     headless=False,
-                    args=BROWSER_ARGS_SAFE,
+                    args=browser_args,
                     ignore_default_args=["--enable-automation"],
                     no_viewport=True,
                     accept_downloads=True,
@@ -243,19 +310,54 @@ class BrowserSession:
                 )
                 return
             except Exception as e:
-                primary_err = e
-                logger.warning(f"[browser] persistent 启动失败，降级 CDP: {e!r}")
-                await self._diagnose_failure(e)
+                logger.info(f"[browser] persistent 启动失败，降级 CDP: {e!r}")
+                try:
+                    await self._diagnose_failure(e)
+                except Exception:
+                    logger.debug("[browser] diagnose_failure also failed", exc_info=True)
 
-        try:
-            await self._fallback_cdp()
-        except Exception as cdp_err:
-            await self._diagnose_failure(cdp_err)
-            if primary_err is not None:
+            # persistent 失败 → CDP 兜底
+            try:
+                await self._fallback_cdp()
+            except Exception as cdp_err:
+                await self._diagnose_failure(cdp_err)
                 raise RuntimeError(
-                    f"persistent 失败({primary_err!r}) + CDP 失败({cdp_err!r})"
+                    f"persistent 失败({e!r}) + CDP 失败({cdp_err!r})"
                 )
-            raise
+        else:
+            # 生产模式：CDP 优先（隐藏窗口，不闪屏）
+            try:
+                await self._fallback_cdp()
+            except Exception as cdp_err:
+                logger.warning(f"[browser] CDP 启动失败，尝试 persistent: {cdp_err!r}")
+                try:
+                    await self._diagnose_failure(cdp_err)
+                except Exception:
+                    pass
+                # CDP 失败 → persistent 兜底
+                try:
+                    browser_args = list(BROWSER_ARGS_SAFE)
+                    browser_args.append("--window-position=-32000,-32000")
+                    self._ctx = await self._pw.chromium.launch_persistent_context(
+                        user_data_dir=str(self._user_data_dir),
+                        channel=self._channel,
+                        headless=False,
+                        args=browser_args,
+                        ignore_default_args=["--enable-automation"],
+                        no_viewport=True,
+                        accept_downloads=True,
+                        locale="zh-CN",
+                        timezone_id="Asia/Shanghai",
+                        user_agent=DEFAULT_USER_AGENT,
+                    )
+                    self._mode = "persistent"
+                    self._ctx_dead = False
+                    self._attach_death_watch(self._ctx)
+                    return
+                except Exception as persist_err:
+                    raise RuntimeError(
+                        f"CDP 失败({cdp_err!r}) + persistent 失败({persist_err!r})"
+                    )
 
     async def _fallback_cdp(self):
         edge_exe = _find_edge_exe()
@@ -274,7 +376,13 @@ class BrowserSession:
             f"[browser] CDP fallback 启动 Edge "
             f"(port={port}, profile={self._user_data_dir})"
         )
-        subprocess.Popen(cdp_args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        cdp_kwargs = {"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
+        if not os.getenv("JVLANG_SHOW_BROWSER"):
+            info = subprocess.STARTUPINFO()
+            info.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+            info.wShowWindow = subprocess.SW_HIDE
+            cdp_kwargs["startupinfo"] = info
+        subprocess.Popen(cdp_args, **cdp_kwargs)
 
         last_err: Optional[Exception] = None
         for _ in range(60):
@@ -302,12 +410,27 @@ class BrowserSession:
                 continue
         raise RuntimeError(f"CDP fallback 连接超时: {last_err!r}")
 
+    _restarting = False
+    _restart_done: Optional[asyncio.Event] = None
+
     async def _hard_restart(self):
-        logger.warning("[browser] _hard_restart: 重建 Edge + context")
-        await self._teardown()
-        self._migrated_states.clear()
-        async with self._inst_lock:
-            await self._start()
+        if self._restarting:
+            logger.info("[browser] _hard_restart 已在执行中，等待完成...")
+            if self._restart_done:
+                await self._restart_done.wait()
+            return
+        self._restarting = True
+        self._restart_done = asyncio.Event()
+        try:
+            logger.warning("[browser] _hard_restart: 重建 Edge + context")
+            async with self._inst_lock:
+                await self._teardown()
+                self._migrated_states.clear()
+                await self._start()
+        finally:
+            self._restarting = False
+            if self._restart_done:
+                self._restart_done.set()
 
     async def _teardown(self):
         try:
@@ -338,7 +461,7 @@ class BrowserSession:
         self._ctx_dead = False
         # 保底：_teardown 后 Edge 可能还没彻底退，强杀一次避免阻塞下次 _start
         try:
-            self._force_kill_profile_owners()
+            await self._force_kill_profile_owners()
         except Exception:
             pass
 
@@ -379,12 +502,12 @@ class BrowserSession:
                 )
                 pids = [x.strip() for x in out.stdout.splitlines() if x.strip().isdigit()]
             except Exception:
-                pass
+                logger.warning("[browser] both wmic and PowerShell failed to detect Edge processes", exc_info=True)
         except Exception:
-            pass
+            logger.warning("[browser] wmic failed to detect Edge processes", exc_info=True)
         return pids
 
-    def _force_kill_profile_owners(self):
+    async def _force_kill_profile_owners(self):
         """强杀占用本 user_data_dir 的 msedge.exe 进程，并等待确认进程已退出。
 
         Edge 使用 Windows ProcessSingleton — 如果旧进程还占着 profile，
@@ -424,20 +547,23 @@ class BrowserSession:
                 )
                 killed = [x.strip() for x in out.stdout.splitlines() if x.strip().isdigit()]
             except Exception as e:
-                logger.debug(f"[browser] PowerShell kill 失败: {e}")
+                logger.warning(f"[browser] PowerShell kill 失败: {e}")
         except Exception as e:
-            logger.debug(f"[browser] wmic kill 异常: {e}")
+            logger.warning(f"[browser] wmic kill 异常: {e}")
 
         if killed:
             logger.info(f"[browser] 已发送终止信号给 Edge 进程: {killed}")
 
         # 轮询等待进程真正退出（taskkill /F 是异步的，Edge 多进程退出需要时间）
         for i in range(30):
-            remaining = self._check_profile_owners()
+            try:
+                remaining = self._check_profile_owners()
+            except Exception:
+                remaining = []  # 检测失败时保守假定已清理
             if not remaining:
                 logger.info(f"[browser] Edge 进程已全部退出 (确认耗时 {i * 0.2:.1f}s)")
                 break
-            time.sleep(0.2)
+            await asyncio.sleep(0.2)
         else:
             remaining = self._check_profile_owners()
             if remaining:
@@ -453,12 +579,12 @@ class BrowserSession:
         try:
             ctx.on("close", lambda *_: _mark_dead())
         except Exception:
-            pass
+            logger.warning("[browser] failed to attach death watch to context", exc_info=True)
         if self._mode == "cdp" and self._browser_for_cdp is not None:
             try:
                 self._browser_for_cdp.on("disconnected", lambda *_: _mark_dead())
             except Exception:
-                pass
+                logger.warning("[browser] failed to attach death watch to cdp browser", exc_info=True)
 
     async def _diagnose_failure(self, err: Exception):
         lines = [f"[browser:diag] 启动失败 mode={self._mode}: {err!r}"]
@@ -544,7 +670,9 @@ class BrowserSession:
             logger.exception(f"[browser] 迁移 state 失败: {state_file}")
 
 
-# ---------- 兼容 shim（保留旧 launch_browser / create_context 签名） ----------
+# ═══════════════════════════════════════════════════════════════════
+# Section 3 — 兼容 shim（保留旧 launch_browser / create_context 签名）
+# ═══════════════════════════════════════════════════════════════════
 
 
 class _CompatBrowser:
@@ -759,6 +887,10 @@ async def _legacy_stealth_launch(
         headless=headless, channel=channel, args=args
     )
 
+
+# ═══════════════════════════════════════════════════════════════════
+# Section 4 — 公开 API（19 个调用方通过 compat shim 使用）
+# ═══════════════════════════════════════════════════════════════════
 
 async def launch_browser(
     playwright=None,

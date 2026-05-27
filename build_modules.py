@@ -24,7 +24,7 @@ SOURCE_DIR = os.path.join(SCRIPT_DIR, "backend", "jvlang")
 
 HOT_RELOAD_FILES = [
     "config.py",
-    "agent_rpc/__init__.py", "agent_rpc/rpc_crawl_url.py",
+    "agent_rpc/__init__.py", "agent_rpc/rpc_schemas.py", "agent_rpc/rpc_crawl_url.py",
     "agent_rpc/rpc_3e3e_selection.py", "agent_rpc/rpc_upload_batch.py",
     "agent_rpc/rpc_login.py", "agent_rpc/rpc_get_login_status.py",
     "agent_rpc/rpc_tracking_export.py", "agent_rpc/rpc_after_sale_query.py",
@@ -65,6 +65,7 @@ BASE_MODULES = {
     "sqlalchemy", "aiosqlite",
     "cloakbrowser", "camoufox",
     "cv2", "oss2",  # seedance video generation
+    "pydantic",  # RPC parameter validation
 }
 
 

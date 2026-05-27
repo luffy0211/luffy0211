@@ -7,9 +7,7 @@
   - 操作间隔 ≥ 30 秒
 """
 import asyncio
-import json
 import os
-import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -19,12 +17,10 @@ from jvlang.utils.browser import launch_browser, create_context, handle_popups
 from jvlang.utils.excel import load_txt33_data
 from jvlang.utils.image import get_images_from_folder
 from jvlang.utils.logger import setup_logger
-from jvlang.services.pricing import apply_pricing
 from jvlang.config import (
     PINDUODUO_STATE_FILE, BROWSER_CHANNEL,
-    PINDUODUO_GOODS_URL, PINDUODUO_LOGIN_URL, DESKTOP_PATH,
-    DEFAULT_SALE_PRICE, DEFAULT_SKU_FIRST_PRICE,
-    DEFAULT_PRESALE_STOCK, DEFAULT_STOCK,
+    PINDUODUO_GOODS_URL, PINDUODUO_LOGIN_URL, DEFAULT_SALE_PRICE, DEFAULT_SKU_FIRST_PRICE,
+    DEFAULT_STOCK,
 )
 
 logger = setup_logger("pinduoduo_uploader")
@@ -251,8 +247,8 @@ async def fill_colors_pdd(page: Page, colors: list[str]):
             for sel in [
                 f'xpath=(//div[contains(@class,"new-color-standard")]//input[@placeholder="选择或输入主色"])[{i+1}]',
                 f'xpath=(//div[contains(@class,"color")]//input[contains(@placeholder,"颜色")])[{i+1}]',
-                f'xpath=//input[@placeholder="选择或输入主色"]',
-                f'xpath=//input[contains(@placeholder,"颜色")]',
+                'xpath=//input[@placeholder="选择或输入主色"]',
+                'xpath=//input[contains(@placeholder,"颜色")]',
             ]:
                 el = page.locator(sel).first
                 if await el.count() > 0:

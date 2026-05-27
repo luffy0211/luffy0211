@@ -209,10 +209,10 @@ pending ──→ crawled ──→ listed ──┬── hot
 ## 八、Agent 版本发布
 
 ```
-1. echo "x.x.x" > VERSION && echo "x.x.x" > backend/jvlang/VERSION
-2. cd backend/jvlang && pyinstaller --noconfirm --clean jvlang-agent.spec
+1. echo "x.x.x" > VERSION && echo "x.x.x" > EXE_VERSION
+2. cd backend/jvlang && build_agent.bat
 3. python upload_agent.py
-4. ssh ECS "echo 'x.x.x' > /opt/ecom-image-optimizer/VERSION"
+4. ssh ECS "echo 'x.x.x' > /opt/ecom-image-optimizer/EXE_VERSION"
 ```
 
-⚠️ 第 4 步不能漏——ECS VERSION 不更新，Agent 不会触发自动更新。
+⚠️ 第 4 步不能漏——ECS EXE_VERSION 不更新，Agent 不会触发自动更新。

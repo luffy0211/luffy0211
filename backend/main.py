@@ -20,6 +20,7 @@ from fastapi.staticfiles import StaticFiles
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from jvlang.limiter import limiter
+from jvlang.utils.structured_logger import set_request_id, api_request, api_response
 
 from jvlang.router import router as jvlang_router
 
@@ -59,7 +60,12 @@ async def lifespan(app: FastAPI):
                 await run_daily_fallback_check(db)
 
         scheduler.add_job(daily_batch_wrapper, trigger=CronTrigger(hour=2, minute=0), id="daily_batch", replace_existing=True)
-        print("[startup] jvlang scheduler + risk monitor + daily batch started")
+
+        from jvlang.services.task_cleanup import cleanup_stuck_tasks
+        from apscheduler.triggers.interval import IntervalTrigger
+        scheduler.add_job(cleanup_stuck_tasks, trigger=IntervalTrigger(minutes=5), id="task_cleanup", replace_existing=True)
+
+        print("[startup] jvlang scheduler + risk monitor + daily batch + task cleanup started")
     except Exception as e:
         print(f"[startup] jvlang scheduler failed: {e}")
 
@@ -82,6 +88,17 @@ app.add_middleware(
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Content-Type", "Authorization"],
 )
+
+# Structured JSON logging middleware
+@app.middleware("http")
+async def structured_log_middleware(request: Request, call_next):
+    rid = set_request_id()
+    api_request(request.method, request.url.path)
+    t0 = time.time()
+    response = await call_next(request)
+    api_response(response.status_code, round((time.time() - t0) * 1000))
+    response.headers["X-Request-ID"] = rid
+    return response
 
 
 def _scrub_secrets(s: str) -> str:
@@ -107,10 +124,31 @@ async def global_exception_handler(request: Request, exc: Exception):
 
 @app.get("/api/health")
 async def health():
+    db_status = "ok"
+    try:
+        from jvlang.database import async_session
+        from sqlalchemy import text
+        async with async_session() as session:
+            await session.execute(text("SELECT 1"))
+    except Exception:
+        db_status = "error"
+
+    agent_count = 0
+    agent_ids: list[str] = []
+    try:
+        from jvlang.agent_registry import agent_registry
+        agent_ids = list(agent_registry._agents.keys())
+        agent_count = len(agent_ids)
+    except Exception:
+        pass
+
     return {
-        "status": "ok",
+        "status": "ok" if db_status == "ok" else "degraded",
         "uptime_seconds": round(time.time() - START_TIME),
         "service": "jvlang-distribution",
+        "db": db_status,
+        "agents": agent_count,
+        "agent_ids": agent_ids,
     }
 
 

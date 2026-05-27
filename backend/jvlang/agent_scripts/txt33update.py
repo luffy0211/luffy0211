@@ -8,10 +8,8 @@
 - 开启联盟达人带货 + 佣金 15% + 限购10
 """
 import asyncio
-import json
 import os
 import sys
-import re
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -23,7 +21,7 @@ from jvlang.utils.logger import setup_logger
 from jvlang.config import (
     DOUDIAN_STATE_FILE, BROWSER_CHANNEL,
     DEFAULT_SALE_PRICE, DEFAULT_SKU_FIRST_PRICE, DEFAULT_STOCK,
-    DOUDIAN_GOODS_URL, DOUDIAN_LOGIN_URL, DESKTOP_PATH,
+    DOUDIAN_GOODS_URL,
 )
 
 logger = setup_logger("txt33update")
@@ -31,11 +29,11 @@ logger = setup_logger("txt33update")
 # ─── 导入原有辅助函数 ──────────────────────────────────────────────
 from jvlang.uploader.doudian_uploader import (
     is_page_closed, check_and_relogin, upload_main_images,
-    generate_title_ai, wait_category_ready, click_confirm_next,
+    generate_title_ai, click_confirm_next,
     fill_title_manual, set_presale_mode, handle_size_template,
     fill_colors, upload_spec_images, fill_product_attributes,
-    select_brand, dismiss_guide_overlay, fill_single_attribute,
-    fill_material_composition, parse_materials, fill_age_range,
+    fill_single_attribute,
+    fill_age_range,
 )
 
 

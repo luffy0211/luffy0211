@@ -9,7 +9,6 @@ GET  /api/jvlang/notes/history   — 发布历史列表
 import json
 import logging
 import os
-import time
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
@@ -143,7 +142,8 @@ async def generate_images(
             from jvlang.utils.oss_upload import _upload_image
             for i, b64 in enumerate(result["generated_b64"]):
                 try:
-                    import base64 as _b64, tempfile
+                    import base64 as _b64
+                    import tempfile
                     img_data = _b64.b64decode(b64)
                     with tempfile.NamedTemporaryFile(suffix=".jpg", delete=False) as tmp:
                         tmp.write(img_data)

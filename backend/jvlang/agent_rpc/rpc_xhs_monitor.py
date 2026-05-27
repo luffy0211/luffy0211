@@ -1,5 +1,4 @@
 """Agent RPC: rpc_xhs_monitor — 抓取小红书货架商品列表（30天销量/库存）"""
-import asyncio
 import logging
 import os
 

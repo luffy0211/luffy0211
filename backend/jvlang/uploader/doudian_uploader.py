@@ -12,9 +12,8 @@ from jvlang.utils.image import get_images_from_folder
 from jvlang.utils.logger import setup_logger
 from jvlang.config import (
     DOUDIAN_STATE_FILE, BROWSER_CHANNEL,
-    DEFAULT_SALE_PRICE, DEFAULT_SKU_FIRST_PRICE,
-    DEFAULT_SPOT_STOCK, DEFAULT_PRESALE_STOCK, DEFAULT_PURCHASE_LIMIT,
-    DOUDIAN_GOODS_URL, DOUDIAN_LOGIN_URL, DESKTOP_PATH,
+    DEFAULT_SPOT_STOCK, DEFAULT_PURCHASE_LIMIT,
+    DOUDIAN_GOODS_URL,
 )
 
 logger = setup_logger("doudian_uploader")
@@ -174,7 +173,7 @@ async def generate_title_ai(page: Page):
                 return True
         except Exception:
             pass
-        logger.warning(f"智能生成标题失败（'立即使用'未出现或点击失败）")
+        logger.warning("智能生成标题失败（'立即使用'未出现或点击失败）")
         try:
             ai_ioc = page.locator('xpath=//div[@id="goods-title-wrapper"]//span[@class="ecom-g-input-suffix"]/span/img').first
             await ai_ioc.click()
@@ -476,7 +475,7 @@ async def fill_colors(page: Page, colors: list[str]):
                 confirm_btn = page.locator('xpath=//div[contains(@class,"styles_popupFooter")]//button[contains(.,"确定")]')
                 if await confirm_btn.is_visible(timeout=2000):
                     await confirm_btn.click()
-                    logger.info(f"已点击确定")
+                    logger.info("已点击确定")
                     await page.wait_for_timeout(1000)
             except Exception:
                 logger.info("XPath failed for '确定' popup, trying find_by_text...")
@@ -570,7 +569,7 @@ async def fill_sizes(page: Page, sizes: list[str]):
                 confirm_btn = page.locator('xpath=//div[contains(@class,"styles_popupFooter")]//button[contains(.,"确定")]')
                 if await confirm_btn.is_visible(timeout=2000):
                     await confirm_btn.click()
-                    logger.info(f"已点击确定")
+                    logger.info("已点击确定")
                     await page.wait_for_timeout(1000)
             except Exception:
                 logger.info("XPath failed for '确定' popup, trying find_by_text...")

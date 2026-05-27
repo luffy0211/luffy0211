@@ -24,16 +24,52 @@ async def _migrate_db():
         if admin:
             for model in [Product, Task, DevicePair]:
                 await session.execute(
-                    update(model).where(model.user_id == None).values(user_id=admin.id)
+                    update(model).where(model.user_id.is_(None)).values(user_id=admin.id)
                 )
             await session.commit()
 
 
+async def _track_schema_version():
+    """记录当前 schema 版本号（初始版本 1：索引补全 + WAL 启用）"""
+    from sqlalchemy import select
+    from jvlang.models import SchemaVersion
+    async with async_session() as session:
+        existing = await session.execute(select(SchemaVersion).where(SchemaVersion.version == 1))
+        if not existing.scalars().first():
+            session.add(SchemaVersion(version=1, description="Initial indexes + WAL mode"))
+            await session.commit()
+
+
+async def _enable_wal():
+    """Enable WAL mode for better concurrent read/write performance."""
+    import aiosqlite
+    async with aiosqlite.connect(DB_PATH) as db:
+        await db.execute("PRAGMA journal_mode=WAL")
+
+
+async def _add_indexes():
+    """Add missing indexes that aren't auto-created by SQLAlchemy."""
+    from sqlalchemy import text
+    indexes = [
+        "CREATE INDEX IF NOT EXISTS ix_task_items_task_id ON task_items(task_id)",
+        "CREATE INDEX IF NOT EXISTS ix_task_items_product_id ON task_items(product_id)",
+        "CREATE INDEX IF NOT EXISTS ix_products_status ON products(status)",
+        "CREATE INDEX IF NOT EXISTS ix_tasks_status ON tasks(status)",
+        "CREATE INDEX IF NOT EXISTS ix_tasks_type ON tasks(type)",
+    ]
+    async with engine.begin() as conn:
+        for idx_sql in indexes:
+            await conn.execute(text(idx_sql))
+
+
 async def init_db():
-    from jvlang.models import Product, Task, TaskItem, Platform, DevicePair, User, ShopAccount, SelectionTask, BatchImageTask, SeedanceTask, PendingRegistration  # noqa: F401
+    from jvlang.models import Product, Task, TaskItem, Platform, DevicePair, User, ShopAccount, SelectionTask, BatchImageTask, SeedanceTask, PendingRegistration, SchemaVersion  # noqa: F401
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
 
+    await _enable_wal()
+    await _track_schema_version()
+    await _add_indexes()
     await _migrate_db()
 
     async with async_session() as session:

@@ -1,5 +1,4 @@
 import asyncio
-import json
 import os
 import sys
 import re
@@ -14,7 +13,7 @@ from jvlang.utils.logger import setup_logger
 from jvlang.config import (
     XHS_STATE_FILE, BROWSER_CHANNEL,
     DEFAULT_SALE_PRICE, DEFAULT_SKU_FIRST_PRICE, DEFAULT_STOCK,
-    XHS_GOODS_URL, DESKTOP_PATH,
+    XHS_GOODS_URL,
 )
 
 logger = setup_logger("xhs_uploader")
@@ -262,7 +261,8 @@ async def handle_size_template(page: Page, size_format: str = "90-140"):
             # 素材库为空，从OSS下载尺码图上传
             logger.info("素材库无图片，从OSS获取尺码图...")
             SIZE_CHART_OSS = "https://jvlangai-downloads.oss-cn-hangzhou.aliyuncs.com/assets/size-chart.png"
-            import tempfile, urllib.request
+            import tempfile
+            import urllib.request
             tmp = tempfile.NamedTemporaryFile(suffix=".png", delete=False)
             tmp.close()
             try:

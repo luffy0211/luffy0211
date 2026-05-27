@@ -1,8 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from pydantic import BaseModel
-from datetime import datetime
 from jvlang.database import get_db
 from jvlang.models import User, Product, Task, DevicePair
 from jvlang.routers.auth import get_current_admin, UserOut

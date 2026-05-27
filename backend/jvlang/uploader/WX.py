@@ -1,9 +1,6 @@
 import asyncio
 import os
-import json
-from pathlib import Path
 from playwright.async_api import async_playwright
-import time
 
 def get_images_from_folder(folder_path):
     """获取文件夹下的所有图片文件"""

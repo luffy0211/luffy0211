@@ -1,7 +1,6 @@
 """监控 API — 风控自检 + 日度闭环触发"""
 from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
-from pydantic import BaseModel
 from jvlang.database import get_db
 from jvlang.models import User
 from jvlang.routers.auth import get_current_user

@@ -1,9 +1,7 @@
 import hashlib
 import hmac
 import os
-import random
 import secrets
-import string
 import time
 from datetime import datetime, timedelta
 
@@ -11,12 +9,16 @@ import jwt
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.security import OAuth2PasswordBearer
 import bcrypt as _bcrypt
-from pydantic import BaseModel, EmailStr
 from sqlalchemy import select, or_
 from sqlalchemy.ext.asyncio import AsyncSession
 from jvlang.database import get_db
 from jvlang.limiter import limiter
 from jvlang.models import User, PendingRegistration
+from jvlang.schemas.auth import (
+    LoginBody, RegisterBody, VerifyEmailBody, ForgotPasswordBody,
+    ResendCodeBody, ResetPasswordBody, RefreshBody,
+    UserOut, AuthOut, MessageOut,
+)
 
 router = APIRouter()
 
@@ -182,64 +184,6 @@ async def get_current_admin(user: User = Depends(get_current_user)) -> User:
     if user.role != "admin":
         raise HTTPException(403, "需要管理员权限")
     return user
-
-
-# ── Pydantic models ──
-
-class LoginBody(BaseModel):
-    username: str  # username or email
-    password: str
-
-
-class RegisterBody(BaseModel):
-    username: str
-    email: EmailStr
-    password: str
-
-
-class VerifyEmailBody(BaseModel):
-    email: EmailStr
-    code: str
-
-
-class ForgotPasswordBody(BaseModel):
-    email: EmailStr
-
-
-class ResetPasswordBody(BaseModel):
-    email: EmailStr
-    code: str
-    new_password: str
-
-
-class ResendCodeBody(BaseModel):
-    email: EmailStr
-
-
-class RefreshBody(BaseModel):
-    refresh_token: str
-
-
-class UserOut(BaseModel):
-    id: int
-    username: str
-    email: str | None = None
-    email_verified: bool = False
-    role: str
-    is_active: bool
-    created_at: datetime
-
-    model_config = {"from_attributes": True}
-
-
-class AuthOut(BaseModel):
-    access_token: str
-    refresh_token: str
-    user: UserOut
-
-
-class MessageOut(BaseModel):
-    message: str
 
 
 # ── Endpoints ──

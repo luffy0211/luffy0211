@@ -138,7 +138,7 @@ async def notify_hot_product(product_id: int, title_str: str, total_sales: int, 
     msg_parts = [
         f"商品: {title_str} (ID: {product_id})",
         f"7日累计下单: {total_sales} 单",
-        f"分平台: " + " / ".join(f"{p}: {c}单" for p, c in platforms.items()),
+        "分平台: " + " / ".join(f"{p}: {c}单" for p, c in platforms.items()),
         "\n动作: 追加内容 + 延长预售 + 通知工厂排产",
     ]
     return await send(
@@ -174,7 +174,7 @@ async def notify_delist(product_id: int, title_str: str, total_7d: int, platform
     msg_parts = [
         f"商品: {title_str} (ID: {product_id})",
         f"7日累计: {total_7d} 单 (未达 100)",
-        f"分平台: " + " / ".join(f"{p}: {c}单" for p, c in platforms.items()),
+        "分平台: " + " / ".join(f"{p}: {c}单" for p, c in platforms.items()),
     ]
     return await send(
         "delist",

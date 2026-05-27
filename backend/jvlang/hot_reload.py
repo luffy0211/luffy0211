@@ -103,7 +103,7 @@ def record_startup(manifest_path: str, version: str, sha256: str = "") -> None:
     m = read_manifest(manifest_path)
     history = m.setdefault("version_history", {})
     entry = history.setdefault(version, {"crash_count": 0})
-    entry["crash_count"] += 1
+    # 不再递增 crash_count — 只有 record_crash() 才会递增
     entry["last_start_attempt"] = datetime.now().isoformat()
     m["active_version"] = version
     if sha256:
@@ -111,9 +111,24 @@ def record_startup(manifest_path: str, version: str, sha256: str = "") -> None:
     write_manifest(manifest_path, m)
 
 
+def record_crash(manifest_path: str, version: str) -> None:
+    """仅在进程异常崩溃时递增 crash_count，正常重连不计数。"""
+    m = read_manifest(manifest_path)
+    entry = m.get("version_history", {}).get(version, {})
+    if not entry:
+        logger.warning("[hot-reload] record_crash: version %s not in history, cannot record", version)
+        return
+    entry["crash_count"] = entry.get("crash_count", 0) + 1
+    entry["last_crash"] = datetime.now().isoformat()
+    m.setdefault("version_history", {})[version] = entry
+    write_manifest(manifest_path, m)
+
+
 def confirm_alive(manifest_path: str, version: str) -> None:
     m = read_manifest(manifest_path)
     entry = m.get("version_history", {}).get(version, {})
+    if not entry:
+        m.setdefault("version_history", {})[version] = entry
     entry["crash_count"] = 0
     entry["last_alive_confirmed"] = datetime.now().isoformat()
     write_manifest(manifest_path, m)

@@ -38,10 +38,10 @@ echo [2/4] Installing Playwright browsers...
 "%VENV_DIR%\Scripts\playwright.exe" install chromium 2>nul
 echo   Done
 
-echo [3/4] Reading VERSION and cleaning old build...
-set "VERSION_FILE=%JVLANG_DIR%..\..\VERSION"
+echo [3/4] Reading EXE_VERSION and cleaning old build...
+set "VERSION_FILE=%JVLANG_DIR%..\..\EXE_VERSION"
 if not exist "%VERSION_FILE%" (
-    echo [ERR] VERSION file not found: %VERSION_FILE%
+    echo [ERR] EXE_VERSION file not found: %VERSION_FILE%
     pause
     exit /b 1
 )

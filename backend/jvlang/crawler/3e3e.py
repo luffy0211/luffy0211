@@ -7,7 +7,7 @@ import random
 import openpyxl
 from pathlib import Path
 
-from jvlang.config import E3E3_STATE_FILE, STATE_DIR, DESKTOP_PATH, IMAGE_ROOT
+from jvlang.config import E3E3_STATE_FILE, IMAGE_ROOT
 
 # 登录状态文件路径
 LOGIN_STATE_FILE = E3E3_STATE_FILE
@@ -133,7 +133,7 @@ def download_images(product_name, image_urls):
     sku_images = [url for url in image_urls if url.startswith('http') and not url.startswith('https')]
     
     # 下载主图
-    print(f"正在下载主图...")
+    print("正在下载主图...")
     for i, src in enumerate(main_images):
         try:
             print(f"  正在下载主图 {i+1}/{len(main_images)}...")
@@ -162,7 +162,7 @@ def download_images(product_name, image_urls):
             continue
     
     # 下载SKU图
-    print(f"正在下载SKU图...")
+    print("正在下载SKU图...")
     for i, src in enumerate(sku_images):
         try:
             print(f"  正在下载SKU图 {i+1}/{len(sku_images)}...")

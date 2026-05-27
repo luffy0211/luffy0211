@@ -6,7 +6,6 @@ logger = logging.getLogger("agent.rpc_after_sale_query")
 
 async def rpc_after_sale_query(params: dict) -> dict:
     """抖店售后工作台 — 查询待商家收货的已发货订单，匹配关键字"""
-    from playwright.async_api import TimeoutError as PlaywrightTimeoutError
     from utils.browser import launch_browser
     from config import get_state_file, BROWSER_CHANNEL
 
@@ -244,7 +243,7 @@ async def rpc_after_sale_query(params: dict) -> dict:
                     if not clicked:
                         logger.error("[after-sale] 未找到确认退款按钮，退出")
                         break
-                    logger.info(f"[after-sale] 已确认退款，等待7秒...")
+                    logger.info("[after-sale] 已确认退款，等待7秒...")
                     try:
                         await confirm_btn.wait_for(state="hidden", timeout=5000)
                     except Exception:

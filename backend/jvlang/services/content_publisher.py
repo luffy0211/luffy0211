@@ -7,7 +7,6 @@ Content publisher — 抖店 + 拼多多内容发布
 含视频生产：图片轮播 → mp4（ffmpeg 拼接）
 """
 import asyncio
-import logging
 import os
 import subprocess
 import tempfile

@@ -15,7 +15,7 @@ from jvlang.utils.logger import setup_logger
 from jvlang.config import (
     QIANNIU_STATE_FILE, BROWSER_CHANNEL,
     DEFAULT_SALE_PRICE, DEFAULT_SKU_FIRST_PRICE, DEFAULT_STOCK,
-    QIANNIU_GOODS_URL, DESKTOP_PATH,
+    QIANNIU_GOODS_URL,
 )
 
 logger = setup_logger("qianniu_uploader")
@@ -176,7 +176,7 @@ async def detect_and_solve_captcha(page: Page, max_retries: int = 3) -> bool:
 
         # ── 自动全部失败 → 等用户手动 ──
         selector_to_wait = "#baxia-punish" if is_full_page else "div.baxia-dialog.auto"
-        logger.error(f"滑块验证码自动处理失败，等待用户手动处理（最长 120 秒）...")
+        logger.error("滑块验证码自动处理失败，等待用户手动处理（最长 120 秒）...")
         logger.error("请在浏览器中手动拖动滑块完成验证")
         try:
             await page.wait_for_selector(selector_to_wait, state="hidden", timeout=120000)
@@ -432,15 +432,15 @@ async def _find_attr_container(page: Page, attr_name: str):
 
     # 全失败 → dump 页面关键区域到日志帮助调试
     try:
-        snippet = await page.evaluate(f"""() => {{
+        snippet = await page.evaluate("""() => {
             const els = document.querySelectorAll('[class*="field"],[class*="attr"],[class*="prop"]');
-            return Array.from(els).slice(0,8).map(e => ({{
+            return Array.from(els).slice(0,8).map(e => ({
                 tag: e.tagName,
                 id: e.id,
                 cls: e.className?.slice(0,60),
                 text: (e.textContent||'').trim().slice(0,40),
-            }}));
-        }}""")
+            }));
+        }""")
         logger.info(f"页面 field 元素预览: {json.dumps(snippet, ensure_ascii=False)}")
     except Exception:
         pass
@@ -545,7 +545,7 @@ async def fill_single_attribute(page: Page, attr_name: str, attr_value: str):
                 f'xpath={opts_container}//div[@class="empty-content" and text()="无选项"]'
             ).first
             if await empty_div.is_visible(timeout=1000):
-                logger.info(f"无匹配选项，搜索'其他'")
+                logger.info("无匹配选项，搜索'其他'")
                 await search_input.click()
                 await random_pause(page, 100, 300)
                 await page.keyboard.press("Control+a")  # 全选
@@ -556,7 +556,7 @@ async def fill_single_attribute(page: Page, attr_name: str, attr_value: str):
                 ).first
                 if await other_opt.is_visible(timeout=2000):
                     await other_opt.click()
-                    logger.info(f"已选择'其他'选项")
+                    logger.info("已选择'其他'选项")
                     return True
 
             # ── 5) 选第一个可用选项 ──
@@ -566,7 +566,7 @@ async def fill_single_attribute(page: Page, attr_name: str, attr_value: str):
             if await first_opt.is_visible(timeout=1000):
                 await random_pause(page, 200, 500)
                 await first_opt.click()
-                logger.info(f"模糊选择第一个可用选项")
+                logger.info("模糊选择第一个可用选项")
                 return True
 
             logger.warning(f"搜索后仍未找到任何选项: {attr_value}")

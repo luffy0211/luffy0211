@@ -1,5 +1,5 @@
 """KPI 仪表盘 API（SOP 第十节：效率 + 经营 + 平台健康）"""
-from datetime import datetime, time, timedelta
+from datetime import datetime, timedelta
 from fastapi import APIRouter, Depends
 from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
