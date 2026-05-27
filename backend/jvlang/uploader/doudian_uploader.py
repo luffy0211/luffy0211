@@ -20,6 +20,53 @@ from jvlang.config import (
 logger = setup_logger("doudian_uploader")
 
 
+async def find_by_text(page: Page, text: str, tag: str = "", index: int = 0) -> str | None:
+    """标记元素 → 按文本匹配 → 返回 data-skyvern-id（XPath 兜底）"""
+    return await page.evaluate("""([text, tag, index]) => {
+        const interactables = ['button', 'a', 'input', 'select', 'span',
+            'div[role="button"]', 'div[class*="btn"]', 'div[class*="option"]',
+            'div[class*="clickable"]', 'label'];
+        const selector = interactables.join(',');
+        const all = document.querySelectorAll(selector);
+        let matchIdx = 0;
+        for (let i = 0; i < all.length; i++) {
+            const el = all[i];
+            el.setAttribute('data-skyvern-id', 's' + i);
+            if (tag && el.tagName.toLowerCase() !== tag.toLowerCase()) continue;
+            const inner = (el.textContent || '').replace(/\\s+/g, ' ').trim();
+            const placeholder = (el.getAttribute('placeholder') || '');
+            if (inner.includes(text) || placeholder.includes(text)) {
+                if (matchIdx === index) return 's' + i;
+                matchIdx++;
+            }
+        }
+        return null;
+    }""", [text, tag, index])
+
+
+async def find_by_text_click(page: Page, text: str, tag: str = "", index: int = 0, **kwargs) -> bool:
+    """按文本找元素并点击"""
+    sid = await find_by_text(page, text, tag, index)
+    if sid:
+        await page.locator(f'[data-skyvern-id="{sid}"]').click(**kwargs)
+        logger.info(f"find_by_text 点击: '{text}' → {sid}")
+        return True
+    return False
+
+
+async def find_by_text_fill(page: Page, text: str, value: str, tag: str = "", index: int = 0) -> bool:
+    """按文本找输入框并填入"""
+    sid = await find_by_text(page, text, tag, index)
+    if sid:
+        inp = page.locator(f'[data-skyvern-id="{sid}"]')
+        await inp.click()
+        await inp.fill("")
+        await page.keyboard.type(value, delay=30)
+        logger.info(f"find_by_text 填入: '{text}' ← '{value}'")
+        return True
+    return False
+
+
 async def is_page_closed(page: Page) -> bool:
     """检查页面是否已关闭"""
     try:
@@ -56,11 +103,24 @@ async def upload_main_images(page: Page, image_files: list[str]):
     try:
         
         try:
-            select_files_wrapper = page.locator("//div[contains(@class,'material-upload-button') and contains(.,'商品正面图')]").first
-            await select_files_wrapper.wait_for(state="visible", timeout=5000)
+            try:
+                select_files_wrapper = page.locator("//div[contains(@class,'material-upload-button') and contains(.,'商品正面图')]").first
+                await select_files_wrapper.wait_for(state="visible", timeout=5000)
 
-            async with page.expect_file_chooser(timeout=10000) as fc_info:
-                await select_files_wrapper.click()
+                async with page.expect_file_chooser(timeout=10000) as fc_info:
+                    await select_files_wrapper.click()
+            except Exception:
+                logger.info("XPath failed for upload area, trying find_by_text...")
+                if not await find_by_text_click(page, "商品正面图"):
+                    logger.warning("Both XPath and find_by_text failed for upload area")
+                    return False
+                # Retry file chooser after find_by_text click
+                try:
+                    async with page.expect_file_chooser(timeout=10000) as fc_info:
+                        await find_by_text_click(page, "商品正面图")
+                except Exception:
+                    logger.error("File chooser not triggered after find_by_text fallback")
+                    return False
 
             file_chooser = await fc_info.value
             await file_chooser.set_files(image_files)
@@ -104,12 +164,26 @@ async def generate_title_ai(page: Page):
         await use_btn.click()
         logger.info("已点击'立即使用'，标题已应用")
         return True
-    except Exception as e:
-        logger.warning(f"智能生成标题失败（'立即使用'未出现或点击失败）: {e}")
+    except Exception:
+        # XPath 失败，兜底用标记匹配
+        logger.info("XPath未找到'立即使用'，尝试标记匹配...")
+        try:
+            await page.wait_for_timeout(3000)
+            if await find_by_text_click(page, "立即使用", tag="a"):
+                logger.info("标记匹配: 已点击'立即使用'")
+                return True
+        except Exception:
+            pass
+        logger.warning(f"智能生成标题失败（'立即使用'未出现或点击失败）")
         try:
             ai_ioc = page.locator('xpath=//div[@id="goods-title-wrapper"]//span[@class="ecom-g-input-suffix"]/span/img').first
             await ai_ioc.click()
-            await page.wait_for_timeout(2000)
+        except Exception:
+            logger.info("XPath failed for AI icon, trying find_by_text...")
+            if not await find_by_text_click(page, "更多推荐"):
+                logger.warning("Both XPath and find_by_text failed for AI icon")
+        await page.wait_for_timeout(2000)
+        try:
             first_recommend = page.locator('xpath=//li[1]//span[contains(@style,"rgb(86, 89, 96)")]').first
             await first_recommend.click()
             logger.info("已点击推荐标题")
@@ -161,6 +235,13 @@ async def click_confirm_next(page: Page):
                 logger.warning("下一步按钮状态检查失败")
             await page.wait_for_timeout(500)
 
+        # XPath 超时，兜底标记匹配
+        logger.info("'下一步'按钮未就绪，尝试标记匹配...")
+        try:
+            await page.wait_for_timeout(2000)
+            return await find_by_text_click(page, "下一步", tag="span")
+        except Exception:
+            pass
         return False
     except Exception as e:
         logger.error(f"点击下一步失败: {e}")
@@ -179,9 +260,12 @@ async def fill_title_manual(page: Page, title: str):
         await title_input.fill(title)
         logger.info(f"已填写标题: {title}")
         return True
-    except Exception as e:
-        logger.error(f"填写标题失败: {e}")
-        return False
+    except Exception:
+        logger.info("XPath failed for title input, trying find_by_text...")
+        if not await find_by_text_fill(page, "商品标题", title):
+            logger.warning("Both XPath and find_by_text failed for title input")
+            return False
+        return True
 
 
 
@@ -193,17 +277,30 @@ async def set_presale_mode(page: Page, days: int = 15):
         return False
 
     try:
-        presale_radio = page.locator('xpath=//span[text()="现货预售混合"]').first
-        if await presale_radio.is_visible(timeout=5000):
-            await presale_radio.click()
-            logger.info("已设置预售模式")
+        # 选择 现货预售混合
+        try:
+            presale_radio = page.locator('xpath=//span[text()="现货预售混合"]').first
+            if await presale_radio.is_visible(timeout=5000):
+                await presale_radio.click()
+                logger.info("已设置预售模式")
+                await page.wait_for_timeout(1000)
+        except Exception:
+            logger.info("XPath failed for '现货预售混合', trying find_by_text...")
+            if not await find_by_text_click(page, "现货预售混合"):
+                logger.warning("Both XPath and find_by_text failed for '现货预售混合'")
             await page.wait_for_timeout(1000)
 
         # 点击 48小时
-        hours_48 = page.locator('xpath=//span[text()="48小时"]').first
-        if await hours_48.is_visible(timeout=3000):
-            await hours_48.click()
-            logger.info("已选择48小时")
+        try:
+            hours_48 = page.locator('xpath=//span[text()="48小时"]').first
+            if await hours_48.is_visible(timeout=3000):
+                await hours_48.click()
+                logger.info("已选择48小时")
+                await page.wait_for_timeout(500)
+        except Exception:
+            logger.info("XPath failed for '48小时', trying find_by_text...")
+            if not await find_by_text_click(page, "48小时"):
+                logger.warning("Both XPath and find_by_text failed for '48小时'")
             await page.wait_for_timeout(500)
 
         days_input = page.locator('xpath=//div[@attr-field-id="预售发货时间"]//input[@value="15"]').first
@@ -238,7 +335,12 @@ async def handle_size_template(page: Page, size_format: str = "通用"):
         logger.info("找到尺码信息模板选择器")
 
         # 点击模板选择器打开下拉框
-        await template_element.click()
+        try:
+            await template_element.click()
+        except Exception:
+            logger.info("XPath failed for '模板' click, trying find_by_text...")
+            if not await find_by_text_click(page, "模板"):
+                logger.warning("Both XPath and find_by_text failed for '模板'")
         await page.wait_for_timeout(1000)
 
         # 检查是否存在指定格式的选项
@@ -255,19 +357,35 @@ async def handle_size_template(page: Page, size_format: str = "通用"):
         # 不存在选项，使用图片识别上传
         logger.info(f"未找到尺码模板 {size_format}，使用图片识别上传")
 
-        upload_btn = page.locator('xpath=//div[@id="anchor-尺码信息"]//button[contains(.,"上传图片识别")]')
-        await upload_btn.click()
-        logger.info("已点击上传图片识别")
+        try:
+            upload_btn = page.locator('xpath=//div[@id="anchor-尺码信息"]//button[contains(.,"上传图片识别")]')
+            await upload_btn.click()
+            logger.info("已点击上传图片识别")
+        except Exception:
+            logger.info("XPath failed for '上传图片识别', trying find_by_text...")
+            if not await find_by_text_click(page, "上传图片识别", tag="button"):
+                logger.warning("Both XPath and find_by_text failed for '上传图片识别'")
+                raise
         await page.wait_for_timeout(2000)
 
         search_input = page.locator('xpath=//div[@class="combine-search"]//input[@placeholder="输入关键词"]')
-        await search_input.fill("尺码格式")
-        logger.info("已输入搜索关键词: 尺码格式")
+        try:
+            await search_input.fill("尺码格式")
+            logger.info("已输入搜索关键词: 尺码格式")
+        except Exception:
+            logger.info("XPath failed for search input, trying find_by_text...")
+            if not await find_by_text_fill(page, "输入关键词", "尺码格式"):
+                logger.warning("Both XPath and find_by_text failed for search input")
         await page.wait_for_timeout(500)
 
-        search_btn = page.locator('xpath=//div[@class="combine-search"]//button[contains(@class,"combine-button")]//span[text()=" 搜索 "]')
-        await search_btn.click()
-        logger.info("已点击搜索")
+        try:
+            search_btn = page.locator('xpath=//div[@class="combine-search"]//button[contains(@class,"combine-button")]//span[text()=" 搜索 "]')
+            await search_btn.click()
+            logger.info("已点击搜索")
+        except Exception:
+            logger.info("XPath failed for '搜索', trying find_by_text...")
+            if not await find_by_text_click(page, "搜索", tag="button"):
+                logger.warning("Both XPath and find_by_text failed for '搜索'")
         await page.wait_for_timeout(2000)
 
         image = page.locator('xpath=//div[@class="material-images-wrapper"]//img[@class="card-image"]').first
@@ -275,14 +393,24 @@ async def handle_size_template(page: Page, size_format: str = "通用"):
         logger.info("已选择图片")
         await page.wait_for_timeout(1000)
 
-        confirm_drawer = page.locator('xpath=//div[@class="d-drawer-footer"]//button[contains(.,"确认")]')
-        await confirm_drawer.click()
-        logger.info("已点击确认（抽屉）")
+        try:
+            confirm_drawer = page.locator('xpath=//div[@class="d-drawer-footer"]//button[contains(.,"确认")]')
+            await confirm_drawer.click()
+            logger.info("已点击确认（抽屉）")
+        except Exception:
+            logger.info("XPath failed for '确认' drawer, trying find_by_text...")
+            if not await find_by_text_click(page, "确认", tag="button"):
+                logger.warning("Both XPath and find_by_text failed for '确认' drawer")
         await page.wait_for_timeout(1500)
 
-        confirm_modal = page.locator('xpath=//div[contains(@class,"d-modal-footer")]//button[normalize-space()="确定"]')
-        await confirm_modal.click()
-        logger.info("已点击确定（弹窗）")
+        try:
+            confirm_modal = page.locator('xpath=//div[contains(@class,"d-modal-footer")]//button[normalize-space()="确定"]')
+            await confirm_modal.click()
+            logger.info("已点击确定（弹窗）")
+        except Exception:
+            logger.info("XPath failed for '确定' modal, trying find_by_text...")
+            if not await find_by_text_click(page, "确定", tag="button"):
+                logger.warning("Both XPath and find_by_text failed for '确定' modal")
         await page.wait_for_timeout(1000)
 
         return True
@@ -305,12 +433,20 @@ async def fill_colors(page: Page, colors: list[str]):
 
         try:
             # 1. 按索引顺序点击对应的颜色输入框（上传规格图后已生成多个）
-            color_inputs = page.locator('xpath=//div[contains(@class,"style_skuValue__")]//input[@placeholder="请选择/输入颜色分类"]')
-            count = await color_inputs.count()
+            try:
+                color_inputs = page.locator('xpath=//div[contains(@class,"style_skuValue__")]//input[@placeholder="请选择/输入颜色分类"]')
+                count = await color_inputs.count()
+            except Exception:
+                count = 0
             logger.info(f"当前颜色输入框数量: {count}")
 
             if count > 0:
-                await color_inputs.first.click()
+                try:
+                    await color_inputs.first.click()
+                except Exception:
+                    logger.info("XPath failed for color input, trying find_by_text...")
+                    if not await find_by_text_click(page, "颜色分类"):
+                        logger.warning("Both XPath and find_by_text failed for color input")
             else:
                 logger.warning(f"第 {i+1} 个颜色输入框不存在")
                 continue
@@ -319,10 +455,15 @@ async def fill_colors(page: Page, colors: list[str]):
             await page.wait_for_timeout(1000)
 
             # 2. 点击"创建类型"（取最后一个）
-            create_type_btn = page.locator('xpath=(//span[contains(@class,"styles_newSKU")]//a[text()="创建类型"])[last()]').first
-            await create_type_btn.wait_for(state="visible", timeout=5000)
-            await create_type_btn.click()
-            logger.info(f"已点击创建类型 ({i+1}/{len(colors)})")
+            try:
+                create_type_btn = page.locator('xpath=(//span[contains(@class,"styles_newSKU")]//a[text()="创建类型"])[last()]').first
+                await create_type_btn.wait_for(state="visible", timeout=5000)
+                await create_type_btn.click()
+                logger.info(f"已点击创建类型 ({i+1}/{len(colors)})")
+            except Exception:
+                logger.info("XPath failed for '创建类型', trying find_by_text...")
+                if not await find_by_text_click(page, "创建类型"):
+                    logger.warning("Both XPath and find_by_text failed for '创建类型'")
             await page.wait_for_timeout(1000)
 
             # 3. 输入颜色并回车
@@ -338,7 +479,9 @@ async def fill_colors(page: Page, colors: list[str]):
                     logger.info(f"已点击确定")
                     await page.wait_for_timeout(1000)
             except Exception:
-                logger.warning("颜色确定按钮检查失败")
+                logger.info("XPath failed for '确定' popup, trying find_by_text...")
+                if not await find_by_text_click(page, "确定", tag="button"):
+                    logger.warning("Both XPath and find_by_text failed for '确定' popup")
 
             logger.info(f"已填写颜色 {i+1}: {color}")
             await page.wait_for_timeout(1500)
@@ -394,17 +537,27 @@ async def fill_sizes(page: Page, sizes: list[str]):
 
         try:
             # 1. 点击尺码下拉框（每次用最后一个空输入框）
-            size_dropdown = page.locator('xpath=//div[@id="skuValue-尺码大小"]//input[contains(@class,"ecom-g-cascader-input-multiple")]').last
-            await size_dropdown.wait_for(state="visible", timeout=5000)
-            await size_dropdown.click()
-            logger.info(f"已点击尺码下拉框 ({i+1}/{len(sizes)})")
+            try:
+                size_dropdown = page.locator('xpath=//div[@id="skuValue-尺码大小"]//input[contains(@class,"ecom-g-cascader-input-multiple")]').last
+                await size_dropdown.wait_for(state="visible", timeout=5000)
+                await size_dropdown.click()
+                logger.info(f"已点击尺码下拉框 ({i+1}/{len(sizes)})")
+            except Exception:
+                logger.info("XPath failed for size dropdown, trying find_by_text...")
+                if not await find_by_text_click(page, "尺码"):
+                    logger.warning("Both XPath and find_by_text failed for size dropdown")
             await page.wait_for_timeout(1000)
 
             # 2. 点击"创建类型"（取最后一个）
-            create_type_btn = page.locator('xpath=(//span[contains(@class,"styles_newSKU")]//a[text()="创建类型"])[last()]').first
-            await create_type_btn.wait_for(state="visible", timeout=5000)
-            await create_type_btn.click()
-            logger.info(f"已点击创建类型 ({i+1}/{len(sizes)})")
+            try:
+                create_type_btn = page.locator('xpath=(//span[contains(@class,"styles_newSKU")]//a[text()="创建类型"])[last()]').first
+                await create_type_btn.wait_for(state="visible", timeout=5000)
+                await create_type_btn.click()
+                logger.info(f"已点击创建类型 ({i+1}/{len(sizes)})")
+            except Exception:
+                logger.info("XPath failed for '创建类型', trying find_by_text...")
+                if not await find_by_text_click(page, "创建类型"):
+                    logger.warning("Both XPath and find_by_text failed for '创建类型'")
             await page.wait_for_timeout(1000)
 
             # 3. 输入尺码并回车
@@ -420,7 +573,9 @@ async def fill_sizes(page: Page, sizes: list[str]):
                     logger.info(f"已点击确定")
                     await page.wait_for_timeout(1000)
             except Exception:
-                logger.warning("尺码确定按钮检查失败")
+                logger.info("XPath failed for '确定' popup, trying find_by_text...")
+                if not await find_by_text_click(page, "确定", tag="button"):
+                    logger.warning("Both XPath and find_by_text failed for '确定' popup")
 
             logger.info(f"已填写尺码 {i+1}: {size}")
             await page.wait_for_timeout(1500)
@@ -439,22 +594,33 @@ async def select_brand(page: Page):
     try:
         await dismiss_guide_overlay(page)
 
-        brand_input = page.locator('xpath=//div[@attr-field-id="品牌"]//input[contains(@class,"ecom-g-select-selection-search-input")]')
-        if await brand_input.is_visible(timeout=3000):
-            await brand_input.click(force=True)
-            await page.wait_for_timeout(500)
-            await page.keyboard.type("无品牌", delay=50)
-            await page.wait_for_timeout(1200)
+        try:
+            brand_input = page.locator('xpath=//div[@attr-field-id="品牌"]//input[contains(@class,"ecom-g-select-selection-search-input")]')
+            if await brand_input.is_visible(timeout=3000):
+                await brand_input.click(force=True)
+                await page.wait_for_timeout(500)
+                await page.keyboard.type("无品牌", delay=50)
+                await page.wait_for_timeout(1200)
 
-            option = page.locator('xpath=//div[@class="ecom-g-select-item-option-content" and text()="无品牌"]')
-            await option.wait_for(state="visible", timeout=3000)
-            await option.click()
-            logger.info("已选择品牌: 无品牌")
+                option = page.locator('xpath=//div[@class="ecom-g-select-item-option-content" and text()="无品牌"]')
+                await option.wait_for(state="visible", timeout=3000)
+                await option.click()
+                logger.info("已选择品牌: 无品牌")
+                await page.wait_for_timeout(500)
+                return True
+            else:
+                logger.warning("未找到品牌输入框")
+                return False
+        except Exception:
+            logger.info("XPath failed for brand input, trying find_by_text...")
+            if not await find_by_text_fill(page, "品牌", "无品牌"):
+                logger.warning("Both XPath and find_by_text failed for brand")
+                return False
+            await page.wait_for_timeout(1200)
+            # Try to select dropdown option by text
+            await find_by_text_click(page, "无品牌")
             await page.wait_for_timeout(500)
             return True
-        else:
-            logger.warning("未找到品牌输入框")
-            return False
     except Exception as e:
         logger.warning(f"选择品牌失败: {e}")
         return False
@@ -470,19 +636,30 @@ async def dismiss_guide_overlay(page: Page):
             'xpath=//div[contains(@class,"ecom-guide-single-content-wrapper")]//*[contains(text(),"我知道了")]',
         ]
         for selector in guide_btns:
-            btn = page.locator(selector).first
-            if await btn.is_visible(timeout=1000):
-                await btn.click()
-                logger.info("已关闭引导蒙层")
-                await page.wait_for_timeout(500)
-                return True
+            try:
+                btn = page.locator(selector).first
+                if await btn.is_visible(timeout=1000):
+                    await btn.click()
+                    logger.info("已关闭引导蒙层")
+                    await page.wait_for_timeout(500)
+                    return True
+            except Exception:
+                pass
         overlay = page.locator('xpath=//div[contains(@class,"ecom-guide-single-content-wrapper")]')
         if await overlay.is_visible(timeout=500):
             await overlay.click()
             await page.wait_for_timeout(500)
             return True
     except Exception:
-        logger.warning("关闭引导蒙层失败")
+        pass
+
+    # fallback: try find_by_text for common dismiss texts
+    for text in ["知道了", "跳过", "我知道了"]:
+        if await find_by_text_click(page, text):
+            logger.info(f"find_by_text 已关闭引导蒙层: '{text}'")
+            await page.wait_for_timeout(500)
+            return True
+
     return False
 
 
@@ -492,19 +669,28 @@ async def fill_single_attribute(page: Page, attr_name: str, value: str):
         await dismiss_guide_overlay(page)
 
         # 先检测是否搜索输入框类型
-        search_xpath = f'//div[@attr-field-id="{attr_name}"]//input[contains(@class,"ecom-g-select-selection-search-input")]'
-        search_input = page.locator(f'xpath={search_xpath}')
+        try:
+            search_xpath = f'//div[@attr-field-id="{attr_name}"]//input[contains(@class,"ecom-g-select-selection-search-input")]'
+            search_input = page.locator(f'xpath={search_xpath}')
+            search_visible = await search_input.is_visible(timeout=2000)
+        except Exception:
+            search_visible = False
 
-        if await search_input.is_visible(timeout=2000):
+        if search_visible:
             # ── 搜索下拉类型 ──
-            await search_input.click(force=True)
-            await page.wait_for_timeout(800)
-            await search_input.click(force=True)
-            await page.keyboard.press("Control+a")
-            await page.keyboard.press("Backspace")
-            await page.wait_for_timeout(300)
-            await page.keyboard.type(str(value), delay=80)
-            await page.wait_for_timeout(1500)
+            try:
+                await search_input.click(force=True)
+                await page.wait_for_timeout(800)
+                await search_input.click(force=True)
+                await page.keyboard.press("Control+a")
+                await page.keyboard.press("Backspace")
+                await page.wait_for_timeout(300)
+                await page.keyboard.type(str(value), delay=80)
+                await page.wait_for_timeout(1500)
+            except Exception:
+                logger.info(f"XPath failed for '{attr_name}' search input, trying find_by_text...")
+                if not await find_by_text_fill(page, attr_name, str(value)):
+                    logger.warning(f"Both XPath and find_by_text failed for '{attr_name}' search input")
 
             # 精确匹配
             option = page.locator(f'xpath=//div[@class="ecom-g-select-item-option-content" and text()="{value}"]')
@@ -527,15 +713,25 @@ async def fill_single_attribute(page: Page, attr_name: str, value: str):
             no_data = page.locator('xpath=//div[contains(@class,"ecom-g-select-dropdown")]//div[text()="暂无数据"]')
             if await no_data.is_visible(timeout=3000):
                 logger.info(f"{attr_name} 暂无数据，新建")
-                new_btn = page.locator(f'xpath=//span[contains(@class,"styles_newSKU") and contains(.,"新建{attr_name}")]')
-                await new_btn.wait_for(state="visible", timeout=5000)
-                await new_btn.click()
+                try:
+                    new_btn = page.locator(f'xpath=//span[contains(@class,"styles_newSKU") and contains(.,"新建{attr_name}")]')
+                    await new_btn.wait_for(state="visible", timeout=5000)
+                    await new_btn.click()
+                except Exception:
+                    logger.info(f"XPath failed for '新建{attr_name}', trying find_by_text...")
+                    if not await find_by_text_click(page, f"新建{attr_name}"):
+                        logger.warning(f"Both XPath and find_by_text failed for '新建{attr_name}'")
                 await page.wait_for_timeout(800)
                 await page.keyboard.type(str(value), delay=80)
                 await page.wait_for_timeout(800)
-                confirm_icon = page.locator('xpath=//div[contains(@class,"styles_addSKUNameEditWrapper")]//img[@alt="确认"]')
-                await confirm_icon.wait_for(state="visible", timeout=5000)
-                await confirm_icon.click()
+                try:
+                    confirm_icon = page.locator('xpath=//div[contains(@class,"styles_addSKUNameEditWrapper")]//img[@alt="确认"]')
+                    await confirm_icon.wait_for(state="visible", timeout=5000)
+                    await confirm_icon.click()
+                except Exception:
+                    logger.info("XPath failed for confirm icon, trying find_by_text...")
+                    if not await find_by_text_click(page, "确认"):
+                        logger.warning("Both XPath and find_by_text failed for confirm icon")
                 logger.info(f"已新建{attr_name}: {value}")
                 return True
 
@@ -544,10 +740,15 @@ async def fill_single_attribute(page: Page, attr_name: str, value: str):
 
         # ── tree-checkbox 分支（无搜索输入框，或在搜索后回退）──
         # 确保下拉已打开
-        any_input = page.locator(f'xpath=//div[@attr-field-id="{attr_name}"]//input').last
-        if await any_input.is_visible(timeout=1000):
-            await any_input.click(force=True)
-            await page.wait_for_timeout(1000)
+        try:
+            any_input = page.locator(f'xpath=//div[@attr-field-id="{attr_name}"]//input').last
+            if await any_input.is_visible(timeout=1000):
+                await any_input.click(force=True)
+                await page.wait_for_timeout(1000)
+        except Exception:
+            logger.info(f"XPath failed for '{attr_name}' tree input, trying find_by_text...")
+            if not await find_by_text_click(page, attr_name):
+                logger.warning(f"Both XPath and find_by_text failed for '{attr_name}' tree input")
 
         # 用 JS 在 tree 中勾选（带滚动）
         for attempt in range(5):
@@ -600,15 +801,22 @@ async def fill_age_range(page: Page, age_text: str):
 
     try:
         # 点击适用年龄输入框打开 tree 下拉
-        age_input = page.locator(
-            'xpath=//div[@attr-field-id="适用年龄"]//input'
-        ).last
-        if await age_input.is_visible(timeout=3000):
-            await age_input.click(force=True)
+        try:
+            age_input = page.locator(
+                'xpath=//div[@attr-field-id="适用年龄"]//input'
+            ).last
+            if await age_input.is_visible(timeout=3000):
+                await age_input.click(force=True)
+                await page.wait_for_timeout(1500)
+            else:
+                logger.warning("未找到适用年龄输入框")
+                return False
+        except Exception:
+            logger.info("XPath failed for age input, trying find_by_text...")
+            if not await find_by_text_click(page, "适用年龄"):
+                logger.warning("Both XPath and find_by_text failed for age input")
+                return False
             await page.wait_for_timeout(1500)
-        else:
-            logger.warning("未找到适用年龄输入框")
-            return False
 
         # 虚拟列表渲染，需要滚动让选项进入 DOM
         tree_holder = page.locator('xpath=//div[contains(@class,"ecom-g-select-tree-list-holder")]').first
@@ -740,19 +948,29 @@ async def fill_material_composition(page: Page, material_str: str):
         try:
             # 第2个及之后需要点击"添加材质"
             if i > 0:
-                add_btn = page.locator('xpath=//button[span[text()="添加材质"]]')
-                await add_btn.wait_for(state="visible", timeout=3000)
-                await add_btn.click()
-                logger.info("已点击添加材质")
+                try:
+                    add_btn = page.locator('xpath=//button[span[text()="添加材质"]]')
+                    await add_btn.wait_for(state="visible", timeout=3000)
+                    await add_btn.click()
+                    logger.info("已点击添加材质")
+                except Exception:
+                    logger.info("XPath failed for '添加材质', trying find_by_text...")
+                    if not await find_by_text_click(page, "添加材质", tag="button"):
+                        logger.warning("Both XPath and find_by_text failed for '添加材质'")
                 await page.wait_for_timeout(1000)
 
             # 填写材质名称：按顺序定位第 i+1 个面料材质输入框
-            mat_input = page.locator('xpath=//div[@attr-field-id="面料材质"]//input[contains(@class,"ecom-g-select-selection-search-input")]').nth(i)
-            await mat_input.wait_for(state="visible", timeout=3000)
-            await mat_input.click()
-            await page.wait_for_timeout(500)
-            await page.keyboard.type(mat["name"], delay=50)
-            await page.wait_for_timeout(1200)
+            try:
+                mat_input = page.locator('xpath=//div[@attr-field-id="面料材质"]//input[contains(@class,"ecom-g-select-selection-search-input")]').nth(i)
+                await mat_input.wait_for(state="visible", timeout=3000)
+                await mat_input.click()
+                await page.wait_for_timeout(500)
+                await page.keyboard.type(mat["name"], delay=50)
+                await page.wait_for_timeout(1200)
+            except Exception:
+                logger.info("XPath failed for material input, trying find_by_text...")
+                if not await find_by_text_fill(page, "面料材质", mat["name"]):
+                    logger.warning("Both XPath and find_by_text failed for material input")
 
             # 尝试从下拉框选择
             option = page.locator(f'xpath=//div[@class="ecom-g-select-item-option-content" and text()="{mat["name"]}"]')
@@ -762,9 +980,14 @@ async def fill_material_composition(page: Page, material_str: str):
             else:
                 # 暂无数据，点击第 i+1 个新建按钮（每个材质输入框对应一个新建按钮）
                 nth = i + 1
-                new_btn = page.locator(f'xpath=(//span[@class="styles_newSKU__Ow_yh"])[{nth}]')
-                await new_btn.wait_for(state="visible", timeout=3000)
-                await new_btn.click()
+                try:
+                    new_btn = page.locator(f'xpath=(//span[@class="styles_newSKU__Ow_yh"])[{nth}]')
+                    await new_btn.wait_for(state="visible", timeout=3000)
+                    await new_btn.click()
+                except Exception:
+                    logger.info("XPath failed for new material button, trying find_by_text...")
+                    if not await find_by_text_click(page, f"新建{mat['name']}"):
+                        logger.warning(f"Both XPath and find_by_text failed for new material '{mat['name']}'")
                 await page.wait_for_timeout(300)
                 await page.keyboard.type(mat["name"], delay=50)
                 await page.keyboard.press('Enter')
@@ -774,11 +997,16 @@ async def fill_material_composition(page: Page, material_str: str):
 
             # 填写百分比
             if mat["percent"] > 0:
-                percent_input = page.locator('xpath=//div[@attr-field-id="面料材质"]//input[contains(@class,"ecom-g-input") and not(contains(@class,"select"))]').nth(i)
-                await percent_input.wait_for(state="visible", timeout=3000)
-                await percent_input.click()
-                await percent_input.fill(str(mat["percent"]))
-                logger.info(f"已填写百分比: {mat['percent']}%")
+                try:
+                    percent_input = page.locator('xpath=//div[@attr-field-id="面料材质"]//input[contains(@class,"ecom-g-input") and not(contains(@class,"select"))]').nth(i)
+                    await percent_input.wait_for(state="visible", timeout=3000)
+                    await percent_input.click()
+                    await percent_input.fill(str(mat["percent"]))
+                    logger.info(f"已填写百分比: {mat['percent']}%")
+                except Exception:
+                    logger.info("XPath failed for material percent input, trying find_by_text...")
+                    if not await find_by_text_fill(page, "成分含量", str(mat["percent"])):
+                        logger.warning("Both XPath and find_by_text failed for material percent")
 
             await page.wait_for_timeout(500)
 
@@ -829,39 +1057,56 @@ async def batch_fill_price_stock(page: Page, sale_price: str, market_price: str,
         return False
 
     try:
-       
+
         # 售价
-        sale_price_input = page.locator('xpath=//div[contains(@class,"styles_inputBox__IyUnP")]//input[@placeholder="价格"]')
-        if await sale_price_input.is_visible(timeout=5000):
-            await sale_price_input.click()
-            await sale_price_input.fill(sale_price)
-            logger.info(f"已填写售价: {sale_price}")
+        try:
+            sale_price_input = page.locator('xpath=//div[contains(@class,"styles_inputBox__IyUnP")]//input[@placeholder="价格"]')
+            if await sale_price_input.is_visible(timeout=5000):
+                await sale_price_input.click()
+                await sale_price_input.fill(sale_price)
+                logger.info(f"已填写售价: {sale_price}")
+        except Exception:
+            logger.info("XPath failed for price input, trying find_by_text...")
+            if not await find_by_text_fill(page, "价格", sale_price):
+                logger.warning("Both XPath and find_by_text failed for price input")
 
         # 现货库存 0
-        spot_stock_input = page.locator('xpath=//div[contains(@class,"styles_inputBox__IyUnP")]//input[@placeholder="现货库存"]')
-        if await spot_stock_input.is_visible(timeout=5000):
-            await spot_stock_input.click()
-            await spot_stock_input.fill(DEFAULT_SPOT_STOCK)
-            logger.info(f"已填写现货库存: {DEFAULT_SPOT_STOCK}")
+        try:
+            spot_stock_input = page.locator('xpath=//div[contains(@class,"styles_inputBox__IyUnP")]//input[@placeholder="现货库存"]')
+            if await spot_stock_input.is_visible(timeout=5000):
+                await spot_stock_input.click()
+                await spot_stock_input.fill(DEFAULT_SPOT_STOCK)
+                logger.info(f"已填写现货库存: {DEFAULT_SPOT_STOCK}")
+        except Exception:
+            logger.info("XPath failed for spot stock input, trying find_by_text...")
+            if not await find_by_text_fill(page, "现货库存", DEFAULT_SPOT_STOCK):
+                logger.warning("Both XPath and find_by_text failed for spot stock input")
 
         # 预售库存
-        presale_stock_input = page.locator('xpath=//div[contains(@class,"styles_inputBox__IyUnP")]//input[@placeholder="预售库存"]')
-        if await presale_stock_input.is_visible(timeout=5000):
-            await presale_stock_input.click()
-            await presale_stock_input.fill(str(stock))
-            logger.info(f"已填写预售库存: {stock}")
+        try:
+            presale_stock_input = page.locator('xpath=//div[contains(@class,"styles_inputBox__IyUnP")]//input[@placeholder="预售库存"]')
+            if await presale_stock_input.is_visible(timeout=5000):
+                await presale_stock_input.click()
+                await presale_stock_input.fill(str(stock))
+                logger.info(f"已填写预售库存: {stock}")
+        except Exception:
+            logger.info("XPath failed for presale stock input, trying find_by_text...")
+            if not await find_by_text_fill(page, "预售库存", str(stock)):
+                logger.warning("Both XPath and find_by_text failed for presale stock input")
 
-    
+
 
         # 点击批量设置按钮
-        batch_set_btn = page.locator('xpath=//button[contains(@class,"styles_setting__") and .//span[text()="批量设置"]]').first
         try:
+            batch_set_btn = page.locator('xpath=//button[contains(@class,"styles_setting__") and .//span[text()="批量设置"]]').first
             if await batch_set_btn.is_visible(timeout=5000):
                 await batch_set_btn.click()
                 logger.info("已点击批量设置按钮")
                 await page.wait_for_timeout(2000)
-        except Exception as e:
-            logger.warning(f"点击批量设置按钮失败: {e}")
+        except Exception:
+            logger.info("XPath failed for '批量设置', trying find_by_text...")
+            if not await find_by_text_click(page, "批量设置", tag="button"):
+                logger.warning("Both XPath and find_by_text failed for '批量设置'")
 
         await page.wait_for_timeout(1000)
         return True
@@ -912,12 +1157,18 @@ async def process_single_item(page: Page, item: dict, index: int):
         await more_btn.wait_for(state="visible", timeout=15000)
         logger.info("已检测到'更多推荐'元素，页面加载正常")
     except Exception:
-        logger.warning("未检测到'更多推荐'元素，继续执行")
-        # 检查是否跳到了登录页（真正异常才重试）
-        current_url = page.url
-        if "login" in current_url or "passport" in current_url:
-            logger.error("页面跳转到登录页，需要重新登录")
-            return None
+        logger.info("XPath failed for '更多推荐', trying find_by_text...")
+        # Try find_by_text as fallback for page load detection
+        more_found = await find_by_text(page, "更多推荐")
+        if not more_found:
+            logger.warning("未检测到'更多推荐'元素，继续执行")
+            # 检查是否跳到了登录页（真正异常才重试）
+            current_url = page.url
+            if "login" in current_url or "passport" in current_url:
+                logger.error("页面跳转到登录页，需要重新登录")
+                return None
+        else:
+            logger.info("find_by_text 已检测到'更多推荐'元素，页面加载正常")
 
     # 4. 点击下一步
     await click_confirm_next(page)
@@ -976,11 +1227,13 @@ async def process_single_item(page: Page, item: dict, index: int):
     # 15. 提交商品
     try:
         submit_btn = page.locator('xpath=//button[span[text()="发布商品"]]').first
-        await submit_btn.click()
+        await submit_btn.click(timeout=5000)
         logger.info("已点击提交商品")
         await page.wait_for_timeout(3000)
-    except Exception as e:
-        logger.error(f"提交商品失败: {e}")
+    except Exception:
+        logger.info("XPath未找到'发布商品'，尝试标记匹配...")
+        if not await find_by_text_click(page, "发布商品", tag="button", force=True):
+            logger.error("提交商品失败：XPath和标记匹配均未找到")
 
     await page.wait_for_timeout(2000)
     logger.info(f"第 {index} 条处理完成")
