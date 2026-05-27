@@ -181,6 +181,9 @@ IMAGE_EXTENSIONS = [".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp"]
 DEEPSEEK_V4_KEY = os.getenv("DEEPSEEK_API_KEY", "")
 DEEPSEEK_V4_MODEL = os.getenv("DEEPSEEK_V4_MODEL", "deepseek-chat")
 
+# ── AI 视频生成（火山方舟 Seedance 2.0） ──
+ARK_API_KEY = os.getenv("ARK_API_KEY", "")
+
 # ── AI 图片处理（API易） ──
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
 OPENAI_BASE_URL = os.getenv("OPENAI_BASE_URL", "https://api.apiyi.com/v1")

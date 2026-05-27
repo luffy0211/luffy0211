@@ -79,7 +79,10 @@ def expand_box(box: tuple[int, int, int, int], pad: float,
 
 
 def process(src: Path, dst: Path, grid: int, pad: float,
-            line_width: int, pixelate: int, blur: int) -> None:
+            line_width: int, pixelate: int, blur: int,
+            insurance: bool = True,
+            insurance_rect: tuple[float, float, float, float] = (0.25, 0.05, 0.50, 0.50),
+            fallback_pad: float = 0.80) -> None:
     cap = cv2.VideoCapture(str(src))
     if not cap.isOpened():
         raise RuntimeError(f"cannot open {src}")
@@ -100,9 +103,17 @@ def process(src: Path, dst: Path, grid: int, pad: float,
     tmp_out = dst.with_suffix(".tmp.mp4")
     writer = cv2.VideoWriter(str(tmp_out), fourcc, fps, (width, height))
 
+    insurance_box: tuple[int, int, int, int] | None = None
+    if insurance:
+        rx, ry, rw, rh = insurance_rect
+        insurance_box = (int(width * rx), int(height * ry),
+                         int(width * rw), int(height * rh))
+        print(f"insurance ON: rect={insurance_box} (always covered)")
+
     last_box: tuple[int, int, int, int] | None = None
     detected_frames = 0
     fallback_frames = 0
+    miss_frames = 0
     idx = 0
     while True:
         ok, frame = cap.read()
@@ -110,26 +121,34 @@ def process(src: Path, dst: Path, grid: int, pad: float,
             break
 
         gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+        # 灵敏度调高: scaleFactor 1.1->1.05, minNeighbors 5->3, minSize 40->30
         faces = list(cascade.detectMultiScale(
-            gray, scaleFactor=1.1, minNeighbors=5, minSize=(40, 40)))
+            gray, scaleFactor=1.05, minNeighbors=3, minSize=(30, 30)))
         if not faces:
             faces = list(profile_cascade.detectMultiScale(
-                gray, scaleFactor=1.1, minNeighbors=5, minSize=(40, 40)))
+                gray, scaleFactor=1.05, minNeighbors=3, minSize=(30, 30)))
 
         box: tuple[int, int, int, int] | None = None
         if faces:
-            # 取最大脸 (主体)
             box = max(faces, key=lambda f: f[2] * f[3])
             box = (int(box[0]), int(box[1]), int(box[2]), int(box[3]))
             box = expand_box(box, pad, width, height)
             last_box = box
             detected_frames += 1
         elif last_box is not None:
-            box = last_box
+            # fallback 把上一帧框再扩一圈, 兜跳舞导致的位移
+            box = expand_box(last_box, fallback_pad, width, height)
             fallback_frames += 1
+        else:
+            miss_frames += 1
 
         if box is not None:
             draw_grid_in_box(frame, box, grid, line_width,
+                             pixelate=pixelate, blur=blur)
+
+        # 保险丝: 不管检测/fallback 有没有覆盖, 中心常驻区每帧都盖
+        if insurance_box is not None:
+            draw_grid_in_box(frame, insurance_box, grid, line_width,
                              pixelate=pixelate, blur=blur)
 
         writer.write(frame)
@@ -141,7 +160,7 @@ def process(src: Path, dst: Path, grid: int, pad: float,
     writer.release()
 
     print(f"detected on {detected_frames}/{total} frames "
-          f"(fallback used on {fallback_frames})")
+          f"(fallback used on {fallback_frames}, total miss {miss_frames})")
 
     # 用 ffmpeg 重新封装保证浏览器/Seedance 兼容
     print("re-encoding with ffmpeg ...")
@@ -168,6 +187,10 @@ def main() -> int:
                     help="脸区像素化粒度, 越大越糊, 0 关闭 (默认 12)")
     ap.add_argument("--blur", type=int, default=21,
                     help="脸区高斯模糊核大小, 0 关闭 (默认 21)")
+    ap.add_argument("--no-insurance", action="store_true",
+                    help="关闭中心保险丝 (默认开启, 兜检测+fallback 都漏的情况)")
+    ap.add_argument("--fallback-pad", type=float, default=0.80,
+                    help="检测漏帧时, 用上一帧框扩张比例 (默认 0.80, 兜跳舞位移)")
     args = ap.parse_args()
 
     if not args.src.exists():
@@ -177,7 +200,9 @@ def main() -> int:
         print("ERROR: ffmpeg not in PATH", file=sys.stderr)
         return 1
     process(args.src, args.dst, args.grid, args.pad, args.line_width,
-            args.pixelate, args.blur)
+            args.pixelate, args.blur,
+            insurance=not args.no_insurance,
+            fallback_pad=args.fallback_pad)
     return 0
 
 

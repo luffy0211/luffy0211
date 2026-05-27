@@ -16,6 +16,7 @@ from agent_rpc.rpc_pinduoduo_monitor import rpc_pinduoduo_monitor
 from agent_rpc.rpc_generate_note import rpc_generate_note
 from agent_rpc.rpc_generate_images import rpc_generate_images
 from agent_rpc.rpc_batch_generate import rpc_batch_generate
+from agent_rpc.rpc_seedance_video import rpc_seedance_video
 
 RPC_METHODS = {
     "crawl_url": rpc_crawl_url,
@@ -35,4 +36,5 @@ RPC_METHODS = {
     "generate_note": rpc_generate_note,
     "generate_images": rpc_generate_images,
     "batch_generate": rpc_batch_generate,
+    "seedance_video": rpc_seedance_video,
 }

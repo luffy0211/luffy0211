@@ -1,11 +1,13 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { CloudDownload, CloudUpload, Truck, FileText, Sparkles } from "lucide-react";
+import { CloudDownload, CloudUpload, Truck, FileText, Sparkles, Camera, Video } from "lucide-react";
 import CrawlPanel from "./CrawlPanel";
 import UploadPanel from "./UploadPanel";
 import AfterSalesPanel from "./AfterSalesPanel";
 import Notes from "./Notes";
+import { BatchImagePanel } from "@/components/jvlang/BatchImagePanel";
+import { SeedancePanel } from "@/components/jvlang/SeedancePanel";
 import { SelectionPanel } from "@/components/jvlang/selection/SelectionPanel";
 
 const TABS = [
@@ -13,6 +15,8 @@ const TABS = [
   { key: "crawl", label: "采集任务", icon: CloudDownload },
   { key: "upload", label: "上架任务", icon: CloudUpload },
   { key: "aftersales", label: "售后任务", icon: Truck },
+  { key: "batch", label: "批量生图", icon: Camera },
+  { key: "seedance", label: "视频生成", icon: Video },
   { key: "publish", label: "发布任务", icon: FileText },
 ];
 
@@ -55,7 +59,9 @@ export default function TasksPage() {
       {/* 右侧内容区 */}
       <div className="flex-1 overflow-hidden">
         {activeTab === "selection" && <SelectionPanel />}
-        {activeTab !== "selection" && (
+        {activeTab === "batch" && <BatchImagePanel />}
+        {activeTab === "seedance" && <SeedancePanel />}
+        {activeTab !== "selection" && activeTab !== "batch" && activeTab !== "seedance" && (
           <div className="h-full overflow-y-auto px-5 py-3">
             {activeTab === "crawl" && <CrawlPanel />}
             {activeTab === "upload" && <UploadPanel />}

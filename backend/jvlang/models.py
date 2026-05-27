@@ -185,6 +185,38 @@ class SelectionTask(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
 
 
+class BatchImageTask(Base):
+    """批量 AI 模特生图任务"""
+    __tablename__ = "batch_image_tasks"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("jvlang_users.id"), index=True)
+    status: Mapped[str] = mapped_column(String(20), default="pending")
+    error_msg: Mapped[str] = mapped_column(Text, default="")
+    progress_pct: Mapped[int] = mapped_column(Integer, default=0)
+    config_json: Mapped[str] = mapped_column(Text, default="{}")
+    result_json: Mapped[str] = mapped_column(Text, default="{}")
+    started_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    finished_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+
+
+class SeedanceTask(Base):
+    """AI 商品视频生成任务 (Seedance 2.0)"""
+    __tablename__ = "seedance_tasks"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("jvlang_users.id"), index=True)
+    status: Mapped[str] = mapped_column(String(20), default="pending")
+    error_msg: Mapped[str] = mapped_column(Text, default="")
+    progress_pct: Mapped[int] = mapped_column(Integer, default=0)
+    config_json: Mapped[str] = mapped_column(Text, default="{}")
+    result_json: Mapped[str] = mapped_column(Text, default="{}")
+    started_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    finished_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+
+
 class SalesSnapshot(Base):
     __tablename__ = "sales_snapshots"
     __table_args__ = (

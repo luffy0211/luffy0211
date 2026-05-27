@@ -4,6 +4,1023 @@
 > 最新在顶部。用于下次启动时快速知道"上次做到哪"。
 
 
+## 2026-05-27 17:14
+
+**最后一条 commit**: 518d4fc Merge branch 'main' of https://github.com/2EU55/playwright- (19 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/agent_rpc/rpc_seedance_video.py
+  - backend/jvlang/agent_rpc/__init__.py
+  - backend/jvlang/ai/seedance_video.py
+  - backend/jvlang/ai/video_preprocess.py
+  - backend/jvlang/config.py
+  - backend/jvlang/database.py
+  - backend/jvlang/models.py
+  - backend/jvlang/router.py
+  - backend/jvlang/routers/seedance.py
+  - backend/jvlang/services/seedance_runner.py
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+   M VERSION
+   M backend/jvlang/agent_rpc/__init__.py
+   M backend/jvlang/config.py
+   M backend/jvlang/database.py
+   M backend/jvlang/models.py
+   M backend/jvlang/router.py
+```
+
+---
+
+## 2026-05-27 16:59
+
+**最后一条 commit**: 518d4fc Merge branch 'main' of https://github.com/2EU55/playwright- (4 minutes ago)
+
+**本次会话改动的文件**:
+  - .claude/settings.local.json
+  - backend/jvlang/agent_rpc/rpc_after_sale_query.py
+  - JOURNAL.md
+  - MODULE_RELEASE.json
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+   M VERSION
+   M backend/jvlang/database.py
+   M backend/jvlang/models.py
+   M backend/jvlang/router.py
+   M frontend/src/app/jvlang/layout.tsx
+   D frontend/src/app/jvlang/selection/[taskId]/detail.tsx
+```
+
+---
+
+## 2026-05-27 16:56
+
+**最后一条 commit**: 518d4fc Merge branch 'main' of https://github.com/2EU55/playwright- (16 seconds ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/agent_rpc/rpc_after_sale_query.py
+  - MODULE_RELEASE.json
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+   M VERSION
+   M backend/jvlang/database.py
+   M backend/jvlang/models.py
+   M backend/jvlang/router.py
+   M frontend/src/app/jvlang/layout.tsx
+   D frontend/src/app/jvlang/selection/[taskId]/detail.tsx
+```
+
+---
+
+## 2026-05-27 16:32
+
+**最后一条 commit**: 9f7bf25 Merge branch 'main' of https://github.com/2EU55/playwright- (76 seconds ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/agent_rpc/rpc_batch_generate.py
+  - backend/jvlang/agent_rpc/rpc_tracking_export.py
+  - backend/jvlang/agent_rpc/__init__.py
+  - backend/jvlang/database.py
+  - backend/jvlang/models.py
+  - backend/jvlang/router.py
+  - backend/jvlang/routers/batch_image.py
+  - backend/jvlang/services/batch_image_runner.py
+  - backend/jvlang/uploader/doudian_uploader.py
+  - build_modules.py
+
+**未提交改动**:
+```
+   M EXE_VERSION
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+   M VERSION
+   M backend/jvlang/VERSION
+   M backend/jvlang/agent_rpc/__init__.py
+   M backend/jvlang/ai/__init__.py
+   M backend/jvlang/database.py
+```
+
+---
+
+## 2026-05-27 16:17
+
+**最后一条 commit**: 2dbc908 Merge branch 'main' of https://github.com/2EU55/playwright- (5 hours ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/ai/__init__.py
+  - JOURNAL.md
+  - MODULE_RELEASE.json
+
+**未提交改动**:
+```
+   M EXE_VERSION
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+   M VERSION
+   M backend/jvlang/VERSION
+   M backend/jvlang/ai/__init__.py
+   M backend/jvlang/jvlang-agent.spec
+   M tests/seedance_compare/mask_face.py
+```
+
+---
+
+## 2026-05-27 16:13
+
+**最后一条 commit**: 2dbc908 Merge branch 'main' of https://github.com/2EU55/playwright- (5 hours ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/ai/__init__.py
+  - JOURNAL.md
+  - MODULE_RELEASE.json
+
+**未提交改动**:
+```
+   M EXE_VERSION
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+   M VERSION
+   M backend/jvlang/VERSION
+   M backend/jvlang/ai/__init__.py
+   M backend/jvlang/jvlang-agent.spec
+   M tests/seedance_compare/mask_face.py
+```
+
+---
+
+## 2026-05-27 16:08
+
+**最后一条 commit**: 2dbc908 Merge branch 'main' of https://github.com/2EU55/playwright- (5 hours ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M EXE_VERSION
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+   M VERSION
+   M backend/jvlang/VERSION
+   M backend/jvlang/jvlang-agent.spec
+   M tests/seedance_compare/mask_face.py
+  ?? backend/batch_generate.py
+```
+
+---
+
+## 2026-05-27 15:58
+
+**最后一条 commit**: 2dbc908 Merge branch 'main' of https://github.com/2EU55/playwright- (4 hours ago)
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+   M VERSION
+   M tests/seedance_compare/mask_face.py
+  ?? backend/batch_generate.py
+  ?? check_nodes.py
+  ?? tests/seedance_compare/add_face_grid.py
+```
+
+---
+
+## 2026-05-27 11:39
+
+**最后一条 commit**: 2dbc908 Merge branch 'main' of https://github.com/2EU55/playwright- (27 seconds ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/agent_rpc/rpc_tracking_export.py
+  - MODULE_RELEASE.json
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+   M VERSION
+   M tests/seedance_compare/mask_face.py
+  ?? backend/batch_generate.py
+  ?? check_nodes.py
+  ?? tests/seedance_compare/add_face_grid.py
+```
+
+---
+
+## 2026-05-27 10:14
+
+**最后一条 commit**: 892e13d feat(ai): Seedance 2.0 商品视频生成对比测试 + 调通配置 (31 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/utils/browser.py
+  - build_modules.py
+  - JOURNAL.md
+  - MODULE_RELEASE.json
+  - tests/seedance_compare/add_face_grid.py
+  - tests/seedance_compare/inputs/task.json
+
+**未提交改动**:
+```
+   M EXE_VERSION
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+   M VERSION
+   M backend/jvlang/VERSION
+   M backend/jvlang/utils/browser.py
+   M build_modules.py
+  ?? backend/batch_generate.py
+```
+
+---
+
+## 2026-05-27 10:12
+
+**最后一条 commit**: 892e13d feat(ai): Seedance 2.0 商品视频生成对比测试 + 调通配置 (29 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/utils/browser.py
+  - build_modules.py
+  - JOURNAL.md
+  - MODULE_RELEASE.json
+  - tests/seedance_compare/add_face_grid.py
+  - tests/seedance_compare/inputs/task.json
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+   M VERSION
+   M backend/jvlang/utils/browser.py
+   M build_modules.py
+  ?? backend/batch_generate.py
+  ?? check_nodes.py
+  ?? tests/seedance_compare/add_face_grid.py
+```
+
+---
+
+## 2026-05-27 10:06
+
+**最后一条 commit**: 892e13d feat(ai): Seedance 2.0 商品视频生成对比测试 + 调通配置 (23 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/utils/browser.py
+  - build_modules.py
+  - JOURNAL.md
+  - MODULE_RELEASE.json
+  - tests/seedance_compare/add_face_grid.py
+  - tests/seedance_compare/inputs/task.json
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+   M VERSION
+   M backend/jvlang/utils/browser.py
+   M build_modules.py
+  ?? backend/batch_generate.py
+  ?? check_nodes.py
+  ?? tests/seedance_compare/add_face_grid.py
+```
+
+---
+
+## 2026-05-27 10:02
+
+**最后一条 commit**: 892e13d feat(ai): Seedance 2.0 商品视频生成对比测试 + 调通配置 (19 minutes ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+  ?? backend/batch_generate.py
+  ?? check_nodes.py
+```
+
+---
+
+## 2026-05-27 09:57
+
+**最后一条 commit**: 892e13d feat(ai): Seedance 2.0 商品视频生成对比测试 + 调通配置 (15 minutes ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+  ?? backend/batch_generate.py
+  ?? check_nodes.py
+```
+
+---
+
+## 2026-05-27 09:53
+
+**最后一条 commit**: 892e13d feat(ai): Seedance 2.0 商品视频生成对比测试 + 调通配置 (10 minutes ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+  ?? backend/batch_generate.py
+  ?? check_nodes.py
+```
+
+---
+
+## 2026-05-27 09:53
+
+**最后一条 commit**: 892e13d feat(ai): Seedance 2.0 商品视频生成对比测试 + 调通配置 (10 minutes ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+  ?? backend/batch_generate.py
+  ?? check_nodes.py
+```
+
+---
+
+## 2026-05-27 09:51
+
+**最后一条 commit**: 892e13d feat(ai): Seedance 2.0 商品视频生成对比测试 + 调通配置 (8 minutes ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+  - tests/seedance_compare/README.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+  ?? backend/batch_generate.py
+  ?? check_nodes.py
+```
+
+---
+
+## 2026-05-27 09:43
+
+**最后一条 commit**: 892e13d feat(ai): Seedance 2.0 商品视频生成对比测试 + 调通配置 (22 seconds ago)
+
+**本次会话改动的文件**:
+  - tests/seedance_compare/README.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+  ?? backend/batch_generate.py
+  ?? check_nodes.py
+```
+
+---
+
+## 2026-05-27 09:23
+
+**最后一条 commit**: 7f996b4 fix(note): P2必须说人话 + P4必须问号 + scrub增强 (13 hours ago)
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+  ?? backend/batch_generate.py
+  ?? check_nodes.py
+  ?? tests/seedance_compare/
+```
+
+---
+
+## 2026-05-26 20:12
+
+**最后一条 commit**: effa453 feat(note): 8轮迭代 — 后处理清除编造数据 + 角度指引重写 (6 minutes ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+  - tests/seedance_compare/inputs/task.example.json
+  - tests/seedance_compare/README.md
+  - tests/seedance_compare/run_compare.py
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+  ?? check_nodes.py
+  ?? tests/seedance_compare/
+```
+
+---
+
+## 2026-05-26 20:07
+
+**最后一条 commit**: effa453 feat(note): 8轮迭代 — 后处理清除编造数据 + 角度指引重写 (12 seconds ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/ai/note_prompts.py
+  - JOURNAL.md
+  - MODULE_RELEASE.json
+  - tests/seedance_compare/inputs/task.example.json
+  - tests/seedance_compare/run_compare.py
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+  ?? check_nodes.py
+  ?? tests/seedance_compare/
+```
+
+---
+
+## 2026-05-26 19:58
+
+**最后一条 commit**: 5ff04d9 fix(note): 禁止虚构打版故事 — 两轮测试后的针对性修复 (37 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/ai/note_prompts.py
+  - JOURNAL.md
+  - MODULE_RELEASE.json
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+   M backend/jvlang/agent_rpc/rpc_generate_note.py
+   M backend/jvlang/ai/note_copywriter.py
+   M backend/jvlang/ai/note_prompts.py
+  ?? check_nodes.py
+  ?? tests/seedance_compare/
+```
+
+---
+
+## 2026-05-26 19:57
+
+**最后一条 commit**: 5ff04d9 fix(note): 禁止虚构打版故事 — 两轮测试后的针对性修复 (35 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/ai/note_prompts.py
+  - JOURNAL.md
+  - MODULE_RELEASE.json
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+   M backend/jvlang/agent_rpc/rpc_generate_note.py
+   M backend/jvlang/ai/note_copywriter.py
+   M backend/jvlang/ai/note_prompts.py
+  ?? check_nodes.py
+  ?? tests/seedance_compare/
+```
+
+---
+
+## 2026-05-26 19:53
+
+**最后一条 commit**: 5ff04d9 fix(note): 禁止虚构打版故事 — 两轮测试后的针对性修复 (32 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/agent_rpc/rpc_generate_note.py
+  - backend/jvlang/ai/note_copywriter.py
+  - backend/jvlang/ai/note_prompts.py
+  - JOURNAL.md
+  - MODULE_RELEASE.json
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+   M backend/jvlang/agent_rpc/rpc_generate_note.py
+   M backend/jvlang/ai/note_copywriter.py
+   M backend/jvlang/ai/note_prompts.py
+  ?? check_nodes.py
+  ?? tests/seedance_compare/
+```
+
+---
+
+## 2026-05-26 19:44
+
+**最后一条 commit**: 5ff04d9 fix(note): 禁止虚构打版故事 — 两轮测试后的针对性修复 (22 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/ai/note_prompts.py
+  - MODULE_RELEASE.json
+  - tests/seedance_compare/README.md
+  - tests/seedance_compare/run_compare.py
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+   M backend/jvlang/ai/note_prompts.py
+  ?? check_nodes.py
+  ?? tests/seedance_compare/
+```
+
+---
+
+## 2026-05-26 19:34
+
+**最后一条 commit**: 5ff04d9 fix(note): 禁止虚构打版故事 — 两轮测试后的针对性修复 (12 minutes ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+  ?? check_nodes.py
+```
+
+---
+
+## 2026-05-26 19:32
+
+**最后一条 commit**: 5ff04d9 fix(note): 禁止虚构打版故事 — 两轮测试后的针对性修复 (10 minutes ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+  ?? check_nodes.py
+```
+
+---
+
+## 2026-05-26 19:30
+
+**最后一条 commit**: 5ff04d9 fix(note): 禁止虚构打版故事 — 两轮测试后的针对性修复 (9 minutes ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+  ?? check_nodes.py
+```
+
+---
+
+## 2026-05-26 19:27
+
+**最后一条 commit**: 5ff04d9 fix(note): 禁止虚构打版故事 — 两轮测试后的针对性修复 (5 minutes ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+  ?? check_nodes.py
+```
+
+---
+
+## 2026-05-26 19:24
+
+**最后一条 commit**: 5ff04d9 fix(note): 禁止虚构打版故事 — 两轮测试后的针对性修复 (3 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/ai/note_prompts.py
+  - MODULE_RELEASE.json
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+  ?? check_nodes.py
+```
+
+---
+
+## 2026-05-26 19:11
+
+**最后一条 commit**: 7bf386e fix(selection): 采集数量输入框改纯文本+placeholder (11 minutes ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+  ?? check_nodes.py
+```
+
+---
+
+## 2026-05-26 19:02
+
+**最后一条 commit**: 7bf386e fix(selection): 采集数量输入框改纯文本+placeholder (3 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/routers/selection.py
+  - backend/jvlang/services/selection/runner.py
+  - check_nodes.py
+  - frontend/src/components/jvlang/selection/SelectionPanel.tsx
+  - frontend/src/lib/jvlang-api.ts
+  - JOURNAL.md
+  - MODULE_RELEASE.json
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+  ?? check_nodes.py
+```
+
+---
+
+## 2026-05-26 19:00
+
+**最后一条 commit**: 7bf386e fix(selection): 采集数量输入框改纯文本+placeholder (9 seconds ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/routers/selection.py
+  - backend/jvlang/services/selection/runner.py
+  - check_nodes.py
+  - frontend/src/components/jvlang/selection/SelectionPanel.tsx
+  - frontend/src/lib/jvlang-api.ts
+  - JOURNAL.md
+  - MODULE_RELEASE.json
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+  ?? check_nodes.py
+```
+
+---
+
+## 2026-05-26 18:59
+
+**最后一条 commit**: b313af4 fix(selection): 默认无限制 + 加标签说明输入框用途 (2 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/routers/selection.py
+  - backend/jvlang/services/selection/runner.py
+  - check_nodes.py
+  - frontend/src/components/jvlang/selection/SelectionPanel.tsx
+  - frontend/src/lib/jvlang-api.ts
+  - JOURNAL.md
+  - MODULE_RELEASE.json
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+   M frontend/src/components/jvlang/selection/SelectionPanel.tsx
+  ?? check_nodes.py
+```
+
+---
+
+## 2026-05-26 18:57
+
+**最后一条 commit**: b313af4 fix(selection): 默认无限制 + 加标签说明输入框用途 (73 seconds ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/routers/selection.py
+  - backend/jvlang/services/selection/runner.py
+  - frontend/src/components/jvlang/selection/SelectionPanel.tsx
+  - frontend/src/lib/jvlang-api.ts
+  - JOURNAL.md
+  - MODULE_RELEASE.json
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+```
+
+---
+
+## 2026-05-26 18:54
+
+**最后一条 commit**: 604e3e9 feat(selection): 选品数量可配置 — 加输入框避免每次全量爬取 (10 seconds ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/routers/selection.py
+  - backend/jvlang/services/selection/runner.py
+  - build_modules.py
+  - frontend/src/components/jvlang/selection/SelectionPanel.tsx
+  - frontend/src/lib/jvlang-api.ts
+  - JOURNAL.md
+  - MODULE_RELEASE.json
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+```
+
+---
+
+## 2026-05-26 18:52
+
+**最后一条 commit**: d32974f fix(selection): 修复白底图上传——传完整 image_urls 列表而非单元素 (5 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/services/selection/runner.py
+  - build_modules.py
+  - frontend/src/components/jvlang/selection/SelectionPanel.tsx
+  - JOURNAL.md
+  - MODULE_RELEASE.json
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+   M frontend/src/components/jvlang/selection/SelectionPanel.tsx
+```
+
+---
+
+## 2026-05-26 18:50
+
+**最后一条 commit**: d32974f fix(selection): 修复白底图上传——传完整 image_urls 列表而非单元素 (2 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/services/selection/runner.py
+  - build_modules.py
+  - JOURNAL.md
+  - MODULE_RELEASE.json
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+```
+
+---
+
+## 2026-05-26 18:49
+
+**最后一条 commit**: d32974f fix(selection): 修复白底图上传——传完整 image_urls 列表而非单元素 (81 seconds ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/services/selection/runner.py
+  - build_modules.py
+  - JOURNAL.md
+  - MODULE_RELEASE.json
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+```
+
+---
+
+## 2026-05-26 18:48
+
+**最后一条 commit**: d32974f fix(selection): 修复白底图上传——传完整 image_urls 列表而非单元素 (26 seconds ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/services/selection/runner.py
+  - build_modules.py
+  - MODULE_RELEASE.json
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+```
+
+---
+
+## 2026-05-26 18:35
+
+**最后一条 commit**: 4d012d7 Merge branch 'main' of https://github.com/2EU55/playwright- (13 seconds ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/agent_rpc/rpc_3e3e_selection.py
+  - backend/jvlang/agent_rpc/rpc_pinduoduo_monitor.py
+  - backend/jvlang/agent_rpc/rpc_shipinhao_monitor.py
+  - backend/jvlang/agent_rpc/__init__.py
+  - backend/jvlang/routers/agent.py
+  - backend/jvlang/services/sales_monitor.py
+  - backend/jvlang/services/selection/runner.py
+  - backend/jvlang/uploader/pinduoduo_uploader.py
+  - MODULE_RELEASE.json
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+```
+
+---
+
+## 2026-05-26 18:03
+
+**最后一条 commit**: ed9a5b3 fix(build): 补上 rpc_qianniu_monitor 到模块构建列表 (18 seconds ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/agent_rpc/rpc_qianniu_monitor.py
+  - backend/jvlang/agent_rpc/rpc_xhs_monitor.py
+  - backend/jvlang/agent_rpc/__init__.py
+  - backend/jvlang/ai/note_prompts.py
+  - backend/jvlang/services/sales_monitor.py
+  - build_modules.py
+  - MODULE_RELEASE.json
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+```
+
+---
+
+## 2026-05-26 17:48
+
+**最后一条 commit**: e69b6d1 feat(note): 商品类型角度选择 + 白底图事实严格提取 (9 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/agent_rpc/rpc_generate_note.py
+  - backend/jvlang/ai/note_copywriter.py
+  - backend/jvlang/ai/note_prompts.py
+  - JOURNAL.md
+  - MODULE_RELEASE.json
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+```
+
+---
+
+## 2026-05-26 17:40
+
+**最后一条 commit**: e69b6d1 feat(note): 商品类型角度选择 + 白底图事实严格提取 (60 seconds ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/agent_rpc/rpc_generate_note.py
+  - backend/jvlang/ai/note_copywriter.py
+  - backend/jvlang/ai/note_prompts.py
+  - JOURNAL.md
+  - MODULE_RELEASE.json
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+```
+
+---
+
+## 2026-05-26 17:31
+
+**最后一条 commit**: 2bf28f8 fix(note): 文案去编造数据 + 白底图实物校准 + 共享prompts (5 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/agent_rpc/rpc_generate_note.py
+  - backend/jvlang/ai/note_copywriter.py
+  - backend/jvlang/routers/notes.py
+  - backend/jvlang/services/note_pipeline.py
+  - frontend/src/components/jvlang/Notes.tsx
+  - JOURNAL.md
+  - MODULE_RELEASE.json
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+```
+
+---
+
+## 2026-05-26 17:28
+
+**最后一条 commit**: 2bf28f8 fix(note): 文案去编造数据 + 白底图实物校准 + 共享prompts (2 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/agent_rpc/rpc_generate_note.py
+  - backend/jvlang/ai/note_copywriter.py
+  - backend/jvlang/ai/note_prompts.py
+  - backend/jvlang/routers/notes.py
+  - backend/jvlang/services/note_pipeline.py
+  - frontend/src/components/jvlang/Notes.tsx
+  - MODULE_RELEASE.json
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+```
+
+---
+
+## 2026-05-26 17:12
+
+**最后一条 commit**: 6a0acc2 feat(monitor): 监控系统优化 + 小红书上架修复 (20 minutes ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+```
+
+---
+
+## 2026-05-26 17:02
+
+**最后一条 commit**: 6a0acc2 feat(monitor): 监控系统优化 + 小红书上架修复 (10 minutes ago)
+
+**本次会话改动的文件**:
+  - JOURNAL.md
+  - MODULE_RELEASE.json
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+```
+
+---
+
+## 2026-05-26 16:55
+
+**最后一条 commit**: 6a0acc2 feat(monitor): 监控系统优化 + 小红书上架修复 (3 minutes ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/config.py
+  - backend/jvlang/routers/monitor.py
+  - backend/jvlang/services/sales_monitor.py
+  - backend/jvlang/uploader/qianniu_uploader.py
+  - backend/jvlang/uploader/xiaohongshu_uploader.py
+  - backend/jvlang/utils/browser.py
+  - frontend/src/components/jvlang/MonitorPanel.tsx
+  - frontend/src/lib/jvlang-api.ts
+  - JOURNAL.md
+  - MODULE_RELEASE.json
+
+**未提交改动**:
+```
+   M JOURNAL.md
+   M MODULE_RELEASE.json
+```
+
+---
+
+## 2026-05-26 16:53
+
+**最后一条 commit**: 6a0acc2 feat(monitor): 监控系统优化 + 小红书上架修复 (77 seconds ago)
+
+**本次会话改动的文件**:
+  - backend/jvlang/config.py
+  - backend/jvlang/routers/monitor.py
+  - backend/jvlang/services/sales_monitor.py
+  - backend/jvlang/uploader/qianniu_uploader.py
+  - backend/jvlang/uploader/xiaohongshu_uploader.py
+  - backend/jvlang/utils/browser.py
+  - frontend/src/components/jvlang/MonitorPanel.tsx
+  - frontend/src/lib/jvlang-api.ts
+  - JOURNAL.md
+  - MODULE_RELEASE.json
+
+**未提交改动**:
+```
+   M MODULE_RELEASE.json
+```
+
+---
+
 ## 2026-05-26 16:52
 
 **最后一条 commit**: 40e37de fix(qianniu): 主图白底图img_06排到第5张上传 (58 seconds ago)
@@ -1981,1020 +2998,3 @@
 ## 2026-05-25 17:08
 
 **最后一条 commit**: f5dd12e feat(xhs): 白底图+内置模特图+参考图上传 (45 minutes ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-```
-
----
-
-## 2026-05-25 17:08
-
-**最后一条 commit**: f5dd12e feat(xhs): 白底图+内置模特图+参考图上传 (45 minutes ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-```
-
----
-
-## 2026-05-25 17:06
-
-**最后一条 commit**: f5dd12e feat(xhs): 白底图+内置模特图+参考图上传 (43 minutes ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-```
-
----
-
-## 2026-05-25 17:06
-
-**最后一条 commit**: f5dd12e feat(xhs): 白底图+内置模特图+参考图上传 (42 minutes ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-```
-
----
-
-## 2026-05-25 17:03
-
-**最后一条 commit**: f5dd12e feat(xhs): 白底图+内置模特图+参考图上传 (40 minutes ago)
-
-**未提交改动**:
-```
-   M JOURNAL.md
-```
-
----
-
-## 2026-05-25 16:53
-
-**最后一条 commit**: f5dd12e feat(xhs): 白底图+内置模特图+参考图上传 (30 minutes ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-```
-
----
-
-## 2026-05-25 16:50
-
-**最后一条 commit**: f5dd12e feat(xhs): 白底图+内置模特图+参考图上传 (27 minutes ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-```
-
----
-
-## 2026-05-25 16:50
-
-**最后一条 commit**: f5dd12e feat(xhs): 白底图+内置模特图+参考图上传 (26 minutes ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-```
-
----
-
-## 2026-05-25 16:47
-
-**最后一条 commit**: f5dd12e feat(xhs): 白底图+内置模特图+参考图上传 (23 minutes ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-```
-
----
-
-## 2026-05-25 16:46
-
-**最后一条 commit**: f5dd12e feat(xhs): 白底图+内置模特图+参考图上传 (22 minutes ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-```
-
----
-
-## 2026-05-25 16:44
-
-**最后一条 commit**: f5dd12e feat(xhs): 白底图+内置模特图+参考图上传 (21 minutes ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-```
-
----
-
-## 2026-05-25 16:43
-
-**最后一条 commit**: f5dd12e feat(xhs): 白底图+内置模特图+参考图上传 (20 minutes ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-```
-
----
-
-## 2026-05-25 16:39
-
-**最后一条 commit**: f5dd12e feat(xhs): 白底图+内置模特图+参考图上传 (15 minutes ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M JOURNAL.md
-```
-
----
-
-## 2026-05-25 16:33
-
-**最后一条 commit**: f5dd12e feat(xhs): 白底图+内置模特图+参考图上传 (10 minutes ago)
-
----
-
-## 2026-05-25 15:44
-
-**最后一条 commit**: b816d99 feat(xhs): 前端AI生文按钮 + 审查模式 + tab记忆 (12 seconds ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/routers/notes.py
-  - frontend/src/components/jvlang/Notes.tsx
-  - frontend/src/components/jvlang/TasksPage.tsx
-  - frontend/src/lib/jvlang-api.ts
-
----
-
-## 2026-05-25 15:21
-
-**最后一条 commit**: c86311b refactor(ai): AI图片处理从流水线拆出为独立功能 (24 hours ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/agent_rpc/rpc_publish_note.py
-  - backend/jvlang/ai/note_copywriter.py
-  - backend/jvlang/services/note_pipeline.py
-  - backend/jvlang/uploader/xhs_note_publisher.py
-
-**未提交改动**:
-```
-   M EXE_VERSION
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_registry.py
-   M backend/jvlang/agent_rpc/rpc_publish_note.py
-   M backend/jvlang/ai/__init__.py
-```
-
----
-
-## 2026-05-25 15:09
-
-**最后一条 commit**: c86311b refactor(ai): AI图片处理从流水线拆出为独立功能 (24 hours ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/agent_rpc/rpc_publish_note.py
-  - backend/jvlang/ai/llm_router.py
-  - backend/jvlang/ai/note_copywriter.py
-  - backend/jvlang/ai/__init__.py
-  - backend/jvlang/config.py
-  - backend/jvlang/services/note_pipeline.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M EXE_VERSION
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_registry.py
-   M backend/jvlang/agent_rpc/rpc_publish_note.py
-   M backend/jvlang/ai/__init__.py
-```
-
----
-
-## 2026-05-25 15:03
-
-**最后一条 commit**: c86311b refactor(ai): AI图片处理从流水线拆出为独立功能 (24 hours ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M EXE_VERSION
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_registry.py
-   M backend/jvlang/agent_rpc/rpc_publish_note.py
-   M backend/jvlang/services/selection/runner.py
-```
-
----
-
-## 2026-05-25 15:00
-
-**最后一条 commit**: c86311b refactor(ai): AI图片处理从流水线拆出为独立功能 (23 hours ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M EXE_VERSION
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_registry.py
-   M backend/jvlang/agent_rpc/rpc_publish_note.py
-   M backend/jvlang/services/selection/runner.py
-```
-
----
-
-## 2026-05-25 14:50
-
-**最后一条 commit**: c86311b refactor(ai): AI图片处理从流水线拆出为独立功能 (23 hours ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M EXE_VERSION
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_registry.py
-   M backend/jvlang/agent_rpc/rpc_publish_note.py
-   M backend/jvlang/services/selection/runner.py
-```
-
----
-
-## 2026-05-25 14:45
-
-**最后一条 commit**: c86311b refactor(ai): AI图片处理从流水线拆出为独立功能 (23 hours ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M EXE_VERSION
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_registry.py
-   M backend/jvlang/agent_rpc/rpc_publish_note.py
-   M backend/jvlang/services/selection/runner.py
-```
-
----
-
-## 2026-05-25 14:42
-
-**最后一条 commit**: c86311b refactor(ai): AI图片处理从流水线拆出为独立功能 (23 hours ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M EXE_VERSION
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_registry.py
-   M backend/jvlang/agent_rpc/rpc_publish_note.py
-   M backend/jvlang/services/selection/runner.py
-```
-
----
-
-## 2026-05-25 14:40
-
-**最后一条 commit**: c86311b refactor(ai): AI图片处理从流水线拆出为独立功能 (23 hours ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M EXE_VERSION
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_registry.py
-   M backend/jvlang/agent_rpc/rpc_publish_note.py
-   M backend/jvlang/services/selection/runner.py
-```
-
----
-
-## 2026-05-25 14:38
-
-**最后一条 commit**: c86311b refactor(ai): AI图片处理从流水线拆出为独立功能 (23 hours ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/uploader/xhs_note_publisher.py
-  - backend/jvlang/utils/browser.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M EXE_VERSION
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_registry.py
-   M backend/jvlang/agent_rpc/rpc_publish_note.py
-   M backend/jvlang/services/selection/runner.py
-```
-
----
-
-## 2026-05-25 14:37
-
-**最后一条 commit**: c86311b refactor(ai): AI图片处理从流水线拆出为独立功能 (23 hours ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/agent_rpc/rpc_publish_note.py
-  - backend/jvlang/uploader/xhs_note_publisher.py
-  - backend/jvlang/utils/browser.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M EXE_VERSION
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_registry.py
-   M backend/jvlang/agent_rpc/rpc_publish_note.py
-   M backend/jvlang/services/selection/runner.py
-```
-
----
-
-## 2026-05-25 14:34
-
-**最后一条 commit**: c86311b refactor(ai): AI图片处理从流水线拆出为独立功能 (23 hours ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/agent_rpc/rpc_publish_note.py
-  - backend/jvlang/uploader/xhs_note_publisher.py
-  - backend/jvlang/utils/browser.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M EXE_VERSION
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_registry.py
-   M backend/jvlang/agent_rpc/rpc_publish_note.py
-   M backend/jvlang/services/selection/runner.py
-```
-
----
-
-## 2026-05-25 14:31
-
-**最后一条 commit**: c86311b refactor(ai): AI图片处理从流水线拆出为独立功能 (23 hours ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/agent_rpc/rpc_publish_note.py
-  - backend/jvlang/uploader/xhs_note_publisher.py
-  - backend/jvlang/utils/browser.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M EXE_VERSION
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_registry.py
-   M backend/jvlang/agent_rpc/rpc_publish_note.py
-   M backend/jvlang/services/selection/runner.py
-```
-
----
-
-## 2026-05-25 14:29
-
-**最后一条 commit**: c86311b refactor(ai): AI图片处理从流水线拆出为独立功能 (23 hours ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/agent_rpc/rpc_publish_note.py
-  - backend/jvlang/uploader/xhs_note_publisher.py
-  - backend/jvlang/utils/browser.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M EXE_VERSION
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_registry.py
-   M backend/jvlang/agent_rpc/rpc_publish_note.py
-   M backend/jvlang/services/selection/runner.py
-```
-
----
-
-## 2026-05-25 14:25
-
-**最后一条 commit**: c86311b refactor(ai): AI图片处理从流水线拆出为独立功能 (23 hours ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/agent_rpc/rpc_publish_note.py
-  - backend/jvlang/uploader/xhs_note_publisher.py
-  - backend/jvlang/utils/browser.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M EXE_VERSION
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_registry.py
-   M backend/jvlang/agent_rpc/rpc_publish_note.py
-   M backend/jvlang/services/selection/runner.py
-```
-
----
-
-## 2026-05-25 14:25
-
-**最后一条 commit**: c86311b refactor(ai): AI图片处理从流水线拆出为独立功能 (23 hours ago)
-
-**本次会话改动的文件**:
-  - backend/jvlang/agent_rpc/rpc_publish_note.py
-  - backend/jvlang/uploader/xhs_note_publisher.py
-  - backend/jvlang/utils/browser.py
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M EXE_VERSION
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_registry.py
-   M backend/jvlang/agent_rpc/rpc_publish_note.py
-   M backend/jvlang/services/selection/runner.py
-```
-
----
-
-## 2026-05-25 14:22
-
-**最后一条 commit**: c86311b refactor(ai): AI图片处理从流水线拆出为独立功能 (23 hours ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M EXE_VERSION
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_registry.py
-   M backend/jvlang/services/selection/runner.py
-  ?? frontend/NEXT_SESSION.md
-```
-
----
-
-## 2026-05-25 14:17
-
-**最后一条 commit**: c86311b refactor(ai): AI图片处理从流水线拆出为独立功能 (23 hours ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M EXE_VERSION
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_registry.py
-   M backend/jvlang/services/selection/runner.py
-  ?? frontend/NEXT_SESSION.md
-```
-
----
-
-## 2026-05-25 14:15
-
-**最后一条 commit**: c86311b refactor(ai): AI图片处理从流水线拆出为独立功能 (23 hours ago)
-
-**未提交改动**:
-```
-   M EXE_VERSION
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_registry.py
-   M backend/jvlang/services/selection/runner.py
-  ?? frontend/NEXT_SESSION.md
-```
-
----
-
-## 2026-05-25 12:40
-
-**最后一条 commit**: c86311b refactor(ai): AI图片处理从流水线拆出为独立功能 (21 hours ago)
-
-**未提交改动**:
-```
-   M EXE_VERSION
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_registry.py
-   M backend/jvlang/services/selection/runner.py
-  ?? frontend/NEXT_SESSION.md
-```
-
----
-
-## 2026-05-25 12:10
-
-**最后一条 commit**: c86311b refactor(ai): AI图片处理从流水线拆出为独立功能 (21 hours ago)
-
-**未提交改动**:
-```
-   M EXE_VERSION
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_registry.py
-   M backend/jvlang/services/selection/runner.py
-  ?? frontend/NEXT_SESSION.md
-```
-
----
-
-## 2026-05-25 11:58
-
-**最后一条 commit**: c86311b refactor(ai): AI图片处理从流水线拆出为独立功能 (20 hours ago)
-
-**未提交改动**:
-```
-   M EXE_VERSION
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_registry.py
-   M backend/jvlang/services/selection/runner.py
-  ?? frontend/NEXT_SESSION.md
-```
-
----
-
-## 2026-05-25 11:39
-
-**最后一条 commit**: c86311b refactor(ai): AI图片处理从流水线拆出为独立功能 (20 hours ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M EXE_VERSION
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_registry.py
-   M backend/jvlang/services/selection/runner.py
-  ?? frontend/NEXT_SESSION.md
-```
-
----
-
-## 2026-05-25 11:37
-
-**最后一条 commit**: c86311b refactor(ai): AI图片处理从流水线拆出为独立功能 (20 hours ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M EXE_VERSION
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_registry.py
-   M backend/jvlang/services/selection/runner.py
-  ?? frontend/NEXT_SESSION.md
-```
-
----
-
-## 2026-05-25 11:33
-
-**最后一条 commit**: c86311b refactor(ai): AI图片处理从流水线拆出为独立功能 (20 hours ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M EXE_VERSION
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_registry.py
-   M backend/jvlang/services/selection/runner.py
-  ?? frontend/NEXT_SESSION.md
-```
-
----
-
-## 2026-05-25 11:31
-
-**最后一条 commit**: c86311b refactor(ai): AI图片处理从流水线拆出为独立功能 (20 hours ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M EXE_VERSION
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_registry.py
-   M backend/jvlang/services/selection/runner.py
-  ?? frontend/NEXT_SESSION.md
-```
-
----
-
-## 2026-05-25 11:27
-
-**最后一条 commit**: c86311b refactor(ai): AI图片处理从流水线拆出为独立功能 (20 hours ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M EXE_VERSION
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_registry.py
-   M backend/jvlang/services/selection/runner.py
-  ?? frontend/NEXT_SESSION.md
-```
-
----
-
-## 2026-05-25 11:26
-
-**最后一条 commit**: c86311b refactor(ai): AI图片处理从流水线拆出为独立功能 (20 hours ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M EXE_VERSION
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_registry.py
-   M backend/jvlang/services/selection/runner.py
-  ?? frontend/NEXT_SESSION.md
-```
-
----
-
-## 2026-05-25 11:24
-
-**最后一条 commit**: c86311b refactor(ai): AI图片处理从流水线拆出为独立功能 (20 hours ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M EXE_VERSION
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_registry.py
-   M backend/jvlang/services/selection/runner.py
-  ?? frontend/NEXT_SESSION.md
-```
-
----
-
-## 2026-05-25 11:22
-
-**最后一条 commit**: c86311b refactor(ai): AI图片处理从流水线拆出为独立功能 (20 hours ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M EXE_VERSION
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_registry.py
-   M backend/jvlang/services/selection/runner.py
-  ?? frontend/NEXT_SESSION.md
-```
-
----
-
-## 2026-05-25 11:21
-
-**最后一条 commit**: c86311b refactor(ai): AI图片处理从流水线拆出为独立功能 (20 hours ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M EXE_VERSION
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_registry.py
-   M backend/jvlang/services/selection/runner.py
-  ?? frontend/NEXT_SESSION.md
-```
-
----
-
-## 2026-05-25 11:18
-
-**最后一条 commit**: c86311b refactor(ai): AI图片处理从流水线拆出为独立功能 (20 hours ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M EXE_VERSION
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_registry.py
-   M backend/jvlang/services/selection/runner.py
-  ?? frontend/NEXT_SESSION.md
-```
-
----
-
-## 2026-05-25 11:09
-
-**最后一条 commit**: c86311b refactor(ai): AI图片处理从流水线拆出为独立功能 (20 hours ago)
-
-**未提交改动**:
-```
-   M EXE_VERSION
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_registry.py
-   M backend/jvlang/services/selection/runner.py
-  ?? frontend/NEXT_SESSION.md
-```
-
----
-
-## 2026-05-25 10:55
-
-**最后一条 commit**: c86311b refactor(ai): AI图片处理从流水线拆出为独立功能 (19 hours ago)
-
-**未提交改动**:
-```
-   M EXE_VERSION
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_registry.py
-   M backend/jvlang/services/selection/runner.py
-  ?? frontend/NEXT_SESSION.md
-```
-
----
-
-## 2026-05-25 10:33
-
-**最后一条 commit**: c86311b refactor(ai): AI图片处理从流水线拆出为独立功能 (19 hours ago)
-
-**未提交改动**:
-```
-   M EXE_VERSION
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_registry.py
-   M backend/jvlang/services/selection/runner.py
-  ?? frontend/NEXT_SESSION.md
-```
-
----
-
-## 2026-05-25 10:12
-
-**最后一条 commit**: c86311b refactor(ai): AI图片处理从流水线拆出为独立功能 (19 hours ago)
-
-**未提交改动**:
-```
-   M EXE_VERSION
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_registry.py
-   M backend/jvlang/services/selection/runner.py
-  ?? frontend/NEXT_SESSION.md
-```
-
----
-
-## 2026-05-25 09:52
-
-**最后一条 commit**: c86311b refactor(ai): AI图片处理从流水线拆出为独立功能 (18 hours ago)
-
-**未提交改动**:
-```
-   M EXE_VERSION
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_registry.py
-   M backend/jvlang/services/selection/runner.py
-  ?? frontend/NEXT_SESSION.md
-```
-
----
-
-## 2026-05-25 00:06
-
-**最后一条 commit**: c86311b refactor(ai): AI图片处理从流水线拆出为独立功能 (9 hours ago)
-
-**未提交改动**:
-```
-   M EXE_VERSION
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_registry.py
-   M backend/jvlang/services/selection/runner.py
-  ?? frontend/NEXT_SESSION.md
-```
-
----
-
-## 2026-05-24 22:31
-
-**最后一条 commit**: c86311b refactor(ai): AI图片处理从流水线拆出为独立功能 (7 hours ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M EXE_VERSION
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_registry.py
-   M backend/jvlang/services/selection/runner.py
-  ?? frontend/NEXT_SESSION.md
-```
-
----
-
-## 2026-05-24 22:29
-
-**最后一条 commit**: c86311b refactor(ai): AI图片处理从流水线拆出为独立功能 (7 hours ago)
-
-**本次会话改动的文件**:
-  - JOURNAL.md
-
-**未提交改动**:
-```
-   M EXE_VERSION
-   M JOURNAL.md
-   M VERSION
-   M backend/jvlang/VERSION
-   M backend/jvlang/agent_main.py
-   M backend/jvlang/agent_registry.py
-   M backend/jvlang/services/selection/runner.py
-  ?? frontend/NEXT_SESSION.md
-```
-
----
-
-## 2026-05-24 22:24
-
-**最后一条 commit**: c86311b refactor(ai): AI图片处理从流水线拆出为独立功能 (7 hours ago)
-
-**本次会话改动的文件**:

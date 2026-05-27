@@ -491,3 +491,106 @@ export interface HotProduct { product_id: number; title: string; total_7d: numbe
 export interface DelistCandidate { product_id: number; title: string; listed_at: string | null; total_7d: number; platforms: Record<string, number> }
 export interface MonitoredProduct { product_id: number; title: string; sale_title: string; listed_at: string | null }
 export interface DailyBatchResult { snapshots: { products_count: number; snapshots_count: number }; hot_triggered: number; delisted: number; archived: number; fallback: number }
+
+// ── Batch Image Generation ──
+
+export interface BatchImageTask {
+  id: number;
+  user_id: number;
+  status: string;
+  error_msg: string;
+  progress_pct: number;
+  config_json: string;
+  result_json: string;
+  started_at: string | null;
+  finished_at: string | null;
+  created_at: string;
+}
+
+export interface BatchImageJob {
+  cloth: string;
+  ref: string;
+  name: string;
+  ok: boolean;
+  output_path: string;
+  error?: string;
+}
+
+export interface CreateBatchImageBody {
+  clothing_folder: string;
+  model_path: string;
+  ref_folder?: string;
+  prompt?: string;
+  all_refs?: boolean;
+  per_item?: number;
+  concurrency?: number;
+  retries?: number;
+  timeout?: number;
+}
+
+export const createBatchImageTask = (body: CreateBatchImageBody) =>
+  req<BatchImageTask>("POST", "/batch-image/tasks", body);
+
+export const getBatchImageTasks = (params?: { page?: number; page_size?: number; status?: string }) => {
+  const sp = new URLSearchParams();
+  if (params?.page) sp.set("page", String(params.page));
+  if (params?.page_size) sp.set("page_size", String(params.page_size));
+  if (params?.status) sp.set("status", params.status);
+  const qs = sp.toString();
+  return req<{ total: number; items: BatchImageTask[] }>("GET", `/batch-image/tasks${qs ? `?${qs}` : ""}`);
+};
+
+export const getBatchImageTask = (id: number) =>
+  req<BatchImageTask>("GET", `/batch-image/tasks/${id}`);
+
+export const deleteBatchImageTask = (id: number) =>
+  req<{ message: string }>("DELETE", `/batch-image/tasks/${id}`);
+
+export const cancelBatchImageTask = (id: number) =>
+  req<{ message: string }>("POST", `/batch-image/tasks/${id}/cancel`);
+
+// ── Seedance Video Generation ──
+
+export interface SeedanceTask {
+  id: number;
+  user_id: number;
+  status: string;
+  error_msg: string;
+  progress_pct: number;
+  config_json: string;
+  result_json: string;
+  started_at: string | null;
+  finished_at: string | null;
+  created_at: string;
+}
+
+export interface CreateSeedanceBody {
+  model_image_path: string;
+  dance_video_path: string;
+  prompt?: string;
+  ratio?: string;
+  resolution?: string;
+  duration?: number;
+  output_dir?: string;
+}
+
+export const createSeedanceTask = (body: CreateSeedanceBody) =>
+  req<SeedanceTask>("POST", "/seedance/tasks", body);
+
+export const getSeedanceTasks = (params?: { page?: number; page_size?: number; status?: string }) => {
+  const sp = new URLSearchParams();
+  if (params?.page) sp.set("page", String(params.page));
+  if (params?.page_size) sp.set("page_size", String(params.page_size));
+  if (params?.status) sp.set("status", params.status);
+  const qs = sp.toString();
+  return req<{ total: number; items: SeedanceTask[] }>("GET", `/seedance/tasks${qs ? `?${qs}` : ""}`);
+};
+
+export const getSeedanceTask = (id: number) =>
+  req<SeedanceTask>("GET", `/seedance/tasks/${id}`);
+
+export const deleteSeedanceTask = (id: number) =>
+  req<{ message: string }>("DELETE", `/seedance/tasks/${id}`);
+
+export const cancelSeedanceTask = (id: number) =>
+  req<{ message: string }>("POST", `/seedance/tasks/${id}/cancel`);
