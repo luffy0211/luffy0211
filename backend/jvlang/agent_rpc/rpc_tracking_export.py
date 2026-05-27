@@ -93,18 +93,23 @@ async def rpc_tracking_export(params: dict) -> dict:
                 idx += 1
                 continue
             try:
-                # 找"发货物流单号"标签对应的值
-                span = page.locator(
-                    'xpath=//*[normalize-space()="发货物流单号"]/following-sibling::*//span[contains(@class,"value-text")]'
-                ).first
-                if await span.count() == 0:
-                    span = page.locator(
-                        'xpath=//*[contains(.,"物流单号")]/following-sibling::*//span[contains(@class,"value-text")]'
-                    ).first
-                if await span.count() > 0:
+                # 找物流单号（新版div + 旧版td 兼容）
+                span = None
+                for sel in [
+                    'xpath=//*[normalize-space()="发货物流单号"]/following-sibling::*//span[contains(@class,"value-text")]',
+                    'xpath=//*[contains(.,"物流单号")]/following-sibling::*//span[contains(@class,"value-text")]',
+                    'xpath=//td[normalize-space()="物流单号"]/following-sibling::td//span',
+                    'xpath=//*[normalize-space()="物流单号"]/following-sibling::*//span',
+                    'xpath=//*[normalize-space()="发货物流单号"]/following-sibling::*//span',
+                ]:
+                    el = page.locator(sel).first
+                    if await el.count() > 0:
+                        span = el
+                        break
+                if span:
                     await span.wait_for(state="visible", timeout=5000)
                     num = (await span.text_content() or "").strip()
-                    # 去掉复制按钮等杂项，只取纯数字
+                    # 去掉复制按钮等杂项，取字母数字混合单号
                     import re
                     m = re.search(r'[A-Za-z0-9]{10,40}', num)
                     if m:
