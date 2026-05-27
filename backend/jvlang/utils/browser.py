@@ -229,6 +229,10 @@ class BrowserSession:
                     user_agent=DEFAULT_USER_AGENT,
                 )
                 self._browser = self._ctx.browser
+                if self._browser is None:
+                    self._browser = await self._pw.chromium.launch(
+                        channel=self._channel, headless=False, args=BROWSER_ARGS_SAFE
+                    )
                 self._mode = "persistent"
                 self._ctx_dead = False
                 self._attach_death_watch(self._ctx)
@@ -571,6 +575,24 @@ class _CompatBrowser:
         if browser is None:
             if self._session._mode == "cdp" and self._session._browser_for_cdp is not None:
                 browser = self._session._browser_for_cdp
+            elif self._session._pw is not None:
+                kwargs.setdefault("locale", "zh-CN")
+                kwargs.setdefault("timezone_id", "Asia/Shanghai")
+                kwargs.setdefault("user_agent", DEFAULT_USER_AGENT)
+                tmp_browser = await self._session._pw.chromium.launch(
+                    channel=self._session._channel,
+                    headless=False,
+                    args=BROWSER_ARGS_SAFE,
+                )
+                iso_ctx = await tmp_browser.new_context(
+                    storage_state=storage_state, **kwargs
+                )
+                _close = iso_ctx.close
+                async def _close_both():
+                    await _close()
+                    await tmp_browser.close()
+                iso_ctx.close = _close_both
+                return iso_ctx
             else:
                 raise RuntimeError("无法获取底层 browser 用于创建隔离 context")
         kwargs.setdefault("locale", "zh-CN")

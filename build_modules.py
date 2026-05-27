@@ -46,7 +46,8 @@ HOT_RELOAD_FILES = [
     "login/pinduoduo_login.py",
     "services/crawler_service.py", "services/uploader_service.py",
     "services/pricing.py",
-    "ai/image_utils.py",
+    "ai/image_utils.py", "ai/note_prompts.py",
+    "utils/__init__.py", "utils/browser.py",
     "agent_scripts/txt33.py", "agent_scripts/txt33update.py",
 ]
 
