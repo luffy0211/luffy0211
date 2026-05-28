@@ -31,11 +31,15 @@ async def login_and_save_state(account_name=None):
         logger.info("请在 120 秒内完成手机号验证码登录！")
 
         try:
-            await page.wait_for_url("**/user/center", timeout=120000)
-            logger.info("检测到已跳转至用户中心，登录成功！")
+            await page.wait_for_url("**3e3e.cn**", timeout=120000)
+            await page.wait_for_function(
+                "() => !window.location.href.includes('/user/login')",
+                timeout=10000,
+            )
+            logger.info("检测到登录成功，正在保存状态...")
         except Exception:
             logger.info("超时但尝试保存当前状态...")
-        await asyncio.sleep(2)
+        await asyncio.sleep(1)
 
         await context.storage_state(path=state_file)
         logger.info(f"浏览器状态已保存: {state_file}")
