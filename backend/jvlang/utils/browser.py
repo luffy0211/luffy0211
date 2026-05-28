@@ -137,58 +137,59 @@ async def _kill_port_owner(port: int):
 
 
 def _bring_browser_to_foreground():
-    """激活最近创建的 Edge/Chrome 窗口到前台。"""
+    """激活 Edge/Chrome 窗口到前台 — AttachThreadInput 绕过前台锁定。"""
     if sys.platform != "win32":
         return
     import ctypes
     from ctypes import wintypes
+
+    user32 = ctypes.windll.user32
+    kernel32 = ctypes.windll.kernel32
     SW_RESTORE = 9
     SW_SHOWMAXIMIZED = 3
     SW_SHOW = 5
-    try:
-        user32 = ctypes.windll.user32
-    except Exception:
-        return
 
-    # 收集所有 Chrome_WidgetWin_1 窗口
+    # 收集 Edge 窗口，激活最后一个（最新）
     edges: list[int] = []
     def _enum_callback(hwnd, _lparam):
-        class_buf = ctypes.create_unicode_buffer(64)
-        user32.GetClassNameW(hwnd, class_buf, 64)
-        if class_buf.value == "Chrome_WidgetWin_1":
+        buf = ctypes.create_unicode_buffer(128)
+        user32.GetClassNameW(hwnd, buf, 128)
+        if buf.value == "Chrome_WidgetWin_1":
             edges.append(hwnd)
         return True
     try:
-        enum_proc = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)(_enum_callback)
-        user32.EnumWindows(enum_proc, 0)
+        cb = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)(_enum_callback)
+        user32.EnumWindows(cb, 0)
     except Exception:
         pass
 
-    # 只激活最后一个（最新创建的）
-    if edges:
-        hwnd = edges[-1]
-    else:
-        # Fallback
-        hwnd = user32.FindWindowW("Chrome_WidgetWin_1", None)
-        if not hwnd:
-            return
-        for _ in range(20):
-            hwnd = user32.FindWindowW("Chrome_WidgetWin_1", None)
-            if hwnd:
-                break
-            time.sleep(0.1)
+    hwnd = edges[-1] if edges else user32.FindWindowW("Chrome_WidgetWin_1", None)
+    if not hwnd:
+        return
 
-    # 唤醒 → 还原 → 最大化 → 前台
+    # 显示窗口
     if not user32.IsWindowVisible(hwnd):
         user32.ShowWindow(hwnd, SW_SHOW)
     if user32.IsIconic(hwnd):
         user32.ShowWindow(hwnd, SW_RESTORE)
     user32.ShowWindow(hwnd, SW_SHOWMAXIMIZED)
-    # 模拟 Alt 键绕过 Windows 前台锁定
-    user32.keybd_event(0x12, 0, 0, 0)  # VK_MENU (Alt) press
+
+    # AttachThreadInput: 挂到前台窗口的线程上，绕过 SetForegroundWindow 限制
+    fg = user32.GetForegroundWindow()
+    if fg:
+        fg_tid = user32.GetWindowThreadProcessId(fg, None)
+        our_tid = kernel32.GetCurrentThreadId()
+        if fg_tid != our_tid and fg_tid != 0:
+            user32.AttachThreadInput(our_tid, fg_tid, True)
+
     user32.SetForegroundWindow(hwnd)
     user32.BringWindowToTop(hwnd)
-    user32.keybd_event(0x12, 0, 0x0002, 0)  # VK_MENU release
+    # 额外 Alt 模拟保底
+    user32.keybd_event(0x12, 0, 0, 0)
+    user32.keybd_event(0x12, 0, 2, 0)
+
+    if fg and fg_tid != our_tid and fg_tid != 0:
+        user32.AttachThreadInput(our_tid, fg_tid, False)
 
 
 # ═══════════════════════════════════════════════════════════════════
