@@ -3,6 +3,7 @@ export interface Platform {
   name: string;
   code: string;
   login_active: boolean;
+  login_verified: boolean;
   last_login: string | null;
 }
 

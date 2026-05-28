@@ -64,15 +64,16 @@ def check_rate_limit(platform: str) -> dict:
 
 async def check_all_login_states() -> dict:
     from jvlang.config import STATE_DIR
-    from jvlang.services.notify_service import notify_error
+    from jvlang.agent_registry import agent_registry, AgentNotConnected
 
     results = {}
     now = datetime.now()
     max_age_hours = 24
 
+    # 第一步：文件检查（快速）
     for platform, filename in STATE_FILES.items():
         filepath = os.path.join(STATE_DIR, filename)
-        status = {"exists": False, "age_hours": None, "healthy": False}
+        status = {"exists": False, "age_hours": None, "healthy": False, "verified": False}
 
         if os.path.exists(filepath):
             status["exists"] = True
@@ -81,13 +82,24 @@ async def check_all_login_states() -> dict:
             status["age_hours"] = round(age, 1)
             status["healthy"] = age < max_age_hours
 
-            if age >= max_age_hours:
-                logger.warning(f"[{platform}] 登录态过期 ({age:.1f}h)")
-                await notify_error("risk_monitor", f"{platform} 登录态可能过期 ({age:.1f}h)", {"platform": platform, "age_hours": age})
-        else:
-            logger.warning(f"[{platform}] 未找到登录态文件: {filepath}")
-
         results[platform] = status
+
+    # 第二步：浏览器验证（通过 Agent RPC）
+    try:
+        conn = agent_registry.get_any()
+        verified = await conn.call(
+            "get_login_status",
+            {"verify": True, "platforms": list(STATE_FILES.keys())},
+            timeout=120.0,
+        )
+        for platform in results:
+            results[platform]["verified"] = bool(verified.get(platform, False))
+            if results[platform]["exists"] and not verified.get(platform, False):
+                logger.warning(f"[{platform}] 文件存在但浏览器验证失败，登录态可能已过期")
+    except AgentNotConnected:
+        logger.warning("Agent 未连接，跳过浏览器登录验证")
+    except Exception as e:
+        logger.warning(f"浏览器登录验证失败: {e}")
 
     return results
 
