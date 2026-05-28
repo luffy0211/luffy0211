@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useCallback } from "react";
+import { useMemo, useState } from "react";
 import { FileDown, RotateCcw, X } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
@@ -25,8 +25,14 @@ function loadPresets(): string[] {
   }
 }
 
-function savePresets(names: string[]) {
-  localStorage.setItem(PRESETS_KEY, JSON.stringify(names));
+function savePresets(batches: string[]) {
+  localStorage.setItem(PRESETS_KEY, JSON.stringify(batches));
+}
+
+function presetLabel(batch: string): string {
+  const names = batch.split(/\s+/).filter(Boolean);
+  if (names.length <= 2) return names.join(" ");
+  return `${names[0]} ${names[1]} 等${names.length}人`;
 }
 
 export default function AfterSalesPage() {
@@ -70,18 +76,20 @@ export default function AfterSalesPage() {
     }
   }
 
-  const addPreset = useCallback((name: string) => {
+  function addPresetBatch(batch: string) {
+    const trimmed = batch.trim();
+    if (!trimmed) return;
     setPresets((prev) => {
-      if (prev.includes(name)) return prev;
-      const next = [name, ...prev].slice(0, 15);
+      if (prev.includes(trimmed)) return prev;
+      const next = [trimmed, ...prev].slice(0, 15);
       savePresets(next);
       return next;
     });
-  }, []);
+  }
 
-  function removePreset(name: string) {
+  function removePreset(batch: string) {
     setPresets((prev) => {
-      const next = prev.filter((p) => p !== name);
+      const next = prev.filter((p) => p !== batch);
       savePresets(next);
       return next;
     });
@@ -93,10 +101,9 @@ export default function AfterSalesPage() {
   }
 
   function saveCurrentAsPreset() {
-    const names = keywordsInput.split(/\s+/).map((s) => s.trim()).filter(Boolean);
-    if (names.length === 0) return toast.error("请输入收货人姓名");
-    for (const n of names) addPreset(n);
-    toast.success(`已保存 ${names.length} 个预设`);
+    if (!keywordsInput.trim()) return toast.error("请输入收货人姓名");
+    addPresetBatch(keywordsInput);
+    toast.success("已保存预设");
   }
 
   async function handleExport() {
@@ -120,7 +127,7 @@ export default function AfterSalesPage() {
     const keywords = keywordsInput.split(/\s+/).map((s) => s.trim()).filter(Boolean);
     if (keywords.length === 0) return toast.error("请输入至少一个收货人姓名");
 
-    for (const k of keywords) addPreset(k);
+    addPresetBatch(keywordsInput);
 
     setSubmitting("refund");
     try {
@@ -246,25 +253,18 @@ export default function AfterSalesPage() {
                 {presets.length > 0 ? (
                   <>
                     <span className="text-[11px] text-slate-400 mr-1">预设：</span>
-                    {presets.map((name) => (
+                    {presets.map((batch) => (
                       <span
-                        key={name}
+                        key={batch}
                         className="inline-flex items-center gap-0.5 text-xs px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 cursor-pointer hover:bg-brand-50 hover:text-brand-700 transition-colors"
-                        onClick={() => {
-                          const current = keywordsInput.split(/\s+/).filter(Boolean);
-                          if (!current.includes(name)) {
-                            setKeywordsInput((prev) =>
-                              prev ? `${prev} ${name}` : name
-                            );
-                          }
-                        }}
+                        onClick={() => setKeywordsInput(batch)}
                       >
-                        {name}
+                        {presetLabel(batch)}
                         <button
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
-                            removePreset(name);
+                            removePreset(batch);
                           }}
                           className="ml-0.5 text-slate-400 hover:text-danger"
                         >
