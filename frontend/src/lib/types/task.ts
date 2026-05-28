@@ -49,6 +49,7 @@ export interface CreateUploadTaskBody {
   scheduled_at?: string;
   auto_pricing?: boolean;
   auto_title?: boolean;
+  manual_prices?: Record<string, Record<string, Record<string, number>>>;
 }
 
 export interface RecentTask {

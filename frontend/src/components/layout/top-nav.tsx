@@ -21,7 +21,7 @@ export const TOP_NAV_TABS: TopNavTab[] = [
   {
     key: "products",
     label: "商品运营",
-    paths: ["/jvlang/products", "/jvlang/selection", "/jvlang/tasks", "/jvlang/workflow", "/jvlang/notes"],
+    paths: ["/jvlang/workflow", "/jvlang/manual-workflow", "/jvlang/notes"],
     defaultPath: "/jvlang/products",
   },
   {

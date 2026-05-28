@@ -3,9 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  Package,
   ListChecks,
-  Sparkles,
   BarChart3,
   Shield,
   ShoppingBag,
@@ -29,10 +27,8 @@ interface NavItem {
 
 const TAB_ITEMS: Record<string, NavItem[]> = {
   products: [
-    { href: "/jvlang/products", label: "商品管理", icon: Package },
-    { href: "/jvlang/selection", label: "3e3e 选品", icon: Sparkles },
-    { href: "/jvlang/tasks", label: "任务中心", icon: ListChecks },
-    { href: "/jvlang/workflow", label: "工作流", icon: GitBranch },
+    { href: "/jvlang/workflow", label: "爆品自动化工作流", icon: GitBranch },
+    { href: "/jvlang/manual-workflow", label: "手动上品工作流", icon: ListChecks },
     { href: "/jvlang/notes", label: "笔记发布", icon: StickyNote },
   ],
   monitor: [

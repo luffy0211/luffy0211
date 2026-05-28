@@ -67,6 +67,7 @@ class UploadTaskCreate(BaseModel):
     schedule_type: str = Field(default="immediate", max_length=20)
     cron_expr: str = Field(default="", max_length=100)
     scheduled_at: Optional[datetime] = None
+    manual_prices: Optional[dict] = None  # {"platform_code": {"account_id": {"80": 59, ...}}}
 
 
 @router.get("", response_model=TaskListOut)
@@ -323,6 +324,8 @@ async def create_upload_task(body: UploadTaskCreate, db: AsyncSession = Depends(
     config = {"platforms": body.platforms}
     if body.account_ids:
         config["account_ids"] = body.account_ids
+    if body.manual_prices:
+        config["manual_prices"] = body.manual_prices
     task = Task(
         user_id=user.id,
         type="upload",
