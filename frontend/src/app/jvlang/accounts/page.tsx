@@ -321,9 +321,24 @@ function PlatformCard({
 
       {expanded && (
         <div className="border-t border-border px-3 py-2 space-y-1.5">
-          {accounts.length === 0 ? (
-            <p className="text-xs text-slate-400 py-2">暂无店铺，在下方添加</p>
-          ) : (
+          {platformLoginActive && activeCount === 0 && (
+            <div className="flex items-center justify-between rounded-md border px-2.5 py-1.5 text-sm bg-success-bg border-green-100">
+              <div className="min-w-0 flex-1">
+                <div className="text-sm font-medium text-slate-700">默认</div>
+                <div className="text-[11px] text-success font-medium">已登录</div>
+              </div>
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={platformLogout}
+                className="text-xs text-slate-400 hover:text-danger hover:bg-danger-bg"
+                disabled={!agentOnline}
+              >
+                退出
+              </Button>
+            </div>
+          )}
+          {accounts.length > 0 ? (
             accounts.map((acct) => (
               <ShopAccountRow
                 key={acct.id}
@@ -332,7 +347,9 @@ function PlatformCard({
                 agentOnline={agentOnline}
               />
             ))
-          )}
+          ) : !platformLoginActive ? (
+            <p className="text-xs text-slate-400 py-2">暂无店铺，在下方添加</p>
+          ) : null}
           <AddShopForm platformCode={code} />
         </div>
       )}
