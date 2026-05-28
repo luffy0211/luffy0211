@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { ArrowLeft, LogIn, Mail, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -24,7 +25,13 @@ type Mode = "login" | "register" | "verify" | "forgot" | "reset";
 const SAVED_USER_KEY = "jvlang_saved_user";
 
 export function LoginScreen() {
-  const { setSession } = useAuth();
+  const router = useRouter();
+  const { user, setSession } = useAuth();
+
+  // already logged in → redirect to dashboard
+  useEffect(() => {
+    if (user) router.push("/jvlang/dashboard");
+  }, [user, router]);
   const [mode, setMode] = useState<Mode>("login");
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
@@ -64,6 +71,7 @@ export function LoginScreen() {
       else localStorage.removeItem(SAVED_USER_KEY);
       setSession(data.user, data.access_token, data.refresh_token);
       toast.success(`欢迎，${data.user.username}`);
+      router.push("/jvlang/dashboard");
     } catch (err) {
       setError(err instanceof Error ? err.message : "登录失败");
     } finally {
@@ -99,6 +107,7 @@ export function LoginScreen() {
       const data = await verifyEmail(email.trim(), code);
       setSession(data.user, data.access_token, data.refresh_token);
       toast.success("邮箱验证成功");
+      router.push("/jvlang/dashboard");
     } catch (err) {
       setError(err instanceof Error ? err.message : "验证失败");
     } finally {
