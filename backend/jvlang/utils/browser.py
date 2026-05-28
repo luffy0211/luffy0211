@@ -140,29 +140,66 @@ def _bring_browser_to_foreground():
     if sys.platform != "win32":
         return
     import ctypes
+    from ctypes import wintypes
     VK_RMENU = 0xA5
     KEYEVENTF_KEYUP = 0x0002
     SW_RESTORE = 9
     SW_SHOWMAXIMIZED = 3
+    SW_SHOW = 5
     try:
         user32 = ctypes.windll.user32
     except Exception:
         return
-    hwnd = None
-    for _ in range(20):
-        hwnd = user32.FindWindowW("Chrome_WidgetWin_1", None)
-        if hwnd:
-            break
-        time.sleep(0.1)
-    if not hwnd:
-        return
-    if user32.IsIconic(hwnd):
-        user32.ShowWindow(hwnd, SW_RESTORE)
-        time.sleep(0.15)
-    user32.ShowWindow(hwnd, SW_SHOWMAXIMIZED)
-    user32.keybd_event(VK_RMENU, 0, 0, 0)
-    user32.SetForegroundWindow(hwnd)
-    user32.keybd_event(VK_RMENU, 0, KEYEVENTF_KEYUP, 0)
+
+    # Enumerate all Chrome/Edge windows and try to activate each
+    hwnds = []
+    def _enum_callback(hwnd, _lparam):
+        hwnds.append(hwnd)
+        return True
+    try:
+        enum_proc = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)(_enum_callback)
+        user32.EnumWindows(enum_proc, 0)
+    except Exception:
+        pass
+
+    if hwnds:
+        for hwnd in hwnds:
+            try:
+                class_buf = ctypes.create_unicode_buffer(64)
+                user32.GetClassNameW(hwnd, class_buf, 64)
+                if class_buf.value != "Chrome_WidgetWin_1":
+                    continue
+                # Show the window first (important if it was hidden with SW_HIDE)
+                if not user32.IsWindowVisible(hwnd):
+                    user32.ShowWindow(hwnd, SW_SHOW)
+                if user32.IsIconic(hwnd):
+                    user32.ShowWindow(hwnd, SW_RESTORE)
+                user32.ShowWindow(hwnd, SW_SHOWMAXIMIZED)
+                # Simulate Alt key to bypass foreground lock
+                user32.keybd_event(VK_RMENU, 0, 0, 0)
+                user32.SetForegroundWindow(hwnd)
+                user32.keybd_event(VK_RMENU, 0, KEYEVENTF_KEYUP, 0)
+            except Exception:
+                continue
+    else:
+        # Fallback: FindWindowW
+        hwnd = None
+        for _ in range(20):
+            hwnd = user32.FindWindowW("Chrome_WidgetWin_1", None)
+            if hwnd:
+                break
+            time.sleep(0.1)
+        if not hwnd:
+            return
+        if not user32.IsWindowVisible(hwnd):
+            user32.ShowWindow(hwnd, SW_SHOW)
+        if user32.IsIconic(hwnd):
+            user32.ShowWindow(hwnd, SW_RESTORE)
+            time.sleep(0.15)
+        user32.ShowWindow(hwnd, SW_SHOWMAXIMIZED)
+        user32.keybd_event(VK_RMENU, 0, 0, 0)
+        user32.SetForegroundWindow(hwnd)
+        user32.keybd_event(VK_RMENU, 0, KEYEVENTF_KEYUP, 0)
 
 
 # ═══════════════════════════════════════════════════════════════════
@@ -225,6 +262,8 @@ class BrowserSession:
                 await page.evaluate("() => window.focus()")
         except Exception:
             pass
+        if self._mode == "cdp":
+            _bring_browser_to_foreground()
 
     async def hide(self):
         """将浏览器窗口移到屏幕外，降低对用户的干扰。"""
