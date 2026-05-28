@@ -144,6 +144,49 @@ export default function AfterSalesPage() {
         </AlertDescription>
       </Alert>
 
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="flex items-center gap-2 text-sm">
+            抖店账号
+            {selectedCount > 0 && (
+              <span className="text-xs text-brand-600 font-normal">已选 {selectedCount} 个</span>
+            )}
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="pt-0">
+          <div className="border rounded-md max-h-44 overflow-y-auto">
+            {accountList.length === 0 ? (
+              <p className="text-xs text-slate-400 p-3">暂无抖店账号</p>
+            ) : (
+              <>
+                <label className="flex items-center gap-2 text-xs px-3 py-1.5 border-b bg-slate-50 cursor-pointer">
+                  <Checkbox
+                    checked={accountList.length > 0 && selectedIds.size === accountList.length}
+                    onCheckedChange={toggleAll}
+                  />
+                  全选
+                </label>
+                {accountList.map((a) => (
+                  <label
+                    key={a.id}
+                    className="flex items-center gap-2 text-sm px-3 py-1.5 cursor-pointer hover:bg-slate-50"
+                  >
+                    <Checkbox
+                      checked={selectedIds.has(a.id)}
+                      onCheckedChange={() => toggleAccount(a.id)}
+                    />
+                    <span className="flex-1 truncate">{a.account_name}</span>
+                    {!a.login_active && (
+                      <span className="text-[11px] text-amber-600 shrink-0">未登录</span>
+                    )}
+                  </label>
+                ))}
+              </>
+            )}
+          </div>
+        </CardContent>
+      </Card>
+
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         <Card>
           <CardHeader>
@@ -151,45 +194,7 @@ export default function AfterSalesPage() {
               <FileDown className="h-4 w-4 text-brand-500" /> 导出单号
             </CardTitle>
           </CardHeader>
-          <CardContent className="space-y-3">
-            <div>
-              <Label>
-                抖店账号
-                {selectedCount > 0 && (
-                  <span className="ml-2 text-xs text-brand-600">已选 {selectedCount} 个</span>
-                )}
-              </Label>
-              <div className="mt-1.5 border rounded-md max-h-44 overflow-y-auto">
-                {accountList.length === 0 ? (
-                  <p className="text-xs text-slate-400 p-3">暂无抖店账号</p>
-                ) : (
-                  <>
-                    <label className="flex items-center gap-2 text-xs px-3 py-1.5 border-b bg-slate-50 cursor-pointer">
-                      <Checkbox
-                        checked={accountList.length > 0 && selectedIds.size === accountList.length}
-                        onCheckedChange={toggleAll}
-                      />
-                      全选
-                    </label>
-                    {accountList.map((a) => (
-                      <label
-                        key={a.id}
-                        className="flex items-center gap-2 text-sm px-3 py-1.5 cursor-pointer hover:bg-slate-50"
-                      >
-                        <Checkbox
-                          checked={selectedIds.has(a.id)}
-                          onCheckedChange={() => toggleAccount(a.id)}
-                        />
-                        <span className="flex-1 truncate">{a.account_name}</span>
-                        {!a.login_active && (
-                          <span className="text-[11px] text-amber-600 shrink-0">未登录</span>
-                        )}
-                      </label>
-                    ))}
-                  </>
-                )}
-              </div>
-            </div>
+          <CardContent>
             <Button
               size="sm"
               onClick={handleExport}
