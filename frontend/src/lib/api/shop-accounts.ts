@@ -17,3 +17,6 @@ export const loginShopAccount = (id: number) =>
 
 export const logoutShopAccount = (id: number) =>
   api.post<unknown>(`/shop-accounts/${id}/logout`);
+
+export const deleteVirtualAccount = (platform_code: string, account_name: string) =>
+  api.del<unknown>(`/shop-accounts/by-name/${encodeURIComponent(platform_code)}/${encodeURIComponent(account_name)}`);

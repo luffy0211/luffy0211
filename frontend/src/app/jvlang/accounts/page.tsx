@@ -30,7 +30,7 @@ import {
   useLogoutShopAccount,
 } from "@/hooks/use-shop-accounts";
 import { useAgentStatus } from "@/hooks/use-devices";
-import { listShopAccounts } from "@/lib/api/shop-accounts";
+import { listShopAccounts, deleteVirtualAccount } from "@/lib/api/shop-accounts";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import type { ShopAccount } from "@/lib/types";
@@ -416,7 +416,23 @@ function ShopAccountRow({
       </div>
       <div className="flex items-center gap-1 shrink-0">
         {isVirtual ? (
-          <span className="text-[10px] text-slate-400">自动发现</span>
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={async () => {
+              if (!agentOnline) return toast.error("Agent 未连接");
+              try {
+                await deleteVirtualAccount(platformCode, account.account_name);
+                toast.success(`已删除 ${account.account_name} 的 state 文件`);
+                window.location.reload();
+              } catch (err) {
+                toast.error(err instanceof Error ? err.message : "删除失败");
+              }
+            }}
+            className="text-slate-400 hover:text-danger hover:bg-danger-bg"
+          >
+            <Trash2 className="h-3 w-3" />
+          </Button>
         ) : isActing ? (
           <Loader2 className="h-4 w-4 animate-spin text-slate-400" />
         ) : account.login_active ? (

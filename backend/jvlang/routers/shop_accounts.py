@@ -159,6 +159,28 @@ async def delete_account(
     return {"message": "已删除" + ("" if state_cleaned else "，agent 离线，登录态文件需在 agent 电脑上手动清理")}
 
 
+@router.delete("/by-name/{platform_code}/{account_name}")
+async def delete_virtual_account(
+    platform_code: str,
+    account_name: str,
+    user: User = Depends(get_current_user),
+):
+    """删除虚拟账号（state 文件发现的无 DB 记录的账号）"""
+    from jvlang.agent_registry import agent_registry, AgentNotConnected
+    try:
+        conn = agent_registry.get_any_for_user(user.id) if user.id else agent_registry.get_any()
+        await agent_registry.call(
+            conn.agent_id, "logout",
+            {"platform": platform_code, "account_name": account_name},
+            timeout=5.0,
+        )
+        return {"message": f"已删除 {platform_code}/{account_name} 的 state 文件"}
+    except AgentNotConnected:
+        raise HTTPException(503, "Agent 未连接，请在 Agent 电脑上手动删除 state 文件")
+    except Exception as e:
+        raise HTTPException(500, str(e)[:200])
+
+
 @router.post("/{account_id}/login")
 async def login_account(
     account_id: int,
