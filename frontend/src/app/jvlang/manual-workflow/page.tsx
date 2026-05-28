@@ -157,17 +157,39 @@ export default function ManualWorkflowPage() {
   }
 
   // Step 2: load products when entering
+  const loadedRef = useRef(false);
   useEffect(() => {
-    if (currentStep === 2 && productIds.length > 0 && products.length === 0) {
-      setLoadingProducts(true);
-      listProducts({ page: 1, page_size: 200 })
-        .then((res) => {
-          setProducts(res.items.filter((p: any) => productIds.includes(p.id)));
-        })
-        .catch(() => toast.error("加载商品失败"))
-        .finally(() => setLoadingProducts(false));
-    }
+    if (currentStep !== 2 || productIds.length === 0 || loadedRef.current) return;
+    loadedRef.current = true;
+    setLoadingProducts(true);
+    listProducts({ page: 1, page_size: 200 })
+      .then((res) => {
+        const matched = res.items.filter((p: any) => productIds.includes(p.id));
+        if (matched.length === 0) {
+          toast.error(`未找到商品（采集到 ${productIds.length} 个 ID，但列表查询未匹配），请刷新重试`);
+        }
+        setProducts(matched);
+      })
+      .catch((err) => {
+        const msg = err instanceof Error ? err.message : String(err);
+        toast.error(`加载商品失败: ${msg}`);
+      })
+      .finally(() => setLoadingProducts(false));
   }, [currentStep, productIds]);
+
+  function retryLoadProducts() {
+    loadedRef.current = false;
+    setProducts([]);
+    setLoadingProducts(true);
+    listProducts({ page: 1, page_size: 200 })
+      .then((res) => {
+        setProducts(res.items.filter((p: any) => productIds.includes(p.id)));
+      })
+      .catch((err) => {
+        toast.error(`加载商品失败: ${err instanceof Error ? err.message : String(err)}`);
+      })
+      .finally(() => setLoadingProducts(false));
+  }
 
   function toggleProduct(id: number) {
     setSelectedIds((p) => {
@@ -330,6 +352,13 @@ export default function ManualWorkflowPage() {
           {loadingProducts ? (
             <div className="flex items-center justify-center py-12">
               <Loader2 className="h-6 w-6 animate-spin text-slate-400" />
+            </div>
+          ) : products.length === 0 ? (
+            <div className="flex flex-col items-center justify-center py-12 gap-2">
+              <span className="text-sm text-slate-400">暂无商品数据</span>
+              <Button variant="outline" size="sm" onClick={retryLoadProducts}>
+                重新加载
+              </Button>
             </div>
           ) : (
             <div className="space-y-3">
