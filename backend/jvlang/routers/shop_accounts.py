@@ -37,29 +37,33 @@ async def list_accounts(
     if platform_code:
         query = query.where(ShopAccount.platform_code == platform_code)
     result = await db.execute(query.order_by(ShopAccount.created_at.desc()))
-    accounts = result.scalars().all()
+    accounts = list(result.scalars().all())
 
-    # 查询 agent 获取每个账号的登录状态
-    account_names_by_platform: dict[str, list[str]] = {}
-    for a in accounts:
-        account_names_by_platform.setdefault(a.platform_code, []).append(a.account_name)
+    # 收集已有的 DB 账号名（用于去重）
+    db_keys: set[str] = {f"{a.platform_code}_{a.account_name}" for a in accounts}
 
+    # 查询 agent 获取登录状态 + 发现 state 文件中的账号
     login_status: dict[str, bool] = {}
-    if account_names_by_platform:
-        try:
-            from jvlang.agent_registry import agent_registry
-            conn = agent_registry.get_any_for_user(user.id) if user.id else agent_registry.get_any()
-            result_rpc = await agent_registry.call(
-                conn.agent_id, "get_login_status",
-                {"account_names": account_names_by_platform},
-                timeout=5.0,
-            )
-            if isinstance(result_rpc, dict):
-                login_status = {k: bool(v) for k, v in result_rpc.items()}
-        except Exception:
-            pass
+    discovered: dict[str, list[str]] = {}
+    try:
+        from jvlang.agent_registry import agent_registry
+        conn = agent_registry.get_any_for_user(user.id) if user.id else agent_registry.get_any()
+        account_names_by_platform: dict[str, list[str]] = {}
+        for a in accounts:
+            account_names_by_platform.setdefault(a.platform_code, []).append(a.account_name)
+        result_rpc = await agent_registry.call(
+            conn.agent_id, "get_login_status",
+            {"account_names": account_names_by_platform, "discover": True},
+            timeout=5.0,
+        )
+        if isinstance(result_rpc, dict):
+            discovered = result_rpc.pop("_discovered", {})
+            login_status = {k: bool(v) for k, v in result_rpc.items()}
+    except Exception:
+        pass
 
     out = []
+    # DB 中的账号
     for a in accounts:
         key = f"{a.platform_code}_{a.account_name}"
         out.append(ShopAccountOut(
@@ -69,6 +73,25 @@ async def list_accounts(
             login_active=login_status.get(key, False),
             created_at=a.created_at,
         ))
+
+    # state 文件中发现但 DB 中没有的账号（虚拟账号，id=0）
+    from datetime import datetime as _dt
+    now = _dt.now()
+    for code, names in discovered.items():
+        if platform_code and platform_code != code:
+            continue
+        for name in names:
+            key = f"{code}_{name}"
+            if key in db_keys:
+                continue
+            out.append(ShopAccountOut(
+                id=0,
+                platform_code=code,
+                account_name=name,
+                login_active=login_status.get(key, True),
+                created_at=now,
+            ))
+
     return out
 
 

@@ -32,13 +32,17 @@ async def rpc_get_login_status(params: dict) -> dict:
     }
     result = {code: os.path.exists(path) for code, path in state_map.items()}
 
-    # 聚合账号级 state 到平台级：只要存在 {platform}_*_state.json，平台即视为已登录
-    import glob as _glob
+    import glob as _glob, re as _re
+    # 聚合账号级 state 到平台级 + 发现账户名
+    discovered: dict[str, list[str]] = {}
     for code in state_map:
-        if not result.get(code, False):
-            pattern = os.path.join(STATE_DIR, f"{code}_*_state.json")
-            if _glob.glob(pattern):
-                result[code] = True
+        pattern = os.path.join(STATE_DIR, f"{code}_*_state.json")
+        for f in _glob.glob(pattern):
+            result[code] = True
+            basename = os.path.basename(f)  # e.g. "doudian_店铺A_state.json"
+            m = _re.match(rf"^{code}_(.+)_state\.json$", basename)
+            if m:
+                discovered.setdefault(code, []).append(m.group(1))
 
     # 多账号状态查询
     account_names = params.get("account_names", {})
@@ -47,5 +51,8 @@ async def rpc_get_login_status(params: dict) -> dict:
             for name in names:
                 path = get_state_file(platform_code, name)
                 result[f"{platform_code}_{name}"] = os.path.exists(path)
+
+    if params.get("discover"):
+        result["_discovered"] = discovered
 
     return result

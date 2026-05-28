@@ -382,6 +382,7 @@ function ShopAccountRow({
     }
   }
 
+  const isVirtual = account.id === 0;
   const isActing =
     (login.isPending && login.variables === account.id) ||
     (logout.isPending && logout.variables === account.id) ||
@@ -399,6 +400,9 @@ function ShopAccountRow({
       <div className="min-w-0 flex-1">
         <div className="text-sm font-medium text-slate-700 truncate">
           {account.account_name}
+          {isVirtual && (
+            <span className="text-[10px] text-slate-400 ml-1">(state 文件)</span>
+          )}
         </div>
         <div className="text-[11px]">
           {isActing ? (
@@ -411,7 +415,9 @@ function ShopAccountRow({
         </div>
       </div>
       <div className="flex items-center gap-1 shrink-0">
-        {isActing ? (
+        {isVirtual ? (
+          <span className="text-[10px] text-slate-400">自动发现</span>
+        ) : isActing ? (
           <Loader2 className="h-4 w-4 animate-spin text-slate-400" />
         ) : account.login_active ? (
           <Button
@@ -428,14 +434,16 @@ function ShopAccountRow({
             登录
           </Button>
         )}
-        <Button
-          size="sm"
-          variant="ghost"
-          onClick={() => setConfirmDelete(true)}
-          className="text-slate-400 hover:text-danger hover:bg-danger-bg"
-        >
-          <Trash2 className="h-3 w-3" />
-        </Button>
+        {!isVirtual && (
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => setConfirmDelete(true)}
+            className="text-slate-400 hover:text-danger hover:bg-danger-bg"
+          >
+            <Trash2 className="h-3 w-3" />
+          </Button>
+        )}
       </div>
       <ConfirmDialog
         open={confirmDelete}
