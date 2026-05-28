@@ -274,7 +274,6 @@ function PlatformCard({
             <h3 className="text-sm font-semibold text-slate-800 truncate">{cfg.name}</h3>
             <div className="flex items-center gap-2 text-xs text-slate-400">
               <span>{accounts.length} 个店铺</span>
-              <span className="text-xs text-slate-400">{accounts.length} 个店铺</span>
               {(activeCount > 0 || platformLoginActive) ? (
                 <span className="flex items-center gap-1 text-success">
                   <span className="h-1.5 w-1.5 rounded-full bg-green-500" />
