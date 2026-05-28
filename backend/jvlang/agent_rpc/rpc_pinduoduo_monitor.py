@@ -54,7 +54,25 @@ async def rpc_pinduoduo_monitor(params: dict) -> dict:
                         const stock = parseInt(tds[3]?.textContent?.trim()) || 0;
                         const sales = parseInt(tds[6]?.textContent?.trim()) || 0;
 
-                        items.push({title, sales_30d: sales, stock});
+                        // 商品ID — 常见: data-goods-id 属性、或链接中的 goods_id 参数
+                        let product_id = '';
+                        const goodsId = row.getAttribute('data-goods-id') || titleEl.getAttribute('data-goods-id') || '';
+                        if (goodsId) product_id = goodsId;
+                        if (!product_id) {
+                            const linkEl = row.querySelector('a[href*="goods_id"]');
+                            if (linkEl) {
+                                const href = linkEl.getAttribute('href') || '';
+                                const m = href.match(/goods_id[=:](\d+)/);
+                                if (m) product_id = m[1];
+                            }
+                        }
+                        // tr 上可能有 data-goods-id
+                        const rowGoodsId = row.closest('[data-goods-id]');
+                        if (!product_id && rowGoodsId) {
+                            product_id = rowGoodsId.getAttribute('data-goods-id') || '';
+                        }
+
+                        items.push({title, sales_30d: sales, stock, product_id});
                     }
                     return items;
                 }""")

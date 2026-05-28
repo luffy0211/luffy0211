@@ -245,6 +245,7 @@ class ProductListing(Base):
     shop_account_id: Mapped[int] = mapped_column(ForeignKey("shop_accounts.id"), index=True)
     sale_title: Mapped[str] = mapped_column(String(500), default="")
     sale_price: Mapped[str] = mapped_column(String(50), default="")
+    platform_product_id: Mapped[str] = mapped_column(String(200), default="")
     listed_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
 

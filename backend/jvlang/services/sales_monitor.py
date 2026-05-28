@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 logger = logging.getLogger("sales_monitor")
 
-PLATFORMS = ["doudian", "xhs", "pinduoduo"]
+PLATFORMS = ["doudian", "xhs", "pinduoduo", "qianniu", "shipinhao"]
 FETCHERS = {"doudian": True, "xhs": True, "qianniu": True, "shipinhao": True, "pinduoduo": True}
 
 
@@ -70,24 +70,34 @@ _fetch_doudian_products_via_agent = lambda db, account: _fetch_products_via_agen
 
 
 async def _match_and_snapshot(db, listings: list, products: list[dict], account_id: int, platform: str = "doudian"):
-    """按店铺 + 上架标题精确匹配抖店商品，写入 SalesSnapshot"""
+    """按 platform_product_id 优先匹配 + 上架标题兜底，写入 SalesSnapshot"""
     from jvlang.models import SalesSnapshot
 
     today = datetime.now().strftime("%Y-%m-%d")
 
-    title_to_pid = {}
+    pid_by_platform_id = {}
+    pid_by_title = {}
     for listing in listings:
+        ppid = (listing.platform_product_id or "").strip()
+        if ppid:
+            pid_by_platform_id[ppid] = listing.product_id
         key = (listing.sale_title or "").strip()
         if key:
-            title_to_pid[key] = listing.product_id
+            pid_by_title[key] = listing.product_id
 
-    matched = 0
+    matched, matched_by_id, matched_by_title = 0, 0, 0
     for dp in products:
+        dp_pid = dp.get("product_id", "").strip()
         dp_title = dp.get("title", "").strip()
-        if not dp_title:
-            continue
 
-        pid = title_to_pid.get(dp_title)
+        pid = None
+        if dp_pid and dp_pid in pid_by_platform_id:
+            pid = pid_by_platform_id[dp_pid]
+            matched_by_id += 1
+        elif dp_title and dp_title in pid_by_title:
+            pid = pid_by_title[dp_title]
+            matched_by_title += 1
+
         if pid is None:
             continue
 
@@ -104,7 +114,7 @@ async def _match_and_snapshot(db, listings: list, products: list[dict], account_
 
     if matched:
         await db.commit()
-    logger.info(f"[{platform}] [{account_id}] 精确匹配: {matched}/{len(products)} 件为本系统商品，"
+    logger.info(f"[{platform}] [{account_id}] 匹配: {matched}/{len(products)} 件 (ID: {matched_by_id}, 标题: {matched_by_title}), "
                 f"过滤 {len(products) - matched} 件非本系统商品")
     return matched
 
@@ -269,6 +279,7 @@ async def get_monitored_products(db: AsyncSession) -> list[dict]:
             Product.title,
             ProductListing.sale_title,
             ProductListing.listed_at,
+            ProductListing.platform_product_id,
         )
         .join(ProductListing, Product.id == ProductListing.product_id)
         .where(Product.status == "listed")
@@ -288,6 +299,7 @@ async def get_monitored_products(db: AsyncSession) -> list[dict]:
             "title": row[1],
             "sale_title": row[2] or row[1],
             "listed_at": row[3].isoformat() if row[3] else None,
+            "platform_product_id": row[4] or "",
         })
 
     return products
