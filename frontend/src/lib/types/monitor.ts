@@ -26,6 +26,7 @@ export interface MonitoredProduct {
   title: string;
   sale_title: string;
   listed_at: string | null;
+  platform_product_id: string;
 }
 
 export interface DailyBatchResult {

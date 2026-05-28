@@ -196,6 +196,7 @@ async def _run_upload(db, task):
             for idx, (item, r) in enumerate(zip(items, results)):
                 if r.get("ok"):
                     item.status = "success"
+                    platform_product_id = r.get("platform_product_id", "")
                     if idx < len(item_dicts):
                         used_title = item_dicts[idx].get("title", "")
                         sale_price = item_dicts[idx].get("sale_price", "")
@@ -218,12 +219,15 @@ async def _run_upload(db, task):
                                         existing.sale_title = used_title
                                         existing.sale_price = sale_price
                                         existing.listed_at = datetime.now()
+                                        if platform_product_id:
+                                            existing.platform_product_id = platform_product_id
                                     else:
                                         db.add(ProductListing(
                                             product_id=product.id,
                                             shop_account_id=plat_account_id,
                                             sale_title=used_title,
                                             sale_price=sale_price,
+                                            platform_product_id=platform_product_id,
                                             listed_at=datetime.now(),
                                         ))
                 else:

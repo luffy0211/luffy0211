@@ -43,6 +43,7 @@ async def _ensure_columns():
         ("products", "ai_images", "TEXT", "DEFAULT '[]'"),
         ("products", "ai_features_json", "TEXT", "DEFAULT '{}'"),
         ("products", "bg_image_url", "TEXT", "DEFAULT ''"),
+        ("product_listings", "platform_product_id", "VARCHAR(200)", "DEFAULT ''"),
     ]
 
     async with aiosqlite.connect(DB_PATH) as db:

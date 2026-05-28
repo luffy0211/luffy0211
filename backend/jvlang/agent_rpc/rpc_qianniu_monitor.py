@@ -57,7 +57,17 @@ async def rpc_qianniu_monitor(params: dict) -> dict:
                         const sales30El = row.querySelector('.text-async-label');
                         const sales_30d = parseInt(sales30El?.textContent?.trim()) || 0;
 
-                        items.push({title, sales_30d, stock});
+                        // 商品ID — 千牛列表常见: 标题链接的 data-id 或 href 中的 id 参数
+                        let product_id = '';
+                        const href = titleEl.getAttribute('href') || '';
+                        const idMatch = href.match(/[?&]id=(\d+)/);
+                        if (idMatch) product_id = idMatch[1];
+                        if (!product_id) {
+                            const dataId = titleEl.getAttribute('data-id') || row.getAttribute('data-id') || '';
+                            product_id = dataId;
+                        }
+
+                        items.push({title, sales_30d, stock, product_id});
                     }
                     return items;
                 }""")

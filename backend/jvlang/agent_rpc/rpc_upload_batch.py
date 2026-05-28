@@ -24,36 +24,42 @@ async def rpc_upload_batch(params: dict) -> dict:
         "weixin": {
             "state_file": WEIXIN_STATE_FILE,
             "goods_url": WEIXIN_GOODS_URL,
+            "list_url": "https://store.weixin.qq.com/shop/goods/list",
             "micro_app": WEIXIN_MICRO_APP,
             "module": "uploader.weixin_uploader",
         },
         "shipinhao": {
             "state_file": SHIPINHAO_STATE_FILE,
             "goods_url": SHIPINHAO_GOODS_URL,
+            "list_url": "https://store.weixin.qq.com/shop/goods/list",
             "micro_app": SHIPINHAO_MICRO_APP,
             "module": "uploader.shipinhao_uploader",
         },
         "xhs": {
             "state_file": XHS_STATE_FILE,
             "goods_url": XHS_GOODS_URL,
+            "list_url": "https://ark.xiaohongshu.com/app-item/list/shelf",
             "micro_app": None,
             "module": "uploader.xiaohongshu_uploader",
         },
         "doudian": {
             "state_file": DOUDIAN_STATE_FILE,
             "goods_url": DOUDIAN_GOODS_URL,
+            "list_url": "https://fxg.jinritemai.com/ffa/g/list",
             "micro_app": None,
             "module": "jvlang.agent_scripts.txt33update",
         },
         "qianniu": {
             "state_file": QIANNIU_STATE_FILE,
             "goods_url": QIANNIU_GOODS_URL,
+            "list_url": "https://myseller.taobao.com/home.htm/SellManage/on_sale",
             "micro_app": None,
             "module": "uploader.qianniu_uploader",
         },
         "pinduoduo": {
             "state_file": PINDUODUO_STATE_FILE,
             "goods_url": PINDUODUO_GOODS_URL,
+            "list_url": "https://mms.pinduoduo.com/goods/goods_list",
             "micro_app": None,
             "module": "uploader.pinduoduo_uploader",
         },
@@ -82,6 +88,7 @@ async def rpc_upload_batch(params: dict) -> dict:
     check_and_relogin = getattr(mod, "check_and_relogin", None)
     is_page_closed = getattr(mod, "is_page_closed", None)
     goods_url = config["goods_url"]
+    list_url = config.get("list_url", "")
     micro_app = config.get("micro_app")
 
     results = []
@@ -126,8 +133,15 @@ async def rpc_upload_batch(params: dict) -> dict:
                     elif ret is False:
                         results.append({"ok": False, "error": "process_single_item 返回失败"})
                     else:
-                        results.append({"ok": True})
-                        logger.info(f"[RPC] upload [{idx}/{len(items)}] {item_dict.get('title', '?')} → 成功")
+                        platform_product_id = ""
+                        try:
+                            platform_product_id = await _extract_platform_product_id(
+                                page, context, state_file, platform_code, item_dict, list_url, micro_app
+                            )
+                        except Exception as e:
+                            logger.warning(f"[RPC] upload [{idx}] 提取 platform_product_id 失败: {e}")
+                        results.append({"ok": True, "platform_product_id": platform_product_id})
+                        logger.info(f"[RPC] upload [{idx}/{len(items)}] {item_dict.get('title', '?')} → 成功 (product_id={platform_product_id})")
                     break
                 except Exception as e:
                     logger.error(f"[RPC] upload [{idx}/{len(items)}] 失败: {e}")
@@ -166,3 +180,131 @@ async def rpc_upload_batch(params: dict) -> dict:
         await browser.close()
 
     return {"results": results}
+
+
+async def _extract_platform_product_id(page, context, state_file, platform: str, item_dict: dict, list_url: str, micro_app: str | None) -> str:
+    """上传成功后到商品管理页，按标题找到刚上架的商品，提取平台商品ID。"""
+    item_title = (item_dict.get("title") or "").strip()
+    if not item_title or not list_url:
+        return ""
+
+    list_page = await context.new_page()
+    try:
+        await list_page.goto(list_url, wait_until="domcontentloaded", timeout=30000)
+        await asyncio.sleep(3)
+
+        selectors = _LIST_ID_SELECTORS.get(platform, {})
+        title_sel = selectors.get("title", "")
+        id_sel = selectors.get("id", "")
+        id_attr = selectors.get("attr", "")
+        if not title_sel:
+            return ""
+
+        # 翻页搜索（最多 10 页），按标题找匹配行
+        for _ in range(10):
+            await list_page.wait_for_timeout(2000)
+
+            result = await list_page.evaluate(
+                """([titleSel, idSel, targetTitle, microApp, attrName]) => {
+                    let root = document;
+                    if (microApp) {
+                        const ma = document.querySelector(microApp);
+                        if (ma && ma.shadowRoot) root = ma.shadowRoot;
+                    }
+                    const rows = root.querySelectorAll(titleSel);
+                    for (const row of rows) {
+                        const text = (row.textContent || '').trim();
+                        if (text === targetTitle || text.includes(targetTitle)) {
+                            const tr = row.closest('tr');
+                            let productId = '';
+                            // 优先用 id 选择器提取文本
+                            if (idSel) {
+                                let idEl = tr ? tr.querySelector(idSel) : null;
+                                if (!idEl) idEl = root.querySelector(idSel);
+                                if (idEl) {
+                                    let t = (idEl.textContent || '').trim();
+                                    t = t.replace(/^(商品ID[:：]|ID[:：]|产品ID[:：])\\s*/i, '').trim();
+                                    productId = t;
+                                }
+                            }
+                            // 兜底：用 data 属性
+                            if (!productId && attrName) {
+                                if (tr) productId = tr.getAttribute(attrName) || row.getAttribute(attrName) || '';
+                            }
+                            return {found: true, productId};
+                        }
+                    }
+                    const nextBtn = root.querySelector('.d-pagination-page:last-child, .weui-desktop-pagination__btn__next, li.next, [class*="next"]');
+                    const hasNext = nextBtn && !nextBtn.classList.contains('disabled') && !nextBtn.classList.contains('--color-text-disabled');
+                    return {found: false, hasNext: !!hasNext};
+                }""",
+                [title_sel, id_sel, item_title, micro_app, id_attr],
+            )
+
+            if isinstance(result, dict) and result.get("found"):
+                return result.get("productId", "")
+
+            if not isinstance(result, dict) or not result.get("hasNext"):
+                break
+
+            # 点击下一页
+            await list_page.evaluate(
+                """(microApp) => {
+                    let root = document;
+                    if (microApp) {
+                        const ma = document.querySelector(microApp);
+                        if (ma && ma.shadowRoot) root = ma.shadowRoot;
+                    }
+                    const btns = [
+                        root.querySelector('.weui-desktop-pagination__btn__next:not(.weui-desktop-pagination__btn__disabled)'),
+                        root.querySelector('.d-pagination-page:last-child:not(.--color-text-disabled)'),
+                        root.querySelector('li.next:not(.disabled)'),
+                    ];
+                    for (const b of btns) { if (b) { b.click(); return true; } }
+                    return false;
+                }""",
+                micro_app,
+            )
+            await asyncio.sleep(2000)
+
+        return ""
+    except Exception as e:
+        logger.warning(f"[RPC] _extract_platform_product_id 异常: {e}")
+        return ""
+    finally:
+        await list_page.close()
+
+
+# 各平台商品列表页的元素选择器 {title, id}
+_LIST_ID_SELECTORS = {
+    "xhs": {
+        "title": ".product-title",
+        "id": ".ids-wrapper span",
+        "attr": "",
+    },
+    "doudian": {
+        "title": "[class*='productName']",
+        "id": "a[href*='product']",
+        "attr": "data-id",
+    },
+    "qianniu": {
+        "title": "a.title-link",
+        "id": "a.title-link",
+        "attr": "data-id",
+    },
+    "pinduoduo": {
+        "title": ".goods-name",
+        "id": "",
+        "attr": "data-goods-id",
+    },
+    "shipinhao": {
+        "title": ".goods_title_1",
+        "id": "",
+        "attr": "data-spu-id",
+    },
+    "weixin": {
+        "title": ".goods_title_1",
+        "id": "",
+        "attr": "data-spu-id",
+    },
+}

@@ -70,7 +70,16 @@ async def rpc_shipinhao_monitor(params: dict) -> dict:
                             }
                         }
 
-                        items.push({title, sales_30d: sales, stock});
+                        // 商品ID — 视频号常见: data-spu-id / data-product-id 属性
+                        let product_id = '';
+                        const spuId = row.getAttribute('data-spu-id') || titleEl.getAttribute('data-spu-id') || '';
+                        if (spuId) product_id = spuId;
+                        if (!product_id) {
+                            const productId = row.getAttribute('data-product-id') || titleEl.getAttribute('data-product-id') || '';
+                            product_id = productId;
+                        }
+
+                        items.push({title, sales_30d: sales, stock, product_id});
                     }
                     return {items, debug: {rows: rows.length, hasMicroApp: !!microApp}};
                 }""")

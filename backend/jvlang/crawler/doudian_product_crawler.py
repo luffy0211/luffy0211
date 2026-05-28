@@ -193,8 +193,27 @@ class DoudianProductCrawler:
 
     @staticmethod
     async def _parse_row(row, title: str) -> dict:
-        """从商品行提取价格、销量、库存、主图。"""
-        product = {"title": title, "sales_30d": 0, "sales_7d": 0, "price": "", "stock": 0, "image_url": ""}
+        """从商品行提取价格、销量、库存、主图、商品ID。"""
+        product = {"title": title, "sales_30d": 0, "sales_7d": 0, "price": "", "stock": 0, "image_url": "", "product_id": ""}
+
+        # 商品ID — 常见: 链接中的 product_id 参数，或 data-id 属性
+        try:
+            link_el = row.locator('xpath=.//a[contains(@href, "product") or contains(@href, "detail") or contains(@href, "goods")]').first
+            if await link_el.is_visible(timeout=300):
+                href = (await link_el.get_attribute("href") or "").strip()
+                import re
+                m = re.search(r'(?:product_id|id|goods_id)[=/](\w+)', href)
+                if m:
+                    product["product_id"] = m.group(1)
+        except Exception:
+            pass
+        if not product["product_id"]:
+            try:
+                data_id = await row.get_attribute("data-id")
+                if data_id:
+                    product["product_id"] = data_id.strip()
+            except Exception:
+                pass
 
         # 销量
         try:

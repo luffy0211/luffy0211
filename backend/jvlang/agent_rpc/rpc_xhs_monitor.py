@@ -51,7 +51,14 @@ async def rpc_xhs_monitor(params: dict) -> dict:
                         const stockEl = row.querySelector('.stock-cell span');
                         const stock = parseInt(stockEl?.textContent?.trim()) || 0;
 
-                        items.push({title, sales_30d: sales, stock});
+                        const idEl = row.querySelector('.ids-wrapper span');
+                        let product_id = '';
+                        if (idEl) {
+                            const idText = (idEl.textContent || '').trim().replace('商品ID:', '').replace('商品ID：', '').trim();
+                            product_id = idText;
+                        }
+
+                        items.push({title, sales_30d: sales, stock, product_id});
                     }
                     return items;
                 }""")
