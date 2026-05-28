@@ -19,6 +19,7 @@ import {
   Video,
   LogOut,
   Download,
+  GitBranch,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/providers/auth-provider";
@@ -34,6 +35,7 @@ interface NavItem {
 
 const NAV_PRIMARY: NavItem[] = [
   { href: "/jvlang/dashboard", label: "仪表盘", icon: LayoutDashboard },
+  { href: "/jvlang/workflow", label: "工作流", icon: GitBranch },
   { href: "/jvlang/products", label: "商品管理", icon: Package },
   { href: "/jvlang/tasks", label: "任务中心", icon: ListChecks },
   { href: "/jvlang/selection", label: "3e3e 选品", icon: Sparkles },

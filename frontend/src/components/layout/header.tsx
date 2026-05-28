@@ -9,6 +9,7 @@ const TITLES: Record<string, string> = {
   "/jvlang/dashboard": "仪表盘",
   "/jvlang/products": "商品管理",
   "/jvlang/tasks": "任务中心",
+  "/jvlang/workflow": "工作流",
   "/jvlang/selection": "3e3e 选品",
   "/jvlang/platforms": "设备管理",
   "/jvlang/accounts": "账号管理",
