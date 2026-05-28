@@ -29,20 +29,25 @@ class PlatformOut(BaseModel):
     name: str
     code: str
     login_active: bool
+    login_verified: bool = False  # 是否通过浏览器验证
     last_login: Optional[datetime]
 
     model_config = {"from_attributes": True}
 
 
 @router.get("", response_model=list[PlatformOut])
-async def list_platforms(db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
+async def list_platforms(
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+    verify: bool = False,  # ?verify=true 启用浏览器验证
+):
     from collections import defaultdict
     from jvlang.models import ShopAccount
 
     result = await db.execute(select(Platform))
     platforms = result.scalars().all()
 
-    # 查该用户的 ShopAccount，构建 account_names_by_platform
+    # 查该用户的 ShopAccount
     acct_result = await db.execute(
         select(ShopAccount).where(ShopAccount.user_id == user.id)
     )
@@ -51,21 +56,23 @@ async def list_platforms(db: AsyncSession = Depends(get_db), user: User = Depend
     for a in accounts:
         account_names_by_platform[a.platform_code].append(a.account_name)
 
-    # 向 agent 查各账号登录状态，聚合为平台级状态
+    # 向 agent 查登录状态
     status_map: dict[str, bool] = {}
+    verified_map: dict[str, bool] = {}
     try:
         conn = agent_registry.get_any_for_user(user.id)
+        rpc_params = {"verify": verify}
         if account_names_by_platform:
-            raw = await conn.call("get_login_status", {"account_names": dict(account_names_by_platform)}, timeout=5.0)
-            # raw keys: "doudian_店铺A", "doudian_店铺B", ...
-            # aggregate: platform login_active = any account is logged in
-            for key, active in raw.items():
-                if active:
-                    platform_code = key.rsplit("_", 1)[0] if "_" in key else key
-                    status_map[platform_code] = True
-        else:
-            raw = await conn.call("get_login_status", {}, timeout=5.0)
-            status_map = raw
+            rpc_params["account_names"] = dict(account_names_by_platform)
+        raw = await conn.call("get_login_status", rpc_params, timeout=120.0 if verify else 5.0)
+
+        for key, active in raw.items():
+            if active:
+                platform_code = key.rsplit("_", 1)[0] if "_" in key else key
+                status_map[platform_code] = True
+        # 浏览器验证过的标记
+        if verify:
+            verified_map = {k: v for k, v in raw.items()}
     except AgentNotConnected:
         pass
     except Exception:
@@ -73,6 +80,7 @@ async def list_platforms(db: AsyncSession = Depends(get_db), user: User = Depend
 
     for p in platforms:
         p.login_active = bool(status_map.get(p.code, False))
+        p.login_verified = bool(verified_map.get(p.code, False)) if verify else False
 
     return platforms
 
