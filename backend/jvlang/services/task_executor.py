@@ -265,7 +265,7 @@ async def _run_tracking_export(db, task):
     try:
         conn = agent_registry.get_any_for_user(task.user_id) if task.user_id else agent_registry.get_any()
         params = {"account_name": account_name} if account_name else {}
-        result = await agent_registry.call(conn.agent_id, "tracking_export", params, timeout=600.0)
+        result = await agent_registry.call(conn.agent_id, "tracking_export", params, timeout=2400.0)
         if task.status != "cancelled":
             task.status = "done"
             task.result_json = json.dumps(result, ensure_ascii=False)
