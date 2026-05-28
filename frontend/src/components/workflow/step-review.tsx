@@ -13,7 +13,7 @@ import { useState } from "react";
 import type { Product } from "@/lib/types";
 
 interface StepReviewProps {
-  taskId: number;
+  taskId: number | null;
   selectedIds: Set<number>;
   onSelectionChange: (ids: Set<number>) => void;
   onNext: (ids: number[]) => void;
@@ -26,13 +26,13 @@ export function StepReview({
   onNext,
 }: StepReviewProps) {
   const [detailProduct, setDetailProduct] = useState<Product | null>(null);
-  const { data: task } = useSelectionTask(taskId);
+  const { data: task } = useSelectionTask(taskId as number | null);
   const {
     data: products,
     isLoading,
     isError,
     error,
-  } = useSelectionTaskProducts(taskId);
+  } = useSelectionTaskProducts(taskId as number | null);
 
   const list = products ?? [];
 
@@ -87,7 +87,13 @@ export function StepReview({
         </div>
       )}
 
-      {isLoading ? (
+      {!taskId ? (
+        <div className="rounded-lg border border-border bg-card p-10 text-center space-y-3">
+          <Package className="w-10 h-10 text-slate-300 mx-auto" />
+          <p className="text-sm text-slate-500">请先在「选品」步骤选择一个已完成的任务</p>
+          <p className="text-xs text-slate-400">点击任务行即可跳转到审核步骤</p>
+        </div>
+      ) : isLoading ? (
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
           {Array.from({ length: 8 }).map((_, i) => (
             <Skeleton key={i} className="aspect-[3/4] rounded-lg" />

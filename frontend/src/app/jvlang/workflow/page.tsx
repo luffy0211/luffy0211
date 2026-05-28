@@ -70,9 +70,7 @@ export default function WorkflowPage() {
   }
 
   function handleStepClick(step: number) {
-    if (completedSteps.has(step) || step <= currentStep + 1) {
-      setCurrentStep(step);
-    }
+    setCurrentStep(step);
   }
 
   return (
@@ -87,7 +85,7 @@ export default function WorkflowPage() {
       {currentStep === 1 && (
         <StepSelection onTaskSelected={handleTaskSelected} />
       )}
-      {currentStep === 2 && activeTaskId && (
+      {currentStep === 2 && (
         <StepReview
           taskId={activeTaskId}
           selectedIds={selectedIds}

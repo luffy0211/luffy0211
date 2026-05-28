@@ -28,20 +28,17 @@ export function StepIndicator({
         const n = i + 1;
         const completed = completedSteps.has(n);
         const active = n === currentStep;
-        const reachable = completed || n === currentStep || n === currentStep + 1;
 
         return (
           <div key={n} className="flex items-center gap-0 flex-1">
             <button
-              onClick={() => reachable && onStepClick(n)}
-              disabled={!reachable}
+              onClick={() => onStepClick(n)}
               className={cn(
-                "flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold transition-all flex-1 justify-center",
+                "flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold transition-all flex-1 justify-center cursor-pointer",
                 active &&
                   "bg-gradient-to-r from-brand-500 to-brand-600 text-white shadow-lg shadow-brand-500/25",
                 completed && !active && "bg-brand-50 text-brand-700 hover:bg-brand-100",
-                !completed && !active && "bg-secondary text-muted-foreground",
-                !reachable && "opacity-60 cursor-not-allowed",
+                !completed && !active && "bg-secondary text-muted-foreground hover:bg-slate-200",
               )}
             >
               {completed ? (
