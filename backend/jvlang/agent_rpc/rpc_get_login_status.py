@@ -72,16 +72,26 @@ async def rpc_get_login_status(params: dict) -> dict:
     do_verify = params.get("verify", False)
 
     result = {}
+    discovered: dict[str, list[str]] = {}
+    import glob as _glob
+    import re as _re
+
     for code in target_platforms:
         path = state_map.get(code, "")
         file_exists = os.path.exists(path) if path else False
 
-        # 聚合账号级 state
-        if not file_exists:
-            import glob as _glob
-            pattern = os.path.join(STATE_DIR, f"{code}_*_state.json")
-            if _glob.glob(pattern):
-                file_exists = True
+        # 扫描账号级 state 文件: {platform}_{name}_state.json
+        pattern = os.path.join(STATE_DIR, f"{code}_*_state.json")
+        for f in _glob.glob(pattern):
+            basename = os.path.basename(f)
+            # 去掉平台前缀和后缀: 3e3e_czy_state.json → czy
+            prefix = f"{code}_"
+            suffix = "_state.json"
+            if basename.startswith(prefix) and basename.endswith(suffix):
+                name = basename[len(prefix):-len(suffix)]
+                if name:
+                    discovered.setdefault(code, []).append(name)
+                    file_exists = True
 
         if do_verify and file_exists:
             url = _VERIFY_URLS.get(code)
@@ -101,5 +111,8 @@ async def rpc_get_login_status(params: dict) -> dict:
             for name in names:
                 path = get_state_file(platform_code, name)
                 result[f"{platform_code}_{name}"] = os.path.exists(path)
+
+    if discovered:
+        result["_discovered"] = discovered
 
     return result
