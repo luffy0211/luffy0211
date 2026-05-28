@@ -12,6 +12,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from utils.browser import _bring_browser_to_foreground
 
 import config
 from playwright.async_api import async_playwright
@@ -43,6 +44,7 @@ async def login_and_save_state(account_name=None):
         )
 
         page = await context.new_page()
+        _bring_browser_to_foreground()
 
         logger.info("打开小红书创作者中心...")
         await page.goto("https://creator.xiaohongshu.com/")

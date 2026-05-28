@@ -6,6 +6,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import config
 from playwright.async_api import async_playwright
+from utils.browser import _bring_browser_to_foreground
 
 # 简化版logger
 import logging
@@ -35,7 +36,8 @@ async def login_and_save_state(account_name=None):
         )
         
         page = await context.new_page()
-        
+        _bring_browser_to_foreground()
+
         logger.info("打开小红书商家后台...")
         await page.goto("https://ark.xiaohongshu.com/")
 

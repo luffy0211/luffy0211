@@ -8,6 +8,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from playwright.async_api import async_playwright
+from utils.browser import _bring_browser_to_foreground
 import config
 
 
@@ -31,6 +32,7 @@ async def main():
             no_viewport=True,
         )
         page = await context.new_page()
+        _bring_browser_to_foreground()
         await page.goto("https://fxg.jinritemai.com/ffa/mshop/homepage/index")
 
         print("Browser opened. Press Ctrl+C or close the browser window to exit.")
