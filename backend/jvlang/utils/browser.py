@@ -310,8 +310,6 @@ class BrowserSession:
         if try_persistent_first:
             try:
                 browser_args = list(BROWSER_ARGS_SAFE)
-                if not show_browser:
-                    browser_args.append("--window-position=-32000,-32000")
                 self._ctx = await self._pw.chromium.launch_persistent_context(
                     user_data_dir=str(self._user_data_dir),
                     channel=self._channel,
@@ -332,6 +330,13 @@ class BrowserSession:
                 self._mode = "persistent"
                 self._ctx_dead = False
                 self._attach_death_watch(self._ctx)
+                # 生产模式：启动后移出屏幕（JS 可控，不会被 Edge 锁定）
+                if not show_browser:
+                    for page in self._ctx.pages:
+                        try:
+                            await page.evaluate("() => window.moveTo(-32000, -32000)")
+                        except Exception:
+                            pass
                 t2 = time.monotonic()
                 logger.info(
                     f"[browser] t2 Edge + persistent context 就绪 "
@@ -365,13 +370,11 @@ class BrowserSession:
                     pass
                 # CDP 失败 → persistent 兜底
                 try:
-                    browser_args = list(BROWSER_ARGS_SAFE)
-                    browser_args.append("--window-position=-32000,-32000")
                     self._ctx = await self._pw.chromium.launch_persistent_context(
                         user_data_dir=str(self._user_data_dir),
                         channel=self._channel,
                         headless=False,
-                        args=browser_args,
+                        args=BROWSER_ARGS_SAFE,
                         ignore_default_args=["--enable-automation"],
                         no_viewport=True,
                         accept_downloads=True,
@@ -382,6 +385,12 @@ class BrowserSession:
                     self._mode = "persistent"
                     self._ctx_dead = False
                     self._attach_death_watch(self._ctx)
+                    if not show_browser:
+                        for page in self._ctx.pages:
+                            try:
+                                await page.evaluate("() => window.moveTo(-32000, -32000)")
+                            except Exception:
+                                pass
                     return
                 except Exception as persist_err:
                     raise RuntimeError(
