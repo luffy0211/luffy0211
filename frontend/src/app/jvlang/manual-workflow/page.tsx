@@ -162,7 +162,7 @@ export default function ManualWorkflowPage() {
     if (currentStep !== 2 || productIds.length === 0 || loadedRef.current) return;
     loadedRef.current = true;
     setLoadingProducts(true);
-    listProducts({ page: 1, page_size: 200 })
+    listProducts({ page: 1, page_size: 100 })
       .then((res) => {
         const matched = res.items.filter((p: any) => productIds.includes(p.id));
         if (matched.length === 0) {
@@ -181,7 +181,7 @@ export default function ManualWorkflowPage() {
     loadedRef.current = false;
     setProducts([]);
     setLoadingProducts(true);
-    listProducts({ page: 1, page_size: 200 })
+    listProducts({ page: 1, page_size: 100 })
       .then((res) => {
         setProducts(res.items.filter((p: any) => productIds.includes(p.id)));
       })
