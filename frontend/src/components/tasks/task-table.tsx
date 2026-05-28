@@ -287,7 +287,7 @@ function TrackingResultRow({ resultJson }: { resultJson: string }) {
       const r = JSON.parse(resultJson || "{}");
       numbers = r.tracking_numbers || [];
     } catch {
-      return { yt: [] as string[], other: [] as string[] };
+      return [] as string[];
     }
     const yt: string[] = [];
     const other: string[] = [];
@@ -295,38 +295,17 @@ function TrackingResultRow({ resultJson }: { resultJson: string }) {
       if (/^YT/i.test(n)) yt.push(n);
       else other.push(n);
     }
-    return { yt, other };
+    return [...yt, ...other];
   }, [resultJson]);
 
-  const total = sorted.yt.length + sorted.other.length;
-  if (total === 0) return null;
+  if (sorted.length === 0) return null;
 
   return (
     <TableRow className="bg-secondary/30 hover:bg-secondary/30">
       <TableCell colSpan={8} className="py-2">
-        <div className="text-xs space-y-1.5">
-          <p className="text-slate-500 font-medium">
-            导出单号 · 共 {total} 条
-          </p>
-          {sorted.yt.length > 0 && (
-            <div>
-              <span className="text-brand-600 font-medium">YT 物流 </span>
-              <span className="text-slate-400">({sorted.yt.length})</span>
-              <p className="text-slate-700 mt-0.5 font-mono break-all">
-                {sorted.yt.join("  ")}
-              </p>
-            </div>
-          )}
-          {sorted.other.length > 0 && (
-            <div>
-              <span className="text-slate-500 font-medium">其他 </span>
-              <span className="text-slate-400">({sorted.other.length})</span>
-              <p className="text-slate-700 mt-0.5 font-mono break-all">
-                {sorted.other.join("  ")}
-              </p>
-            </div>
-          )}
-        </div>
+        <p className="text-xs text-slate-700 font-mono break-all">
+          {sorted.join("  ")}
+        </p>
       </TableCell>
     </TableRow>
   );
