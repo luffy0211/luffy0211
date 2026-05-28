@@ -195,12 +195,42 @@ function PlatformCard({
 
   const triggerLogin = useTriggerLogin();
   const triggerLogout = useTriggerLogout();
+  const [pollingPlatform, setPollingPlatform] = useState(false);
+  const qc = useQueryClient();
+
+  useEffect(() => {
+    if (!pollingPlatform) return;
+    let attempts = 0;
+    const timer = setInterval(async () => {
+      attempts++;
+      try {
+        const fresh = await qc.fetchQuery({
+          queryKey: ["shop-accounts", code],
+          queryFn: () => listShopAccounts(code),
+        });
+        const hasActive = fresh.some((a) => a.login_active);
+        if (hasActive) {
+          clearInterval(timer);
+          setPollingPlatform(false);
+          toast.success(`${cfg.name} 登录成功`);
+          qc.invalidateQueries({ queryKey: ["platforms"] });
+        } else if (attempts >= 40) {
+          clearInterval(timer);
+          setPollingPlatform(false);
+        }
+      } catch {
+        if (attempts >= 40) { clearInterval(timer); setPollingPlatform(false); }
+      }
+    }, 3000);
+    return () => clearInterval(timer);
+  }, [pollingPlatform, qc, code, cfg.name]);
 
   async function platformLogin() {
     if (!agentOnline) return toast.error("Agent 未连接");
     try {
       await triggerLogin.mutateAsync(code);
       toast.success(`${cfg.name} 登录已启动`);
+      setPollingPlatform(true);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "登录失败");
     }
