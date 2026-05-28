@@ -33,6 +33,7 @@ const TAB_ITEMS: Record<string, NavItem[]> = {
     { href: "/jvlang/selection", label: "3e3e 选品", icon: Sparkles },
     { href: "/jvlang/tasks", label: "任务中心", icon: ListChecks },
     { href: "/jvlang/workflow", label: "工作流", icon: GitBranch },
+    { href: "/jvlang/notes", label: "笔记发布", icon: StickyNote },
   ],
   monitor: [
     { href: "/jvlang/kpi", label: "KPI 看板", icon: BarChart3 },
@@ -40,7 +41,6 @@ const TAB_ITEMS: Record<string, NavItem[]> = {
     { href: "/jvlang/after-sales", label: "售后工作台", icon: ShoppingBag },
   ],
   ai: [
-    { href: "/jvlang/notes", label: "笔记发布", icon: StickyNote },
     { href: "/jvlang/batch-image", label: "批量生图", icon: ImageIcon },
     { href: "/jvlang/seedance", label: "视频生成", icon: Video },
   ],

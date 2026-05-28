@@ -21,7 +21,7 @@ export const TOP_NAV_TABS: TopNavTab[] = [
   {
     key: "products",
     label: "商品运营",
-    paths: ["/jvlang/products", "/jvlang/selection", "/jvlang/tasks", "/jvlang/workflow"],
+    paths: ["/jvlang/products", "/jvlang/selection", "/jvlang/tasks", "/jvlang/workflow", "/jvlang/notes"],
     defaultPath: "/jvlang/products",
   },
   {
@@ -33,7 +33,7 @@ export const TOP_NAV_TABS: TopNavTab[] = [
   {
     key: "ai",
     label: "AI 工具",
-    paths: ["/jvlang/notes", "/jvlang/batch-image", "/jvlang/seedance"],
+    paths: ["/jvlang/batch-image", "/jvlang/seedance"],
     defaultPath: "/jvlang/notes",
   },
   {
