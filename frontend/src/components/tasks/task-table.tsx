@@ -181,7 +181,7 @@ export function TaskTable({
                               </span>
                             </div>
                           ) : (
-                            <span className="text-xs text-slate-400">—</span>
+                            <TaskSummary task={t} />
                           )}
                         </TableCell>
                         <TableCell>
@@ -350,6 +350,57 @@ function TrackingResultRow({ resultJson }: { resultJson: string }) {
       </TableCell>
     </TableRow>
   );
+}
+
+function TaskSummary({ task }: { task: Task }) {
+  const config = useMemo(() => {
+    try { return JSON.parse(task.config_json || "{}"); } catch { return {}; }
+  }, [task.config_json]);
+  const result = useMemo(() => {
+    try { return JSON.parse(task.result_json || "{}"); } catch { return {}; }
+  }, [task.result_json]);
+
+  const accountName = config.account_name || (config.account_id ? `#${config.account_id}` : null);
+
+  if (task.type === "tracking-export") {
+    const count = result.tracking_numbers?.length;
+    return (
+      <div className="text-xs text-slate-500 leading-tight">
+        {accountName && <span className="text-slate-600">{accountName}</span>}
+        {count != null && (
+          <span className="text-slate-400">
+            {accountName ? " · " : ""}{count} 条单号
+          </span>
+        )}
+        {count == null && !accountName && <span className="text-slate-400">—</span>}
+      </div>
+    );
+  }
+
+  if (task.type === "after-sale-query") {
+    const matched = result.total_matched;
+    const checked = result.checked;
+    return (
+      <div className="text-xs text-slate-500 leading-tight">
+        {accountName && <span className="text-slate-600">{accountName}</span>}
+        {config.keywords?.length > 0 && (
+          <span className="text-slate-400">
+            {accountName ? " · " : ""}{config.keywords.slice(0, 3).join(" ")}{config.keywords.length > 3 ? "…" : ""}
+          </span>
+        )}
+        {matched != null && (
+          <span className="text-slate-400">
+            {" · "}匹配{matched}条{checked != null ? `/退款${checked}条` : ""}
+          </span>
+        )}
+        {!accountName && !config.keywords?.length && matched == null && (
+          <span className="text-slate-400">—</span>
+        )}
+      </div>
+    );
+  }
+
+  return <span className="text-xs text-slate-400">—</span>;
 }
 
 interface AfterSaleMatch {

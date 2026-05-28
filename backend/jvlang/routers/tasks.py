@@ -7,7 +7,7 @@ from sqlalchemy.orm import selectinload
 from sqlalchemy.ext.asyncio import AsyncSession
 from pydantic import BaseModel, Field
 from jvlang.database import get_db
-from jvlang.models import Task, TaskItem, Product, User
+from jvlang.models import Task, TaskItem, Product, User, ShopAccount
 from jvlang.routers.auth import get_current_user
 
 router = APIRouter(dependencies=[Depends(get_current_user)])
@@ -172,6 +172,11 @@ async def tracking_export(
     user: User = Depends(get_current_user),
 ):
     """导出抖店物流单号 — 支持立即/定时/周期执行"""
+    account_name = None
+    if body.account_id:
+        acct = await db.get(ShopAccount, body.account_id)
+        if acct and acct.user_id == user.id:
+            account_name = acct.account_name
     task = Task(
         user_id=user.id,
         type="tracking-export",
@@ -179,7 +184,7 @@ async def tracking_export(
         schedule_type=body.schedule_type,
         cron_expr=body.cron_expr,
         scheduled_at=body.scheduled_at,
-        config_json=json.dumps({"account_id": body.account_id}, ensure_ascii=False),
+        config_json=json.dumps({"account_id": body.account_id, "account_name": account_name}, ensure_ascii=False),
     )
     db.add(task)
     await db.commit()
@@ -216,6 +221,11 @@ async def after_sale_query(
     user: User = Depends(get_current_user),
 ):
     """抖店售后工作台查询 — 待商家收货订单关键字匹配"""
+    account_name = None
+    if body.account_id:
+        acct = await db.get(ShopAccount, body.account_id)
+        if acct and acct.user_id == user.id:
+            account_name = acct.account_name
     task = Task(
         user_id=user.id,
         type="after-sale-query",
@@ -223,7 +233,7 @@ async def after_sale_query(
         schedule_type=body.schedule_type,
         cron_expr=body.cron_expr,
         scheduled_at=body.scheduled_at,
-        config_json=json.dumps({"keywords": body.keywords, "account_id": body.account_id}, ensure_ascii=False),
+        config_json=json.dumps({"keywords": body.keywords, "account_id": body.account_id, "account_name": account_name}, ensure_ascii=False),
     )
     db.add(task)
     await db.commit()
