@@ -137,12 +137,11 @@ async def _kill_port_owner(port: int):
 
 
 def _bring_browser_to_foreground():
+    """激活最近创建的 Edge/Chrome 窗口到前台。"""
     if sys.platform != "win32":
         return
     import ctypes
     from ctypes import wintypes
-    VK_RMENU = 0xA5
-    KEYEVENTF_KEYUP = 0x0002
     SW_RESTORE = 9
     SW_SHOWMAXIMIZED = 3
     SW_SHOW = 5
@@ -151,10 +150,13 @@ def _bring_browser_to_foreground():
     except Exception:
         return
 
-    # Enumerate all Chrome/Edge windows and try to activate each
-    hwnds = []
+    # 收集所有 Chrome_WidgetWin_1 窗口
+    edges: list[int] = []
     def _enum_callback(hwnd, _lparam):
-        hwnds.append(hwnd)
+        class_buf = ctypes.create_unicode_buffer(64)
+        user32.GetClassNameW(hwnd, class_buf, 64)
+        if class_buf.value == "Chrome_WidgetWin_1":
+            edges.append(hwnd)
         return True
     try:
         enum_proc = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)(_enum_callback)
@@ -162,44 +164,31 @@ def _bring_browser_to_foreground():
     except Exception:
         pass
 
-    if hwnds:
-        for hwnd in hwnds:
-            try:
-                class_buf = ctypes.create_unicode_buffer(64)
-                user32.GetClassNameW(hwnd, class_buf, 64)
-                if class_buf.value != "Chrome_WidgetWin_1":
-                    continue
-                # Show the window first (important if it was hidden with SW_HIDE)
-                if not user32.IsWindowVisible(hwnd):
-                    user32.ShowWindow(hwnd, SW_SHOW)
-                if user32.IsIconic(hwnd):
-                    user32.ShowWindow(hwnd, SW_RESTORE)
-                user32.ShowWindow(hwnd, SW_SHOWMAXIMIZED)
-                # Simulate Alt key to bypass foreground lock
-                user32.keybd_event(VK_RMENU, 0, 0, 0)
-                user32.SetForegroundWindow(hwnd)
-                user32.keybd_event(VK_RMENU, 0, KEYEVENTF_KEYUP, 0)
-            except Exception:
-                continue
+    # 只激活最后一个（最新创建的）
+    if edges:
+        hwnd = edges[-1]
     else:
-        # Fallback: FindWindowW
-        hwnd = None
+        # Fallback
+        hwnd = user32.FindWindowW("Chrome_WidgetWin_1", None)
+        if not hwnd:
+            return
         for _ in range(20):
             hwnd = user32.FindWindowW("Chrome_WidgetWin_1", None)
             if hwnd:
                 break
             time.sleep(0.1)
-        if not hwnd:
-            return
-        if not user32.IsWindowVisible(hwnd):
-            user32.ShowWindow(hwnd, SW_SHOW)
-        if user32.IsIconic(hwnd):
-            user32.ShowWindow(hwnd, SW_RESTORE)
-            time.sleep(0.15)
-        user32.ShowWindow(hwnd, SW_SHOWMAXIMIZED)
-        user32.keybd_event(VK_RMENU, 0, 0, 0)
-        user32.SetForegroundWindow(hwnd)
-        user32.keybd_event(VK_RMENU, 0, KEYEVENTF_KEYUP, 0)
+
+    # 唤醒 → 还原 → 最大化 → 前台
+    if not user32.IsWindowVisible(hwnd):
+        user32.ShowWindow(hwnd, SW_SHOW)
+    if user32.IsIconic(hwnd):
+        user32.ShowWindow(hwnd, SW_RESTORE)
+    user32.ShowWindow(hwnd, SW_SHOWMAXIMIZED)
+    # 模拟 Alt 键绕过 Windows 前台锁定
+    user32.keybd_event(0x12, 0, 0, 0)  # VK_MENU (Alt) press
+    user32.SetForegroundWindow(hwnd)
+    user32.BringWindowToTop(hwnd)
+    user32.keybd_event(0x12, 0, 0x0002, 0)  # VK_MENU release
 
 
 # ═══════════════════════════════════════════════════════════════════
@@ -258,12 +247,10 @@ class BrowserSession:
             return
         try:
             for page in self._ctx.pages:
-                await page.evaluate("() => window.moveTo(100, 100)")
-                await page.evaluate("() => window.focus()")
+                await page.bring_to_front()
         except Exception:
             pass
-        if self._mode == "cdp":
-            _bring_browser_to_foreground()
+        _bring_browser_to_foreground()
 
     async def hide(self):
         """将浏览器窗口移到屏幕外，降低对用户的干扰。"""
@@ -974,7 +961,7 @@ async def launch_browser(
     logger.info(f"浏览器已启动 (channel={channel}, mode={sess.mode})")
     if foreground:
         await asyncio.sleep(0.8)
-        _bring_browser_to_foreground()
+        await sess.show()
     return _CompatBrowser(sess)
 
 

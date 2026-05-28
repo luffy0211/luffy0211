@@ -8,7 +8,6 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from playwright.async_api import async_playwright
-from utils.browser import _bring_browser_to_foreground
 import config
 
 
@@ -32,7 +31,7 @@ async def main():
             no_viewport=True,
         )
         page = await context.new_page()
-        _bring_browser_to_foreground()
+        await page.bring_to_front()
         await page.goto(config.QIANNIU_GOODS_URL)
 
         print("Browser opened. Close window or Ctrl+C to exit.")
