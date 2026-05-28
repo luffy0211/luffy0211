@@ -5,7 +5,6 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from playwright.async_api import async_playwright
-from jvlang.utils.browser import launch_browser
 from jvlang.utils.logger import setup_logger
 from jvlang.config import BROWSER_CHANNEL, STATE_DIR, get_state_file
 
@@ -18,12 +17,13 @@ async def login_and_save_state(account_name=None):
     os.makedirs(STATE_DIR, exist_ok=True)
 
     async with async_playwright() as p:
-        browser = await launch_browser(p, channel=BROWSER_CHANNEL, foreground=True)
+        browser = await p.chromium.launch(
+            headless=False,
+            channel=BROWSER_CHANNEL,
+            args=["--start-maximized"],
+        )
         context = await browser.new_context(no_viewport=True)
         page = await context.new_page()
-        await asyncio.sleep(0.5)
-        await page.evaluate("() => { window.moveTo(0, 0); window.resizeTo(1920, 1040); }")
-        await page.bring_to_front()
 
         logger.info("打开千牛卖家中心（未登录会自动跳转扫码页）...")
         await page.goto("https://myseller.taobao.com/", timeout=60000)
