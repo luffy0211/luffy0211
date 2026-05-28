@@ -21,6 +21,8 @@ async def login_and_save_state(account_name=None):
         browser = await launch_browser(p, channel=BROWSER_CHANNEL, foreground=True)
         context = await browser.new_context(no_viewport=True)
         page = await context.new_page()
+        await asyncio.sleep(0.5)
+        await page.bring_to_front()
 
         logger.info("打开千牛卖家中心（未登录会自动跳转扫码页）...")
         await page.goto("https://myseller.taobao.com/", timeout=60000)
