@@ -1,39 +1,42 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { FileDown, RotateCcw } from "lucide-react";
+import { useMemo, useState, useCallback } from "react";
+import { FileDown, RotateCcw, X } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { TaskTable } from "@/components/tasks/task-table";
 import { useShopAccounts } from "@/hooks/use-shop-accounts";
-import {
-  useAfterSaleQuery,
-  useExportTracking,
-  useTasks,
-} from "@/hooks/use-tasks";
+import { useTasks } from "@/hooks/use-tasks";
+import { exportTracking as exportTrackingApi, afterSaleQuery as afterSaleApi } from "@/lib/api/tasks";
 import { toast } from "@/lib/toast";
 
 const PAGE_SIZE = 20;
+const PRESETS_KEY = "after_sale_recipient_presets";
+
+function loadPresets(): string[] {
+  try {
+    return JSON.parse(localStorage.getItem(PRESETS_KEY) || "[]");
+  } catch {
+    return [];
+  }
+}
+
+function savePresets(names: string[]) {
+  localStorage.setItem(PRESETS_KEY, JSON.stringify(names));
+}
 
 export default function AfterSalesPage() {
-  const [accountId, setAccountId] = useState<string>("");
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [keywordsInput, setKeywordsInput] = useState("");
+  const [presets, setPresets] = useState<string[]>(loadPresets);
+  const [submitting, setSubmitting] = useState<"export" | "refund" | null>(null);
 
   const { data: accounts } = useShopAccounts("doudian");
-  const exportTracking = useExportTracking();
-  const afterSale = useAfterSaleQuery();
 
-  // load both task types in parallel and merge
   const tracking = useTasks({ page: 1, page_size: PAGE_SIZE, type: "tracking-export" });
   const refund = useTasks({ page: 1, page_size: PAGE_SIZE, type: "after-sale-query" });
 
@@ -48,30 +51,90 @@ export default function AfterSalesPage() {
     return items.slice(0, PAGE_SIZE);
   }, [tracking.data, refund.data]);
 
+  function toggleAccount(id: number) {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function toggleAll() {
+    const all = accounts ?? [];
+    if (all.length === 0) return;
+    if (selectedIds.size === all.length) {
+      setSelectedIds(new Set());
+    } else {
+      setSelectedIds(new Set(all.map((a) => a.id)));
+    }
+  }
+
+  const addPreset = useCallback((name: string) => {
+    setPresets((prev) => {
+      if (prev.includes(name)) return prev;
+      const next = [name, ...prev].slice(0, 15);
+      savePresets(next);
+      return next;
+    });
+  }, []);
+
+  function removePreset(name: string) {
+    setPresets((prev) => {
+      const next = prev.filter((p) => p !== name);
+      savePresets(next);
+      return next;
+    });
+  }
+
+  function clearPresets() {
+    setPresets([]);
+    savePresets([]);
+  }
+
   async function handleExport() {
-    if (!accountId) return toast.error("请选择抖店账号");
+    if (selectedIds.size === 0) return toast.error("请选择抖店账号");
+    setSubmitting("export");
     try {
-      await exportTracking.mutateAsync({ account_id: Number(accountId) });
-      toast.success("物流导出任务已创建");
+      const ids = Array.from(selectedIds);
+      await Promise.all(ids.map((id) => exportTrackingApi({ account_id: id })));
+      toast.success(`已创建 ${ids.length} 个物流导出任务`);
+      tracking.refetch();
+      refund.refetch();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "创建失败");
+    } finally {
+      setSubmitting(null);
     }
   }
 
   async function handleRefund() {
-    if (!accountId) return toast.error("请选择抖店账号");
+    if (selectedIds.size === 0) return toast.error("请选择抖店账号");
     const keywords = keywordsInput.split(/\s+/).map((s) => s.trim()).filter(Boolean);
-    if (keywords.length === 0) return toast.error("请输入至少一个关键字");
+    if (keywords.length === 0) return toast.error("请输入至少一个收货人姓名");
+
+    for (const k of keywords) addPreset(k);
+
+    setSubmitting("refund");
     try {
-      await afterSale.mutateAsync({
-        account_id: Number(accountId),
-        keywords,
-      });
-      toast.success("售后查询任务已创建");
+      const ids = Array.from(selectedIds);
+      await Promise.all(
+        ids.map((id) =>
+          afterSaleApi({ account_id: id, keywords })
+        )
+      );
+      toast.success(`已创建 ${ids.length} 个退款任务`);
+      tracking.refetch();
+      refund.refetch();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "创建失败");
+    } finally {
+      setSubmitting(null);
     }
   }
+
+  const accountList = accounts ?? [];
+  const selectedCount = selectedIds.size;
 
   return (
     <div className="space-y-5">
@@ -90,24 +153,54 @@ export default function AfterSalesPage() {
           </CardHeader>
           <CardContent className="space-y-3">
             <div>
-              <Label>抖店账号</Label>
-              <Select value={accountId} onValueChange={setAccountId}>
-                <SelectTrigger className="mt-1.5">
-                  <SelectValue placeholder="选择账号" />
-                </SelectTrigger>
-                <SelectContent>
-                  {(accounts ?? []).map((a) => (
-                    <SelectItem key={a.id} value={String(a.id)}>
-                      {a.account_name}
-                      {a.login_active ? "" : " (未登录)"}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <Label>
+                抖店账号
+                {selectedCount > 0 && (
+                  <span className="ml-2 text-xs text-brand-600">已选 {selectedCount} 个</span>
+                )}
+              </Label>
+              <div className="mt-1.5 border rounded-md max-h-44 overflow-y-auto">
+                {accountList.length === 0 ? (
+                  <p className="text-xs text-slate-400 p-3">暂无抖店账号</p>
+                ) : (
+                  <>
+                    <label className="flex items-center gap-2 text-xs px-3 py-1.5 border-b bg-slate-50 cursor-pointer">
+                      <Checkbox
+                        checked={accountList.length > 0 && selectedIds.size === accountList.length}
+                        onCheckedChange={toggleAll}
+                      />
+                      全选
+                    </label>
+                    {accountList.map((a) => (
+                      <label
+                        key={a.id}
+                        className="flex items-center gap-2 text-sm px-3 py-1.5 cursor-pointer hover:bg-slate-50"
+                      >
+                        <Checkbox
+                          checked={selectedIds.has(a.id)}
+                          onCheckedChange={() => toggleAccount(a.id)}
+                        />
+                        <span className="flex-1 truncate">{a.account_name}</span>
+                        {!a.login_active && (
+                          <span className="text-[11px] text-amber-600 shrink-0">未登录</span>
+                        )}
+                      </label>
+                    ))}
+                  </>
+                )}
+              </div>
             </div>
-            <Button size="sm" onClick={handleExport} disabled={exportTracking.isPending}>
+            <Button
+              size="sm"
+              onClick={handleExport}
+              disabled={submitting !== null || selectedCount === 0}
+            >
               <FileDown className="h-3.5 w-3.5" />
-              {exportTracking.isPending ? "提交中…" : "导出近 30 天物流单号"}
+              {submitting === "export"
+                ? "提交中…"
+                : selectedCount > 1
+                  ? `为 ${selectedCount} 个账号导出近 30 天物流单号`
+                  : "导出近 30 天物流单号"}
             </Button>
           </CardContent>
         </Card>
@@ -127,10 +220,56 @@ export default function AfterSalesPage() {
                 onChange={(e) => setKeywordsInput(e.target.value)}
                 placeholder="例如：张三 李四"
               />
+              {presets.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1 mt-2">
+                  <span className="text-[11px] text-slate-400 mr-1">预设：</span>
+                  {presets.map((name) => (
+                    <span
+                      key={name}
+                      className="inline-flex items-center gap-0.5 text-xs px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 cursor-pointer hover:bg-brand-50 hover:text-brand-700 transition-colors"
+                      onClick={() => {
+                        const current = keywordsInput.split(/\s+/).filter(Boolean);
+                        if (!current.includes(name)) {
+                          setKeywordsInput((prev) =>
+                            prev ? `${prev} ${name}` : name
+                          );
+                        }
+                      }}
+                    >
+                      {name}
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          removePreset(name);
+                        }}
+                        className="ml-0.5 text-slate-400 hover:text-danger"
+                      >
+                        <X className="h-2.5 w-2.5" />
+                      </button>
+                    </span>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={clearPresets}
+                    className="text-[11px] text-slate-400 hover:text-danger ml-1"
+                  >
+                    清除全部
+                  </button>
+                </div>
+              )}
             </div>
-            <Button size="sm" onClick={handleRefund} disabled={afterSale.isPending}>
+            <Button
+              size="sm"
+              onClick={handleRefund}
+              disabled={submitting !== null || selectedCount === 0}
+            >
               <RotateCcw className="h-3.5 w-3.5" />
-              {afterSale.isPending ? "提交中…" : "创建批量退款任务"}
+              {submitting === "refund"
+                ? "提交中…"
+                : selectedCount > 1
+                  ? `为 ${selectedCount} 个账号创建批量退款任务`
+                  : "创建批量退款任务"}
             </Button>
           </CardContent>
         </Card>

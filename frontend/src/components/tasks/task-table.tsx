@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, useMemo, useState } from "react";
-import { ChevronDown, ChevronRight } from "lucide-react";
+import { ChevronDown, ChevronRight, Copy, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -284,6 +284,8 @@ export function TaskTable({
 }
 
 function TrackingResultRow({ resultJson }: { resultJson: string }) {
+  const [copied, setCopied] = useState(false);
+
   const sorted = useMemo(() => {
     let numbers: string[] = [];
     try {
@@ -303,12 +305,43 @@ function TrackingResultRow({ resultJson }: { resultJson: string }) {
 
   if (sorted.length === 0) return null;
 
+  async function handleCopy() {
+    try {
+      await navigator.clipboard.writeText(sorted.join("\n"));
+      setCopied(true);
+      toast.success(`已复制 ${sorted.length} 个单号`);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setCopied(false);
+    }
+  }
+
   return (
     <TableRow className="bg-secondary/30 hover:bg-secondary/30">
       <TableCell colSpan={8} className="py-2">
-        <p className="text-xs text-slate-700 font-mono break-all">
-          {sorted.join("  ")}
-        </p>
+        <div className="flex items-start gap-2">
+          <p className="text-xs text-slate-700 font-mono break-all flex-1">
+            {sorted.join("  ")}
+          </p>
+          <Button
+            size="sm"
+            variant="outline"
+            className="shrink-0 h-7 text-xs"
+            onClick={handleCopy}
+          >
+            {copied ? (
+              <>
+                <Check className="h-3 w-3 text-green-600" />
+                已复制
+              </>
+            ) : (
+              <>
+                <Copy className="h-3 w-3" />
+                复制
+              </>
+            )}
+          </Button>
+        </div>
       </TableCell>
     </TableRow>
   );
