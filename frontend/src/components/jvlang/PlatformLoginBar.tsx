@@ -4,7 +4,6 @@ import { useCallback, useEffect, useState } from "react";
 import { Loader2, LogOut, QrCode, RefreshCw, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 import { listPlatforms, triggerLogin, triggerLogout } from "@/lib/api/platforms";
-import { getDevices } from "@/lib/api/devices";
 import { getAgentStatus } from "@/lib/api/devices";
 import type { Platform } from "@/lib/types";
 

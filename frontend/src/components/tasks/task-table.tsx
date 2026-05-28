@@ -139,7 +139,9 @@ export function TaskTable({
                   const canCancel = ["pending", "running"].includes(t.status);
                   const hasTrackingResult =
                     t.type === "tracking-export" && t.status === "done";
-                  const expandable = total > 0 || hasTrackingResult;
+                  const hasAfterSaleResult =
+                    t.type === "after-sale-query" && t.status === "done" && !!t.result_json;
+                  const expandable = total > 0 || hasTrackingResult || hasAfterSaleResult;
                   return (
                     <Fragment key={t.id}>
                       <TableRow
@@ -232,6 +234,9 @@ export function TaskTable({
                       )}
                       {isExpanded && t.type === "tracking-export" && (
                         <TrackingResultRow resultJson={t.result_json} />
+                      )}
+                      {isExpanded && t.type === "after-sale-query" && (
+                        <AfterSaleResultRow resultJson={t.result_json} />
                       )}
                     </Fragment>
                   );
@@ -341,6 +346,109 @@ function TrackingResultRow({ resultJson }: { resultJson: string }) {
               </>
             )}
           </Button>
+        </div>
+      </TableCell>
+    </TableRow>
+  );
+}
+
+interface AfterSaleMatch {
+  index: number;
+  keywords: string[];
+  text: string;
+  checked: boolean;
+}
+
+interface AfterSaleResult {
+  ok: boolean;
+  total_matched: number;
+  checked: number;
+  matched: AfterSaleMatch[];
+  keywords: string[];
+  error?: string;
+}
+
+function AfterSaleResultRow({ resultJson }: { resultJson: string }) {
+  const data = useMemo<AfterSaleResult | null>(() => {
+    try {
+      return JSON.parse(resultJson || "{}") as AfterSaleResult;
+    } catch {
+      return null;
+    }
+  }, [resultJson]);
+
+  if (!data) return null;
+
+  // error state
+  if (!data.ok || data.error) {
+    return (
+      <TableRow className="bg-secondary/30 hover:bg-secondary/30">
+        <TableCell colSpan={8} className="py-2">
+          <p className="text-xs text-danger">{data.error || "执行失败"}</p>
+        </TableCell>
+      </TableRow>
+    );
+  }
+
+  if (!data.matched || data.matched.length === 0) {
+    return (
+      <TableRow className="bg-secondary/30 hover:bg-secondary/30">
+        <TableCell colSpan={8} className="py-2">
+          <p className="text-xs text-slate-500">未匹配到待退款订单</p>
+        </TableCell>
+      </TableRow>
+    );
+  }
+
+  return (
+    <TableRow className="bg-secondary/30 hover:bg-secondary/30">
+      <TableCell colSpan={8} className="py-2">
+        <div className="space-y-2">
+          <div className="flex items-center gap-3 text-xs">
+            <span className="text-slate-500">
+              搜索：<span className="text-slate-700 font-medium">{data.keywords?.join("、") || "—"}</span>
+            </span>
+            <span className="text-slate-400">|</span>
+            <span className="text-slate-500">
+              匹配 <span className="text-brand-600 font-semibold">{data.total_matched}</span> 条
+            </span>
+            <span className="text-slate-400">|</span>
+            <span className="text-green-600">
+              已退款 <span className="font-semibold">{data.checked}</span> 条
+            </span>
+          </div>
+          <div className="max-h-64 overflow-auto rounded border border-border">
+            <table className="w-full text-xs">
+              <thead>
+                <tr className="bg-slate-100">
+                  <th className="text-left px-2 py-1 text-slate-500 font-medium w-8">#</th>
+                  <th className="text-left px-2 py-1 text-slate-500 font-medium w-24">匹配关键词</th>
+                  <th className="text-left px-2 py-1 text-slate-500 font-medium">订单详情</th>
+                  <th className="text-center px-2 py-1 text-slate-500 font-medium w-16">状态</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.matched.map((m) => (
+                  <tr key={m.index} className="border-t border-border hover:bg-slate-50">
+                    <td className="px-2 py-1 text-slate-400">{m.index}</td>
+                    <td className="px-2 py-1">
+                      <span className="text-brand-700">{m.keywords.join("、")}</span>
+                    </td>
+                    <td className="px-2 py-1 text-slate-600 max-w-xs truncate">
+                      {m.text || "—"}
+                    </td>
+                    <td className="px-2 py-1 text-center">
+                      {m.checked ? (
+                        <span className="text-green-600 font-medium">已退款</span>
+                      ) : (
+                        <span className="text-slate-400">未处理</span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       </TableCell>
     </TableRow>
