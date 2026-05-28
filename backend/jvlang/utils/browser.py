@@ -167,7 +167,8 @@ def _bring_browser_to_foreground():
     if not hwnd:
         return
 
-    # 显示窗口
+    # 显示窗口 — 先移到可见坐标再最大化（修复 off-screen 问题）
+    user32.SetWindowPos(hwnd, 0, 0, 0, 1920, 1040, 0x0040)  # SWP_SHOWWINDOW
     if not user32.IsWindowVisible(hwnd):
         user32.ShowWindow(hwnd, SW_SHOW)
     if user32.IsIconic(hwnd):
@@ -248,6 +249,7 @@ class BrowserSession:
             return
         try:
             for page in self._ctx.pages:
+                await page.evaluate("() => { window.moveTo(0, 0); window.resizeTo(1920, 1040); }")
                 await page.bring_to_front()
         except Exception:
             pass
