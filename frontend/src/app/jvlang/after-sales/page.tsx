@@ -92,6 +92,13 @@ export default function AfterSalesPage() {
     savePresets([]);
   }
 
+  function saveCurrentAsPreset() {
+    const names = keywordsInput.split(/\s+/).map((s) => s.trim()).filter(Boolean);
+    if (names.length === 0) return toast.error("请输入收货人姓名");
+    for (const n of names) addPreset(n);
+    toast.success(`已保存 ${names.length} 个预设`);
+  }
+
   async function handleExport() {
     if (selectedIds.size === 0) return toast.error("请选择抖店账号");
     setSubmitting("export");
@@ -219,50 +226,64 @@ export default function AfterSalesPage() {
           <CardContent className="space-y-3">
             <div>
               <Label>收货人姓名（空格分隔）</Label>
-              <Input
-                className="mt-1.5"
-                value={keywordsInput}
-                onChange={(e) => setKeywordsInput(e.target.value)}
-                placeholder="例如：张三 李四"
-              />
-              {presets.length > 0 && (
-                <div className="flex flex-wrap items-center gap-1 mt-2">
-                  <span className="text-[11px] text-slate-400 mr-1">预设：</span>
-                  {presets.map((name) => (
-                    <span
-                      key={name}
-                      className="inline-flex items-center gap-0.5 text-xs px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 cursor-pointer hover:bg-brand-50 hover:text-brand-700 transition-colors"
-                      onClick={() => {
-                        const current = keywordsInput.split(/\s+/).filter(Boolean);
-                        if (!current.includes(name)) {
-                          setKeywordsInput((prev) =>
-                            prev ? `${prev} ${name}` : name
-                          );
-                        }
-                      }}
-                    >
-                      {name}
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          removePreset(name);
+              <div className="flex gap-1.5 mt-1.5">
+                <Input
+                  className="flex-1"
+                  value={keywordsInput}
+                  onChange={(e) => setKeywordsInput(e.target.value)}
+                  placeholder="例如：张三 李四"
+                />
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={saveCurrentAsPreset}
+                  className="shrink-0 h-9"
+                >
+                  保存预设
+                </Button>
+              </div>
+              <div className="flex flex-wrap items-center gap-1 mt-2 min-h-[22px]">
+                {presets.length > 0 ? (
+                  <>
+                    <span className="text-[11px] text-slate-400 mr-1">预设：</span>
+                    {presets.map((name) => (
+                      <span
+                        key={name}
+                        className="inline-flex items-center gap-0.5 text-xs px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 cursor-pointer hover:bg-brand-50 hover:text-brand-700 transition-colors"
+                        onClick={() => {
+                          const current = keywordsInput.split(/\s+/).filter(Boolean);
+                          if (!current.includes(name)) {
+                            setKeywordsInput((prev) =>
+                              prev ? `${prev} ${name}` : name
+                            );
+                          }
                         }}
-                        className="ml-0.5 text-slate-400 hover:text-danger"
                       >
-                        <X className="h-2.5 w-2.5" />
-                      </button>
-                    </span>
-                  ))}
-                  <button
-                    type="button"
-                    onClick={clearPresets}
-                    className="text-[11px] text-slate-400 hover:text-danger ml-1"
-                  >
-                    清除全部
-                  </button>
-                </div>
-              )}
+                        {name}
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            removePreset(name);
+                          }}
+                          className="ml-0.5 text-slate-400 hover:text-danger"
+                        >
+                          <X className="h-2.5 w-2.5" />
+                        </button>
+                      </span>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={clearPresets}
+                      className="text-[11px] text-slate-400 hover:text-danger ml-1"
+                    >
+                      清除全部
+                    </button>
+                  </>
+                ) : (
+                  <span className="text-[11px] text-slate-400">输入姓名后点击"保存预设"，下次可直接点击使用</span>
+                )}
+              </div>
             </div>
             <Button
               size="sm"
