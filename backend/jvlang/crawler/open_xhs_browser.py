@@ -31,6 +31,7 @@ async def main():
             no_viewport=True,
         )
         page = await context.new_page()
+        await page.evaluate("() => { window.moveTo(0, 0); window.resizeTo(1920, 1040); }")
         await page.bring_to_front()
         await page.goto(config.XHS_GOODS_URL)
 

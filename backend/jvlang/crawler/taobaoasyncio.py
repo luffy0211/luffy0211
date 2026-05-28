@@ -7,13 +7,11 @@ import time
 from playwright.async_api import async_playwright
 
 import openpyxl
-from datetime import datetime
 from pathlib import Path
 asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
 
 def read_url_from_excel(filename='urls.xlsx', row=1, col=1):
     """从Excel文件中读取URL"""
-    from pathlib import Path
     
     desktop_path = str(Path.home() / "Desktop")
     filepath = os.path.join(desktop_path, filename)
@@ -40,7 +38,6 @@ def read_url_from_excel(filename='urls.xlsx', row=1, col=1):
 
 def write_to_excel(data, product_data=None, image_paths=None, filename='taobao_products.xlsx'):
     """将数据写入Excel文件（覆盖写入，只保留最新数据）"""
-    from pathlib import Path
     
     desktop_path = str(Path.home() / "Desktop")
     filename = os.path.join(desktop_path, filename)
@@ -155,7 +152,6 @@ async def random_delay(min_sec=1, max_sec=3):
 
 async def download_images(product_name, main_images, sku_images):
     """下载图片到桌面童装文件夹"""
-    from pathlib import Path
     
     image_paths = {'main': '', 'sku': ''}
     desktop_path = r"C:\Users\郭雷A\Desktop"
@@ -182,7 +178,7 @@ async def download_images(product_name, main_images, sku_images):
     sku_paths = []
     
     # 下载主图
-    print(f"正在下载主图...")
+    print("正在下载主图...")
     for i, src in enumerate(main_images):
         try:
             print(f"  正在下载主图 {i+1}/{len(main_images)}...")
@@ -211,7 +207,7 @@ async def download_images(product_name, main_images, sku_images):
             continue
     
     # 下载SKU图
-    print(f"正在下载SKU图...")
+    print("正在下载SKU图...")
     for i, src in enumerate(sku_images):
         try:
             print(f"  正在下载SKU图 {i+1}/{len(sku_images)}...")
@@ -460,7 +456,7 @@ async def run_crawler():
             await browser.close()
             return
         
-        print(f"正在访问天猫商品详情页...")
+        print("正在访问天猫商品详情页...")
         await random_delay(1, 2)
         
         try:

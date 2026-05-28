@@ -43,6 +43,7 @@ async def login_and_save_state(account_name=None):
         )
 
         page = await context.new_page()
+        await page.evaluate("() => { window.moveTo(0, 0); window.resizeTo(1920, 1040); }")
         await page.bring_to_front()
 
         logger.info("打开小红书创作者中心...")

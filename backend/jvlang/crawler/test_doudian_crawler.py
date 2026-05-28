@@ -13,7 +13,6 @@ from playwright.async_api import async_playwright
 import config
 
 # 复用的解析逻辑（从 doudian_product_crawler.py 搬过来，避免依赖 BrowserSession）
-import re
 
 PRODUCT_LIST_URL = "https://fxg.jinritemai.com/ffa/g/list"
 
@@ -91,7 +90,7 @@ async def test_crawl(state_file: str, store_label: str):
 
         print(f"\nTotal: {len(products)} products")
         if products:
-            print(f"\nFirst 5 products:")
+            print("\nFirst 5 products:")
             for i, prod in enumerate(products[:5], 1):
                 print(f"  {i}. [sales_30d={prod.get('sales_30d', 0)}] {prod.get('title', 'N/A')[:80]}")
                 print(f"     price={prod.get('price', 'N/A')} | stock={prod.get('stock', 0)}")
@@ -116,9 +115,9 @@ async def switch_page_size(page, target: str = "10"):
         if await page_size_btn.is_visible(timeout=1000):
             await page_size_btn.click()
             await page.wait_for_timeout(800)
-            print(f"  [PAGE_SIZE] Opened dropdown")
+            print("  [PAGE_SIZE] Opened dropdown")
         else:
-            print(f"  [PAGE_SIZE] Could not open dropdown")
+            print("  [PAGE_SIZE] Could not open dropdown")
             return
 
         # 选目标选项（参考 agent_main.py:1009: @title="20 条/页"）
@@ -301,10 +300,10 @@ async def scroll_and_collect(page) -> list[dict]:
                     return false;
                 }""")
                 if js_clicked:
-                    print(f"  -> Clicked next page via JS")
+                    print("  -> Clicked next page via JS")
                     await page.wait_for_timeout(2000)
                 else:
-                    print(f"  -> No more pages (all strategies exhausted)")
+                    print("  -> No more pages (all strategies exhausted)")
                     break
         else:
             # 无分页，只滚一轮

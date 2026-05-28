@@ -247,12 +247,25 @@ class BrowserSession:
         """将浏览器窗口移到可见区域，用于需要用户交互的操作（登录等）。"""
         if not self._ctx:
             return
-        try:
-            for page in self._ctx.pages:
+        pages = self._ctx.pages
+        temp_page = None
+        if not pages:
+            try:
+                temp_page = await self._ctx.new_page()
+                pages = [temp_page]
+            except Exception:
+                pass
+        for page in pages:
+            try:
                 await page.evaluate("() => { window.moveTo(0, 0); window.resizeTo(1920, 1040); }")
                 await page.bring_to_front()
-        except Exception:
-            pass
+            except Exception:
+                pass
+        if temp_page:
+            try:
+                await temp_page.close()
+            except Exception:
+                pass
         _bring_browser_to_foreground()
 
     async def hide(self):
