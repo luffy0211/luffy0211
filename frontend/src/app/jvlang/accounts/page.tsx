@@ -156,6 +156,7 @@ export default function AccountsPage() {
               key={platform.code}
               code={platform.code}
               accounts={accountsMap[platform.code] ?? []}
+              platformLoginActive={platform.login_active}
               expanded={expanded.has(platform.code)}
               onToggle={() => toggleExpand(platform.code)}
               agentOnline={agentOnline}
@@ -176,12 +177,14 @@ export default function AccountsPage() {
 function PlatformCard({
   code,
   accounts,
+  platformLoginActive,
   expanded,
   onToggle,
   agentOnline,
 }: {
   code: string;
   accounts: ShopAccount[];
+  platformLoginActive: boolean;
   expanded: boolean;
   onToggle: () => void;
   agentOnline: boolean;
@@ -195,7 +198,6 @@ function PlatformCard({
 
   async function platformLogin() {
     if (!agentOnline) return toast.error("Agent 未连接");
-    if (accounts.length === 0) return toast.error("请先添加店铺");
     try {
       await triggerLogin.mutateAsync(code);
       toast.success(`${cfg.name} 登录已启动`);
@@ -248,7 +250,13 @@ function PlatformCard({
                   {activeCount} 已登录
                 </span>
               )}
-              {accounts.length > 0 && activeCount === 0 && (
+              {activeCount === 0 && platformLoginActive && (
+                <span className="flex items-center gap-1 text-success">
+                  <span className="h-1.5 w-1.5 rounded-full bg-green-500" />
+                  已登录
+                </span>
+              )}
+              {activeCount === 0 && !platformLoginActive && accounts.length > 0 && (
                 <span className="h-1.5 w-1.5 rounded-full bg-red-400" />
               )}
             </div>
@@ -260,7 +268,7 @@ function PlatformCard({
         >
           {isPlatformActing ? (
             <Loader2 className="h-4 w-4 animate-spin text-slate-400" />
-          ) : activeCount > 0 ? (
+          ) : activeCount > 0 || (accounts.length === 0 && platformLoginActive) ? (
             <Button
               size="sm"
               variant="ghost"
