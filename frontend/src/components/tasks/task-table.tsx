@@ -137,6 +137,9 @@ export function TaskTable({
                     ["completed", "done", "failed", "cancelled"].includes(i.status),
                   ).length;
                   const canCancel = ["pending", "running"].includes(t.status);
+                  const hasTrackingResult =
+                    t.type === "tracking-export" && t.status === "done";
+                  const expandable = total > 0 || hasTrackingResult;
                   return (
                     <Fragment key={t.id}>
                       <TableRow
@@ -152,7 +155,7 @@ export function TaskTable({
                           <button
                             onClick={() => toggleExpand(t.id)}
                             className="text-slate-400 hover:text-slate-700"
-                            disabled={total === 0}
+                            disabled={!expandable}
                           >
                             {isExpanded ? (
                               <ChevronDown className="h-4 w-4" />
