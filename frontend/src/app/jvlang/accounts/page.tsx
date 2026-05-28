@@ -288,10 +288,7 @@ function PlatformCard({
             </div>
           </div>
         </div>
-        <div
-          className="flex items-center gap-1 shrink-0"
-          onClick={(e) => e.stopPropagation()}
-        >
+        <div className="flex items-center gap-1 shrink-0">
           {isPlatformActing ? (
             <Loader2 className="h-4 w-4 animate-spin text-slate-400" />
           ) : activeCount > 0 || (accounts.length === 0 && platformLoginActive) ? (
