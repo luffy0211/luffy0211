@@ -22,9 +22,10 @@ export function TaskStatusBadge({ status }: { status: string }) {
 const TASK_TYPE_MAP: Record<string, string> = {
   crawl: "采集",
   upload: "上架",
-  tracking_export: "物流导出",
-  after_sale_query: "售后查询",
+  "tracking-export": "物流导出",
+  "after-sale-query": "售后查询",
   publish: "发布",
+  "ai-process": "AI 处理",
 };
 
 export function TaskTypeBadge({ type }: { type: string }) {
