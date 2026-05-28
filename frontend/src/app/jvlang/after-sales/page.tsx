@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { FileDown, RefreshCw } from "lucide-react";
+import { FileDown, RotateCcw } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
@@ -27,7 +27,7 @@ const PAGE_SIZE = 20;
 
 export default function AfterSalesPage() {
   const [accountId, setAccountId] = useState<string>("");
-  const [keywordsInput, setKeywordsInput] = useState("惠馨 王圣召 王亚威");
+  const [keywordsInput, setKeywordsInput] = useState("");
 
   const { data: accounts } = useShopAccounts("doudian");
   const exportTracking = useExportTracking();
@@ -77,7 +77,7 @@ export default function AfterSalesPage() {
     <div className="space-y-5">
       <Alert tone="info">
         <AlertDescription>
-          抖店售后工作台仅支持抖店账号。物流导出会拉取近 30 天订单的物流单号。
+          抖店售后工作台仅支持抖店账号。物流导出拉取近 30 天订单单号；批量退款按收货人姓名查询待收货订单并处理。
         </AlertDescription>
       </Alert>
 
@@ -85,7 +85,7 @@ export default function AfterSalesPage() {
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-sm">
-              <FileDown className="h-4 w-4 text-brand-500" /> 物流导出
+              <FileDown className="h-4 w-4 text-brand-500" /> 导出单号
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-3">
@@ -107,7 +107,7 @@ export default function AfterSalesPage() {
             </div>
             <Button size="sm" onClick={handleExport} disabled={exportTracking.isPending}>
               <FileDown className="h-3.5 w-3.5" />
-              {exportTracking.isPending ? "提交中…" : "创建物流导出任务"}
+              {exportTracking.isPending ? "提交中…" : "导出近 30 天物流单号"}
             </Button>
           </CardContent>
         </Card>
@@ -115,22 +115,22 @@ export default function AfterSalesPage() {
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-sm">
-              <RefreshCw className="h-4 w-4 text-brand-500" /> 售后查询
+              <RotateCcw className="h-4 w-4 text-brand-500" /> 批量退款
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-3">
             <div>
-              <Label>关键字（空格分隔）</Label>
+              <Label>收货人姓名（空格分隔）</Label>
               <Input
                 className="mt-1.5"
                 value={keywordsInput}
                 onChange={(e) => setKeywordsInput(e.target.value)}
-                placeholder="例如：王圣召 王亚威"
+                placeholder="例如：张三 李四"
               />
             </div>
             <Button size="sm" onClick={handleRefund} disabled={afterSale.isPending}>
-              <RefreshCw className="h-3.5 w-3.5" />
-              {afterSale.isPending ? "提交中…" : "创建查询任务"}
+              <RotateCcw className="h-3.5 w-3.5" />
+              {afterSale.isPending ? "提交中…" : "创建批量退款任务"}
             </Button>
           </CardContent>
         </Card>
