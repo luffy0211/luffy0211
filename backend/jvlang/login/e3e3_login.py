@@ -30,12 +30,8 @@ async def login_and_save_state(account_name=None):
 
         logger.info("请在 120 秒内完成手机号验证码登录！")
 
-        login_url = page.url
         try:
-            await page.wait_for_function(
-                f"() => window.location.href !== '{login_url}'",
-                timeout=120000,
-            )
+            await page.wait_for_url("https://www.3e3e.cn/", timeout=120000)
             await asyncio.sleep(1)
             logger.info("检测到登录成功，正在保存状态...")
         except Exception:
