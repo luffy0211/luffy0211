@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -138,9 +138,8 @@ export function TaskTable({
                   ).length;
                   const canCancel = ["pending", "running"].includes(t.status);
                   return (
-                    <>
+                    <Fragment key={t.id}>
                       <TableRow
-                        key={t.id}
                         data-state={selected.has(t.id) ? "selected" : undefined}
                       >
                         <TableCell>
@@ -228,7 +227,10 @@ export function TaskTable({
                           </TableCell>
                         </TableRow>
                       )}
-                    </>
+                      {isExpanded && t.type === "tracking-export" && (
+                        <TrackingResultRow resultJson={t.result_json} />
+                      )}
+                    </Fragment>
                   );
                 })}
             {!isLoading && tasks.length === 0 && (
@@ -275,5 +277,57 @@ export function TaskTable({
         onConfirm={handleConfirmDelete}
       />
     </div>
+  );
+}
+
+function TrackingResultRow({ resultJson }: { resultJson: string }) {
+  const sorted = useMemo(() => {
+    let numbers: string[] = [];
+    try {
+      const r = JSON.parse(resultJson || "{}");
+      numbers = r.tracking_numbers || [];
+    } catch {
+      return { yt: [] as string[], other: [] as string[] };
+    }
+    const yt: string[] = [];
+    const other: string[] = [];
+    for (const n of numbers) {
+      if (/^YT/i.test(n)) yt.push(n);
+      else other.push(n);
+    }
+    return { yt, other };
+  }, [resultJson]);
+
+  const total = sorted.yt.length + sorted.other.length;
+  if (total === 0) return null;
+
+  return (
+    <TableRow className="bg-secondary/30 hover:bg-secondary/30">
+      <TableCell colSpan={8} className="py-2">
+        <div className="text-xs space-y-1.5">
+          <p className="text-slate-500 font-medium">
+            导出单号 · 共 {total} 条
+          </p>
+          {sorted.yt.length > 0 && (
+            <div>
+              <span className="text-brand-600 font-medium">YT 物流 </span>
+              <span className="text-slate-400">({sorted.yt.length})</span>
+              <p className="text-slate-700 mt-0.5 font-mono break-all">
+                {sorted.yt.join("  ")}
+              </p>
+            </div>
+          )}
+          {sorted.other.length > 0 && (
+            <div>
+              <span className="text-slate-500 font-medium">其他 </span>
+              <span className="text-slate-400">({sorted.other.length})</span>
+              <p className="text-slate-700 mt-0.5 font-mono break-all">
+                {sorted.other.join("  ")}
+              </p>
+            </div>
+          )}
+        </div>
+      </TableCell>
+    </TableRow>
   );
 }
