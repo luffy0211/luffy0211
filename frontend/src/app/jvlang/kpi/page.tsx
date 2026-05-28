@@ -28,7 +28,15 @@ const PLATFORM_LABELS: Record<string, string> = {
 };
 
 export default function KpiPage() {
-  const { data, isLoading } = useKpi();
+  const { data, isLoading, isError, error } = useKpi();
+
+  if (isError) {
+    return (
+      <div className="py-12 text-center text-sm text-danger">
+        {error instanceof Error ? error.message : "加载失败，请刷新重试"}
+      </div>
+    );
+  }
 
   if (isLoading || !data) {
     return (

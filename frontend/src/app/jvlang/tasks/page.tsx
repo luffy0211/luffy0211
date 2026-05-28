@@ -13,8 +13,8 @@ const TABS = [
   { value: "all", label: "全部" },
   { value: "crawl", label: "采集" },
   { value: "upload", label: "上架" },
-  { value: "tracking_export", label: "物流导出" },
-  { value: "after_sale_query", label: "售后查询" },
+  { value: "tracking-export", label: "物流导出" },
+  { value: "after-sale-query", label: "售后查询" },
 ] as const;
 
 export default function TasksPage() {

@@ -328,18 +328,26 @@ function ShopAccountRow({
     let attempts = 0;
     const timer = setInterval(async () => {
       attempts++;
-      const fresh = await qc.fetchQuery({
-        queryKey: ["shop-accounts", platformCode],
-        queryFn: () => listShopAccounts(platformCode),
-      });
-      const target = fresh.find((a) => a.id === account.id);
-      if (target?.login_active) {
-        clearInterval(timer);
-        setPolling(false);
-        toast.success(`${account.account_name} 登录成功`);
-      } else if (attempts >= 20) {
-        clearInterval(timer);
-        setPolling(false);
+      try {
+        const fresh = await qc.fetchQuery({
+          queryKey: ["shop-accounts", platformCode],
+          queryFn: () => listShopAccounts(platformCode),
+        });
+        const target = fresh.find((a) => a.id === account.id);
+        if (target?.login_active) {
+          clearInterval(timer);
+          setPolling(false);
+          toast.success(`${account.account_name} 登录成功`);
+        } else if (attempts >= 20) {
+          clearInterval(timer);
+          setPolling(false);
+        }
+      } catch {
+        // poll failure is non-critical; keep trying until max attempts
+        if (attempts >= 20) {
+          clearInterval(timer);
+          setPolling(false);
+        }
       }
     }, 3000);
     return () => clearInterval(timer);
