@@ -1,0 +1,48 @@
+export interface NoteTaskStatus {
+  task_id: string;
+  status: string;
+  step: number;
+  total: number;
+  message: string;
+  updated_at: string;
+}
+
+export interface NoteHistoryItem {
+  task_id: string;
+  success: boolean;
+  title: string;
+  tags: string[];
+  images: string[];
+  url: string;
+  error: string;
+  published_at: string;
+}
+
+export interface NoteImageGenResult {
+  success: boolean;
+  generated: string[];
+  failed: number;
+  total: number;
+  error?: string;
+}
+
+export interface NoteCopyGenResult {
+  success: boolean;
+  title: string;
+  content: string;
+  tags: string[];
+  pinned_comment: string;
+  error?: string;
+}
+
+export interface NotePublishBody {
+  product_id?: number;
+  title?: string;
+  content?: string;
+  tags?: string[];
+  images?: string[];
+  product_name?: string;
+  dry_run?: boolean;
+  review_seconds?: number;
+  ref_image_base64?: string;
+}

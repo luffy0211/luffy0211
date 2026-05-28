@@ -1,0 +1,279 @@
+"use client";
+
+import { useState } from "react";
+import { ChevronDown, ChevronRight } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Progress } from "@/components/ui/progress";
+import { TaskStatusBadge, TaskTypeBadge, getTaskProgress } from "./task-status-badge";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { formatDateTime } from "@/lib/format";
+import { useBatchDeleteTasks, useCancelTask } from "@/hooks/use-tasks";
+import { toast } from "@/lib/toast";
+import { cn } from "@/lib/utils";
+import type { Task } from "@/lib/types";
+
+interface Props {
+  tasks: Task[];
+  isLoading: boolean;
+  total: number;
+  page: number;
+  pageSize: number;
+  onPageChange: (p: number) => void;
+}
+
+export function TaskTable({
+  tasks,
+  isLoading,
+  total,
+  page,
+  pageSize,
+  onPageChange,
+}: Props) {
+  const [expanded, setExpanded] = useState<Set<number>>(new Set());
+  const [selected, setSelected] = useState<Set<number>>(new Set());
+  const [confirmDelete, setConfirmDelete] = useState(false);
+
+  const cancel = useCancelTask();
+  const batchDelete = useBatchDeleteTasks();
+
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+
+  function toggleExpand(id: number) {
+    setExpanded((p) => {
+      const n = new Set(p);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
+  }
+
+  function toggleSelect(id: number) {
+    setSelected((p) => {
+      const n = new Set(p);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
+  }
+
+  async function handleCancel(id: number) {
+    try {
+      await cancel.mutateAsync(id);
+      toast.success("已取消");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "取消失败");
+    }
+  }
+
+  async function handleConfirmDelete() {
+    try {
+      await batchDelete.mutateAsync(Array.from(selected));
+      toast.success(`已删除 ${selected.size} 个任务`);
+      setSelected(new Set());
+      setConfirmDelete(false);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "删除失败");
+    }
+  }
+
+  return (
+    <div className="space-y-3">
+      {selected.size > 0 && (
+        <div className="flex items-center gap-3 px-3 py-2 rounded-md bg-brand-50 border border-brand-100">
+          <span className="text-xs font-medium text-brand-700">
+            已选 {selected.size} 个任务
+          </span>
+          <Button
+            size="sm"
+            variant="destructive"
+            onClick={() => setConfirmDelete(true)}
+          >
+            批量删除
+          </Button>
+          <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>
+            取消
+          </Button>
+        </div>
+      )}
+
+      <div className="rounded-lg border border-border bg-card overflow-hidden">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead className="w-10" />
+              <TableHead className="w-10" />
+              <TableHead className="w-16">ID</TableHead>
+              <TableHead className="w-24">类型</TableHead>
+              <TableHead>进度</TableHead>
+              <TableHead className="w-24">状态</TableHead>
+              <TableHead className="w-44">创建时间</TableHead>
+              <TableHead className="w-32">操作</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {isLoading && tasks.length === 0
+              ? Array.from({ length: 5 }).map((_, i) => (
+                  <TableRow key={i}>
+                    <TableCell colSpan={8}>
+                      <Skeleton className="h-9" />
+                    </TableCell>
+                  </TableRow>
+                ))
+              : tasks.map((t) => {
+                  const isExpanded = expanded.has(t.id);
+                  const progress = getTaskProgress(t);
+                  const total = t.items?.length ?? 0;
+                  const done = (t.items ?? []).filter((i) =>
+                    ["completed", "done", "failed", "cancelled"].includes(i.status),
+                  ).length;
+                  const canCancel = ["pending", "running"].includes(t.status);
+                  return (
+                    <>
+                      <TableRow
+                        key={t.id}
+                        data-state={selected.has(t.id) ? "selected" : undefined}
+                      >
+                        <TableCell>
+                          <Checkbox
+                            checked={selected.has(t.id)}
+                            onCheckedChange={() => toggleSelect(t.id)}
+                          />
+                        </TableCell>
+                        <TableCell>
+                          <button
+                            onClick={() => toggleExpand(t.id)}
+                            className="text-slate-400 hover:text-slate-700"
+                            disabled={total === 0}
+                          >
+                            {isExpanded ? (
+                              <ChevronDown className="h-4 w-4" />
+                            ) : (
+                              <ChevronRight className="h-4 w-4" />
+                            )}
+                          </button>
+                        </TableCell>
+                        <TableCell className="font-mono text-xs text-slate-500">
+                          #{t.id}
+                        </TableCell>
+                        <TableCell>
+                          <TaskTypeBadge type={t.type} />
+                        </TableCell>
+                        <TableCell>
+                          {total > 0 ? (
+                            <div className="flex items-center gap-2">
+                              <Progress value={progress} className="w-32" />
+                              <span className="text-xs text-slate-500 tabular-nums">
+                                {done}/{total}
+                              </span>
+                            </div>
+                          ) : (
+                            <span className="text-xs text-slate-400">—</span>
+                          )}
+                        </TableCell>
+                        <TableCell>
+                          <TaskStatusBadge status={t.status} />
+                        </TableCell>
+                        <TableCell className="text-xs text-slate-500">
+                          {formatDateTime(t.created_at)}
+                        </TableCell>
+                        <TableCell>
+                          <div className="flex items-center gap-1">
+                            {canCancel && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => handleCancel(t.id)}
+                                disabled={cancel.isPending}
+                              >
+                                取消
+                              </Button>
+                            )}
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                      {isExpanded && total > 0 && (
+                        <TableRow className="bg-secondary/30 hover:bg-secondary/30">
+                          <TableCell colSpan={8} className="py-2">
+                            <ul className="space-y-1 max-h-48 overflow-auto">
+                              {t.items.map((it) => (
+                                <li
+                                  key={it.id}
+                                  className="flex items-center gap-2 text-xs"
+                                >
+                                  <span className="text-slate-400 w-16 shrink-0">
+                                    {it.platform || "—"}
+                                  </span>
+                                  <TaskStatusBadge status={it.status} />
+                                  <span
+                                    className={cn(
+                                      "truncate flex-1",
+                                      it.error_msg ? "text-danger" : "text-slate-700",
+                                    )}
+                                  >
+                                    {it.error_msg || it.url}
+                                  </span>
+                                </li>
+                              ))}
+                            </ul>
+                          </TableCell>
+                        </TableRow>
+                      )}
+                    </>
+                  );
+                })}
+            {!isLoading && tasks.length === 0 && (
+              <TableRow>
+                <TableCell colSpan={8} className="h-24 text-center text-xs text-muted-foreground">
+                  暂无任务
+                </TableCell>
+              </TableRow>
+            )}
+          </TableBody>
+        </Table>
+        {totalPages > 1 && (
+          <div className="flex items-center justify-between px-3 py-2 border-t border-border bg-secondary/30">
+            <span className="text-xs text-slate-500">第 {page} / {totalPages} 页</span>
+            <div className="flex items-center gap-1">
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={page <= 1}
+                onClick={() => onPageChange(page - 1)}
+              >
+                上一页
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={page >= totalPages}
+                onClick={() => onPageChange(page + 1)}
+              >
+                下一页
+              </Button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      <ConfirmDialog
+        open={confirmDelete}
+        onOpenChange={setConfirmDelete}
+        title={`删除 ${selected.size} 个任务？`}
+        destructive
+        confirmText="确认删除"
+        loading={batchDelete.isPending}
+        onConfirm={handleConfirmDelete}
+      />
+    </div>
+  );
+}

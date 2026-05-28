@@ -1,5 +1,483 @@
 "use client";
-import Accounts from "@/components/jvlang/Accounts";
+
+import { useEffect, useState } from "react";
+import {
+  Camera,
+  ChevronDown,
+  Loader2,
+  RefreshCw,
+  ShoppingCart,
+  Store,
+  Trash2,
+  Video,
+} from "lucide-react";
+import { useQueries, useQueryClient } from "@tanstack/react-query";
+import { Card } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Skeleton } from "@/components/ui/skeleton";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import {
+  usePlatforms,
+  useTriggerLogin,
+  useTriggerLogout,
+} from "@/hooks/use-platforms";
+import {
+  useCreateShopAccount,
+  useDeleteShopAccount,
+  useLoginShopAccount,
+  useLogoutShopAccount,
+} from "@/hooks/use-shop-accounts";
+import { useAgentStatus } from "@/hooks/use-devices";
+import { listShopAccounts } from "@/lib/api/shop-accounts";
+import { toast } from "@/lib/toast";
+import { cn } from "@/lib/utils";
+import type { ShopAccount } from "@/lib/types";
+
+type Category = "全部" | "采集" | "上架" | "售后";
+
+const PLATFORM_CONFIG: Record<
+  string,
+  {
+    name: string;
+    icon: React.ComponentType<{ className?: string }>;
+    color: string;
+    category: Exclude<Category, "全部">;
+  }
+> = {
+  taobao: { name: "淘宝 / 天猫", icon: ShoppingCart, color: "bg-orange-500", category: "采集" },
+  "3e3e": { name: "3e3e 网商园", icon: Store, color: "bg-blue-600", category: "采集" },
+  shipinhao: { name: "视频号小店", icon: Store, color: "bg-green-500", category: "上架" },
+  xhs: { name: "小红书", icon: Camera, color: "bg-red-600", category: "上架" },
+  xhs_note: { name: "小红书笔记", icon: Camera, color: "bg-red-500", category: "上架" },
+  qianniu: { name: "千牛", icon: Store, color: "bg-orange-600", category: "上架" },
+  doudian: { name: "抖店", icon: Video, color: "bg-slate-900", category: "售后" },
+  pinduoduo: { name: "拼多多", icon: Store, color: "bg-red-500", category: "上架" },
+};
+
+const PLATFORM_CODES = Object.keys(PLATFORM_CONFIG);
+const CATEGORIES: Category[] = ["全部", "采集", "上架", "售后"];
+
 export default function AccountsPage() {
-  return <Accounts />;
+  const qc = useQueryClient();
+  const [category, setCategory] = useState<Category>("全部");
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
+
+  const { data: platforms, isLoading: platformsLoading, refetch: refetchPlatforms } = usePlatforms();
+  const { data: agentStatus } = useAgentStatus();
+  const agentOnline = agentStatus?.connected ?? false;
+
+  const accountQueries = useQueries({
+    queries: PLATFORM_CODES.map((code) => ({
+      queryKey: ["shop-accounts", code],
+      queryFn: () => listShopAccounts(code),
+      refetchInterval: 30_000,
+    })),
+  });
+
+  const accountsMap: Record<string, ShopAccount[]> = {};
+  PLATFORM_CODES.forEach((code, i) => {
+    accountsMap[code] = accountQueries[i].data ?? [];
+  });
+
+  const accountsLoading = accountQueries.some((q) => q.isLoading);
+  const loading = platformsLoading || accountsLoading;
+
+  function refresh() {
+    refetchPlatforms();
+    PLATFORM_CODES.forEach((code) =>
+      qc.invalidateQueries({ queryKey: ["shop-accounts", code] }),
+    );
+  }
+
+  function toggleExpand(code: string) {
+    setExpanded((p) => {
+      const n = new Set(p);
+      if (n.has(code)) n.delete(code);
+      else n.add(code);
+      return n;
+    });
+  }
+
+  const displayPlatforms = (platforms ?? [])
+    .filter((p) => PLATFORM_CONFIG[p.code])
+    .filter((p) => category === "全部" || PLATFORM_CONFIG[p.code].category === category);
+
+  return (
+    <div className="space-y-5">
+      {!agentOnline && (
+        <Alert tone="warning">
+          <AlertDescription>
+            Agent 离线，登录扫码功能不可用。请到「设备管理」绑定 Agent。
+          </AlertDescription>
+        </Alert>
+      )}
+
+      <div className="flex items-center justify-between">
+        <div className="inline-flex items-center gap-1 rounded-md bg-secondary p-1">
+          {CATEGORIES.map((cat) => (
+            <button
+              key={cat}
+              onClick={() => setCategory(cat)}
+              className={cn(
+                "px-3 py-1 rounded-sm text-xs font-medium transition-all",
+                category === cat
+                  ? "bg-card text-foreground shadow-card"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+            >
+              {cat}
+            </button>
+          ))}
+        </div>
+        <Button
+          size="sm"
+          variant="ghost"
+          onClick={refresh}
+          disabled={loading}
+          className="text-xs text-slate-400 hover:text-slate-700"
+        >
+          <RefreshCw className={cn("h-3 w-3", loading && "animate-spin")} />
+          刷新
+        </Button>
+      </div>
+
+      {loading && displayPlatforms.length === 0 ? (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <Skeleton key={i} className="h-20" />
+          ))}
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          {displayPlatforms.map((platform) => (
+            <PlatformCard
+              key={platform.code}
+              code={platform.code}
+              accounts={accountsMap[platform.code] ?? []}
+              expanded={expanded.has(platform.code)}
+              onToggle={() => toggleExpand(platform.code)}
+              agentOnline={agentOnline}
+            />
+          ))}
+        </div>
+      )}
+
+      {!loading && displayPlatforms.length === 0 && (
+        <div className="py-12 text-center text-xs text-muted-foreground">
+          该分类下暂无平台
+        </div>
+      )}
+    </div>
+  );
+}
+
+function PlatformCard({
+  code,
+  accounts,
+  expanded,
+  onToggle,
+  agentOnline,
+}: {
+  code: string;
+  accounts: ShopAccount[];
+  expanded: boolean;
+  onToggle: () => void;
+  agentOnline: boolean;
+}) {
+  const cfg = PLATFORM_CONFIG[code];
+  const Icon = cfg.icon;
+  const activeCount = accounts.filter((a) => a.login_active).length;
+
+  const triggerLogin = useTriggerLogin();
+  const triggerLogout = useTriggerLogout();
+
+  async function platformLogin() {
+    if (!agentOnline) return toast.error("Agent 未连接");
+    if (accounts.length === 0) return toast.error("请先添加店铺");
+    try {
+      await triggerLogin.mutateAsync(code);
+      toast.success(`${cfg.name} 登录已启动`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "登录失败");
+    }
+  }
+
+  async function platformLogout() {
+    if (!agentOnline) return toast.error("Agent 未连接");
+    try {
+      await triggerLogout.mutateAsync(code);
+      toast.success(`${cfg.name} 已全部退出`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "退出失败");
+    }
+  }
+
+  const isPlatformActing =
+    (triggerLogin.isPending && triggerLogin.variables === code) ||
+    (triggerLogout.isPending && triggerLogout.variables === code);
+
+  return (
+    <Card
+      className={cn(
+        "transition-all overflow-hidden h-fit",
+        expanded && "ring-1 ring-brand-200",
+      )}
+    >
+      <div
+        className="p-3 cursor-pointer flex items-center justify-between select-none"
+        onClick={onToggle}
+      >
+        <div className="flex items-center gap-3 min-w-0">
+          <div
+            className={cn(
+              "h-8 w-8 rounded-md flex items-center justify-center text-white shrink-0",
+              cfg.color,
+            )}
+          >
+            <Icon className="h-4 w-4" />
+          </div>
+          <div className="min-w-0">
+            <h3 className="text-sm font-semibold text-slate-800 truncate">{cfg.name}</h3>
+            <div className="flex items-center gap-2 text-xs text-slate-400">
+              <span>{accounts.length} 个店铺</span>
+              {activeCount > 0 && (
+                <span className="flex items-center gap-1 text-success">
+                  <span className="h-1.5 w-1.5 rounded-full bg-green-500 animate-pulse-dot" />
+                  {activeCount} 已登录
+                </span>
+              )}
+              {accounts.length > 0 && activeCount === 0 && (
+                <span className="h-1.5 w-1.5 rounded-full bg-red-400" />
+              )}
+            </div>
+          </div>
+        </div>
+        <div
+          className="flex items-center gap-1 shrink-0"
+          onClick={(e) => e.stopPropagation()}
+        >
+          {isPlatformActing ? (
+            <Loader2 className="h-4 w-4 animate-spin text-slate-400" />
+          ) : activeCount > 0 ? (
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={platformLogout}
+              className="text-xs text-danger hover:text-danger hover:bg-danger-bg"
+            >
+              全部退出
+            </Button>
+          ) : accounts.length === 0 ? (
+            <span className="text-xs text-slate-400 mr-1">请先添加店铺</span>
+          ) : (
+            <Button size="sm" onClick={platformLogin} disabled={!agentOnline}>
+              登录
+            </Button>
+          )}
+          <ChevronDown
+            className={cn(
+              "h-4 w-4 text-slate-300 transition-transform",
+              expanded && "rotate-180",
+            )}
+          />
+        </div>
+      </div>
+
+      {expanded && (
+        <div className="border-t border-border px-3 py-2 space-y-1.5">
+          {accounts.length === 0 ? (
+            <p className="text-xs text-slate-400 py-2">暂无店铺，在下方添加</p>
+          ) : (
+            accounts.map((acct) => (
+              <ShopAccountRow
+                key={acct.id}
+                account={acct}
+                platformCode={code}
+                agentOnline={agentOnline}
+              />
+            ))
+          )}
+          <AddShopForm platformCode={code} />
+        </div>
+      )}
+    </Card>
+  );
+}
+
+function ShopAccountRow({
+  account,
+  platformCode,
+  agentOnline,
+}: {
+  account: ShopAccount;
+  platformCode: string;
+  agentOnline: boolean;
+}) {
+  const qc = useQueryClient();
+  const login = useLoginShopAccount();
+  const logout = useLogoutShopAccount();
+  const del = useDeleteShopAccount();
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [polling, setPolling] = useState(false);
+
+  // poll login status after triggering login
+  useEffect(() => {
+    if (!polling) return;
+    let attempts = 0;
+    const timer = setInterval(async () => {
+      attempts++;
+      const fresh = await qc.fetchQuery({
+        queryKey: ["shop-accounts", platformCode],
+        queryFn: () => listShopAccounts(platformCode),
+      });
+      const target = fresh.find((a) => a.id === account.id);
+      if (target?.login_active) {
+        clearInterval(timer);
+        setPolling(false);
+        toast.success(`${account.account_name} 登录成功`);
+      } else if (attempts >= 20) {
+        clearInterval(timer);
+        setPolling(false);
+      }
+    }, 3000);
+    return () => clearInterval(timer);
+  }, [polling, qc, platformCode, account.id, account.account_name]);
+
+  async function handleLogin() {
+    if (!agentOnline) return toast.error("Agent 未连接");
+    try {
+      await login.mutateAsync(account.id);
+      toast.success(`${account.account_name} 登录已启动，请在 Agent 端扫码`);
+      setPolling(true);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "登录失败");
+    }
+  }
+
+  async function handleLogout() {
+    if (!agentOnline) return toast.error("Agent 未连接");
+    try {
+      await logout.mutateAsync(account.id);
+      toast.success(`${account.account_name} 已退出`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "退出失败");
+    }
+  }
+
+  const isActing =
+    (login.isPending && login.variables === account.id) ||
+    (logout.isPending && logout.variables === account.id) ||
+    polling;
+
+  return (
+    <div
+      className={cn(
+        "flex items-center justify-between rounded-md border px-2.5 py-1.5 text-sm",
+        account.login_active
+          ? "bg-success-bg border-green-100"
+          : "bg-secondary/40 border-transparent hover:border-border",
+      )}
+    >
+      <div className="min-w-0 flex-1">
+        <div className="text-sm font-medium text-slate-700 truncate">
+          {account.account_name}
+        </div>
+        <div className="text-[11px]">
+          {isActing ? (
+            <span className="text-slate-400">处理中…</span>
+          ) : account.login_active ? (
+            <span className="text-success font-medium">已登录</span>
+          ) : (
+            <span className="text-slate-400">未登录</span>
+          )}
+        </div>
+      </div>
+      <div className="flex items-center gap-1 shrink-0">
+        {isActing ? (
+          <Loader2 className="h-4 w-4 animate-spin text-slate-400" />
+        ) : account.login_active ? (
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={handleLogout}
+            className="text-xs text-danger hover:text-danger hover:bg-danger-bg"
+            disabled={!agentOnline}
+          >
+            退出
+          </Button>
+        ) : (
+          <Button size="sm" onClick={handleLogin} disabled={!agentOnline}>
+            登录
+          </Button>
+        )}
+        <Button
+          size="sm"
+          variant="ghost"
+          onClick={() => setConfirmDelete(true)}
+          className="text-slate-400 hover:text-danger hover:bg-danger-bg"
+        >
+          <Trash2 className="h-3 w-3" />
+        </Button>
+      </div>
+      <ConfirmDialog
+        open={confirmDelete}
+        onOpenChange={setConfirmDelete}
+        title={`删除店铺"${account.account_name}"？`}
+        destructive
+        confirmText="确认删除"
+        loading={del.isPending}
+        onConfirm={async () => {
+          try {
+            await del.mutateAsync(account.id);
+            toast.success("已删除");
+            setConfirmDelete(false);
+          } catch (err) {
+            toast.error(err instanceof Error ? err.message : "删除失败");
+          }
+        }}
+      />
+    </div>
+  );
+}
+
+function AddShopForm({ platformCode }: { platformCode: string }) {
+  const [name, setName] = useState("");
+  const create = useCreateShopAccount();
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!name.trim()) return toast.error("请输入店铺名称");
+    try {
+      await create.mutateAsync({ code: platformCode, name: name.trim() });
+      toast.success("店铺已添加");
+      setName("");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "添加失败");
+    }
+  }
+
+  return (
+    <form
+      onSubmit={submit}
+      className="flex gap-2 pt-2 border-t border-border"
+    >
+      <Input
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        placeholder="输入店铺名称"
+        className="h-7 text-xs"
+      />
+      <Button
+        type="submit"
+        size="sm"
+        variant="outline"
+        disabled={create.isPending}
+        className="shrink-0"
+      >
+        添加
+      </Button>
+    </form>
+  );
 }

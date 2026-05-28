@@ -1,0 +1,19 @@
+import { api } from "./client";
+import type { ShopAccount } from "@/lib/types";
+
+export const listShopAccounts = (platform_code?: string) =>
+  api.get<ShopAccount[]>(
+    `/shop-accounts${platform_code ? `?platform_code=${encodeURIComponent(platform_code)}` : ""}`,
+  );
+
+export const createShopAccount = (platform_code: string, account_name: string) =>
+  api.post<ShopAccount>("/shop-accounts", { platform_code, account_name });
+
+export const deleteShopAccount = (id: number) =>
+  api.del<unknown>(`/shop-accounts/${id}`);
+
+export const loginShopAccount = (id: number) =>
+  api.post<unknown>(`/shop-accounts/${id}/login`);
+
+export const logoutShopAccount = (id: number) =>
+  api.post<unknown>(`/shop-accounts/${id}/logout`);

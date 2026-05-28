@@ -29,6 +29,35 @@ async def _migrate_db():
             await session.commit()
 
 
+async def _ensure_columns():
+    """Add missing columns that exist in models but not in the DB.
+
+    SQLAlchemy's create_all() only creates new tables, it never alters existing ones.
+    This function reconciles each table by inspecting models and ALTERing as needed.
+    """
+    import aiosqlite
+
+    # (table_name, column_name, sqlite_type, default_sql)
+    # default_sql is the literal SQL DEFAULT clause; pass empty string for no default.
+    targets = [
+        ("products", "ai_images", "TEXT", "DEFAULT '[]'"),
+        ("products", "ai_features_json", "TEXT", "DEFAULT '{}'"),
+        ("products", "bg_image_url", "TEXT", "DEFAULT ''"),
+    ]
+
+    async with aiosqlite.connect(DB_PATH) as db:
+        for table, column, sqltype, default in targets:
+            cur = await db.execute(f"PRAGMA table_info({table})")
+            existing = [row[1] for row in await cur.fetchall()]
+            await cur.close()
+            if column in existing:
+                continue
+            await db.execute(
+                f"ALTER TABLE {table} ADD COLUMN {column} {sqltype} {default}".strip()
+            )
+        await db.commit()
+
+
 async def _track_schema_version():
     """记录当前 schema 版本号（初始版本 1：索引补全 + WAL 启用）"""
     from sqlalchemy import select
@@ -68,6 +97,7 @@ async def init_db():
         await conn.run_sync(Base.metadata.create_all)
 
     await _enable_wal()
+    await _ensure_columns()
     await _track_schema_version()
     await _add_indexes()
     await _migrate_db()

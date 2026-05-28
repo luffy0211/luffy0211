@@ -1,0 +1,61 @@
+"use client";
+
+import { useState } from "react";
+import { Sparkles } from "lucide-react";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Label } from "@/components/ui/label";
+import { Button } from "@/components/ui/button";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { useCreateSelectionTask } from "@/hooks/use-selection-tasks";
+import { toast } from "@/lib/toast";
+
+export function SelectionCreateForm() {
+  const [maxItems, setMaxItems] = useState("100");
+  const create = useCreateSelectionTask();
+
+  async function submit() {
+    try {
+      await create.mutateAsync(Number(maxItems));
+      toast.success(`选品任务已创建 (上限 ${maxItems} 件)`);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "创建失败");
+    }
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2 text-sm">
+          <Sparkles className="h-4 w-4 text-brand-500" /> 新建选品任务
+        </CardTitle>
+      </CardHeader>
+      <CardContent>
+        <div className="flex items-end gap-3">
+          <div className="w-40">
+            <Label>采集上限</Label>
+            <Select value={maxItems} onValueChange={setMaxItems}>
+              <SelectTrigger className="mt-1.5">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="50">50 件</SelectItem>
+                <SelectItem value="100">100 件</SelectItem>
+                <SelectItem value="200">200 件</SelectItem>
+                <SelectItem value="500">500 件</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <Button size="sm" onClick={submit} disabled={create.isPending}>
+            {create.isPending ? "提交中…" : "开始采集"}
+          </Button>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
