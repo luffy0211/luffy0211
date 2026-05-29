@@ -43,22 +43,22 @@ async def login_and_save_state(account_name=None):
         logger.info("=" * 60)
         logger.info("请在浏览器中使用抖音APP扫码登录")
         logger.info("登录成功后，脚本会自动保存登录状态")
-        logger.info("最长等待 120 秒...")
+        logger.info("等待时间不限，扫码完成后自动继续...")
         logger.info("=" * 60)
-        
-        # 等待登录成功的标志
-        login_ok = False
-        try:
-            # 抖店登录后会跳转到后台首页，检测后台特征元素
-            await page.wait_for_selector(
-                ".sidebar, .menu, [class*='avatar'], [class*='user'], [class*='shop-name'], [class*='header-right']",
-                timeout=120000,
-                state="attached"
-            )
-            logger.info("✓ 检测到登录成功！")
-            login_ok = True
-        except Exception as e:
-            logger.error(f"扫码登录超时或失败: {e}")
+
+        # 无限等待登录成功
+        while True:
+            try:
+                await page.wait_for_selector(
+                    ".sidebar, .menu, [class*='avatar'], [class*='user'], [class*='shop-name'], [class*='header-right']",
+                    timeout=5000,
+                    state="attached"
+                )
+                logger.info("✓ 检测到登录成功！")
+                login_ok = True
+                break
+            except Exception:
+                await asyncio.sleep(1)
 
         if login_ok:
             await asyncio.sleep(3)
@@ -87,24 +87,23 @@ async def login_interactive(page, context, state_file: str):
     """
     logger.info("=" * 60)
     logger.info("登录状态已失效，请在浏览器中扫码重新登录")
-    logger.info("最长等待 120 秒...")
+    logger.info("等待时间不限，扫码完成后自动继续...")
     logger.info("=" * 60)
-    
-    try:
-        await page.wait_for_selector(
-            ".sidebar, .menu, [class*='avatar'], [class*='user'], [class*='shop-name'], [class*='header-right']",
-            timeout=120000,
-            state="attached"
-        )
-        logger.info("✓ 重新登录成功！")
-        
-        await asyncio.sleep(3)
-        await context.storage_state(path=state_file)
-        logger.info(f"✓ 登录状态已更新: {state_file}")
-        return True
-    except Exception as e:
-        logger.error(f"重新登录失败: {e}")
-        return False
+
+    while True:
+        try:
+            await page.wait_for_selector(
+                ".sidebar, .menu, [class*='avatar'], [class*='user'], [class*='shop-name'], [class*='header-right']",
+                timeout=5000,
+                state="attached"
+            )
+            logger.info("✓ 重新登录成功！")
+            await asyncio.sleep(3)
+            await context.storage_state(path=state_file)
+            logger.info(f"✓ 登录状态已更新: {state_file}")
+            return True
+        except Exception:
+            await asyncio.sleep(1)
 
 
 if __name__ == "__main__":
