@@ -121,6 +121,52 @@ powershell -ExecutionPolicy Bypass -File .\scripts\codex-report.ps1 -Message "St
 Use lane issues as communication channels, not as permanent locks. When a lane
 starts a concrete edit, acquire the appropriate `lock:*` label for that task.
 
+## Local Worker Flow
+
+The lane issue flow is useful for traceability, but the operator should not have
+to paste prompts into several interactive Codex windows. For routine work, use
+local background workers from the manager lane instead.
+
+Start one or more background workers:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\codex-worker-run.ps1 -Lane 1,2,3,5 -Mode ReadOnly -Message "Run codex-status and report risks only. Do not edit code."
+```
+
+Modes:
+
+- `ReadOnly`: uses Codex read-only sandbox and instructs the lane not to edit.
+- `Edit`: uses workspace-write sandbox for scoped repo edits in that lane worktree.
+- `Full`: uses danger-full-access for exceptional maintenance only.
+
+The run records are written outside the repo under:
+
+```text
+C:\Users\Administrator\Desktop\ecom-codex-runs\
+```
+
+Check all active and recent workers:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\codex-worker-status.ps1
+```
+
+Show one worker's details and log tail:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\codex-worker-status.ps1 -RunId lane-1 -Tail 40
+```
+
+Stop a worker:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\codex-worker-stop.ps1 -RunId lane-1
+```
+
+Use `-Foreground` only when the work needs a visible terminal for human
+monitoring. Browser automation that must be watched should also be explicitly
+requested in the worker prompt as headed/foreground execution.
+
 ## Deployment Rule
 
 Feature Codex sessions must not deploy. A release Codex can deploy only when all
