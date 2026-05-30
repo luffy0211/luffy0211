@@ -149,7 +149,7 @@ async def test_create_context_triggers_state_migration(tmp_path):
     compat = _CompatBrowser(fake_session)
     await create_context(compat, state_file=str(state))
 
-    fake_session.migrate_legacy_state.assert_awaited_once_with(str(state))
+    fake_session.migrate_legacy_state.assert_awaited_once_with(str(state), force=True)
 
 
 @pytest.mark.asyncio

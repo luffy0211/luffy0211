@@ -2,7 +2,7 @@
 import pytest
 from datetime import datetime, timedelta
 from sqlalchemy import select
-from jvlang.models import Product, SalesSnapshot, User
+from jvlang.models import Product, ProductListing, SalesSnapshot, ShopAccount, User
 
 
 async def _add_listed_product(db_session, title="Test Product", created_days_ago=0):
@@ -31,6 +31,23 @@ async def _add_listed_product(db_session, title="Test Product", created_days_ago
         created_at=created_at,
     )
     db_session.add(product)
+    await db_session.flush()
+
+    account = ShopAccount(
+        user_id=user.id,
+        platform_code="doudian",
+        account_name=f"test-shop-{product.id}",
+    )
+    db_session.add(account)
+    await db_session.flush()
+
+    db_session.add(ProductListing(
+        product_id=product.id,
+        shop_account_id=account.id,
+        sale_title=title,
+        sale_price=product.price,
+        listed_at=created_at,
+    ))
     await db_session.commit()
     await db_session.refresh(product)
     return product

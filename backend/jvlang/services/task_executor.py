@@ -330,6 +330,7 @@ async def _run_after_sale_query(db, task):
 async def _run_ai_process_wrapper(db, task):
     """AI 处理不需要 agent，直接调用 processor"""
     from jvlang.database import async_session as session_factory
+    from jvlang.models import Task
     from jvlang.services.ai_image_processor import run_ai_process
 
     task.status = "running"

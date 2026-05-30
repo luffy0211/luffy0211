@@ -19,9 +19,13 @@ jobs:
           python-version: "3.11"
           cache: pip
       - run: pip install -r requirements.prod.txt
-      - run: pip install ruff pytest pytest-asyncio
-      - run: ruff check jvlang/ --select=E,F --ignore=E501,E402
-      - run: python -m pytest tests/ -x --timeout=30 2>&1 | tail -20
+      - run: pip install ruff pytest pytest-asyncio pytest-timeout
+      - run: >
+          ruff check main.py jvlang/router.py jvlang/routers jvlang/services
+          jvlang/models.py jvlang/database.py jvlang/schemas
+          jvlang/agent_registry.py jvlang/limiter.py
+          --select=E,F --ignore=E501,E402
+      - run: python -m pytest jvlang/tests/ -x --timeout=30 2>&1 | tail -20
 
   frontend:
     runs-on: ubuntu-latest

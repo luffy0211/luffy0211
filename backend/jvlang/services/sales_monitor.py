@@ -66,7 +66,8 @@ async def _fetch_products_via_agent(db, account, platform: str) -> list[dict]:
     return products
 
 # 向后兼容别名
-_fetch_doudian_products_via_agent = lambda db, account: _fetch_products_via_agent(db, account, "doudian")
+async def _fetch_doudian_products_via_agent(db, account):
+    return await _fetch_products_via_agent(db, account, "doudian")
 
 
 async def _match_and_snapshot(db, listings: list, products: list[dict], account_id: int, platform: str = "doudian"):

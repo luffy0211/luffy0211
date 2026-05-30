@@ -136,7 +136,7 @@ async def apply_pricing(
         result = await db.execute(
             select(PricingRule).where(
                 PricingRule.user_id == user.id,
-                PricingRule.platform_code == None,
+                PricingRule.platform_code.is_(None),
             )
         )
         rule = result.scalars().first()

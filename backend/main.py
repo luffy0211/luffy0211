@@ -15,7 +15,7 @@ load_dotenv(Path(__file__).resolve().parent.parent / ".env", encoding="utf-8")
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, FileResponse, HTMLResponse
+from fastapi.responses import JSONResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
@@ -52,7 +52,7 @@ async def lifespan(app: FastAPI):
 
             async with async_session() as db:
                 await take_all_snapshots(db)
-                hot = await scan_and_trigger(db)
+                await scan_and_trigger(db)
                 candidates = await check_delist_candidates(db)
                 stats = {d["product_id"]: d for d in candidates}
                 await batch_delist(db, [d["product_id"] for d in candidates], stats)
