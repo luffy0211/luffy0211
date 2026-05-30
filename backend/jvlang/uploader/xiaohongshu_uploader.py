@@ -837,9 +837,12 @@ async def process_single_item(page: Page, item: dict, index: int):
             except Exception as e:
                 logger.warning(f"颜色{c+1} SKU调价失败: {e}")
 
-    # 14. 等待3分钟（防机器人检测）
-    logger.info("填写完成，等待3分钟后提交...")
-    await page.wait_for_timeout(180000)
+    # 14. 等待3分钟（防机器人检测）；爆品工作流要求填完后直接提交。
+    if item.get("_hot_workflow"):
+        logger.info("爆品流程：填写完成，跳过3分钟等待，直接提交")
+    else:
+        logger.info("填写完成，等待3分钟后提交...")
+        await page.wait_for_timeout(180000)
 
     # 15. 提交商品
     try:
