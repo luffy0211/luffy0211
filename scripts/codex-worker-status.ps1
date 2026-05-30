@@ -5,6 +5,8 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+$OutputEncoding = [System.Text.Encoding]::UTF8
 
 if (-not (Test-Path -LiteralPath $RunRoot)) {
     Write-Host "No run root found: $RunRoot"
@@ -19,7 +21,7 @@ function Get-RunState {
         return $null
     }
 
-    $meta = Get-Content -LiteralPath $metaPath -Raw | ConvertFrom-Json
+    $meta = Get-Content -LiteralPath $metaPath -Raw -Encoding UTF8 | ConvertFrom-Json
     $pidPath = Join-Path $Dir "pid.txt"
     $exitPath = Join-Path $Dir "exit.txt"
     $finalPath = Join-Path $Dir "final.md"
@@ -27,7 +29,7 @@ function Get-RunState {
     $pidValue = ""
     $alive = $false
     if (Test-Path -LiteralPath $pidPath) {
-        $pidValue = (Get-Content -LiteralPath $pidPath -Raw).Trim()
+        $pidValue = (Get-Content -LiteralPath $pidPath -Raw -Encoding UTF8).Trim()
         if ($pidValue) {
             $alive = [bool](Get-Process -Id ([int]$pidValue) -ErrorAction SilentlyContinue)
         }
@@ -35,7 +37,7 @@ function Get-RunState {
 
     $exit = ""
     if (Test-Path -LiteralPath $exitPath) {
-        $exit = (Get-Content -LiteralPath $exitPath -Raw).Trim()
+        $exit = (Get-Content -LiteralPath $exitPath -Raw -Encoding UTF8).Trim()
     }
 
     $hasFinal = Test-Path -LiteralPath $finalPath
@@ -83,12 +85,12 @@ if ($RunId -or $Tail -gt 0) {
     if ($Tail -gt 0 -and (Test-Path -LiteralPath $selected.Log)) {
         Write-Host ""
         Write-Host "Log tail:"
-        Get-Content -LiteralPath $selected.Log -Tail $Tail
+        Get-Content -LiteralPath $selected.Log -Tail $Tail -Encoding UTF8
     }
 
     if (Test-Path -LiteralPath $selected.FinalPath) {
         Write-Host ""
         Write-Host "Final:"
-        Get-Content -LiteralPath $selected.FinalPath -Raw
+        Get-Content -LiteralPath $selected.FinalPath -Raw -Encoding UTF8
     }
 }

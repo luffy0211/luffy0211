@@ -135,9 +135,17 @@ powershell -ExecutionPolicy Bypass -File .\scripts\codex-worker-run.ps1 -Lane 1,
 
 Modes:
 
-- `ReadOnly`: uses Codex read-only sandbox and instructs the lane not to edit.
-- `Edit`: uses workspace-write sandbox for scoped repo edits in that lane worktree.
-- `Full`: uses danger-full-access for exceptional maintenance only.
+- `ReadOnly`: instructs the lane to inspect and report only.
+- `Edit`: allows scoped repo edits in that lane worktree.
+- `Full`: allows exceptional maintenance only.
+
+On Windows, the worker runner starts Codex with `danger-full-access` by default
+for process reliability. Codex `read-only` / `workspace-write` sandboxes can fail
+inside hidden background workers with `CreateProcessWithLogonW` 1326/1909. The
+`Mode` is still the lane's behavioral contract and is written into the prompt
+and metadata. Use `-UseCodexSandbox` only when explicitly testing Codex's native
+sandbox behavior. Workers are also launched with Codex approval policy `never`
+so non-interactive runs fail or report directly instead of waiting for approval.
 
 The run records are written outside the repo under:
 

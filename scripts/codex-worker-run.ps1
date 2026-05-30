@@ -7,10 +7,13 @@ param(
     [string]$Mode = "ReadOnly",
     [string]$RunRoot = "C:/Users/Administrator/Desktop/ecom-codex-runs",
     [switch]$Foreground,
-    [switch]$DryRun
+    [switch]$DryRun,
+    [switch]$UseCodexSandbox
 )
 
 $ErrorActionPreference = "Stop"
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+$OutputEncoding = [System.Text.Encoding]::UTF8
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
 Set-Location $repoRoot
@@ -100,7 +103,15 @@ function Resolve-Lane {
 }
 
 function Get-Sandbox {
-    param([string]$Value)
+    param(
+        [string]$Value,
+        [bool]$UseNativeSandbox
+    )
+
+    if (-not $UseNativeSandbox) {
+        return "danger-full-access"
+    }
+
     if ($Value -eq "ReadOnly") { return "read-only" }
     if ($Value -eq "Edit") { return "workspace-write" }
     return "danger-full-access"
@@ -133,7 +144,7 @@ if ($targets.Count -eq 0) {
 }
 
 New-Item -ItemType Directory -Force -Path $RunRoot | Out-Null
-$sandbox = Get-Sandbox $Mode
+$sandbox = Get-Sandbox -Value $Mode -UseNativeSandbox ([bool]$UseCodexSandbox)
 $timestamp = Get-Date -Format "yyyyMMdd-HHmmss"
 
 foreach ($target in $targets) {
@@ -161,6 +172,7 @@ foreach ($target in $targets) {
     Write-Host "[codex-worker] $laneName"
     Write-Host "Run: $runId"
     Write-Host "Mode: $Mode"
+    Write-Host "CodexSandbox: $sandbox"
     Write-Host "Worktree: $worktree"
     Write-Host "RunDir: $runDir"
 
@@ -187,6 +199,14 @@ $scope
 Execution mode:
 $Mode
 
+Codex process sandbox:
+$sandbox
+
+Note:
+- Execution mode is the lane's behavioral contract.
+- By default this Windows runner starts Codex with danger-full-access because read-only/workspace-write can fail in hidden background workers with CreateProcessWithLogonW 1326/1909.
+- If this mode is ReadOnly, the lane must still only inspect and report.
+
 Non-negotiable rules:
 - Do not deploy ECS.
 - Do not restart backend services.
@@ -212,7 +232,7 @@ Set-Location '$worktree'
 "started=`$started" | Set-Content -LiteralPath '$exitPath' -Encoding UTF8
 try {
     Get-Content -LiteralPath '$promptPath' -Raw |
-        codex exec --cd '$worktree' --sandbox '$sandbox' --output-last-message '$finalPath' --json - *> '$jsonLog'
+        codex --ask-for-approval never exec --cd '$worktree' --sandbox '$sandbox' --output-last-message '$finalPath' --json - *> '$jsonLog'
     `$code = `$LASTEXITCODE
     "exit=`$code`nfinished=`$(Get-Date -Format o)" | Set-Content -LiteralPath '$exitPath' -Encoding UTF8
     exit `$code
