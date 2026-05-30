@@ -59,6 +59,8 @@ Codex 当前不会自动把仓库 `skills/` 当作全局 skill 注册表。已�
 | `scripts/status.ps1` | 项目状态、Git、前端构建、后端健康、Agent、数据库。 |
 | `scripts/check-secrets.ps1` | 提交/推送前检查保护文件和明显密钥。 |
 | `scripts/verify-deploy.ps1` | 部署后本地/远程健康检查。 |
+| `scripts/deploy-ecs.ps1` | 从已合并的 `origin/main` 构建、打包、上传、迁移、重启并验证 ECS。 |
+| `scripts/smoke-prod.ps1` | 使用账号密码做线上只读冒烟测试，不打印 token/密码。 |
 | `scripts/sync-codex-skills.ps1` | 同步仓库 skills 到 `~/.codex/skills/`。 |
 
 ## 保护文件

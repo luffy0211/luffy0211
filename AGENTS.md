@@ -69,6 +69,8 @@ npm run build    # 静态导出到 out/
   - `.\scripts\status.ps1`：项目状态、后端健康、Agent、数据库、Git 状态。
   - `.\scripts\check-secrets.ps1`：提交/推送前检查保护文件和明显密钥。
   - `.\scripts\verify-deploy.ps1`：部署后健康检查，可传 `-RemoteHost` 检查 ECS。
+  - `.\scripts\deploy-ecs.ps1`：从已合并的 `origin/main` 构建、打包、上传并验证 ECS。
+  - `.\scripts\smoke-prod.ps1`：线上登录后的只读 API 冒烟测试。
   - `.\scripts\sync-codex-skills.ps1`：把仓库 `skills/` 同步到 `~/.codex/skills/`。
 - 仓库内的 Claude skills 保留在 `skills/`，Codex 处理对应任务时先读相应 `SKILL.md`：
   - `skills/ecom-debug/SKILL.md`：诊断 Agent、登录态、数据库、后端服务问题。
@@ -87,7 +89,7 @@ npm run build    # 静态导出到 out/
 - 后端 Python 文件改动后，至少运行对应 `python -m py_compile <file>`；涉及 API/数据库时优先跑相关 pytest。
 - 前端核心文件改动后运行 `cd frontend && npm run build`。
 - 涉及 `frontend/src/lib/jvlang-api.ts`、`frontend/src/app/jvlang/` 或核心组件时，优先用浏览器/Playwright 截图复现。
-- 涉及部署、版本号、Agent exe、ECS 服务时，先读 `skills/ecom-deploy/SKILL.md`，部署后运行 `.\scripts\verify-deploy.ps1`。
+- 涉及部署、版本号、Agent exe、ECS 服务时，先读 `skills/ecom-deploy/SKILL.md`，优先运行 `.\scripts\deploy-ecs.ps1`，部署后运行 `.\scripts\verify-deploy.ps1` 和必要的 `.\scripts\smoke-prod.ps1`。
 
 ## Agent 打包
 

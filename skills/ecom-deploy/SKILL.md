@@ -9,6 +9,26 @@ description: |
 
 # 完整发布流水线
 
+## Codex 优先路径
+
+常规 ECS 发布优先运行固定脚本，避免手写长命令：
+
+```powershell
+.\scripts\deploy-ecs.ps1
+```
+
+常用变体：
+
+```powershell
+# 只同步代码/静态文件，不安装依赖、不跑 DB metadata、不重启后端
+.\scripts\deploy-ecs.ps1 -SkipBuild -SkipBackendDeps -SkipDbMigration -NoRestart
+
+# 发布后做登录态只读冒烟；密码可通过 ECOM_SMOKE_PASSWORD 环境变量传入
+.\scripts\smoke-prod.ps1 -Username 2EU5
+```
+
+脚本默认要求当前 `HEAD == origin/main` 且工作树干净；需要先走 PR + CI 合并后再部署。
+
 ## 触发词与对应流程
 
 | 用户说 | 执行步骤 |

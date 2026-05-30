@@ -15,7 +15,9 @@ $protectedPatterns = @(
     '(^|/)\.jvlang_token\.json$'
 )
 
-$secretPattern = '(api[_-]?key|secret[_-]?key|api[_-]?secret|password|token)\s*[:=]\s*["'']?[^"'']{12,}'
+$secretNamePattern = '(api[_-]?key|secret[_-]?key|api[_-]?secret|password|token)'
+$quotedSecretPattern = "$secretNamePattern\s*[:=]\s*[""'][^""']{12,}[""']"
+$bareSecretPattern = "$secretNamePattern\s*[:=]\s*(?![`$@{\[])[A-Za-z0-9_./+=:-]{20,}"
 
 if ($All) {
     $nameOnlyArgs = @("diff", "--name-only", "HEAD")
@@ -45,7 +47,9 @@ if ($blockedFiles.Count -gt 0) {
 }
 
 $diff = & git @diffArgs
-$leaks = $diff | Select-String -Pattern $secretPattern -CaseSensitive:$false | Where-Object {
+$leaks = $diff | Select-String -Pattern @($quotedSecretPattern, $bareSecretPattern) -CaseSensitive:$false | Where-Object {
+    $_.Line -match '^\+' -and
+    $_.Line -notmatch '^\+\+\+' -and
     $_.Line -notmatch 'your_|xxx|example|\.example'
 } | Select-Object -First 10
 
