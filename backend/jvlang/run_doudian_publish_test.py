@@ -50,10 +50,10 @@ if not test_images:
 print(f"图片: {len(test_images)} 张")
 print(f"state: {CZY_STATE}")
 
-from uploader.doudian_image_text_publisher import publish_image_text
+from uploader.doudian_image_text_publisher_v2 import publish
 
 async def main():
-    result = await publish_image_text(
+    result = await publish(
         title="女童夏装连衣裙 韩版甜美公主裙",
         content="这款裙子太适合夏天啦！轻薄透气，宝宝穿上超可爱~ #女童夏装 #儿童连衣裙 #韩版童装",
         images=test_images[:9],
