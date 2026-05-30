@@ -4,6 +4,36 @@ from jvlang.routers import agent, ai, ai_images, auth, batch_image, dashboard, d
 
 router = APIRouter(prefix="/jvlang")
 
+
+@router.get("/health")
+async def health():
+    """Lightweight module health check for local verification and probes."""
+    db_status = "ok"
+    try:
+        from sqlalchemy import text
+        from jvlang.database import async_session
+
+        async with async_session() as session:
+            await session.execute(text("SELECT 1"))
+    except Exception:
+        db_status = "error"
+
+    agent_count = 0
+    try:
+        from jvlang.agent_registry import agent_registry
+
+        agent_count = len(agent_registry._agents)
+    except Exception:
+        pass
+
+    return {
+        "status": "ok" if db_status == "ok" else "degraded",
+        "service": "jvlang",
+        "db": db_status,
+        "agents": agent_count,
+    }
+
+
 router.include_router(auth.router, prefix="/auth", tags=["jvlang-auth"])
 router.include_router(dashboard.router, prefix="/dashboard", tags=["jvlang-dashboard"])
 router.include_router(products.router, prefix="/products", tags=["jvlang-products"])

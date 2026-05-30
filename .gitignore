@@ -13,6 +13,7 @@ archive/
 
 # ── 日志 ──
 logs/
+codex_*.log
 
 # ── 数据文件 ──
 *.xlsx

@@ -61,6 +61,27 @@ npm run dev
 npm run build    # 静态导出到 out/
 ```
 
+## Codex 迁移约定
+
+- 本文件是 Codex 的项目级入口；`CLAUDE.md` 保留历史背景和文件所有权规则。
+- 每次准备改文件前先执行 `git config user.name`，按 `CLAUDE.md` 里的 2EU55 / jvlang0211 责任边界操作。
+- 仓库内的 Claude skills 保留在 `skills/`，Codex 处理对应任务时先读相应 `SKILL.md`：
+  - `skills/ecom-debug/SKILL.md`：诊断 Agent、登录态、数据库、后端服务问题。
+  - `skills/ecom-status/SKILL.md`：快速查看项目状态。
+  - `skills/ecom-deploy/SKILL.md`：部署、发版、重启服务。
+  - `skills/ecom-tunnel/SKILL.md`：cpolar / 公网隧道。
+  - `skills/git-sync/SKILL.md`：Git 同步协作。
+  - `skills/uploader-self-heal/SKILL.md`：给 uploader 注入 checkpoint + AI selector 自愈。
+- Claude hooks 不会自动迁移到 Codex；对应的人工规则见 `docs/CODEX_SETUP.md`。
+- MCP 需要在 Codex 环境单独配置；原 Claude 侧提示过的重点能力是 Playwright、GitHub、Context7/文档查询、Sequential Thinking、Exa/Web 搜索。
+
+## 验证建议
+
+- 后端 Python 文件改动后，至少运行对应 `python -m py_compile <file>`；涉及 API/数据库时优先跑相关 pytest。
+- 前端核心文件改动后运行 `cd frontend && npm run build`。
+- 涉及 `frontend/src/lib/jvlang-api.ts`、`frontend/src/app/jvlang/` 或核心组件时，优先用浏览器/Playwright 截图复现。
+- 涉及部署、版本号、Agent exe、ECS 服务时，先读 `skills/ecom-deploy/SKILL.md`。
+
 ## Agent 打包
 
 ```bash

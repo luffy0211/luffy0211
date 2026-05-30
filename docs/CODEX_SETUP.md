@@ -1,0 +1,81 @@
+# Codex Setup for Jvlang
+
+这份文档记录从 Claude Code 迁移到 Codex 后需要保留的项目级配置。实际开发时以根目录 `AGENTS.md` 为入口，`CLAUDE.md` 作为历史规则和所有权边界参考。
+
+## 已迁移到 Codex 项目说明
+
+- 项目架构、API 入口、认证方式、开发命令：见 `AGENTS.md`。
+- 文件所有权、保护文件、合并冲突规则：保留在 `CLAUDE.md`，Codex 改文件前也要遵守。
+- Claude 项目 skills：保留在仓库 `skills/` 目录，Codex 遇到对应任务时先读相关 `SKILL.md`。
+
+## Claude hooks 的 Codex 对应规则
+
+Claude 的 `.claude/settings.local.json` 里有很多自动 hooks。Codex 不会自动执行这些 hooks，所以迁移为人工/流程规则：
+
+| Claude hook | Codex 中怎么做 |
+|---|---|
+| SessionStart 项目状态摘要 | 需要状态时运行 `skills/ecom-status/SKILL.md` 里的命令，或检查 `frontend/out`、`/api/health`、`/api/jvlang/agent/status`。 |
+| UserPromptSubmit 场景提示 | 由 `AGENTS.md` 的 skill 列表和本文件触发：部署读 `ecom-deploy`，诊断读 `ecom-debug`，隧道读 `ecom-tunnel`，uploader 自愈读 `uploader-self-heal`。 |
+| PreToolUse 前端提醒 | 改 Next.js / React 相关代码前，优先查本项目 `frontend/AGENTS.md` 和 `node_modules/next/dist/docs/`。 |
+| PostToolUse Python 编译 | Python 文件改完后运行 `python -m py_compile <file>`。 |
+| git commit/push 泄密检查 | 提交前检查 staged diff，不提交 `.env`、token、secret、数据库、登录态。 |
+| 部署后 verify | 部署相关操作后读 `skills/ecom-deploy/SKILL.md`，并执行健康检查。 |
+
+## 推荐 MCP / Connector
+
+这些能力需要在 Codex 环境单独配置，Claude 的 MCP 配置不会自动生效：
+
+- GitHub：PR、Issue、CI、发布分支管理。
+- Playwright：前端 UI 验证、截图、浏览器交互复现。
+- Context7 或官方文档查询：Next.js、React、FastAPI、Playwright 等库的当前文档。
+- Sequential Thinking：复杂架构/方案拆解，可选。
+- Exa 或 Web 搜索：外部资料查询，可选。
+
+## 本仓库 skills 使用方式
+
+Codex 当前不会自动把仓库 `skills/` 当作全局 skill 注册表。使用方式是：当任务命中下面场景时，先打开对应文件阅读，再按里面的步骤执行。
+
+| 场景 | 文件 |
+|---|---|
+| 系统诊断、Agent 断连、登录态、数据库错误 | `skills/ecom-debug/SKILL.md` |
+| 查看项目运行状态 | `skills/ecom-status/SKILL.md` |
+| 部署、上线、重启、发版 | `skills/ecom-deploy/SKILL.md` |
+| cpolar / 公网隧道 | `skills/ecom-tunnel/SKILL.md` |
+| Git 同步协作 | `skills/git-sync/SKILL.md` |
+| uploader checkpoint + AI 自愈 | `skills/uploader-self-heal/SKILL.md` |
+
+如需把这些注册成 Codex 全局 skills，可以把对应目录复制到 Codex skills 目录，并保留 `SKILL.md`、`scripts/`、`templates/` 等相对路径结构。
+
+## 保护文件
+
+不要手动改、不要提交：
+
+```text
+.env
+frontend/.env.local
+*.db
+backend/jvlang/state/*.json
+backend/.secret_key
+.secret_key
+.jvlang_token.json
+```
+
+## 常用本地验证
+
+```bash
+# 后端服务
+cd backend
+uvicorn main:app --reload --host 0.0.0.0 --port 8000
+
+# 前端开发
+cd frontend
+npm run dev
+
+# 前端生产构建
+cd frontend
+npm run build
+
+# Agent 打包
+cd backend/jvlang
+build_agent.bat
+```
