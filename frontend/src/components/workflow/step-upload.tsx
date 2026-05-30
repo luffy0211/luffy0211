@@ -101,6 +101,7 @@ export function StepUpload({ productIds, onSuccess }: StepUploadProps) {
         product_ids: productIds,
         platforms: [...selected],
         account_ids: Object.keys(accountIds).length > 0 ? accountIds : undefined,
+        browser_mode: "foreground",
         schedule_type: "immediate",
         auto_pricing: false,
         auto_title: false,
