@@ -15,6 +15,9 @@ from jvlang.services.crawler_service import detect_source
 
 logger = logging.getLogger("task_executor")
 
+TRACKING_EXPORT_TIMEOUT_SECONDS = 7200.0
+AFTER_SALE_QUERY_TIMEOUT_SECONDS = 3600.0
+
 
 def _browser_mode(config: dict, default: str = "hidden") -> str:
     mode = (config.get("browser_mode") or default or "hidden").strip().lower()
@@ -285,7 +288,12 @@ async def _run_tracking_export(db, task):
         params = {"browser_mode": browser_mode}
         if account_name:
             params["account_name"] = account_name
-        result = await agent_registry.call(conn.agent_id, "tracking_export", params, timeout=2400.0)
+        result = await agent_registry.call(
+            conn.agent_id,
+            "tracking_export",
+            params,
+            timeout=TRACKING_EXPORT_TIMEOUT_SECONDS,
+        )
         if task.status != "cancelled":
             task.status = "done"
             task.result_json = json.dumps(result, ensure_ascii=False)
@@ -327,8 +335,12 @@ async def _run_after_sale_query(db, task):
         params = {"keywords": keywords, "browser_mode": browser_mode}
         if account_name:
             params["account_name"] = account_name
-        result = await agent_registry.call(conn.agent_id, "after_sale_query",
-                                           params, timeout=600.0)
+        result = await agent_registry.call(
+            conn.agent_id,
+            "after_sale_query",
+            params,
+            timeout=AFTER_SALE_QUERY_TIMEOUT_SECONDS,
+        )
         if task.status != "cancelled":
             task.status = "done"
             task.result_json = json.dumps(result, ensure_ascii=False)

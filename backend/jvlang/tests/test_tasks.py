@@ -196,6 +196,16 @@ async def test_tracking_and_after_sale_browser_mode(async_client, auth_headers):
     assert json.loads(refund.json()["config_json"])["browser_mode"] == "foreground"
 
 
+def test_long_running_agent_task_timeouts():
+    from jvlang.services.task_executor import (
+        AFTER_SALE_QUERY_TIMEOUT_SECONDS,
+        TRACKING_EXPORT_TIMEOUT_SECONDS,
+    )
+
+    assert TRACKING_EXPORT_TIMEOUT_SECONDS == 7200.0
+    assert AFTER_SALE_QUERY_TIMEOUT_SECONDS == 3600.0
+
+
 @pytest.mark.asyncio
 async def test_create_crawl_task_invalid_schedule(async_client, auth_headers):
     response = await _add_task_via_api(
