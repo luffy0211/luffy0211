@@ -35,7 +35,7 @@ HOT_RELOAD_FILES = [
     "agent_rpc/rpc_pinduoduo_monitor.py", "agent_rpc/rpc_shipinhao_monitor.py",
     "uploader/__init__.py",
     "uploader/shipinhao_uploader.py", "uploader/xiaohongshu_uploader.py",
-    "uploader/doudian_uploader.py", "uploader/qianniu_uploader.py",
+    "uploader/doudian_uploader.py", "uploader/doudian_image_text_publisher_v2.py", "uploader/qianniu_uploader.py",
     "uploader/pinduoduo_uploader.py", "uploader/xhs_note_publisher.py",
     "crawler/__init__.py", "crawler/tmall_crawler.py", "crawler/3e3e.py",
     "crawler/doudian_product_crawler.py",
