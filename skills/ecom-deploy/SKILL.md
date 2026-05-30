@@ -17,6 +17,30 @@ description: |
 .\scripts\deploy-ecs.ps1
 ```
 
+线上已有用户或 Agent 正在使用时，优先走蓝绿发布：
+
+```powershell
+.\scripts\deploy-ecs-bluegreen.ps1
+```
+
+第一次使用蓝绿发布前只安装双服务单元，不切流量：
+
+```powershell
+.\scripts\deploy-ecs-bluegreen.ps1 -SetupOnly
+```
+
+蓝绿回滚：
+
+```powershell
+.\scripts\deploy-ecs-bluegreen.ps1 -Rollback
+```
+
+确认新版本稳定后需要自动停止旧端口时显式传：
+
+```powershell
+.\scripts\deploy-ecs-bluegreen.ps1 -StopOldAfterSwitch
+```
+
 常用变体：
 
 ```powershell

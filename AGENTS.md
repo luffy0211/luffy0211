@@ -70,6 +70,7 @@ npm run build    # 静态导出到 out/
   - `.\scripts\check-secrets.ps1`：提交/推送前检查保护文件和明显密钥。
   - `.\scripts\verify-deploy.ps1`：部署后健康检查，可传 `-RemoteHost` 检查 ECS。
   - `.\scripts\deploy-ecs.ps1`：从已合并的 `origin/main` 构建、打包、上传并验证 ECS。
+  - `.\scripts\deploy-ecs-bluegreen.ps1`：推荐的单 ECS 蓝绿发布脚本，使用 8001/8002 双端口、Nginx 平滑切流和运行中任务保护。
   - `.\scripts\smoke-prod.ps1`：线上登录后的只读 API 冒烟测试。
   - `.\scripts\sync-codex-skills.ps1`：把仓库 `skills/` 同步到 `~/.codex/skills/`。
 - 仓库内的 Claude skills 保留在 `skills/`，Codex 处理对应任务时先读相应 `SKILL.md`：

@@ -122,6 +122,12 @@ powershell -ExecutionPolicy Bypass -File .\scripts\check-secrets.ps1 -All
 powershell -ExecutionPolicy Bypass -File .\scripts\deploy-ecs.ps1
 ```
 
+线上已有用户使用时，优先使用单 ECS 蓝绿发布，避免直接重启后端：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\deploy-ecs-bluegreen.ps1
+```
+
 只同步代码/静态文件，不装依赖、不跑 DB、不重启：
 
 ```powershell
