@@ -29,6 +29,41 @@ async def _force_foreground_page(page, reason: str = ""):
     logger.info("[RPC] foreground page requested: %s", reason or "page")
 
 
+async def _open_upload_browser(
+    playwright,
+    channel: str,
+    state_file: str,
+    foreground: bool,
+    launch_browser_func=None,
+    create_context_func=None,
+):
+    """Open the browser used by upload_batch."""
+    if foreground:
+        args = [
+            "--window-position=0,0",
+            "--window-size=1920,1040",
+            "--start-maximized",
+            "--disable-features=CalculateNativeWinOcclusion",
+        ]
+        browser = await playwright.chromium.launch(
+            channel=channel,
+            headless=False,
+            args=args,
+        )
+        context = await browser.new_context(
+            storage_state=state_file,
+            no_viewport=True,
+        )
+        logger.info("[RPC] foreground isolated browser launched (channel=%s)", channel)
+        return browser, context
+
+    if not launch_browser_func or not create_context_func:
+        raise RuntimeError("background upload requires shared browser helpers")
+    browser = await launch_browser_func(playwright, channel=channel, foreground=False)
+    context = await create_context_func(browser, state_file=state_file, no_viewport=True)
+    return browser, context
+
+
 async def rpc_upload_batch(params: dict) -> dict:
     """批量上架商品到指定平台"""
     import importlib
@@ -118,8 +153,9 @@ async def rpc_upload_batch(params: dict) -> dict:
 
     results = []
     async with async_playwright() as p:
-        browser = await launch_browser(p, channel=BROWSER_CHANNEL, foreground=foreground)
-        context = await create_context(browser, state_file=state_file, no_viewport=True)
+        browser, context = await _open_upload_browser(
+            p, BROWSER_CHANNEL, state_file, foreground, launch_browser, create_context
+        )
 
         for idx, item_dict in enumerate(items, 1):
             max_retries = 2
@@ -155,8 +191,9 @@ async def rpc_upload_batch(params: dict) -> dict:
                             logger.warning(f"[RPC] upload [{idx}] 返回 None，第 {retry+1} 次重试...")
                             await page.close()
                             await browser.close()
-                            browser = await launch_browser(p, channel=BROWSER_CHANNEL, foreground=foreground)
-                            context = await create_context(browser, state_file=state_file, no_viewport=True)
+                            browser, context = await _open_upload_browser(
+                                p, BROWSER_CHANNEL, state_file, foreground, launch_browser, create_context
+                            )
                             continue
                         results.append({"ok": False, "error": "process_single_item 返回 None"})
                     elif ret is False:
@@ -192,8 +229,9 @@ async def rpc_upload_batch(params: dict) -> dict:
                             await browser.close()
                         except Exception:
                             pass
-                        browser = await launch_browser(p, channel=BROWSER_CHANNEL, foreground=foreground)
-                        context = await create_context(browser, state_file=state_file, no_viewport=True)
+                        browser, context = await _open_upload_browser(
+                            p, BROWSER_CHANNEL, state_file, foreground, launch_browser, create_context
+                        )
                         continue
                     results.append({"ok": False, "error": str(e)[:300]})
                     break
