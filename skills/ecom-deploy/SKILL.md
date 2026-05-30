@@ -23,7 +23,7 @@ description: |
 .\scripts\deploy-ecs-bluegreen.ps1
 ```
 
-蓝绿发布会检查切流后新端口的 Agent 数；如果 Agent 没有恢复，会自动把 Nginx 切回旧端口并失败退出。
+蓝绿发布会检查切流后新端口的 Agent 数；如果切流前有在线 Agent，脚本会停止旧端口来强制 Agent WebSocket 断开并重连到新端口。如果 Agent 没有恢复，会自动启动旧端口、把 Nginx 切回旧端口、停止新端口并失败退出。
 
 第一次使用蓝绿发布前只安装双服务单元，不切流量：
 

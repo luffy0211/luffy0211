@@ -430,13 +430,21 @@ Write-Host "[info] agents on active port $activePort before switch: $expectedAge
 Switch-NginxPort -Port $deployPort
 Invoke-Remote -Command "curl -fsS https://jvlangai.com/api/health && echo && curl -fsS https://jvlangai.com/api/jvlang/health" -Step "public health check"
 try {
+    if (-not $SkipAgentSwitchCheck -and $expectedAgents -gt 0) {
+        Write-Host "[run] stopping old backend on port $activePort to force Agent websocket reconnect"
+        Stop-PortServices -Port $activePort
+    }
     Wait-AgentsAfterSwitch -Port $deployPort -ExpectedAgents $expectedAgents
 }
 catch {
     Write-Host "[fail] $($_.Exception.Message)"
+    Write-Host "[run] starting old backend on port $activePort for rollback"
+    Start-PortService -Port $activePort
+    Test-RemoteBackend -Port $activePort -Label "rollback backend"
     Write-Host "[run] rolling nginx back to port $activePort"
     Switch-NginxPort -Port $activePort
     Invoke-Remote -Command "curl -fsS https://jvlangai.com/api/health && echo && curl -fsS https://jvlangai.com/api/jvlang/health" -Step "rollback public health check"
+    Stop-PortServices -Port $deployPort
     throw "Blue-green deploy rolled back because agents did not reconnect to the new backend."
 }
 
@@ -445,8 +453,11 @@ if ($DrainSeconds -gt 0) {
     Start-Sleep -Seconds $DrainSeconds
 }
 
-if ($StopOldAfterSwitch) {
+if ($StopOldAfterSwitch -and ($SkipAgentSwitchCheck -or $expectedAgents -le 0)) {
     Stop-PortServices -Port $activePort
+}
+elseif (-not $SkipAgentSwitchCheck -and $expectedAgents -gt 0) {
+    Write-Host "[info] old backend on port $activePort was stopped to force Agent reconnect."
 }
 else {
     Write-Host "[info] old backend on port $activePort was kept running for rollback. Use -StopOldAfterSwitch on future deploys or stop it manually after the rollback window."
