@@ -11,7 +11,6 @@ from jvlang.utils.browser import (
     DEFAULT_BROWSER_ARGS,
     BROWSER_ARGS_SAFE,
     DEFAULT_USER_AGENT,
-    POPUP_JS,
     _CompatBrowser,
     _CompatContext,
     _pick_free_port,

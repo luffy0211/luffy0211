@@ -1,7 +1,5 @@
 """Tests for services/pricing.py — pure functions, no DB needed."""
-import pytest
 from jvlang.services.pricing import (
-    SIZE_PRICE_MAP,
     DEFAULT_PRICE,
     get_price_by_size,
     apply_pricing,

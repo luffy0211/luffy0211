@@ -11,8 +11,6 @@ from jvlang.services.notify_service import (
     notify_delist,
     notify_error,
     notify_dispatch_fallback,
-    NOTIFY_FEISHU,
-    NOTIFY_FRONTEND,
 )
 
 

@@ -1,11 +1,9 @@
-import pytest
-from unittest.mock import patch, MagicMock
+from unittest.mock import patch
 
 from jvlang.utils.image import (
     get_images_from_folder,
     sanitize_filename,
     fix_image_url,
-    IMAGE_EXTENSIONS,
 )
 
 

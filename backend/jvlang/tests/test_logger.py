@@ -1,6 +1,6 @@
 import logging
 from datetime import datetime as real_datetime
-from unittest.mock import patch, MagicMock
+from unittest.mock import patch
 
 from jvlang.utils.logger import setup_logger, LOG_DIR
 

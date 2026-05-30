@@ -1,4 +1,3 @@
-import pytest
 from unittest.mock import patch, MagicMock
 
 from jvlang.utils.oss_upload import upload_first_image, cleanup_old_images

@@ -1,5 +1,4 @@
 """Tests for services/risk_monitor.py — pure functions, no DB/external deps."""
-import time
 from jvlang.services.risk_monitor import (
     PLATFORM_LIMITS,
     record_operation,

@@ -1,8 +1,6 @@
 """Devices API 测试"""
 import pytest
-from datetime import datetime, timedelta
-from sqlalchemy import select
-from jvlang.models import DevicePair, User
+from jvlang.models import DevicePair
 
 
 @pytest.mark.asyncio

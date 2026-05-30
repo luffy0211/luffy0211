@@ -1,7 +1,5 @@
 """Tests for services/content_scheduler.py — pure scheduling logic."""
-from datetime import datetime, timedelta
 from jvlang.services.content_scheduler import (
-    GOLDEN_HOURS,
     DAILY_LIMITS,
     CONTENT_BATCH,
     get_golden_slots,
