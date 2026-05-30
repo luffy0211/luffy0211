@@ -259,12 +259,13 @@ async def _run_tracking_export(db, task):
         return
 
     config = json.loads(task.config_json or "{}")
-    account_id = config.get("account_id")
-    account_name = None
-    if account_id:
-        acct = await db.get(ShopAccount, account_id)
-        if acct and acct.user_id == task.user_id:
-            account_name = acct.account_name
+    account_name = config.get("account_name") or None
+    if not account_name:
+        account_id = config.get("account_id")
+        if account_id:
+            acct = await db.get(ShopAccount, account_id)
+            if acct and acct.user_id == task.user_id:
+                account_name = acct.account_name
 
     try:
         conn = agent_registry.get_any_for_user(task.user_id) if task.user_id else agent_registry.get_any()
@@ -297,12 +298,13 @@ async def _run_after_sale_query(db, task):
 
     config = json.loads(task.config_json or "{}")
     keywords = config.get("keywords") or []
-    account_id = config.get("account_id")
-    account_name = None
-    if account_id:
-        acct = await db.get(ShopAccount, account_id)
-        if acct and acct.user_id == task.user_id:
-            account_name = acct.account_name
+    account_name = config.get("account_name") or None
+    if not account_name:
+        account_id = config.get("account_id")
+        if account_id:
+            acct = await db.get(ShopAccount, account_id)
+            if acct and acct.user_id == task.user_id:
+                account_name = acct.account_name
 
     try:
         conn = agent_registry.get_any_for_user(task.user_id) if task.user_id else agent_registry.get_any()

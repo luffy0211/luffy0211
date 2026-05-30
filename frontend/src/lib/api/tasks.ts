@@ -28,10 +28,12 @@ export const exportTracking = (body?: {
   scheduled_at?: string;
   cron_expr?: string;
   account_id?: number;
+  account_name?: string;
 }) => api.post<Task>("/tasks/tracking-export", body || {});
 
 export const afterSaleQuery = (body?: {
   keywords?: string[];
   schedule_type?: string;
   account_id?: number;
+  account_name?: string;
 }) => api.post<Task>("/tasks/after-sale-query", body || {});

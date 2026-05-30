@@ -35,8 +35,13 @@ function presetLabel(batch: string): string {
   return `${names[0]} ${names[1]} 等${names.length}人`;
 }
 
+// virtual accounts (id=0) share the same id, so use platform:name as key
+function accKey(a: { id: number; account_name: string; platform_code: string }): string {
+  return a.id !== 0 ? String(a.id) : `${a.platform_code}:${a.account_name}`;
+}
+
 export default function AfterSalesPage() {
-  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+  const [selectedKeys, setSelectedKeys] = useState<Set<string>>(new Set());
   const [keywordsInput, setKeywordsInput] = useState("");
   const [presets, setPresets] = useState<string[]>(loadPresets);
   const [submitting, setSubmitting] = useState<"export" | "refund" | null>(null);
@@ -57,22 +62,24 @@ export default function AfterSalesPage() {
     return items.slice(0, PAGE_SIZE);
   }, [tracking.data, refund.data]);
 
-  function toggleAccount(id: number) {
-    setSelectedIds((prev) => {
+  const accountList = accounts ?? [];
+  const selectedCount = selectedKeys.size;
+
+  function toggleAccount(key: string) {
+    setSelectedKeys((prev) => {
       const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
       return next;
     });
   }
 
   function toggleAll() {
-    const all = accounts ?? [];
-    if (all.length === 0) return;
-    if (selectedIds.size === all.length) {
-      setSelectedIds(new Set());
+    if (accountList.length === 0) return;
+    if (selectedKeys.size === accountList.length) {
+      setSelectedKeys(new Set());
     } else {
-      setSelectedIds(new Set(all.map((a) => a.id)));
+      setSelectedKeys(new Set(accountList.map((a) => accKey(a))));
     }
   }
 
@@ -106,13 +113,25 @@ export default function AfterSalesPage() {
     toast.success("已保存预设");
   }
 
+  function selectedAccounts(): Array<{ id: number; name: string }> {
+    const result: Array<{ id: number; name: string }> = [];
+    for (const a of accountList) {
+      if (selectedKeys.has(accKey(a))) {
+        result.push({ id: a.id, name: a.account_name });
+      }
+    }
+    return result;
+  }
+
   async function handleExport() {
-    if (selectedIds.size === 0) return toast.error("请选择抖店账号");
+    const selected = selectedAccounts();
+    if (selected.length === 0) return toast.error("请选择抖店账号");
     setSubmitting("export");
     try {
-      const ids = Array.from(selectedIds);
-      await Promise.all(ids.map((id) => exportTrackingApi({ account_id: id })));
-      toast.success(`已创建 ${ids.length} 个物流导出任务`);
+      await Promise.all(selected.map((a) =>
+        exportTrackingApi(a.id !== 0 ? { account_id: a.id } : { account_name: a.name })
+      ));
+      toast.success(`已创建 ${selected.length} 个物流导出任务`);
       tracking.refetch();
       refund.refetch();
     } catch (err) {
@@ -123,7 +142,8 @@ export default function AfterSalesPage() {
   }
 
   async function handleRefund() {
-    if (selectedIds.size === 0) return toast.error("请选择抖店账号");
+    const selected = selectedAccounts();
+    if (selected.length === 0) return toast.error("请选择抖店账号");
     const keywords = keywordsInput.split(/\s+/).map((s) => s.trim()).filter(Boolean);
     if (keywords.length === 0) return toast.error("请输入至少一个收货人姓名");
 
@@ -131,13 +151,14 @@ export default function AfterSalesPage() {
 
     setSubmitting("refund");
     try {
-      const ids = Array.from(selectedIds);
-      await Promise.all(
-        ids.map((id) =>
-          afterSaleApi({ account_id: id, keywords })
+      await Promise.all(selected.map((a) =>
+        afterSaleApi(
+          a.id !== 0
+            ? { account_id: a.id, keywords }
+            : { account_name: a.name, keywords }
         )
-      );
-      toast.success(`已创建 ${ids.length} 个退款任务`);
+      ));
+      toast.success(`已创建 ${selected.length} 个退款任务`);
       tracking.refetch();
       refund.refetch();
     } catch (err) {
@@ -147,8 +168,7 @@ export default function AfterSalesPage() {
     }
   }
 
-  const accountList = accounts ?? [];
-  const selectedCount = selectedIds.size;
+  const allSelected = accountList.length > 0 && selectedKeys.size === accountList.length;
 
   return (
     <div className="space-y-5">
@@ -173,28 +193,29 @@ export default function AfterSalesPage() {
               <p className="text-xs text-slate-400 p-3">暂无抖店账号</p>
             ) : (
               <>
-                <label className="flex items-center gap-2 text-xs px-3 py-1.5 border-b bg-slate-50 cursor-pointer">
-                  <Checkbox
-                    checked={accountList.length > 0 && selectedIds.size === accountList.length}
-                    onCheckedChange={toggleAll}
-                  />
+                <div
+                  className="flex items-center gap-2 text-xs px-3 py-1.5 border-b bg-slate-50 cursor-pointer"
+                  onClick={toggleAll}
+                >
+                  <Checkbox checked={allSelected} className="pointer-events-none" />
                   全选
-                </label>
-                {accountList.map((a) => (
-                  <label
-                    key={a.id}
-                    className="flex items-center gap-2 text-sm px-3 py-1.5 cursor-pointer hover:bg-slate-50"
-                  >
-                    <Checkbox
-                      checked={selectedIds.has(a.id)}
-                      onCheckedChange={() => toggleAccount(a.id)}
-                    />
-                    <span className="flex-1 truncate">{a.account_name}</span>
-                    {!a.login_active && (
-                      <span className="text-[11px] text-amber-600 shrink-0">未登录</span>
-                    )}
-                  </label>
-                ))}
+                </div>
+                {accountList.map((a) => {
+                  const k = accKey(a);
+                  return (
+                    <div
+                      key={k}
+                      className="flex items-center gap-2 text-sm px-3 py-1.5 cursor-pointer hover:bg-slate-50"
+                      onClick={() => toggleAccount(k)}
+                    >
+                      <Checkbox checked={selectedKeys.has(k)} className="pointer-events-none" />
+                      <span className="flex-1 truncate">{a.account_name}</span>
+                      {!a.login_active && (
+                        <span className="text-[11px] text-amber-600 shrink-0">未登录</span>
+                      )}
+                    </div>
+                  );
+                })}
               </>
             )}
           </div>
