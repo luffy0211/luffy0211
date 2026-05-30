@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Send, Loader2, Store, Package, CheckCircle2 } from "lucide-react";
+import { Send, Loader2, Store } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
@@ -63,10 +63,6 @@ interface StepUploadProps {
 export function StepUpload({ productIds, onSuccess }: StepUploadProps) {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [selectedKeys, setSelectedKeys] = useState<Record<string, string>>({});
-  const [autoPricing, setAutoPricing] = useState(false);
-  const [autoTitle, setAutoTitle] = useState(false);
-  const [schedule, setSchedule] = useState<"immediate" | "once">("immediate");
-  const [scheduledAt, setScheduledAt] = useState("");
 
   const { data: platforms } = usePlatforms();
   const { data: shopAccounts } = useShopAccounts();
@@ -105,10 +101,9 @@ export function StepUpload({ productIds, onSuccess }: StepUploadProps) {
         product_ids: productIds,
         platforms: [...selected],
         account_ids: Object.keys(accountIds).length > 0 ? accountIds : undefined,
-        schedule_type: schedule,
-        scheduled_at: schedule === "once" ? scheduledAt : undefined,
-        auto_pricing: autoPricing,
-        auto_title: autoTitle,
+        schedule_type: "immediate",
+        auto_pricing: false,
+        auto_title: false,
       });
       toast.success(`上架任务已创建，共 ${productIds.length} 件商品`);
       onSuccess();
@@ -220,60 +215,6 @@ export function StepUpload({ productIds, onSuccess }: StepUploadProps) {
         })}
       </div>
 
-      {/* Options */}
-      <div className="rounded-lg border border-border bg-card p-5 space-y-3">
-        <div className="flex items-center gap-2">
-          <Checkbox
-            id="auto-pricing"
-            checked={autoPricing}
-            onCheckedChange={(c) => setAutoPricing(!!c)}
-          />
-          <Label htmlFor="auto-pricing" className="text-sm cursor-pointer">
-            自动定价（按平台规则计算，.9 尾数）
-          </Label>
-        </div>
-        <div className="flex items-center gap-2">
-          <Checkbox
-            id="auto-title"
-            checked={autoTitle}
-            onCheckedChange={(c) => setAutoTitle(!!c)}
-          />
-          <Label htmlFor="auto-title" className="text-sm cursor-pointer">
-            自动 AI 优化标题（视觉模型识别并按平台风格改写）
-          </Label>
-        </div>
-        <div className="flex items-center gap-4 pt-1">
-          <Label className="text-sm">执行时间</Label>
-          <label className="flex items-center gap-1.5 text-sm cursor-pointer">
-            <input
-              type="radio"
-              name="schedule"
-              checked={schedule === "immediate"}
-              onChange={() => setSchedule("immediate")}
-              className="text-brand-500"
-            />
-            立即执行
-          </label>
-          <label className="flex items-center gap-1.5 text-sm cursor-pointer">
-            <input
-              type="radio"
-              name="schedule"
-              checked={schedule === "once"}
-              onChange={() => setSchedule("once")}
-              className="text-brand-500"
-            />
-            定时执行
-          </label>
-          {schedule === "once" && (
-            <input
-              type="datetime-local"
-              value={scheduledAt}
-              onChange={(e) => setScheduledAt(e.target.value)}
-              className="rounded-md border border-border px-2 py-1 text-xs"
-            />
-          )}
-        </div>
-      </div>
     </div>
   );
 }
