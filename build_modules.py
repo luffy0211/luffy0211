@@ -121,6 +121,10 @@ def validate_imports(build_dir):
                 continue
             filepath = os.path.join(root, f)
             for imp in parse_imports(filepath):
+                local_module = os.path.join(os.path.dirname(filepath), *imp.split(".")) + ".py"
+                local_package = os.path.join(os.path.dirname(filepath), *imp.split("."), "__init__.py")
+                if os.path.exists(local_module) or os.path.exists(local_package):
+                    continue
                 if imp in BASE_MODULES:
                     continue
                 if imp in hot_modules:
