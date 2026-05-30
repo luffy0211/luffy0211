@@ -20,6 +20,7 @@
 - `backend/jvlang/services/` 业务逻辑（**除 crawler_service.py 外**）
 - `backend/jvlang/utils/image.py` `utils/excel.py` `utils/logger.py`
 - `skills/` 全部 skills
+- `scripts/` Codex/部署/验证辅助脚本
 - `.github/` `docs/` `README.md` `JOURNAL.md`
 
 **同事的域（不要修改，有问题让他改）：**
@@ -64,6 +65,12 @@
 - 如果文件在你的专属域 → 直接改
 - 如果是共享文件 → 确认你已经通知了对方，然后改
 - 如果是同事的域 → **STOP。不要改。让同事处理。** 如果实在需要（紧急 bug），先在群里说明原因再改
+
+## Step 4 — 任务完成后的下一步建议
+- 完成本次任务并验证通过后，AI 必须主动规划一个“下一步最优解”，但默认只询问，不擅自执行。
+- 下一步只给一个最优动作，说明：目标、原因、范围、风险、验证方式。
+- 如果用户回复“继续”“按最优解来”“全部做”，才开始执行下一步。
+- 如果当前任务还没通过验证、CI 失败、ECS 不健康、线上冒烟失败，先继续修当前任务，不要把未完成事项当成下一步建议。
 
 ## 保护文件（永不提交，也尽量不要手动改）
 `.env` `frontend/.env.local` `*.db` `backend/jvlang/state/*.json` `backend/.secret_key` `.secret_key` `.jvlang_token.json`
@@ -114,7 +121,7 @@ git diff 对方最后一个commit..HEAD -- backend/jvlang/agent_main.py
   - `utils/`：浏览器管理、Excel 导入导出、图片工具、日志
   - `models.py`：SQLAlchemy 数据模型（Product, Task, TaskItem, Platform 等）
   - `database.py`：异步 SQLite（aiosqlite）
-- 数据库：`backend/jvlang/data.db`（独立于图片服务的 `backend/data/app.db`）
+- 数据库：当前实际路径是 `backend/data.db`；`backend/jvlang/data.db` 是旧路径/遗留空文件，不作为运行数据库判断依据
 
 ### 前端
 - Next.js 16 + React 19 + TypeScript，静态导出到 `frontend/out/`

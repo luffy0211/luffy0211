@@ -82,6 +82,24 @@ npm run build    # 静态导出到 out/
 - Claude hooks 不会自动迁移到 Codex；对应的人工规则见 `docs/CODEX_SETUP.md`。
 - MCP 需要在 Codex 环境单独配置；原 Claude 侧提示过的重点能力是 Playwright、GitHub、Context7/文档查询、Sequential Thinking、Exa/Web 搜索。
 
+## Codex 工作流
+
+### 开始任务前
+
+- 先读本文件和 `CLAUDE.md`，再判断是否需要读对应 `skills/*/SKILL.md`。
+- 准备改文件前先执行 `git config user.name` 和 `git status --short --branch`。
+- 如果工作树已有无关改动或未跟踪文件，不要回滚、覆盖或格式化它们；只处理本次任务涉及的文件。
+- 涉及 ECS、发布、线上状态时，优先运行 `.\scripts\status.ps1` 和 `.\scripts\verify-deploy.ps1` 建立现状。
+- 需要 GitHub 同步时默认走分支 PR；不要直接推 `main`，不要 force push。
+
+### 完成任务后自动规划下一步
+
+- 每个任务完成后，除非用户明确说“只回答本问题”或“不要建议下一步”，最终回复必须给出一个“下一步最优建议”。
+- 下一步建议只给 **一个** 最优动作，包含：目标、为什么现在做、会碰哪些范围、风险、验证方式。
+- 默认只询问，不自动执行：用类似“要不要我继续做这一步？”收尾。
+- 如果当前任务的验证失败、CI 失败、部署不健康，属于本任务未完成，Codex 应继续修复，不把它包装成“下一步建议”。
+- 如果用户说“按最优解来”“全部做”“继续做”，视为授权执行下一步；仍必须遵守保护文件、文件所有权和 Git/部署规则。
+
 ## 验证建议
 
 - 需要快速了解当前状态时运行 `.\scripts\status.ps1`。
