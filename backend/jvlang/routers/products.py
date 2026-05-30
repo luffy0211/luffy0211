@@ -7,7 +7,7 @@ from sqlalchemy import select, func, desc, delete as sa_delete
 from sqlalchemy.ext.asyncio import AsyncSession
 from pydantic import BaseModel, Field
 from jvlang.database import get_db
-from jvlang.models import Product, User, TaskItem
+from jvlang.models import Product, ProductListing, User, TaskItem
 from jvlang.routers.auth import get_current_user
 
 MAX_BATCH_DELETE = 500
@@ -61,11 +61,21 @@ async def list_products(
     search: str = Query("", description="搜索标题"),
     source: str = Query("", description="来源筛选"),
     status: str = Query("", description="状态筛选"),
+    listed_only: bool = Query(False, description="仅返回已从系统上架的商品"),
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     query = select(Product).where(Product.user_id == user.id)
     count_query = select(func.count(Product.id)).where(Product.user_id == user.id)
+
+    if listed_only:
+        query = query.join(ProductListing, Product.id == ProductListing.product_id).distinct()
+        count_query = (
+            select(func.count(func.distinct(Product.id)))
+            .select_from(Product)
+            .join(ProductListing, Product.id == ProductListing.product_id)
+            .where(Product.user_id == user.id)
+        )
 
     if search:
         query = query.where(Product.title.contains(search))

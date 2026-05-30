@@ -30,7 +30,7 @@ export const TOP_NAV_TABS: TopNavTab[] = [
       "/jvlang/manual-workflow",
       "/jvlang/notes",
     ],
-    defaultPath: "/jvlang/dashboard",
+    defaultPath: "/jvlang/workflow",
   },
   {
     key: "monitor",

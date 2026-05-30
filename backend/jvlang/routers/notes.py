@@ -16,7 +16,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from jvlang.database import get_db
-from jvlang.models import User, Product
+from jvlang.models import User, Product, ProductListing
 from jvlang.routers.auth import get_current_user
 
 logger = logging.getLogger("jvlang.notes")
@@ -82,6 +82,19 @@ class GenerateImagesResponse(BaseModel):
     error: str = ""
 
 
+async def _get_user_listed_product(db: AsyncSession, user_id: int, product_id: int) -> Product:
+    result = await db.execute(
+        select(Product)
+        .join(ProductListing, Product.id == ProductListing.product_id)
+        .where(Product.id == product_id, Product.user_id == user_id)
+        .limit(1)
+    )
+    product = result.scalars().first()
+    if not product:
+        raise HTTPException(404, "商品不存在或尚未从系统上架")
+    return product
+
+
 @router.post("/generate-images", response_model=GenerateImagesResponse)
 async def generate_images(
     body: GenerateImagesRequest,
@@ -89,12 +102,7 @@ async def generate_images(
     db: AsyncSession = Depends(get_db),
 ):
     """AI 生成模特穿搭图 — 云端构建 prompt，委派 Agent 调用 API易。"""
-    result = await db.execute(
-        select(Product).where(Product.id == body.product_id, Product.user_id == user.id)
-    )
-    product = result.scalars().first()
-    if not product:
-        raise HTTPException(404, "商品不存在")
+    product = await _get_user_listed_product(db, user.id, body.product_id)
 
     main_images = [p.strip() for p in (product.main_images or "").split(";") if p.strip()]
     if not main_images:
@@ -190,12 +198,7 @@ async def generate_copy(
     db: AsyncSession = Depends(get_db),
 ):
     """AI 生成笔记文案 — 优先走 Agent 端（可视觉分析本地图片），Agent 不在线则云端降级。"""
-    result = await db.execute(
-        select(Product).where(Product.id == body.product_id, Product.user_id == user.id)
-    )
-    product = result.scalars().first()
-    if not product:
-        raise HTTPException(404, "商品不存在")
+    product = await _get_user_listed_product(db, user.id, body.product_id)
 
     product_dict = {
         "name": product.title or "",
@@ -283,12 +286,7 @@ async def create_note_publish(
     # 如果指定了商品，先查商品信息
     product = None
     if body.product_id:
-        result = await db.execute(select(Product).where(Product.id == body.product_id))
-        product = result.scalars().first()
-        if not product:
-            raise HTTPException(404, "商品不存在")
-        if product.user_id != user.id:
-            raise HTTPException(403, "无权访问该商品")
+        product = await _get_user_listed_product(db, user.id, body.product_id)
 
     # 路径在 agent 端，云端只做基础合法性校验
     safe_images = _sanitize_image_paths(body.images or [])

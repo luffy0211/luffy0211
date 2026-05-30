@@ -1,6 +1,6 @@
 import pytest
 from sqlalchemy import select
-from jvlang.models import Product, User
+from jvlang.models import Product, ProductListing, ShopAccount, User
 
 
 async def _add_product(db_session, **kwargs):
@@ -82,6 +82,33 @@ async def test_list_products_filter_status(async_client, auth_headers, db_sessio
     data = response.json()
     assert data["total"] == 1
     assert data["items"][0]["status"] == "done"
+
+
+@pytest.mark.asyncio
+async def test_list_products_listed_only_uses_listing_records(async_client, auth_headers, db_session):
+    listed = await _add_product(db_session, title="Listed Product", status="pending")
+    await _add_product(db_session, title="Unlisted Product", status="listed")
+
+    account = ShopAccount(
+        user_id=listed.user_id,
+        platform_code="doudian",
+        account_name="listed-shop",
+    )
+    db_session.add(account)
+    await db_session.flush()
+    db_session.add(ProductListing(
+        product_id=listed.id,
+        shop_account_id=account.id,
+        sale_title="Listed Sale Title",
+        sale_price="99.00",
+    ))
+    await db_session.commit()
+
+    response = await async_client.get("/api/jvlang/products?listed_only=true", headers=auth_headers)
+    assert response.status_code == 200
+    data = response.json()
+    assert data["total"] == 1
+    assert data["items"][0]["id"] == listed.id
 
 
 @pytest.mark.asyncio

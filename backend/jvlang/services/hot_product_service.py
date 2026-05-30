@@ -25,11 +25,15 @@ async def trigger_hot_product(
     total_sales: int,
     platforms: dict,
     dry_run: bool = False,
+    user_id: int | None = None,
 ) -> dict:
     from jvlang.models import Product
     from jvlang.services.notify_service import notify_hot_product, notify_production
 
-    result = await db.execute(select(Product).where(Product.id == product_id))
+    query = select(Product).where(Product.id == product_id)
+    if user_id is not None:
+        query = query.where(Product.user_id == user_id)
+    result = await db.execute(query)
     product = result.scalars().first()
 
     if not product:
@@ -76,14 +80,25 @@ async def trigger_hot_product(
     }
 
 
-async def scan_and_trigger(db: AsyncSession, dry_run: bool = False) -> dict:
+async def scan_and_trigger(
+    db: AsyncSession,
+    dry_run: bool = False,
+    user_id: int | None = None,
+) -> dict:
     from jvlang.services.sales_monitor import check_hot_products
 
-    hot_list = await check_hot_products(db)
+    hot_list = await check_hot_products(db, user_id=user_id, include_existing_hot=False)
     results = {"triggered": 0, "details": []}
 
     for item in hot_list:
-        r = await trigger_hot_product(db, item["product_id"], item["total_7d"], item["platforms"], dry_run=dry_run)
+        r = await trigger_hot_product(
+            db,
+            item["product_id"],
+            item["total_7d"],
+            item["platforms"],
+            dry_run=dry_run,
+            user_id=user_id,
+        )
         results["details"].append(r)
         if r["success"]:
             results["triggered"] += 1

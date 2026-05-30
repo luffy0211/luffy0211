@@ -31,9 +31,9 @@ async def run_daily_batch(
     from jvlang.services.dispatch_fallback import run_daily_fallback_check
 
     browser_mode = "foreground" if body.browser_mode == "foreground" else "hidden"
-    snapshots = await take_all_snapshots(db, browser_mode=browser_mode)
-    hot_result = await scan_and_trigger(db)
-    delist_candidates = await check_delist_candidates(db)
+    snapshots = await take_all_snapshots(db, browser_mode=browser_mode, user_id=user.id)
+    hot_result = await scan_and_trigger(db, user_id=user.id)
+    delist_candidates = await check_delist_candidates(db, user_id=user.id)
 
     stats_map = {d["product_id"]: d for d in delist_candidates}
     delist_result = await batch_delist(db, [d["product_id"] for d in delist_candidates], stats_map)
@@ -52,23 +52,23 @@ async def run_daily_batch(
 @router.get("/hot-products")
 async def get_hot_products(db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
     from jvlang.services.sales_monitor import check_hot_products
-    return await check_hot_products(db)
+    return await check_hot_products(db, user_id=user.id)
 
 
 @router.get("/delist-candidates")
 async def get_delist_candidates(db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
     from jvlang.services.sales_monitor import check_delist_candidates
-    return await check_delist_candidates(db)
+    return await check_delist_candidates(db, user_id=user.id)
 
 
 @router.get("/monitored-products")
 async def get_monitored_products(db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
     from jvlang.services.sales_monitor import get_monitored_products as _get
-    return await _get(db)
+    return await _get(db, user_id=user.id)
 
 
 @router.delete("/monitored-products/{product_id}")
 async def delete_monitored_product(product_id: int, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
     from jvlang.services.sales_monitor import remove_from_monitoring
-    ok = await remove_from_monitoring(db, product_id)
+    ok = await remove_from_monitoring(db, product_id, user_id=user.id)
     return {"ok": ok}

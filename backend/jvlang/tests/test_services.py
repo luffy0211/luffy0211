@@ -5,7 +5,7 @@ from sqlalchemy import select, func
 from jvlang.models import Product, ProductListing, SalesSnapshot, ShopAccount, User, ImageTextContent, ContentSnapshot
 
 
-async def _add_listed_product(db_session, title="Test Product", created_days_ago=0):
+async def _add_listed_product(db_session, title="Test Product", created_days_ago=0, user_id=None):
     result = await db_session.execute(select(User).where(User.username == "testuser"))
     user = result.scalars().first()
     if user is None:
@@ -23,7 +23,7 @@ async def _add_listed_product(db_session, title="Test Product", created_days_ago
         await db_session.refresh(user)
     created_at = datetime.now() - timedelta(days=created_days_ago)
     product = Product(
-        user_id=user.id,
+        user_id=user_id or user.id,
         title=title,
         price="29.9",
         source="selection",
@@ -34,7 +34,7 @@ async def _add_listed_product(db_session, title="Test Product", created_days_ago
     await db_session.flush()
 
     account = ShopAccount(
-        user_id=user.id,
+        user_id=user_id or user.id,
         platform_code="doudian",
         account_name=f"test-shop-{product.id}",
     )
@@ -138,6 +138,42 @@ class TestSalesMonitor:
         hot_ids = [h["product_id"] for h in hot_list]
         assert p_hot.id in hot_ids
         assert p_cold.id not in hot_ids
+
+    @pytest.mark.asyncio
+    async def test_check_hot_products_user_scoped_and_keeps_hot_status(self, db_session):
+        from jvlang.routers.auth import _hash_password
+        from jvlang.services.hot_product_service import scan_and_trigger
+        from jvlang.services.sales_monitor import check_hot_products
+
+        own_hot = await _add_listed_product(db_session, title="Own Hot")
+        result = await db_session.execute(select(User).where(User.username == "testuser"))
+        user = result.scalar_one()
+        other = User(
+            username="other-hot-user",
+            email="other-hot@example.com",
+            password_hash=_hash_password("testpass123"),
+            email_verified=True,
+            role="user",
+            is_active=True,
+        )
+        db_session.add(other)
+        await db_session.commit()
+        await db_session.refresh(other)
+
+        other_hot = await _add_listed_product(db_session, title="Other Hot", user_id=other.id)
+        await _add_snapshot(db_session, own_hot.id, "doudian", 150, days_ago=0)
+        await _add_snapshot(db_session, other_hot.id, "doudian", 160, days_ago=0)
+
+        hot_list = await check_hot_products(db_session, user_id=user.id)
+        assert [h["product_id"] for h in hot_list] == [own_hot.id]
+
+        own_hot.status = "hot"
+        await db_session.commit()
+        hot_list = await check_hot_products(db_session, user_id=user.id)
+        assert own_hot.id in [h["product_id"] for h in hot_list]
+
+        scan = await scan_and_trigger(db_session, dry_run=True, user_id=user.id)
+        assert scan["triggered"] == 0
 
     @pytest.mark.asyncio
     async def test_check_delist_candidates(self, db_session):

@@ -34,4 +34,5 @@ export interface ProductQueryParams {
   search?: string;
   source?: string;
   status?: string;
+  listed_only?: boolean;
 }

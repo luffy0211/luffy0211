@@ -391,6 +391,7 @@ function PickStep({ onPick }: { onPick: (p: Product) => void }) {
     page: 1,
     page_size: 12,
     search: search || undefined,
+    listed_only: true,
   });
   return (
     <Card>
@@ -415,7 +416,7 @@ function PickStep({ onPick }: { onPick: (p: Product) => void }) {
         ) : isError ? (
           <ErrorState title="商品列表加载失败" error={error} />
         ) : (data?.items.length ?? 0) === 0 ? (
-          <EmptyState title="暂无可选商品" description="先完成商品采集后再创建笔记。" />
+          <EmptyState title="暂无可发布商品" description="只有从系统上架成功的商品会出现在这里。" />
         ) : (
           <ul className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
             {(data?.items ?? []).map((p) => (

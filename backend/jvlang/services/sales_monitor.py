@@ -132,6 +132,7 @@ async def take_snapshot_for_platform(
     db: AsyncSession,
     platform: str,
     browser_mode: str = "hidden",
+    user_id: int | None = None,
 ) -> dict | None:
     """拉取单平台销量快照，返回 {products_count, snapshots_count} 或 None"""
     from jvlang.models import Product, ProductListing, ShopAccount
@@ -140,19 +141,21 @@ async def take_snapshot_for_platform(
         return None
 
     # 查询所有 active listing（关联的商品未归档）
-    result = await db.execute(
-        select(ProductListing).join(Product).where(
-            Product.status.in_(["listed", "hot", "delisted"])
-        )
+    listing_query = select(ProductListing).join(Product).where(
+        Product.status.in_(["listed", "hot", "delisted"])
     )
+    if user_id is not None:
+        listing_query = listing_query.where(Product.user_id == user_id)
+    result = await db.execute(listing_query)
     all_listings = result.scalars().all()
     if not all_listings:
         logger.info("没有 ProductListing 记录，跳过")
         return {"products_count": 0, "snapshots_count": 0}
 
-    result = await db.execute(
-        select(ShopAccount).where(ShopAccount.platform_code == platform)
-    )
+    account_query = select(ShopAccount).where(ShopAccount.platform_code == platform)
+    if user_id is not None:
+        account_query = account_query.where(ShopAccount.user_id == user_id)
+    result = await db.execute(account_query)
     accounts = result.scalars().all()
     if not accounts:
         logger.info(f"没有{_PLATFORM_LABEL.get(platform, platform)}账号，跳过")
@@ -171,12 +174,16 @@ async def take_snapshot_for_platform(
     return {"products_count": total_checked, "snapshots_count": total_snapshots}
 
 
-async def take_all_snapshots(db: AsyncSession, browser_mode: str = "hidden") -> dict:
+async def take_all_snapshots(
+    db: AsyncSession,
+    browser_mode: str = "hidden",
+    user_id: int | None = None,
+) -> dict:
     total_checked = 0
     total_snapshots = 0
 
     for platform in PLATFORMS:
-        result = await take_snapshot_for_platform(db, platform, browser_mode)
+        result = await take_snapshot_for_platform(db, platform, browser_mode, user_id=user_id)
         if result:
             total_checked += result["products_count"]
             total_snapshots += result["snapshots_count"]
@@ -225,12 +232,23 @@ async def _get_sale_title(db: AsyncSession, product_id: int) -> str | None:
     return row[0] if row else None
 
 
-async def check_hot_products(db: AsyncSession) -> list[dict]:
-    from jvlang.models import Product
+async def check_hot_products(
+    db: AsyncSession,
+    user_id: int | None = None,
+    include_existing_hot: bool = True,
+) -> list[dict]:
+    from jvlang.models import Product, ProductListing
 
-    result = await db.execute(
-        select(Product.id, Product.title).where(Product.status == "listed")
+    statuses = ["listed", "hot"] if include_existing_hot else ["listed"]
+    query = (
+        select(Product.id, Product.title)
+        .join(ProductListing, Product.id == ProductListing.product_id)
+        .where(Product.status.in_(statuses))
+        .distinct()
     )
+    if user_id is not None:
+        query = query.where(Product.user_id == user_id)
+    result = await db.execute(query)
     products = result.all()
 
     hot_list = []
@@ -244,7 +262,7 @@ async def check_hot_products(db: AsyncSession) -> list[dict]:
     return hot_list
 
 
-async def check_delist_candidates(db: AsyncSession) -> list[dict]:
+async def check_delist_candidates(db: AsyncSession, user_id: int | None = None) -> list[dict]:
     from jvlang.models import Product, ProductListing
 
     seven_days_ago = datetime.now() - timedelta(days=7)
@@ -259,11 +277,14 @@ async def check_delist_candidates(db: AsyncSession) -> list[dict]:
         .subquery()
     )
 
-    result = await db.execute(
+    query = (
         select(Product.id, Product.title, earliest.c.earliest_listed)
         .join(earliest, Product.id == earliest.c.product_id)
         .where(Product.status == "listed")
     )
+    if user_id is not None:
+        query = query.where(Product.user_id == user_id)
+    result = await db.execute(query)
     products = result.all()
 
     delist_list = []
@@ -282,11 +303,11 @@ async def check_delist_candidates(db: AsyncSession) -> list[dict]:
     return delist_list
 
 
-async def get_monitored_products(db: AsyncSession) -> list[dict]:
+async def get_monitored_products(db: AsyncSession, user_id: int | None = None) -> list[dict]:
     """返回所有监控中的商品（status=listed），带 sale_title"""
     from jvlang.models import Product, ProductListing
 
-    result = await db.execute(
+    query = (
         select(
             Product.id,
             Product.title,
@@ -295,9 +316,12 @@ async def get_monitored_products(db: AsyncSession) -> list[dict]:
             ProductListing.platform_product_id,
         )
         .join(ProductListing, Product.id == ProductListing.product_id)
-        .where(Product.status == "listed")
+        .where(Product.status.in_(["listed", "hot"]))
         .order_by(ProductListing.listed_at.desc())
     )
+    if user_id is not None:
+        query = query.where(Product.user_id == user_id)
+    result = await db.execute(query)
     rows = result.all()
 
     seen = set()
@@ -318,13 +342,20 @@ async def get_monitored_products(db: AsyncSession) -> list[dict]:
     return products
 
 
-async def remove_from_monitoring(db: AsyncSession, product_id: int) -> bool:
+async def remove_from_monitoring(
+    db: AsyncSession,
+    product_id: int,
+    user_id: int | None = None,
+) -> bool:
     """从监控中移除商品（状态改回 pending）"""
     from jvlang.models import Product
 
-    result = await db.execute(select(Product).where(Product.id == product_id))
+    query = select(Product).where(Product.id == product_id)
+    if user_id is not None:
+        query = query.where(Product.user_id == user_id)
+    result = await db.execute(query)
     product = result.scalar_one_or_none()
-    if not product or product.status != "listed":
+    if not product or product.status not in ("listed", "hot"):
         return False
 
     product.status = "pending"

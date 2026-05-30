@@ -34,8 +34,8 @@ interface NavItem {
 
 const TAB_ITEMS: Record<string, NavItem[]> = {
   products: [
-    { href: "/jvlang/dashboard", label: "经营仪表盘", icon: LayoutDashboard },
     { href: "/jvlang/workflow", label: "爆品自动化工作流", icon: GitBranch },
+    { href: "/jvlang/dashboard", label: "经营仪表盘", icon: LayoutDashboard },
     { href: "/jvlang/manual-workflow", label: "手动上品工作流", icon: ListChecks },
     { href: "/jvlang/notes", label: "笔记发布", icon: StickyNote },
   ],
