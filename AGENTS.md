@@ -29,16 +29,16 @@ frontend/
 ## 认证
 
 - HMAC-SHA256 token，无 PyJWT 依赖
-- `/api/jvlang/login` → Bearer token → `Authorization` header
+- `/api/jvlang/auth/login` → Bearer token → `Authorization` header
 - 前端 token 存在 localStorage，`jvlang-api.ts` 自动附加
 
 ## API 速查
 
 | 方法 | 路径 | 说明 |
 |------|------|------|
-| POST | `/api/jvlang/login` | 登录 |
-| POST | `/api/jvlang/register` | 注册 |
-| GET | `/api/jvlang/me` | 当前用户 |
+| POST | `/api/jvlang/auth/login` | 登录 |
+| POST | `/api/jvlang/auth/register` | 注册 |
+| GET | `/api/jvlang/auth/me` | 当前用户 |
 | GET | `/api/jvlang/products` | 商品列表 |
 | GET | `/api/jvlang/platforms` | 平台列表 |
 | POST | `/api/jvlang/tasks` | 创建任务 |
