@@ -5,6 +5,30 @@ import logging
 
 logger = logging.getLogger("agent.rpc_upload_batch")
 
+
+async def _force_foreground_page(page, reason: str = ""):
+    """Best-effort foreground fallback for hot-reloaded RPC modules."""
+    try:
+        await page.evaluate(
+            """() => {
+                window.moveTo(0, 0);
+                window.resizeTo(window.screen?.availWidth || 1920, window.screen?.availHeight || 1040);
+                window.focus();
+            }"""
+        )
+    except Exception as e:
+        logger.debug("[RPC] foreground evaluate skipped (%s): %s", reason, e)
+    try:
+        await page.bring_to_front()
+    except Exception as e:
+        logger.debug("[RPC] foreground bring_to_front skipped (%s): %s", reason, e)
+    try:
+        await page.wait_for_timeout(200)
+    except Exception:
+        pass
+    logger.info("[RPC] foreground page requested: %s", reason or "page")
+
+
 async def rpc_upload_batch(params: dict) -> dict:
     """批量上架商品到指定平台"""
     import importlib
@@ -103,8 +127,12 @@ async def rpc_upload_batch(params: dict) -> dict:
             for retry in range(max_retries + 1):
                 page = await context.new_page()
                 try:
+                    if foreground:
+                        await _force_foreground_page(page, f"{platform_code} upload[{idx}]")
                     await page.goto(goods_url, wait_until="domcontentloaded")
                     await asyncio.sleep(3)
+                    if foreground:
+                        await _force_foreground_page(page, f"{platform_code} upload[{idx}] after goto")
 
                     if check_and_relogin:
                         login_ok = await check_and_relogin(page, context)
@@ -137,7 +165,7 @@ async def rpc_upload_batch(params: dict) -> dict:
                         platform_product_id = ""
                         try:
                             platform_product_id = await _extract_platform_product_id(
-                                page, context, state_file, platform_code, item_dict, list_url, micro_app
+                                page, context, state_file, platform_code, item_dict, list_url, micro_app, foreground
                             )
                         except Exception as e:
                             logger.warning(f"[RPC] upload [{idx}] 提取 platform_product_id 失败: {e}")
@@ -183,7 +211,7 @@ async def rpc_upload_batch(params: dict) -> dict:
     return {"results": results}
 
 
-async def _extract_platform_product_id(page, context, state_file, platform: str, item_dict: dict, list_url: str, micro_app: str | None) -> str:
+async def _extract_platform_product_id(page, context, state_file, platform: str, item_dict: dict, list_url: str, micro_app: str | None, foreground: bool = False) -> str:
     """上传成功后到商品管理页，按标题找到刚上架的商品，提取平台商品ID。"""
     item_title = (item_dict.get("title") or "").strip()
     if not item_title or not list_url:
@@ -191,8 +219,12 @@ async def _extract_platform_product_id(page, context, state_file, platform: str,
 
     list_page = await context.new_page()
     try:
+        if foreground:
+            await _force_foreground_page(list_page, f"{platform} list page")
         await list_page.goto(list_url, wait_until="domcontentloaded", timeout=30000)
         await asyncio.sleep(3)
+        if foreground:
+            await _force_foreground_page(list_page, f"{platform} list page after goto")
 
         selectors = _LIST_ID_SELECTORS.get(platform, {})
         title_sel = selectors.get("title", "")
