@@ -84,6 +84,43 @@ powershell -ExecutionPolicy Bypass -File .\scripts\codex-lock.ps1 -Issue 123 -Lo
 powershell -ExecutionPolicy Bypass -File .\scripts\codex-new-task.ps1 -Name frontend-task-monitor -Issue 123
 ```
 
+## Persistent Lane Flow
+
+For day-to-day multi-Codex work, keep six persistent lane issues and worktrees:
+
+| Lane | Issue | Worktree | Responsibility |
+| --- | --- | --- | --- |
+| 1 | `#33` | `lane-1-frontend` | Frontend |
+| 2 | `#34` | `lane-2-bugfix` | Bugfix |
+| 3 | `#35` | `lane-3-feature` | Feature |
+| 4 | `#36` | `lane-4-planning` | Planning |
+| 5 | `#37` | `lane-5-chores` | Chores, scripts, CI |
+| 6 | `#38` | `lane-6-manager` | Coordination and release gate |
+
+The human should normally talk only to Lane 6. Lane 6 dispatches work through
+GitHub issue comments, and each lane reads its own inbox.
+
+Dispatch from Lane 6 to several lanes:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\codex-dispatch.ps1 -Lane 1,2,3,5 -Message "Run codex-status and report risks only. Do not edit code."
+```
+
+Read the current lane inbox from any lane worktree:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\codex-inbox.ps1
+```
+
+Report back from any lane worktree:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\codex-report.ps1 -Message "Status: clean. No locks. No PRs."
+```
+
+Use lane issues as communication channels, not as permanent locks. When a lane
+starts a concrete edit, acquire the appropriate `lock:*` label for that task.
+
 ## Deployment Rule
 
 Feature Codex sessions must not deploy. A release Codex can deploy only when all
