@@ -7,6 +7,7 @@ import { StepSelection } from "@/components/workflow/step-selection";
 import { StepReview } from "@/components/workflow/step-review";
 import { StepUpload } from "@/components/workflow/step-upload";
 import { StepMonitor } from "@/components/workflow/step-monitor";
+import { useSelectionTasks } from "@/hooks/use-selection-tasks";
 
 const STEPS: StepDef[] = [
   { label: "选品", sublabel: "3e3e 采集", icon: Sparkles },
@@ -16,20 +17,32 @@ const STEPS: StepDef[] = [
 ];
 
 export default function WorkflowPage() {
-  const [currentStep, setCurrentStep] = useState(1);
+  const [currentStep, setCurrentStep] = useState(() => {
+    if (typeof window === "undefined") return 1;
+    return Number(sessionStorage.getItem("workflow_step")) || 1;
+  });
   const [completedSteps, setCompletedSteps] = useState<Set<number>>(new Set());
-  const [activeTaskId, setActiveTaskId] = useState<number | null>(null);
-  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
-
-  // Restore from sessionStorage on mount
-  useEffect(() => {
-    const savedStep = sessionStorage.getItem("workflow_step");
-    const savedTaskId = sessionStorage.getItem("workflow_task_id");
-    const savedIds = sessionStorage.getItem("workflow_selected_ids");
-    if (savedStep) setCurrentStep(Number(savedStep));
-    if (savedTaskId) setActiveTaskId(Number(savedTaskId));
-    if (savedIds) setSelectedIds(new Set(JSON.parse(savedIds)));
-  }, []);
+  const [activeTaskId, setActiveTaskId] = useState<number | null>(() => {
+    if (typeof window === "undefined") return null;
+    const saved = Number(sessionStorage.getItem("workflow_task_id"));
+    return Number.isInteger(saved) && saved > 0 ? saved : null;
+  });
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(() => {
+    if (typeof window === "undefined") return new Set();
+    try {
+      return new Set(JSON.parse(sessionStorage.getItem("workflow_selected_ids") || "[]"));
+    } catch {
+      return new Set();
+    }
+  });
+  const { data: selectionTasks } = useSelectionTasks({ page_size: 10 });
+  const latestDoneTaskId =
+    selectionTasks?.items?.find((task) => task.status === "done")?.id ?? null;
+  const reviewTaskId = activeTaskId ?? latestDoneTaskId;
+  const visibleCompletedSteps =
+    reviewTaskId && !completedSteps.has(1)
+      ? new Set([...completedSteps, 1])
+      : completedSteps;
 
   // Persist to sessionStorage
   useEffect(() => {
@@ -54,6 +67,7 @@ export default function WorkflowPage() {
 
   function handleTaskSelected(taskId: number) {
     setActiveTaskId(taskId);
+    setSelectedIds(new Set());
     markComplete(1);
     setCurrentStep(2);
   }
@@ -70,6 +84,11 @@ export default function WorkflowPage() {
   }
 
   function handleStepClick(step: number) {
+    if (step === 2 && !activeTaskId && latestDoneTaskId) {
+      setActiveTaskId(latestDoneTaskId);
+      setSelectedIds(new Set());
+      markComplete(1);
+    }
     setCurrentStep(step);
   }
 
@@ -78,7 +97,7 @@ export default function WorkflowPage() {
       <StepIndicator
         steps={STEPS}
         currentStep={currentStep}
-        completedSteps={completedSteps}
+        completedSteps={visibleCompletedSteps}
         onStepClick={handleStepClick}
       />
 
@@ -87,7 +106,7 @@ export default function WorkflowPage() {
       )}
       {currentStep === 2 && (
         <StepReview
-          taskId={activeTaskId}
+          taskId={reviewTaskId}
           selectedIds={selectedIds}
           onSelectionChange={setSelectedIds}
           onNext={handleReviewNext}

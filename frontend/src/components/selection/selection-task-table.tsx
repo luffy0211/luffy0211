@@ -26,6 +26,7 @@ import type { SelectionTask } from "@/lib/types";
 interface ParsedResult {
   total?: number;
   qualified?: number;
+  product_ids?: number[];
 }
 
 function parseResult(json: string): ParsedResult {
@@ -74,6 +75,8 @@ export function SelectionTaskTable({
               ))
             : tasks.map((t) => {
                 const r = parseResult(t.result_json);
+                const qualifiedCount =
+                  r.qualified ?? r.product_ids?.length ?? r.total ?? 0;
                 const canCancel = ["pending", "running"].includes(t.status);
                 return (
                   <TableRow
@@ -86,7 +89,7 @@ export function SelectionTaskTable({
                       {r.total ?? 0}
                     </TableCell>
                     <TableCell className="text-xs text-slate-700 tabular-nums">
-                      {r.qualified ?? 0}
+                      {qualifiedCount}
                     </TableCell>
                     <TableCell>
                       <div className="flex items-center gap-2">
