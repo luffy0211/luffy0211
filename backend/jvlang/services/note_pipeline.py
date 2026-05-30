@@ -214,6 +214,16 @@ async def run_note_pipeline(
         _update_status(task_id, 3, total_steps, "委派 Agent 发布...")
 
         if not images:
+            await _save_content_record(
+                user_id=user_id,
+                product=product,
+                title=title,
+                body=content,
+                tags=tags,
+                images=images,
+                status="failed",
+                error_msg="no images",
+            )
             _update_status(task_id, 3, total_steps, "失败: 没有图片", "failed")
             _save_result({
                 "task_id": task_id, "user_id": user_id, "success": False,
@@ -224,6 +234,16 @@ async def run_note_pipeline(
             return
 
         if not agent_available:
+            await _save_content_record(
+                user_id=user_id,
+                product=product,
+                title=title,
+                body=content,
+                tags=tags,
+                images=images,
+                status="failed",
+                error_msg="agent not connected",
+            )
             msg = "本地代理未连接，请先下载并运行 jvlang-agent.exe"
             _update_status(task_id, 3, total_steps, f"失败: {msg}", "failed")
             _save_result({
@@ -272,6 +292,7 @@ async def run_note_pipeline(
         })
 
         if result.get("success"):
+            content_status = _status_for_publish_result(dry_run, review_seconds)
             _update_status(task_id, 3, total_steps, "发布成功", "done")
             logger.info(f"[Pipeline] 笔记发布成功: {result.get('url', '')}")
             await _save_content_record(
@@ -282,9 +303,21 @@ async def run_note_pipeline(
                 tags=tags,
                 images=images,
                 url=result.get("url", ""),
-                published_at=datetime.now(),
+                published_at=datetime.now() if content_status == "published" else None,
+                status=content_status,
             )
         else:
+            error_msg = str(result.get("error", "unknown"))[:1000]
+            await _save_content_record(
+                user_id=user_id,
+                product=product,
+                title=title,
+                body=content,
+                tags=tags,
+                images=images,
+                status="failed",
+                error_msg=error_msg,
+            )
             _update_status(task_id, 3, total_steps, f"发布失败: {result.get('error', '未知')}", "failed")
             logger.error(f"[Pipeline] 笔记发布失败: {result.get('error', '')}")
 
@@ -296,6 +329,14 @@ async def run_note_pipeline(
         )
 
 
+def _status_for_publish_result(dry_run: bool, review_seconds: int) -> str:
+    if dry_run:
+        return "dry_run"
+    if review_seconds > 0:
+        return "review"
+    return "published"
+
+
 async def _save_content_record(
     user_id: int,
     product,
@@ -303,8 +344,10 @@ async def _save_content_record(
     body: str,
     tags: list[str],
     images: list[str],
-    url: str,
-    published_at,
+    url: str = "",
+    published_at=None,
+    status: str = "published",
+    error_msg: str = "",
 ):
     """发布成功后写入 ImageTextContent 表，供内容监控使用。"""
     import re
@@ -314,12 +357,14 @@ async def _save_content_record(
 
     # 从 URL 提取内容 ID
     platform_content_id = ""
-    if url:
+    if status == "published" and url:
         m = re.search(r"/explore/([a-f0-9]{16,})", url)
         if m:
             platform_content_id = m.group(1)
         elif url:
             platform_content_id = url.rsplit("/", 1)[-1][:200]
+    if status != "published":
+        published_at = None
 
     if not product:
         logger.warning("[Pipeline] product=None，跳过 ImageTextContent 写入")
@@ -344,8 +389,9 @@ async def _save_content_record(
                 tags=json.dumps(tags, ensure_ascii=False),
                 image_urls=json.dumps(images[:9], ensure_ascii=False),
                 platform_content_id=platform_content_id,
-                status="published",
+                status=status,
                 published_at=published_at,
+                error_msg=error_msg,
             )
             db.add(content)
             await db.commit()

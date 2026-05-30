@@ -162,6 +162,7 @@ async def run_image_text_pipeline(
         )
         db.add(content)
         await db.flush()
+        plan["content_id"] = content.id
 
         records.append({
             "content_id": content.id,

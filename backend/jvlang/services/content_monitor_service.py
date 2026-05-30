@@ -57,12 +57,13 @@ async def take_all_content_snapshots(db: AsyncSession, user_id: int | None = Non
     Returns:
         {"total_snapshots": N, "platforms": {"xhs": 5, ...}, "errors": [...], "unsupported": [...]}
     """
-    from jvlang.models import ImageTextContent
+    from jvlang.models import ImageTextContent, Product
     from jvlang.agent_registry import agent_registry, AgentNotConnected, AgentCallError
 
-    result = await db.execute(
-        select(ImageTextContent).where(ImageTextContent.status == "published")
-    )
+    query = select(ImageTextContent).where(ImageTextContent.status == "published")
+    if user_id is not None:
+        query = query.join(Product).where(Product.user_id == user_id)
+    result = await db.execute(query)
     published = result.scalars().all()
 
     if not published:
@@ -205,21 +206,22 @@ async def _save_snapshots(db: AsyncSession, contents: list, scraped: list[dict],
     return count
 
 
-async def check_content_thresholds(db: AsyncSession) -> dict:
+async def check_content_thresholds(db: AsyncSession, user_id: int | None = None) -> dict:
     """热度阈值判定 — 48h 内发布的内容。
 
     Returns:
         {"hot": [...], "warning": [...], "normal": [...], "invalid": [...]}
     """
-    from jvlang.models import ImageTextContent, ContentSnapshot
+    from jvlang.models import ImageTextContent, ContentSnapshot, Product
 
     cutoff = datetime.now() - timedelta(hours=48)
-    result = await db.execute(
-        select(ImageTextContent).where(
-            ImageTextContent.status == "published",
-            ImageTextContent.published_at >= cutoff,
-        )
+    query = select(ImageTextContent).where(
+        ImageTextContent.status == "published",
+        ImageTextContent.published_at >= cutoff,
     )
+    if user_id is not None:
+        query = query.join(Product).where(Product.user_id == user_id)
+    result = await db.execute(query)
     recent = result.scalars().all()
 
     # Batch load latest snapshots — one query instead of N
@@ -265,33 +267,36 @@ async def check_content_thresholds(db: AsyncSession) -> dict:
     return {"hot": hot, "warning": warning, "normal": normal, "invalid": invalid}
 
 
-async def get_content_stats(db: AsyncSession) -> dict:
+async def get_content_stats(db: AsyncSession, user_id: int | None = None) -> dict:
     """聚合统计 — 概览卡片数据。"""
-    from jvlang.models import ContentSnapshot, ImageTextContent
+    from jvlang.models import ContentSnapshot, ImageTextContent, Product
 
-    snap_result = await db.execute(
-        select(
-            func.sum(ContentSnapshot.views).label("total_views"),
-            func.sum(ContentSnapshot.likes + ContentSnapshot.comments + ContentSnapshot.collects + ContentSnapshot.shares).label("total_interactions"),
-            func.avg(ContentSnapshot.engagement_rate).label("avg_engagement"),
-        )
+    snap_query = select(
+        func.sum(ContentSnapshot.views).label("total_views"),
+        func.sum(ContentSnapshot.likes + ContentSnapshot.comments + ContentSnapshot.collects + ContentSnapshot.shares).label("total_interactions"),
+        func.avg(ContentSnapshot.engagement_rate).label("avg_engagement"),
     )
+    if user_id is not None:
+        snap_query = snap_query.join(Product, ContentSnapshot.product_id == Product.id).where(Product.user_id == user_id)
+    snap_result = await db.execute(snap_query)
     agg = snap_result.one()
 
-    hot_result = await check_content_thresholds(db)
-    published_result = await db.execute(
-        select(func.count(ImageTextContent.id)).where(ImageTextContent.status == "published")
-    )
+    hot_result = await check_content_thresholds(db, user_id=user_id)
+    published_query = select(func.count(ImageTextContent.id)).where(ImageTextContent.status == "published")
+    if user_id is not None:
+        published_query = published_query.join(Product).where(Product.user_id == user_id)
+    published_result = await db.execute(published_query)
     total_published = published_result.scalar() or 0
 
     # 最近 7 天新增
     week_ago = datetime.now() - timedelta(days=7)
-    new_result = await db.execute(
-        select(func.count(ImageTextContent.id)).where(
-            ImageTextContent.status == "published",
-            ImageTextContent.published_at >= week_ago,
-        )
+    new_query = select(func.count(ImageTextContent.id)).where(
+        ImageTextContent.status == "published",
+        ImageTextContent.published_at >= week_ago,
     )
+    if user_id is not None:
+        new_query = new_query.join(Product).where(Product.user_id == user_id)
+    new_result = await db.execute(new_query)
 
     return {
         "total_views": agg.total_views or 0,

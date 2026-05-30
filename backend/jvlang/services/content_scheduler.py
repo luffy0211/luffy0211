@@ -14,6 +14,7 @@ Content scheduler — 内容排期调度
   视频号: 16:00-18:00 / 20:00-22:00, 单店日上限 5 条
 """
 import logging
+import re
 from datetime import datetime, timedelta
 from collections.abc import Iterable
 from typing import Optional
@@ -58,6 +59,53 @@ def _normalize_content_types(content_types: Optional[Iterable[str]]) -> set[str]
 
 def _content_type_supported(platform: str, content_type: str) -> bool:
     return content_type in PLATFORM_CONTENT_TYPES.get(platform, set())
+
+
+def _extract_platform_content_id(result: dict) -> str:
+    value = (
+        result.get("platform_content_id")
+        or result.get("content_id")
+        or result.get("remote_id")
+        or ""
+    )
+    if value:
+        return str(value)[:200]
+
+    url = str(result.get("url") or "")
+    if not url:
+        return ""
+    match = re.search(r"/explore/([a-f0-9]{16,})", url)
+    if match:
+        return match.group(1)[:200]
+    return url.rsplit("/", 1)[-1][:200]
+
+
+async def _record_content_publish_result(content_id: int | None, result: dict) -> None:
+    if not content_id:
+        return
+
+    from jvlang.database import async_session
+    from jvlang.models import ImageTextContent
+
+    try:
+        async with async_session() as db:
+            content = await db.get(ImageTextContent, content_id)
+            if content is None:
+                logger.warning(f"ImageTextContent not found for publish result: id={content_id}")
+                return
+
+            if result.get("success"):
+                content.status = "published"
+                content.published_at = datetime.now()
+                content.platform_content_id = _extract_platform_content_id(result)
+                content.error_msg = ""
+            else:
+                content.status = "failed"
+                content.error_msg = str(result.get("error") or "publish failed")[:1000]
+
+            await db.commit()
+    except Exception:
+        logger.exception(f"Failed to update ImageTextContent publish result: id={content_id}")
 
 
 def get_golden_slots(platform: str) -> list[datetime]:
@@ -187,43 +235,53 @@ class ContentScheduler:
         logger.info(f"排期完成: {len(all_plans)} 条内容待发布")
         return all_plans
 
-    async def publish_at_time(self, product_id: int, platform: str, content_type: str):
+    async def publish_at_time(
+        self,
+        product_id: int,
+        platform: str,
+        content_type: str,
+        content_id: int | None = None,
+    ):
         from jvlang.services.notify_service import notify_error
 
-        logger.info(f"[{platform}] 发布 {content_type} product={product_id}")
+        logger.info(f"[{platform}] publish {content_type} product={product_id}")
         if not _content_type_supported(platform, content_type):
-            msg = f"{platform} 不支持 {content_type} 内容发布"
-            logger.warning(msg)
-            return {
+            result = {
                 "success": False,
                 "unsupported": True,
-                "error": msg,
+                "error": f"{platform} does not support {content_type}",
                 "product_id": product_id,
                 "platform": platform,
                 "content_type": content_type,
             }
+            await _record_content_publish_result(content_id, result)
+            return result
 
         try:
             if platform == "xhs":
                 from jvlang.uploader.xhs_note_publisher import publish_note
-                return await publish_note({"product_id": product_id, "content_type": content_type})
+                result = await publish_note({"product_id": product_id, "content_type": content_type})
             elif platform == "doudian":
                 from jvlang.services.content_publisher import publish_doudian_content
-                return await publish_doudian_content(product_id, content_type)
+                result = await publish_doudian_content(product_id, content_type)
             elif platform == "pinduoduo":
                 from jvlang.services.content_publisher import publish_pinduoduo_content
-                return await publish_pinduoduo_content(product_id, content_type)
+                result = await publish_pinduoduo_content(product_id, content_type)
             elif platform == "qianniu":
                 from jvlang.uploader.qianniu_image_text_publisher import publish_image_text
-                return await publish_image_text(product_id)
+                result = await publish_image_text(product_id)
             elif platform == "shipinhao":
                 from jvlang.uploader.shipinhao_image_text_publisher import publish_image_text
-                return await publish_image_text(product_id)
-            raise ValueError(f"不支持的平台: {platform}")
+                result = await publish_image_text(product_id)
+            else:
+                raise ValueError(f"unsupported platform: {platform}")
         except Exception as e:
-            logger.error(f"发布失败: {e}")
+            logger.error(f"publish failed: {e}")
             await notify_error("content_scheduler", str(e), {"product_id": product_id, "platform": platform})
-            return {"success": False, "error": str(e), "product_id": product_id, "platform": platform}
+            result = {"success": False, "error": str(e), "product_id": product_id, "platform": platform}
+
+        await _record_content_publish_result(content_id, result)
+        return result
 
     def register_jobs(self, plans: list[dict]):
         from jvlang.services.scheduler_service import scheduler
@@ -235,6 +293,7 @@ class ContentScheduler:
                 continue
             content_type = plan["content_type"]
             platform = plan["platform"]
+            content_id = plan.get("content_id")
             if not _content_type_supported(platform, content_type):
                 logger.warning(f"跳过不支持的发布任务: {platform}/{content_type}/product={product_id}")
                 continue
@@ -243,7 +302,7 @@ class ContentScheduler:
             scheduler.add_job(
                 self.publish_at_time,
                 trigger=DateTrigger(run_date=plan["scheduled_at"]),
-                args=[product_id, platform, content_type],
+                args=[product_id, platform, content_type, content_id],
                 id=job_id,
                 replace_existing=True,
             )

@@ -10,13 +10,13 @@ from jvlang.services.content_monitor_service import PLATFORM_LABELS, IMAGE_TEXT_
 
 router = APIRouter(dependencies=[Depends(get_current_user)])
 
-VALID_STATUSES = {"published", "scheduled", "failed"}
+VALID_STATUSES = {"published", "scheduled", "failed", "dry_run", "review"}
 
 
 @router.get("/stats")
 async def content_stats(db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
     from jvlang.services.content_monitor_service import get_content_stats
-    return await get_content_stats(db)
+    return await get_content_stats(db, user_id=user.id)
 
 
 @router.get("/contents")
@@ -34,14 +34,14 @@ async def list_contents(
         raise HTTPException(422, f"无效状态: {status}")
 
     # base WHERE clauses
-    filters = []
+    filters = [Product.user_id == user.id]
     if platform:
         filters.append(ImageTextContent.platform == platform)
     if status:
         filters.append(ImageTextContent.status == status)
 
     # main query with eager-loaded product
-    q = select(ImageTextContent).options(joinedload(ImageTextContent.product))
+    q = select(ImageTextContent).join(Product).options(joinedload(ImageTextContent.product))
     for f in filters:
         q = q.where(f)
     q = q.order_by(ImageTextContent.created_at.desc()).offset(offset).limit(limit)
@@ -86,11 +86,13 @@ async def list_contents(
             "status": c.status,
             "scheduled_at": c.scheduled_at.isoformat() if c.scheduled_at else None,
             "published_at": c.published_at.isoformat() if c.published_at else None,
+            "platform_content_id": c.platform_content_id,
+            "error_msg": c.error_msg,
             "snapshot": snap,
         })
 
     # count with SAME filters
-    count_q = select(func.count(ImageTextContent.id))
+    count_q = select(func.count(ImageTextContent.id)).join(Product)
     for f in filters:
         count_q = count_q.where(f)
     count_result = await db.execute(count_q)
@@ -107,7 +109,7 @@ async def hot_contents(
     offset: int = Query(0),
 ):
     from jvlang.services.content_monitor_service import check_content_thresholds
-    thresholds = await check_content_thresholds(db)
+    thresholds = await check_content_thresholds(db, user_id=user.id)
     hot = thresholds.get("hot", [])
     return {"items": hot[offset:offset + limit], "total": len(hot)}
 
@@ -134,7 +136,10 @@ async def content_trends(
             func.sum(ContentSnapshot.views).label("views"),
             func.sum(ContentSnapshot.likes).label("likes"),
             func.avg(ContentSnapshot.engagement_rate).label("avg_engagement"),
+        ).select_from(ContentSnapshot).join(
+            Product, ContentSnapshot.product_id == Product.id,
         ).where(
+            Product.user_id == user.id,
             ContentSnapshot.snapshot_date >= cutoff,
         ).group_by(
             ContentSnapshot.snapshot_date, ContentSnapshot.platform,

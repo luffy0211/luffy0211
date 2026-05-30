@@ -28,6 +28,8 @@ export interface ContentItem {
   status: string;
   scheduled_at: string | null;
   published_at: string | null;
+  platform_content_id: string;
+  error_msg: string;
   snapshot: ContentSnapshot | null;
 }
 
@@ -40,6 +42,11 @@ export interface HotContent {
   engagement_rate: number;
   likes: number;
   comments: number;
+}
+
+export interface HotContentResponse {
+  items: HotContent[];
+  total: number;
 }
 
 export interface ContentListResponse {

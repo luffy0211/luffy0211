@@ -30,18 +30,22 @@ const PLATFORM_COLORS: Record<string, string> = {
 
 const STATUS_LABELS: Record<string, string> = {
   pending: "待生成", scheduled: "已排期", published: "已发布", failed: "失败",
+  dry_run: "演练", review: "待确认",
 };
 
 export function ContentMonitorPanel() {
+  const [filterStatus, setFilterStatus] = useState("");
   const { data: stats, isLoading: statsLoading, isError: statsError, error: statsErr } = useContentStats();
-  const { data: contentList, isLoading: contentLoading, isError: contentError, error: contentErr } = useContentList();
+  const { data: contentList, isLoading: contentLoading, isError: contentError, error: contentErr } = useContentList(
+    filterStatus ? { status: filterStatus } : undefined,
+  );
   const { data: hotContents, isError: hotError, error: hotErr } = useHotContents();
   const triggerSnapshot = useTriggerContentSnapshot();
   const { data: trends, isError: trendsError, error: trendsErr } = useContentTrends(7);
-  const [filterStatus, setFilterStatus] = useState("");
 
   const items: ContentItem[] = contentList?.items ?? [];
-  const hotCount = hotContents?.length ?? 0;
+  const hotItems = hotContents?.items ?? [];
+  const hotCount = hotContents?.total ?? hotItems.length;
 
   // Group by product
   const byProduct: Record<number, { title: string; items: ContentItem[] }> = {};
@@ -166,7 +170,7 @@ export function ContentMonitorPanel() {
             <span className="text-sm font-semibold text-red-700">爆款内容 — 建议追加发布</span>
           </div>
           <div className="space-y-1.5">
-            {hotContents?.slice(0, 5).map((h) => (
+            {hotItems.slice(0, 5).map((h) => (
               <div key={h.content_id} className="flex items-center justify-between text-sm">
                 <span className="text-red-800 truncate flex-1">
                   {h.title} <span className="text-red-400">@{PLATFORM_LABELS[h.platform] || h.platform}</span>
@@ -211,7 +215,17 @@ export function ContentMonitorPanel() {
                     <span className="text-xs font-medium w-14 shrink-0">
                       {PLATFORM_LABELS[item.platform] || item.platform}
                     </span>
-                    <span className="flex-1 truncate text-slate-600">{item.title}</span>
+                    <div className="flex-1 min-w-0">
+                      <div className="truncate text-slate-600">{item.title}</div>
+                      {(item.error_msg || item.platform_content_id) && (
+                        <div className={cn(
+                          "truncate text-[11px]",
+                          item.error_msg ? "text-red-500" : "text-slate-400",
+                        )}>
+                          {item.error_msg || `内容ID: ${item.platform_content_id}`}
+                        </div>
+                      )}
+                    </div>
                     {item.status === "published" ? (
                       item.snapshot ? (
                         <div className="flex items-center gap-3 text-xs text-slate-400 shrink-0">

@@ -44,6 +44,11 @@ async def _ensure_columns():
         ("products", "ai_features_json", "TEXT", "DEFAULT '{}'"),
         ("products", "bg_image_url", "TEXT", "DEFAULT ''"),
         ("product_listings", "platform_product_id", "VARCHAR(200)", "DEFAULT ''"),
+        ("image_text_contents", "platform_content_id", "VARCHAR(200)", "DEFAULT ''"),
+        ("image_text_contents", "status", "VARCHAR(20)", "DEFAULT 'pending'"),
+        ("image_text_contents", "scheduled_at", "DATETIME", ""),
+        ("image_text_contents", "published_at", "DATETIME", ""),
+        ("image_text_contents", "error_msg", "TEXT", "DEFAULT ''"),
     ]
 
     async with aiosqlite.connect(DB_PATH) as db:
@@ -86,6 +91,9 @@ async def _add_indexes():
         "CREATE INDEX IF NOT EXISTS ix_products_status ON products(status)",
         "CREATE INDEX IF NOT EXISTS ix_tasks_status ON tasks(status)",
         "CREATE INDEX IF NOT EXISTS ix_tasks_type ON tasks(type)",
+        "CREATE INDEX IF NOT EXISTS ix_image_text_contents_platform ON image_text_contents(platform)",
+        "CREATE INDEX IF NOT EXISTS ix_image_text_contents_status ON image_text_contents(status)",
+        "CREATE INDEX IF NOT EXISTS ix_image_text_contents_published_at ON image_text_contents(published_at)",
     ]
     async with engine.begin() as conn:
         for idx_sql in indexes:
