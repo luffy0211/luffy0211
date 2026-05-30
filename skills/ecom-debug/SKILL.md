@@ -7,6 +7,12 @@ description: |
 
 # 问题诊断
 
+先跑项目状态脚本建立上下文：
+
+```powershell
+.\scripts\status.ps1
+```
+
 ## Agent 连接问题
 
 ```bash

@@ -215,6 +215,13 @@ ssh -i C:/Users/Administrator/.ssh/ZS.pem root@47.118.16.115 "journalctl -u ecom
 
 ## 6. 验证
 
+先运行本地/远程健康检查脚本：
+
+```powershell
+.\scripts\verify-deploy.ps1 -BaseUrl http://localhost:8000
+.\scripts\verify-deploy.ps1 -RemoteHost root@47.118.16.115 -RemoteKey C:/Users/Administrator/.ssh/ZS.pem -RemotePort 8001
+```
+
 ```bash
 # 公网后端
 curl -s https://jvlangai.com/api/health

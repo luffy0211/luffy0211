@@ -14,12 +14,12 @@ Claude 的 `.claude/settings.local.json` 里有很多自动 hooks。Codex 不会
 
 | Claude hook | Codex 中怎么做 |
 |---|---|
-| SessionStart 项目状态摘要 | 需要状态时运行 `skills/ecom-status/SKILL.md` 里的命令，或检查 `frontend/out`、`/api/health`、`/api/jvlang/agent/status`。 |
+| SessionStart 项目状态摘要 | 需要状态时运行 `.\scripts\status.ps1`，或使用 `skills/ecom-status/SKILL.md`。 |
 | UserPromptSubmit 场景提示 | 由 `AGENTS.md` 的 skill 列表和本文件触发：部署读 `ecom-deploy`，诊断读 `ecom-debug`，隧道读 `ecom-tunnel`，uploader 自愈读 `uploader-self-heal`。 |
 | PreToolUse 前端提醒 | 改 Next.js / React 相关代码前，优先查本项目 `frontend/AGENTS.md` 和 `node_modules/next/dist/docs/`。 |
 | PostToolUse Python 编译 | Python 文件改完后运行 `python -m py_compile <file>`。 |
-| git commit/push 泄密检查 | 提交前检查 staged diff，不提交 `.env`、token、secret、数据库、登录态。 |
-| 部署后 verify | 部署相关操作后读 `skills/ecom-deploy/SKILL.md`，并执行健康检查。 |
+| git commit/push 泄密检查 | 提交前运行 `.\scripts\check-secrets.ps1`，不提交 `.env`、token、secret、数据库、登录态。 |
+| 部署后 verify | 部署相关操作后读 `skills/ecom-deploy/SKILL.md`，并运行 `.\scripts\verify-deploy.ps1`。 |
 
 ## 推荐 MCP / Connector
 
@@ -33,7 +33,13 @@ Claude 的 `.claude/settings.local.json` 里有很多自动 hooks。Codex 不会
 
 ## 本仓库 skills 使用方式
 
-Codex 当前不会自动把仓库 `skills/` 当作全局 skill 注册表。使用方式是：当任务命中下面场景时，先打开对应文件阅读，再按里面的步骤执行。
+Codex 当前不会自动把仓库 `skills/` 当作全局 skill 注册表。已提供同步脚本：
+
+```powershell
+.\scripts\sync-codex-skills.ps1
+```
+
+同步后，`~/.codex/skills/` 中会有同名全局 skills。使用方式是：当任务命中下面场景时，先打开对应文件阅读，再按里面的步骤执行。
 
 | 场景 | 文件 |
 |---|---|
@@ -44,7 +50,16 @@ Codex 当前不会自动把仓库 `skills/` 当作全局 skill 注册表。使�
 | Git 同步协作 | `skills/git-sync/SKILL.md` |
 | uploader checkpoint + AI 自愈 | `skills/uploader-self-heal/SKILL.md` |
 
-如需把这些注册成 Codex 全局 skills，可以把对应目录复制到 Codex skills 目录，并保留 `SKILL.md`、`scripts/`、`templates/` 等相对路径结构。
+如需再次注册成 Codex 全局 skills，重复运行 `.\scripts\sync-codex-skills.ps1`。脚本会先备份已有全局 skill，再用仓库版本覆盖。
+
+## Codex 工作流脚本
+
+| 脚本 | 用途 |
+|---|---|
+| `scripts/status.ps1` | 项目状态、Git、前端构建、后端健康、Agent、数据库。 |
+| `scripts/check-secrets.ps1` | 提交/推送前检查保护文件和明显密钥。 |
+| `scripts/verify-deploy.ps1` | 部署后本地/远程健康检查。 |
+| `scripts/sync-codex-skills.ps1` | 同步仓库 skills 到 `~/.codex/skills/`。 |
 
 ## 保护文件
 

@@ -9,15 +9,8 @@ description: |
 
 ## 执行
 
-```bash
-# 后端健康检查
-curl -s http://localhost:8000/api/health
-
-# Jvlang 详细状态
-curl -s http://localhost:8000/api/jvlang/health
-
-# Agent 在线列表
-curl -s http://localhost:8000/api/jvlang/agent/status
+```powershell
+.\scripts\status.ps1
 ```
 
 ## 检查项

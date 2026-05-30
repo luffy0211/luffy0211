@@ -69,6 +69,12 @@ git add -A  # 或逐个添加
 git status  # 确认变更清单
 ```
 
+提交前必须运行泄密/保护文件检查：
+
+```powershell
+.\scripts\check-secrets.ps1
+```
+
 **提交信息格式：**
 ```
 <type>: <简短描述>
@@ -135,6 +141,12 @@ git push origin main
 ```
 
 ## 安全检查
+
+提交前：
+
+```powershell
+.\scripts\check-secrets.ps1
+```
 
 推送后验证：
 

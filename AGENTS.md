@@ -65,6 +65,11 @@ npm run build    # 静态导出到 out/
 
 - 本文件是 Codex 的项目级入口；`CLAUDE.md` 保留历史背景和文件所有权规则。
 - 每次准备改文件前先执行 `git config user.name`，按 `CLAUDE.md` 里的 2EU55 / jvlang0211 责任边界操作。
+- 优先使用 `scripts/` 里的固定脚本替代临时拼长命令：
+  - `.\scripts\status.ps1`：项目状态、后端健康、Agent、数据库、Git 状态。
+  - `.\scripts\check-secrets.ps1`：提交/推送前检查保护文件和明显密钥。
+  - `.\scripts\verify-deploy.ps1`：部署后健康检查，可传 `-RemoteHost` 检查 ECS。
+  - `.\scripts\sync-codex-skills.ps1`：把仓库 `skills/` 同步到 `~/.codex/skills/`。
 - 仓库内的 Claude skills 保留在 `skills/`，Codex 处理对应任务时先读相应 `SKILL.md`：
   - `skills/ecom-debug/SKILL.md`：诊断 Agent、登录态、数据库、后端服务问题。
   - `skills/ecom-status/SKILL.md`：快速查看项目状态。
@@ -77,10 +82,12 @@ npm run build    # 静态导出到 out/
 
 ## 验证建议
 
+- 需要快速了解当前状态时运行 `.\scripts\status.ps1`。
+- 提交或推送前运行 `.\scripts\check-secrets.ps1`。
 - 后端 Python 文件改动后，至少运行对应 `python -m py_compile <file>`；涉及 API/数据库时优先跑相关 pytest。
 - 前端核心文件改动后运行 `cd frontend && npm run build`。
 - 涉及 `frontend/src/lib/jvlang-api.ts`、`frontend/src/app/jvlang/` 或核心组件时，优先用浏览器/Playwright 截图复现。
-- 涉及部署、版本号、Agent exe、ECS 服务时，先读 `skills/ecom-deploy/SKILL.md`。
+- 涉及部署、版本号、Agent exe、ECS 服务时，先读 `skills/ecom-deploy/SKILL.md`，部署后运行 `.\scripts\verify-deploy.ps1`。
 
 ## Agent 打包
 
