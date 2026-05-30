@@ -165,6 +165,7 @@ async def _run_upload(db, task):
 
     config = json.loads(task.config_json) if task.config_json else {}
     browser_mode = _browser_mode(config, default="foreground")
+    workflow_source = (config.get("workflow_source") or "").strip()
     account_ids: dict[str, int] = config.get("account_ids") or {}
     # Pre-resolve account names per platform
     account_names: dict[str, str] = {}
@@ -201,6 +202,8 @@ async def _run_upload(db, task):
 
         try:
             rpc_params = {"platform": platform, "items": item_dicts, "browser_mode": browser_mode}
+            if workflow_source:
+                rpc_params["workflow_source"] = workflow_source
             if platform in account_names:
                 rpc_params["account_name"] = account_names[platform]
             result = await agent_registry.call(

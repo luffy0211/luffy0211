@@ -128,7 +128,11 @@ async def rpc_upload_batch(params: dict) -> dict:
     items = params["items"]
     account_name = params.get("account_name", "") or None
     foreground = params.get("browser_mode") == "foreground"
-    logger.info(f"[RPC] upload_batch: platform={platform_code} account={account_name} count={len(items)}")
+    hot_workflow = params.get("workflow_source") == "hot" and platform_code == "xhs"
+    logger.info(
+        f"[RPC] upload_batch: platform={platform_code} account={account_name} "
+        f"count={len(items)} hot_workflow={hot_workflow}"
+    )
 
     config = PLATFORM_CONFIG.get(platform_code)
     if not config:
@@ -158,6 +162,8 @@ async def rpc_upload_batch(params: dict) -> dict:
         )
 
         for idx, item_dict in enumerate(items, 1):
+            if hot_workflow:
+                item_dict["_hot_workflow"] = True
             max_retries = 2
 
             for retry in range(max_retries + 1):

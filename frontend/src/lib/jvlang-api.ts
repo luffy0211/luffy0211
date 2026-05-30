@@ -220,6 +220,7 @@ export const createUploadTask = (data: {
   product_ids: number[];
   platforms: string[];
   account_ids?: Record<string, number>;
+  workflow_source?: "hot" | "manual";
   schedule_type?: string;
   scheduled_at?: string;
   auto_pricing?: boolean;

@@ -174,6 +174,49 @@ async def set_presale_mode(page: Page, days: int = 15):
         return False
 
 
+async def set_hot_workflow_presale_mode(page: Page, days: int = 15):
+    """爆品小红书专用：全款预售模式，付款后 N 天内发货。"""
+    if await is_page_closed(page):
+        return False
+
+    try:
+        delivery = page.locator('xpath=//*[@id="anchor-cell-itemDelivery"]')
+        mode_candidates = [
+            delivery.get_by_text("全款预售模式", exact=True),
+            delivery.locator('xpath=.//*[contains(normalize-space(.), "全款预售模式")]').first,
+            page.get_by_text("全款预售模式", exact=True),
+        ]
+        for candidate in mode_candidates:
+            try:
+                if await candidate.is_visible(timeout=3000):
+                    await candidate.click()
+                    logger.info("爆品流程：已选择全款预售模式")
+                    break
+            except Exception:
+                continue
+
+        input_candidates = [
+            delivery.locator('xpath=.//*[contains(normalize-space(.), "全款预售发货时间")]/following::input[1]'),
+            delivery.locator('xpath=.//input[@type="number"]').first,
+            delivery.locator('xpath=.//input').first,
+        ]
+        for candidate in input_candidates:
+            try:
+                if await candidate.is_visible(timeout=3000):
+                    await candidate.click()
+                    await candidate.fill(str(days))
+                    logger.info(f"爆品流程：全款预售发货时间已设置为 {days} 天")
+                    return True
+            except Exception:
+                continue
+
+        logger.warning("爆品流程：未找到全款预售发货时间输入框")
+        return False
+    except Exception as e:
+        logger.error(f"爆品流程：设置全款预售失败: {e}")
+        return False
+
+
 async def select_size_spec(page: Page):
     """选择尺码规格：点击含有'尺码'的选项""" 
     if await is_page_closed(page):
@@ -721,7 +764,10 @@ async def process_single_item(page: Page, item: dict, index: int):
     await click_confirm_next(page)
 
     # 4. 设置预售
-    await set_presale_mode(page, 15)
+    if item.get("_hot_workflow"):
+        await set_hot_workflow_presale_mode(page, 15)
+    else:
+        await set_presale_mode(page, 15)
 
     # 6. 选择尺码规格
     await select_size_spec(page)

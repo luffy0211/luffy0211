@@ -47,6 +47,7 @@ export interface CreateUploadTaskBody {
   platforms: string[];
   account_ids?: Record<string, number>;
   browser_mode?: "hidden" | "foreground";
+  workflow_source?: "hot" | "manual";
   schedule_type?: string;
   scheduled_at?: string;
   auto_pricing?: boolean;
