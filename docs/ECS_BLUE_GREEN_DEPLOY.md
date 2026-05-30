@@ -40,6 +40,8 @@ powershell -ExecutionPolicy Bypass -File .\scripts\deploy-ecs-bluegreen.ps1 -Dry
 powershell -ExecutionPolicy Bypass -File .\scripts\deploy-ecs-bluegreen.ps1 -Rollback
 ```
 
+回滚脚本会先启动目标端口并做健康检查，再切回 Nginx。
+
 如果没有在线 Agent，切流后默认保留旧端口作为回滚窗口。确认新版本稳定后，如果希望发布脚本自动停止旧端口：
 
 ```powershell

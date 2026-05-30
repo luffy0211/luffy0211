@@ -358,11 +358,12 @@ Write-Host "[info] active port: $activePort"
 Write-Host "[info] target port: $deployPort"
 
 if ($Rollback) {
-    Test-RemoteBackend -Port $deployPort -Label "rollback target"
     if ($DryRun) {
-        Write-Host "[ok] dry run complete; rollback target is healthy and no traffic switch was performed."
+        Write-Host "[ok] dry run complete; rollback would start target port $deployPort, verify health, and switch nginx."
         exit 0
     }
+    Start-PortService -Port $deployPort
+    Test-RemoteBackend -Port $deployPort -Label "rollback target"
     Switch-NginxPort -Port $deployPort
     Write-Host "[ok] rollback switched nginx to $deployPort"
     exit 0
