@@ -164,23 +164,29 @@ async def rpc_after_sale_query(params: dict) -> dict:
                             continue
                         logger.info(f"[after-sale] 第{i+1}条 已签收符合条件")
 
-                        # 抓取详情面板文字
+                        # 抓取物流时间线前两段文字：第 1 段已签收 + 第 2 段待取件。
+                        # 不用整个 drawer，避免更下面无关物流节点误命中。
                         text = ""
-                        selectors = [
-                            "xpath=//*[@id=\"root\"]/div/div/div[1]/div[2]/div[2]/div/div/ul/li[1]/div[3]/div/div[2]/div",
-                            "xpath=//div[contains(@class,'auxo-drawer-body')]",
-                            "xpath=//div[contains(@class,'auxo-drawer')]",
+                        timeline_texts = []
+                        timeline_selectors = [
+                            "xpath=(//div[contains(@class,'auxo-drawer')]//div[contains(@class,'auxo-timeline-item-content')])",
+                            "xpath=(//div[contains(@class,'auxo-drawer')]//ul/li)",
                         ]
-                        for sel in selectors:
+                        for sel in timeline_selectors:
                             try:
-                                el = page.locator(sel).first
-                                await el.wait_for(state="visible", timeout=3000)
-                                t = (await el.text_content() or "").strip()
-                                if t:
-                                    text = t
+                                items = page.locator(sel)
+                                count = await items.count()
+                                for j in range(min(count, 2)):
+                                    t = (await items.nth(j).text_content() or "").strip()
+                                    if t:
+                                        timeline_texts.append(t)
+                                if timeline_texts:
                                     break
                             except Exception:
                                 continue
+                        text = "\n".join(timeline_texts)
+                        if not text:
+                            logger.warning(f"[after-sale] 第{i+1}条 未抓到物流前两段文本，跳过关键字匹配")
 
                         hit_keywords = [kw for kw in KEYWORDS if kw in text]
                         if hit_keywords:
