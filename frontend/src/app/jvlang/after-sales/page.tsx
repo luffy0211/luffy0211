@@ -45,6 +45,7 @@ export default function AfterSalesPage() {
   const [keywordsInput, setKeywordsInput] = useState("");
   const [presets, setPresets] = useState<string[]>(loadPresets);
   const [submitting, setSubmitting] = useState<"export" | "refund" | null>(null);
+  const [foreground, setForeground] = useState(false);
 
   const { data: accounts } = useShopAccounts("doudian");
 
@@ -129,7 +130,11 @@ export default function AfterSalesPage() {
     setSubmitting("export");
     try {
       await Promise.all(selected.map((a) =>
-        exportTrackingApi(a.id !== 0 ? { account_id: a.id } : { account_name: a.name })
+        exportTrackingApi(
+          a.id !== 0
+            ? { account_id: a.id, browser_mode: foreground ? "foreground" : "hidden" }
+            : { account_name: a.name, browser_mode: foreground ? "foreground" : "hidden" },
+        )
       ));
       toast.success(`已创建 ${selected.length} 个物流导出任务`);
       tracking.refetch();
@@ -154,8 +159,8 @@ export default function AfterSalesPage() {
       await Promise.all(selected.map((a) =>
         afterSaleApi(
           a.id !== 0
-            ? { account_id: a.id, keywords }
-            : { account_name: a.name, keywords }
+            ? { account_id: a.id, keywords, browser_mode: foreground ? "foreground" : "hidden" }
+            : { account_name: a.name, keywords, browser_mode: foreground ? "foreground" : "hidden" }
         )
       ));
       toast.success(`已创建 ${selected.length} 个退款任务`);
@@ -221,6 +226,11 @@ export default function AfterSalesPage() {
           </div>
         </CardContent>
       </Card>
+
+      <label className="flex items-center gap-2 text-xs text-slate-600">
+        <Checkbox checked={foreground} onCheckedChange={(c) => setForeground(!!c)} />
+        前台监控执行
+      </label>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         <Card>

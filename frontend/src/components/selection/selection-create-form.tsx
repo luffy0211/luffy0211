@@ -5,6 +5,7 @@ import { Sparkles } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Select,
   SelectContent,
@@ -17,11 +18,15 @@ import { toast } from "@/lib/toast";
 
 export function SelectionCreateForm() {
   const [maxItems, setMaxItems] = useState("100");
+  const [foreground, setForeground] = useState(false);
   const create = useCreateSelectionTask();
 
   async function submit() {
     try {
-      await create.mutateAsync(Number(maxItems));
+      await create.mutateAsync({
+        max_items: Number(maxItems),
+        browser_mode: foreground ? "foreground" : "hidden",
+      });
       toast.success(`选品任务已创建 (上限 ${maxItems} 件)`);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "创建失败");
@@ -36,7 +41,7 @@ export function SelectionCreateForm() {
         </CardTitle>
       </CardHeader>
       <CardContent>
-        <div className="flex items-end gap-3">
+        <div className="flex flex-wrap items-end gap-3">
           <div className="w-40">
             <Label>采集上限</Label>
             <Select value={maxItems} onValueChange={setMaxItems}>
@@ -54,6 +59,10 @@ export function SelectionCreateForm() {
           <Button size="sm" onClick={submit} disabled={create.isPending}>
             {create.isPending ? "提交中…" : "开始采集"}
           </Button>
+          <label className="flex h-8 items-center gap-2 text-xs text-slate-600">
+            <Checkbox checked={foreground} onCheckedChange={(c) => setForeground(!!c)} />
+            前台监控执行
+          </label>
         </div>
       </CardContent>
     </Card>

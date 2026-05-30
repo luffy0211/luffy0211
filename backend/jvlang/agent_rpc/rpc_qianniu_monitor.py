@@ -22,7 +22,11 @@ async def rpc_qianniu_monitor(params: dict) -> dict:
 
     products = []
     async with async_playwright() as p:
-        browser = await launch_browser(p, channel="msedge")
+        browser = await launch_browser(
+            p,
+            channel="msedge",
+            foreground=params.get("browser_mode") == "foreground",
+        )
         context = await browser.new_context(storage_state=state_file, no_viewport=True)
         page = await context.new_page()
 

@@ -11,6 +11,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Table,
   TableBody,
@@ -38,6 +39,7 @@ export function StepMonitor() {
   const [tab, setTab] = useState("listed");
   const [search, setSearch] = useState("");
   const [removeId, setRemoveId] = useState<number | null>(null);
+  const [foreground, setForeground] = useState(false);
 
   const hot = useHotProducts();
   const delist = useDelistCandidates();
@@ -47,7 +49,9 @@ export function StepMonitor() {
 
   async function handleBatch() {
     try {
-      const r = await dailyBatch.mutateAsync();
+      const r = await dailyBatch.mutateAsync({
+        browser_mode: foreground ? "foreground" : "hidden",
+      });
       toast.success(
         `快照 ${r.snapshots.snapshots_count} · 爆品 ${r.hot_triggered} · 下架 ${r.delisted}`,
       );
@@ -95,6 +99,10 @@ export function StepMonitor() {
           </div>
         </div>
         <div className="flex items-center gap-2">
+          <label className="flex items-center gap-2 text-xs text-slate-600">
+            <Checkbox checked={foreground} onCheckedChange={(c) => setForeground(!!c)} />
+            前台监控执行
+          </label>
           <Button size="sm" variant="outline" onClick={handleRefresh}>
             <RefreshCw className="h-3.5 w-3.5" />
             刷新

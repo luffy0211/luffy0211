@@ -55,7 +55,8 @@ export function useSelectionTaskProducts(taskId: number | null) {
 export function useCreateSelectionTask() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (max_items?: number) => createSelectionTask(max_items),
+    mutationFn: (body?: Parameters<typeof createSelectionTask>[0]) =>
+      createSelectionTask(body),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["selection", "tasks"] }),
   });
 }

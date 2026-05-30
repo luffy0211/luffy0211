@@ -1,4 +1,5 @@
 import pytest
+import json
 from datetime import datetime, timedelta
 
 FUTURE = (datetime.utcnow() + timedelta(days=30)).isoformat()
@@ -36,6 +37,17 @@ async def _add_task_via_api(async_client, auth_headers, task_type="crawl", **kwa
         defaults.update(kwargs)
         return await async_client.post(
             "/api/jvlang/tasks/tracking-export", headers=auth_headers, json=defaults
+        )
+    elif task_type == "after-sale-query":
+        defaults = {
+            "keywords": ["test"],
+            "schedule_type": "once",
+            "scheduled_at": FUTURE,
+            "account_id": 1,
+        }
+        defaults.update(kwargs)
+        return await async_client.post(
+            "/api/jvlang/tasks/after-sale-query", headers=auth_headers, json=defaults
         )
 
 
@@ -129,6 +141,59 @@ async def test_create_tracking_export_task(async_client, auth_headers):
     data = response.json()
     assert data["type"] == "tracking-export"
     assert data["status"] == "pending"
+
+
+@pytest.mark.asyncio
+async def test_crawl_task_browser_mode_foreground(async_client, auth_headers):
+    response = await _add_task_via_api(
+        async_client,
+        auth_headers,
+        "crawl",
+        browser_mode="foreground",
+    )
+    assert response.status_code == 200
+    config = json.loads(response.json()["config_json"])
+    assert config["browser_mode"] == "foreground"
+
+
+@pytest.mark.asyncio
+async def test_crawl_task_browser_mode_defaults_hidden(async_client, auth_headers):
+    response = await _add_task_via_api(async_client, auth_headers, "crawl")
+    assert response.status_code == 200
+    config = json.loads(response.json()["config_json"])
+    assert config["browser_mode"] == "hidden"
+
+
+@pytest.mark.asyncio
+async def test_upload_task_forces_foreground_browser(async_client, auth_headers):
+    response = await _add_task_via_api(
+        async_client,
+        auth_headers,
+        "upload",
+        browser_mode="hidden",
+    )
+    assert response.status_code == 200
+    config = json.loads(response.json()["config_json"])
+    assert config["browser_mode"] == "foreground"
+
+
+@pytest.mark.asyncio
+async def test_tracking_and_after_sale_browser_mode(async_client, auth_headers):
+    tracking = await _add_task_via_api(
+        async_client,
+        auth_headers,
+        "tracking-export",
+        browser_mode="foreground",
+    )
+    refund = await _add_task_via_api(
+        async_client,
+        auth_headers,
+        "after-sale-query",
+        browser_mode="foreground",
+    )
+
+    assert json.loads(tracking.json()["config_json"])["browser_mode"] == "foreground"
+    assert json.loads(refund.json()["config_json"])["browser_mode"] == "foreground"
 
 
 @pytest.mark.asyncio

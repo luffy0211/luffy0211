@@ -1,6 +1,7 @@
 """Agent RPC: rpc_after_sale_query"""
 import asyncio
 import logging
+import time
 
 logger = logging.getLogger("agent.rpc_after_sale_query")
 
@@ -15,29 +16,43 @@ async def rpc_after_sale_query(params: dict) -> dict:
     state_file = get_state_file("doudian", account_name)
 
     matched: list[dict] = []
+    rpc_t0 = time.perf_counter()
 
     try:
-        browser = await launch_browser(None, channel=BROWSER_CHANNEL)
+        step_t0 = time.perf_counter()
+        browser = await launch_browser(
+            None,
+            channel=BROWSER_CHANNEL,
+            foreground=params.get("browser_mode") == "foreground",
+        )
+        logger.info(f"[after-sale][perf] browser_ready elapsed={time.perf_counter() - step_t0:.2f}s")
+        step_t0 = time.perf_counter()
         context = await browser.new_isolated_context(
             storage_state=state_file, no_viewport=True
         )
+        logger.info(f"[after-sale][perf] isolated_context elapsed={time.perf_counter() - step_t0:.2f}s")
         try:
             page = await context.new_page()
 
             logger.info("[after-sale] 打开首页...")
+            step_t0 = time.perf_counter()
             await page.goto(HOMEPAGE_URL, wait_until="domcontentloaded")
             await asyncio.sleep(3)
+            logger.info(f"[after-sale][perf] homepage_loaded elapsed={time.perf_counter() - step_t0:.2f}s")
 
             logger.info("[after-sale] 点击售后工作台...")
+            step_t0 = time.perf_counter()
             after_sale = page.locator(
                 'xpath=(//div[contains(@class,"titleContainer")]/a[text()="售后工作台"])[1]'
             )
             await after_sale.wait_for(state="visible", timeout=15000)
             await after_sale.click()
             await asyncio.sleep(3)
+            logger.info(f"[after-sale][perf] after_sale_opened elapsed={time.perf_counter() - step_t0:.2f}s")
 
             # 点击「退货待商家收货」筛选标签（等待页面加载，多试几次）
             logger.info("[after-sale] 点击退货待商家收货...")
+            step_t0 = time.perf_counter()
             clicked = False
             for retry in range(10):
                 target = page.locator(
@@ -59,9 +74,11 @@ async def rpc_after_sale_query(params: dict) -> dict:
             if not clicked:
                 logger.warning("[after-sale] 未找到退货待商家收货标签，跳过筛选")
             await asyncio.sleep(2)
+            logger.info(f"[after-sale][perf] waiting_tab_ready elapsed={time.perf_counter() - step_t0:.2f}s")
 
             # 选择每页20条
             logger.info("[after-sale] 设置每页20条...")
+            step_t0 = time.perf_counter()
             try:
                 page_size_btn = page.locator(
                     "xpath=//span[@class='auxo-select-selection-item' and contains(@title,'条/页')]"
@@ -78,11 +95,13 @@ async def rpc_after_sale_query(params: dict) -> dict:
                         logger.info("[after-sale] 已选择20条/页")
             except Exception as e:
                 logger.warning(f"[after-sale] 设置每页20条失败: {e}")
+            logger.info(f"[after-sale][perf] page_size_setup elapsed={time.perf_counter() - step_t0:.2f}s")
 
             page_num = 1
             total_checked = 0
             stopped = False
             while page_num <= 50:
+                page_t0 = time.perf_counter()
                 logger.info(f"[after-sale] === 第 {page_num} 页 (已累计退款 {total_checked} 条) ===")
                 rows = page.locator(
                     "xpath=//tr[contains(@class,'auxo-table-row')]//div[text()='待商家收货']"
@@ -97,6 +116,7 @@ async def rpc_after_sale_query(params: dict) -> dict:
                         logger.info(f"[after-sale] 已处理全部 {i} 行")
                         break
                     row_div = rows.nth(i)
+                    row_t0 = time.perf_counter()
                     try:
                         # 1️⃣ 先检查倒计时 < 3天（第一个 ≥3天 → 停止）
                         import re
@@ -209,6 +229,13 @@ async def rpc_after_sale_query(params: dict) -> dict:
                     except Exception as e:
                         logger.warning(f"[after-sale] 第{i+1}条处理失败: {e}")
                         continue
+                    finally:
+                        logger.info(f"[after-sale][perf] row {i+1} elapsed={time.perf_counter() - row_t0:.2f}s")
+
+                logger.info(
+                    f"[after-sale][perf] page {page_num} scan matched={page_matched} "
+                    f"elapsed={time.perf_counter() - page_t0:.2f}s"
+                )
 
                 if stopped:
                     if page_matched > 0:
@@ -220,6 +247,7 @@ async def rpc_after_sale_query(params: dict) -> dict:
                 # 本页有勾选 → 批量同意退款 → 等页面刷新 → 重新扫描本页
                 if page_matched > 0:
                     logger.info(f"[after-sale] 本页勾选 {page_matched} 条，批量退款...")
+                    batch_t0 = time.perf_counter()
                     batch_btn = page.locator(
                         'xpath=//button[span[text()="批量同意退款"]]'
                     ).first
@@ -250,6 +278,7 @@ async def rpc_after_sale_query(params: dict) -> dict:
                         pass
                     await asyncio.sleep(7)
                     total_checked += page_matched
+                    logger.info(f"[after-sale][perf] batch_refund elapsed={time.perf_counter() - batch_t0:.2f}s")
                     logger.info(f"[after-sale] 退款完成 (本页{page_matched}条 / 累计{total_checked}条)，重新扫描本页...")
                     if stopped:
                         logger.info("[after-sale] 已完成批量退款，停止处理")
@@ -265,8 +294,10 @@ async def rpc_after_sale_query(params: dict) -> dict:
                     if page_num > 50:
                         logger.warning("[after-sale] 已翻 50 页，强制停止")
                         break
+                    step_t0 = time.perf_counter()
                     await next_btn.first.click()
                     await asyncio.sleep(3)
+                    logger.info(f"[after-sale][perf] next_page elapsed={time.perf_counter() - step_t0:.2f}s")
                 else:
                     logger.info("[after-sale] 无下一页，处理完成")
                     break
@@ -275,8 +306,10 @@ async def rpc_after_sale_query(params: dict) -> dict:
             await context.close()
     except Exception as e:
         logger.exception(f"[after-sale] 执行失败: {e}")
+        logger.info(f"[after-sale][perf] total elapsed={time.perf_counter() - rpc_t0:.2f}s")
         return {"ok": False, "error": str(e)[:500], "matched": matched}
 
     checked_count = sum(1 for m in matched if m.get("checked"))
     logger.info(f"[after-sale] 完成: 匹配 {len(matched)} 条, 已勾选 {checked_count} 条（已批量退款）")
+    logger.info(f"[after-sale][perf] total elapsed={time.perf_counter() - rpc_t0:.2f}s")
     return {"ok": True, "total_matched": len(matched), "checked": checked_count, "matched": matched, "keywords": KEYWORDS}

@@ -282,7 +282,11 @@ async def rpc_3e3e_selection(params: dict) -> dict:
             await page.close()
 
     async with async_playwright() as p:
-        browser = await launch_browser(p, channel=BROWSER_CHANNEL)
+        browser = await launch_browser(
+            p,
+            channel=BROWSER_CHANNEL,
+            foreground=params.get("browser_mode") == "foreground",
+        )
         context = await create_context(browser, state_file=E3E3_STATE_FILE, no_viewport=True)
         await asyncio.gather(*[worker(i + 1, context) for i in range(WORKERS)])
         await browser.close()

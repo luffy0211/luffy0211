@@ -16,6 +16,11 @@ from jvlang.services.crawler_service import detect_source
 logger = logging.getLogger("task_executor")
 
 
+def _browser_mode(config: dict, default: str = "hidden") -> str:
+    mode = (config.get("browser_mode") or default or "hidden").strip().lower()
+    return "foreground" if mode == "foreground" else "hidden"
+
+
 def execute_task_background(task_id: int):
     def _target():
         if sys.platform.startswith("win"):
@@ -104,6 +109,7 @@ async def _run_crawl(db, task):
 
     config = json.loads(task.config_json) if task.config_json else {}
     global_source = config.get("source", "")
+    browser_mode = _browser_mode(config)
     conn = agent_registry.get_any_for_user(task.user_id) if task.user_id else agent_registry.get_any()
 
     for item in task.items:
@@ -115,7 +121,12 @@ async def _run_crawl(db, task):
             await db.commit()
 
             source = global_source or detect_source(item.url)
-            product_data = await agent_registry.call(conn.agent_id, "crawl_url", {"url": item.url, "source": source}, timeout=120.0)
+            product_data = await agent_registry.call(
+                conn.agent_id,
+                "crawl_url",
+                {"url": item.url, "source": source, "browser_mode": browser_mode},
+                timeout=120.0,
+            )
 
             from jvlang.services.product_factory import build_product_from_crawl, upload_first_image_oss, upload_bg_image_oss
             product = build_product_from_crawl(product_data, task.user_id, source)
@@ -150,6 +161,7 @@ async def _run_upload(db, task):
         return
 
     config = json.loads(task.config_json) if task.config_json else {}
+    browser_mode = _browser_mode(config, default="foreground")
     account_ids: dict[str, int] = config.get("account_ids") or {}
     # Pre-resolve account names per platform
     account_names: dict[str, str] = {}
@@ -185,7 +197,7 @@ async def _run_upload(db, task):
             continue
 
         try:
-            rpc_params = {"platform": platform, "items": item_dicts}
+            rpc_params = {"platform": platform, "items": item_dicts, "browser_mode": browser_mode}
             if platform in account_names:
                 rpc_params["account_name"] = account_names[platform]
             result = await agent_registry.call(
@@ -259,6 +271,7 @@ async def _run_tracking_export(db, task):
         return
 
     config = json.loads(task.config_json or "{}")
+    browser_mode = _browser_mode(config)
     account_name = config.get("account_name") or None
     if not account_name:
         account_id = config.get("account_id")
@@ -269,7 +282,9 @@ async def _run_tracking_export(db, task):
 
     try:
         conn = agent_registry.get_any_for_user(task.user_id) if task.user_id else agent_registry.get_any()
-        params = {"account_name": account_name} if account_name else {}
+        params = {"browser_mode": browser_mode}
+        if account_name:
+            params["account_name"] = account_name
         result = await agent_registry.call(conn.agent_id, "tracking_export", params, timeout=2400.0)
         if task.status != "cancelled":
             task.status = "done"
@@ -297,6 +312,7 @@ async def _run_after_sale_query(db, task):
         return
 
     config = json.loads(task.config_json or "{}")
+    browser_mode = _browser_mode(config)
     keywords = config.get("keywords") or []
     account_name = config.get("account_name") or None
     if not account_name:
@@ -308,7 +324,7 @@ async def _run_after_sale_query(db, task):
 
     try:
         conn = agent_registry.get_any_for_user(task.user_id) if task.user_id else agent_registry.get_any()
-        params = {"keywords": keywords}
+        params = {"keywords": keywords, "browser_mode": browser_mode}
         if account_name:
             params["account_name"] = account_name
         result = await agent_registry.call(conn.agent_id, "after_sale_query",

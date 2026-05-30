@@ -19,9 +19,15 @@ PRODUCT_LIST_URL = "https://fxg.jinritemai.com/ffa/g/list"
 
 
 class DoudianProductCrawler:
-    def __init__(self, state_file: Optional[str] = None, dedup: bool = True):
+    def __init__(
+        self,
+        state_file: Optional[str] = None,
+        dedup: bool = True,
+        foreground: bool = True,
+    ):
         self.state_file = state_file
         self.dedup = dedup
+        self.foreground = foreground
         self._page: Optional[Page] = None
 
     async def run(self) -> list[dict]:
@@ -31,7 +37,7 @@ class DoudianProductCrawler:
 
         playwright = await async_playwright().start()
         browser = await playwright.chromium.launch(
-            headless=False,
+            headless=not self.foreground,
             channel=config.BROWSER_CHANNEL,
             args=["--start-maximized"],
         )

@@ -11,7 +11,7 @@ from jvlang.agent_registry import agent_registry, AgentNotConnected
 logger = logging.getLogger("selection.runner")
 
 
-async def run_selection(task_id: int, max_items: int = 0):
+async def run_selection(task_id: int, max_items: int = 0, browser_mode: str = "hidden"):
     """后台执行 3e3e 选品：调 agent RPC 爬取 → 入库。max_items=0 表示不限制。"""
     async with async_session() as db:
         task = await db.get(SelectionTask, task_id)
@@ -44,7 +44,14 @@ async def run_selection(task_id: int, max_items: int = 0):
 
     try:
         result = await agent_registry.call(
-            conn.agent_id, "3e3e_selection", {"max_items": max_items, "user_id": task.user_id}, timeout=3600.0,
+            conn.agent_id,
+            "3e3e_selection",
+            {
+                "max_items": max_items,
+                "user_id": task.user_id,
+                "browser_mode": "foreground" if browser_mode == "foreground" else "hidden",
+            },
+            timeout=3600.0,
         )
     except asyncio.CancelledError:
         async with async_session() as db:

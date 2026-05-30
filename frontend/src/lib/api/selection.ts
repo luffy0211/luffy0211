@@ -1,8 +1,14 @@
 import { api, toQuery } from "./client";
 import type { SelectionTask, SelectionTaskListResponse, Product } from "@/lib/types";
 
-export const createSelectionTask = (max_items?: number) =>
-  api.post<SelectionTask>("/selection/tasks", { max_items: max_items ?? 0 });
+export const createSelectionTask = (body?: {
+  max_items?: number;
+  browser_mode?: "hidden" | "foreground";
+}) =>
+  api.post<SelectionTask>("/selection/tasks", {
+    max_items: body?.max_items ?? 0,
+    browser_mode: body?.browser_mode ?? "hidden",
+  });
 
 export const listSelectionTasks = (params?: {
   page?: number;

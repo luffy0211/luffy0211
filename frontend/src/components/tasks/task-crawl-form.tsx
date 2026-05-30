@@ -6,6 +6,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Select,
   SelectContent,
@@ -21,6 +22,7 @@ export function TaskCrawlForm() {
   const [source, setSource] = useState("auto");
   const [scheduleType, setScheduleType] = useState("immediate");
   const [scheduledAt, setScheduledAt] = useState("");
+  const [foreground, setForeground] = useState(false);
   const create = useCreateCrawlTask();
 
   async function submit(e: React.FormEvent) {
@@ -31,6 +33,7 @@ export function TaskCrawlForm() {
       await create.mutateAsync({
         urls: list,
         source: source === "auto" ? undefined : source,
+        browser_mode: foreground ? "foreground" : "hidden",
         schedule_type: scheduleType,
         ...(scheduleType === "once" ? { scheduled_at: scheduledAt } : {}),
       });
@@ -96,6 +99,10 @@ export function TaskCrawlForm() {
               />
             </div>
           )}
+          <label className="flex items-center gap-2 text-xs text-slate-600">
+            <Checkbox checked={foreground} onCheckedChange={(c) => setForeground(!!c)} />
+            前台监控执行
+          </label>
           <Button type="submit" size="sm" disabled={create.isPending}>
             {create.isPending ? "创建中…" : "创建采集任务"}
           </Button>

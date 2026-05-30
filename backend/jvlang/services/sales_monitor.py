@@ -28,7 +28,12 @@ async def take_snapshot(db: AsyncSession, product_id: int, platform: str):
 _RPC_METHOD = {"doudian": "doudian_monitor", "xhs": "xhs_monitor", "qianniu": "qianniu_monitor", "shipinhao": "shipinhao_monitor", "pinduoduo": "pinduoduo_monitor"}
 _PLATFORM_LABEL = {"doudian": "抖店", "xhs": "小红书", "qianniu": "千牛", "shipinhao": "视频号", "pinduoduo": "拼多多"}
 
-async def _fetch_products_via_agent(db, account, platform: str) -> list[dict]:
+async def _fetch_products_via_agent(
+    db,
+    account,
+    platform: str,
+    browser_mode: str = "hidden",
+) -> list[dict]:
     """通过 Agent RPC 抓取平台商品列表"""
     from jvlang.agent_registry import agent_registry, AgentNotConnected, AgentCallError
     from jvlang.config import get_state_file
@@ -50,7 +55,10 @@ async def _fetch_products_via_agent(db, account, platform: str) -> list[dict]:
     try:
         result = await agent_registry.call(
             conn.agent_id, rpc_method,
-            {"account_name": account.account_name},
+            {
+                "account_name": account.account_name,
+                "browser_mode": "foreground" if browser_mode == "foreground" else "hidden",
+            },
             timeout=300.0,
         )
     except AgentCallError as e:
@@ -120,7 +128,11 @@ async def _match_and_snapshot(db, listings: list, products: list[dict], account_
     return matched
 
 
-async def take_snapshot_for_platform(db: AsyncSession, platform: str) -> dict | None:
+async def take_snapshot_for_platform(
+    db: AsyncSession,
+    platform: str,
+    browser_mode: str = "hidden",
+) -> dict | None:
     """拉取单平台销量快照，返回 {products_count, snapshots_count} 或 None"""
     from jvlang.models import Product, ProductListing, ShopAccount
 
@@ -149,7 +161,7 @@ async def take_snapshot_for_platform(db: AsyncSession, platform: str) -> dict | 
     total_checked = 0
     total_snapshots = 0
     for account in accounts:
-        products = await _fetch_products_via_agent(db, account, platform)
+        products = await _fetch_products_via_agent(db, account, platform, browser_mode)
         if products:
             matched = await _match_and_snapshot(db, all_listings, products, account.id, platform)
             total_checked += len(products)
@@ -159,12 +171,12 @@ async def take_snapshot_for_platform(db: AsyncSession, platform: str) -> dict | 
     return {"products_count": total_checked, "snapshots_count": total_snapshots}
 
 
-async def take_all_snapshots(db: AsyncSession) -> dict:
+async def take_all_snapshots(db: AsyncSession, browser_mode: str = "hidden") -> dict:
     total_checked = 0
     total_snapshots = 0
 
     for platform in PLATFORMS:
-        result = await take_snapshot_for_platform(db, platform)
+        result = await take_snapshot_for_platform(db, platform, browser_mode)
         if result:
             total_checked += result["products_count"]
             total_snapshots += result["snapshots_count"]

@@ -17,6 +17,7 @@ else:
     class CrawlUrlParams(BaseModel):
         url: str
         source: str = ""
+        browser_mode: str = "hidden"
 
     # ── upload_batch ──
 
@@ -24,12 +25,14 @@ else:
         platform: str
         items: list[dict[str, Any]] = Field(..., min_length=1)
         account_name: str = ""
+        browser_mode: str = "hidden"
 
     # ── 3e3e_selection ──
 
     class SelectionParams(BaseModel):
         max_items: int = Field(default=0, ge=0)
         user_id: int | None = None
+        browser_mode: str = "hidden"
 
     # ── batch_generate ──
 

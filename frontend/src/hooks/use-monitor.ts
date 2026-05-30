@@ -40,7 +40,7 @@ export function useMonitoredProducts() {
 export function useRunDailyBatch() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: () => runDailyBatch(),
+    mutationFn: (body?: Parameters<typeof runDailyBatch>[0]) => runDailyBatch(body),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["monitor"] }),
   });
 }

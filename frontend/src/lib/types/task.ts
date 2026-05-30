@@ -37,6 +37,7 @@ export interface TaskQueryParams {
 export interface CreateCrawlTaskBody {
   urls: string[];
   source?: string;
+  browser_mode?: "hidden" | "foreground";
   schedule_type?: string;
   scheduled_at?: string;
 }
@@ -45,6 +46,7 @@ export interface CreateUploadTaskBody {
   product_ids: number[];
   platforms: string[];
   account_ids?: Record<string, number>;
+  browser_mode?: "hidden" | "foreground";
   schedule_type?: string;
   scheduled_at?: string;
   auto_pricing?: boolean;

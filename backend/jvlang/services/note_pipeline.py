@@ -247,6 +247,7 @@ async def run_note_pipeline(
                     "dry_run": dry_run,
                     "pinned_comment": pinned_comment,
                     "review_seconds": review_seconds,
+                    "browser_mode": "foreground",
                 },
                 timeout=600.0,
             )

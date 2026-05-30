@@ -29,6 +29,7 @@ export const exportTracking = (body?: {
   cron_expr?: string;
   account_id?: number;
   account_name?: string;
+  browser_mode?: "hidden" | "foreground";
 }) => api.post<Task>("/tasks/tracking-export", body || {});
 
 export const afterSaleQuery = (body?: {
@@ -36,4 +37,5 @@ export const afterSaleQuery = (body?: {
   schedule_type?: string;
   account_id?: number;
   account_name?: string;
+  browser_mode?: "hidden" | "foreground";
 }) => api.post<Task>("/tasks/after-sale-query", body || {});

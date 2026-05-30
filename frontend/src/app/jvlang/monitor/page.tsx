@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Eye, Flame, Loader2, Shield, Trash2, TrendingDown, Zap } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -49,6 +50,7 @@ export default function MonitorPage() {
   const runBatch = useRunDailyBatch();
   const remove = useRemoveMonitored();
   const [confirmRemoveId, setConfirmRemoveId] = useState<number | null>(null);
+  const [foreground, setForeground] = useState(false);
 
   return (
     <div className="space-y-5">
@@ -57,7 +59,9 @@ export default function MonitorPage() {
           size="sm"
           onClick={async () => {
             try {
-              const r = await runBatch.mutateAsync();
+              const r = await runBatch.mutateAsync({
+                browser_mode: foreground ? "foreground" : "hidden",
+              });
               toast.success(
                 `批量任务完成：${r.snapshots.snapshots_count} 快照，${r.hot_triggered} 爆品，${r.delisted} 下架，${r.archived} 归档`,
               );
@@ -74,6 +78,10 @@ export default function MonitorPage() {
           )}
           执行每日批量任务
         </Button>
+        <label className="flex items-center gap-2 text-xs text-slate-600">
+          <Checkbox checked={foreground} onCheckedChange={(c) => setForeground(!!c)} />
+          前台监控执行
+        </label>
       </div>
 
       {/* 监控列表 */}

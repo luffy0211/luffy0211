@@ -68,6 +68,7 @@ async def rpc_upload_batch(params: dict) -> dict:
     platform_code = params["platform"]
     items = params["items"]
     account_name = params.get("account_name", "") or None
+    foreground = params.get("browser_mode") == "foreground"
     logger.info(f"[RPC] upload_batch: platform={platform_code} account={account_name} count={len(items)}")
 
     config = PLATFORM_CONFIG.get(platform_code)
@@ -93,7 +94,7 @@ async def rpc_upload_batch(params: dict) -> dict:
 
     results = []
     async with async_playwright() as p:
-        browser = await launch_browser(p, channel=BROWSER_CHANNEL)
+        browser = await launch_browser(p, channel=BROWSER_CHANNEL, foreground=foreground)
         context = await create_context(browser, state_file=state_file, no_viewport=True)
 
         for idx, item_dict in enumerate(items, 1):
@@ -126,7 +127,7 @@ async def rpc_upload_batch(params: dict) -> dict:
                             logger.warning(f"[RPC] upload [{idx}] 返回 None，第 {retry+1} 次重试...")
                             await page.close()
                             await browser.close()
-                            browser = await launch_browser(p, channel=BROWSER_CHANNEL)
+                            browser = await launch_browser(p, channel=BROWSER_CHANNEL, foreground=foreground)
                             context = await create_context(browser, state_file=state_file, no_viewport=True)
                             continue
                         results.append({"ok": False, "error": "process_single_item 返回 None"})
@@ -163,7 +164,7 @@ async def rpc_upload_batch(params: dict) -> dict:
                             await browser.close()
                         except Exception:
                             pass
-                        browser = await launch_browser(p, channel=BROWSER_CHANNEL)
+                        browser = await launch_browser(p, channel=BROWSER_CHANNEL, foreground=foreground)
                         context = await create_context(browser, state_file=state_file, no_viewport=True)
                         continue
                     results.append({"ok": False, "error": str(e)[:300]})

@@ -1,11 +1,16 @@
 """监控 API — 风控自检 + 日度闭环触发"""
 from fastapi import APIRouter, Depends
+from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 from jvlang.database import get_db
 from jvlang.models import User
 from jvlang.routers.auth import get_current_user
 
 router = APIRouter(dependencies=[Depends(get_current_user)])
+
+
+class DailyBatchRequest(BaseModel):
+    browser_mode: str = "hidden"
 
 
 @router.get("/risk-audit")
@@ -15,13 +20,18 @@ async def get_risk_audit(user: User = Depends(get_current_user)):
 
 
 @router.post("/daily-batch")
-async def run_daily_batch(db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
+async def run_daily_batch(
+    body: DailyBatchRequest = DailyBatchRequest(),
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
     from jvlang.services.sales_monitor import take_all_snapshots, check_delist_candidates
     from jvlang.services.hot_product_service import scan_and_trigger
     from jvlang.services.delist_service import batch_delist, archive_old_delisted
     from jvlang.services.dispatch_fallback import run_daily_fallback_check
 
-    snapshots = await take_all_snapshots(db)
+    browser_mode = "foreground" if body.browser_mode == "foreground" else "hidden"
+    snapshots = await take_all_snapshots(db, browser_mode=browser_mode)
     hot_result = await scan_and_trigger(db)
     delist_candidates = await check_delist_candidates(db)
 

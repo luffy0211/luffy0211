@@ -1,4 +1,5 @@
 """Selection API 测试"""
+import asyncio
 import json
 import pytest
 from sqlalchemy import select
@@ -65,6 +66,34 @@ async def test_get_task(async_client, auth_headers, db_session):
 async def test_get_task_not_found(async_client, auth_headers):
     r = await async_client.get("/api/jvlang/selection/tasks/99999", headers=auth_headers)
     assert r.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_create_selection_task_passes_browser_mode(async_client, auth_headers, monkeypatch):
+    from jvlang.services.selection import runner
+
+    calls = []
+
+    async def fake_run_selection(task_id: int, max_items: int = 0, browser_mode: str = "hidden"):
+        calls.append({
+            "task_id": task_id,
+            "max_items": max_items,
+            "browser_mode": browser_mode,
+        })
+
+    monkeypatch.setattr(runner, "run_selection", fake_run_selection)
+
+    r = await async_client.post(
+        "/api/jvlang/selection/tasks",
+        headers=auth_headers,
+        json={"max_items": 50, "browser_mode": "foreground"},
+    )
+    assert r.status_code == 201
+    await asyncio.sleep(0)
+
+    assert calls
+    assert calls[0]["max_items"] == 50
+    assert calls[0]["browser_mode"] == "foreground"
 
 
 @pytest.mark.asyncio

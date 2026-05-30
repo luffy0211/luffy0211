@@ -12,6 +12,9 @@ async def rpc_doudian_monitor(params: dict) -> dict:
     if not os.path.exists(state_file):
         return {"ok": False, "error": f"抖店未登录: {state_file}"}
 
-    crawler = DoudianProductCrawler(state_file=state_file)
+    crawler = DoudianProductCrawler(
+        state_file=state_file,
+        foreground=params.get("browser_mode") == "foreground",
+    )
     products = await crawler.run()
     return {"ok": True, "products": products, "account_name": account_name}

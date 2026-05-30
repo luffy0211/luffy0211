@@ -8,12 +8,13 @@ async def rpc_crawl_url(params: dict) -> dict:
     """采集单个商品 URL"""
     url = params["url"]
     source = params.get("source", "")
+    browser_mode = "foreground" if params.get("browser_mode") == "foreground" else "hidden"
     logger.info(f"[RPC] crawl_url: {url} (source={source})")
     from jvlang.services.crawler_service import crawl_single_url, detect_source
 
     if not source:
         source = detect_source(url)
-    result = await crawl_single_url(url, source)
+    result = await crawl_single_url(url, source, browser_mode=browser_mode)
     logger.info(f"[RPC] crawl_url 完成: {result.get('title', '?')}")
 
     # 将第一张主图 base64 编码，传给服务端上传 OSS

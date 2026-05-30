@@ -136,7 +136,7 @@ async def _kill_port_owner(port: int):
         pass  # port cleanup is best-effort
 
 
-def _bring_browser_to_foreground():
+def _bring_browser_to_foreground(user_data_dir: Optional[Path] = None):
     """激活 Edge/Chrome 窗口到前台 — AttachThreadInput 绕过前台锁定。"""
     if sys.platform != "win32":
         return
@@ -150,12 +150,52 @@ def _bring_browser_to_foreground():
     SW_SHOW = 5
 
     # 收集 Edge 窗口，激活最后一个（最新）
+    profile_pids: set[int] = set()
+    if user_data_dir is not None:
+        profile_path = str(user_data_dir).lower()
+        try:
+            result = subprocess.run(
+                ["wmic", "process", "where", "name='msedge.exe'",
+                 "get", "ProcessId,CommandLine", "/format:csv"],
+                capture_output=True, text=True, timeout=5,
+            )
+            for line in result.stdout.splitlines():
+                if profile_path in line.lower():
+                    fields = line.rsplit(",", 1)
+                    if len(fields) == 2 and fields[1].strip().isdigit():
+                        profile_pids.add(int(fields[1].strip()))
+        except Exception:
+            profile_pids = set()
+        if not profile_pids:
+            try:
+                cmd = (
+                    "Get-CimInstance Win32_Process -Filter \"Name='msedge.exe'\" | "
+                    f"Where-Object {{ $_.CommandLine -like '*{profile_path}*' }} | "
+                    "ForEach-Object { Write-Output $_.ProcessId }"
+                )
+                out = subprocess.run(
+                    ["powershell", "-NoProfile", "-Command", cmd],
+                    capture_output=True, text=True, timeout=5,
+                )
+                profile_pids = {
+                    int(x.strip()) for x in out.stdout.splitlines()
+                    if x.strip().isdigit()
+                }
+            except Exception:
+                profile_pids = set()
+
     edges: list[int] = []
     def _enum_callback(hwnd, _lparam):
         buf = ctypes.create_unicode_buffer(128)
         user32.GetClassNameW(hwnd, buf, 128)
         if buf.value == "Chrome_WidgetWin_1":
-            edges.append(hwnd)
+            if profile_pids:
+                pid = wintypes.DWORD()
+                user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+                if int(pid.value) in profile_pids:
+                    edges.append(hwnd)
+            else:
+                edges.append(hwnd)
         return True
     try:
         cb = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)(_enum_callback)
@@ -266,7 +306,7 @@ class BrowserSession:
                 await temp_page.close()
             except Exception:
                 pass
-        _bring_browser_to_foreground()
+        _bring_browser_to_foreground(self._user_data_dir)
 
     async def hide(self):
         """将浏览器窗口移到屏幕外，降低对用户的干扰。"""
@@ -423,12 +463,15 @@ class BrowserSession:
             "--no-default-browser-check",
             *BROWSER_ARGS_SAFE,
         ]
+        show_browser = bool(os.getenv("JVLANG_SHOW_BROWSER"))
+        if not show_browser:
+            cdp_args.append("--window-position=-32000,-32000")
         logger.info(
             f"[browser] CDP fallback 启动 Edge "
             f"(port={port}, profile={self._user_data_dir})"
         )
         cdp_kwargs = {"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
-        if not os.getenv("JVLANG_SHOW_BROWSER"):
+        if not show_browser:
             info = subprocess.STARTUPINFO()
             info.dwFlags |= subprocess.STARTF_USESHOWWINDOW
             info.wShowWindow = subprocess.SW_HIDE
@@ -454,6 +497,12 @@ class BrowserSession:
                 self._mode = "cdp"
                 self._ctx_dead = False
                 self._attach_death_watch(self._ctx)
+                if not show_browser:
+                    for page in self._ctx.pages:
+                        try:
+                            await page.evaluate("() => window.moveTo(-32000, -32000)")
+                        except Exception:
+                            pass
                 logger.info("[browser] CDP fallback 连接成功")
                 return
             except Exception as e:

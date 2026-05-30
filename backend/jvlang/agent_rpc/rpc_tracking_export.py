@@ -3,6 +3,7 @@ import os
 import sys
 import asyncio
 import logging
+import time
 
 logger = logging.getLogger("agent.rpc_tracking_export")
 
@@ -97,9 +98,11 @@ async def rpc_tracking_export(params: dict) -> dict:
 
     # ---------- 处理当前页 ----------
     async def process_page(page, seen, new_list):
+        page_t0 = time.perf_counter()
         idx = 0
         count = 0
         while True:
+            row_t0 = time.perf_counter()
             shipped = page.locator(
                 "xpath=//td[contains(@class,'auxo-table-cell')]//div/span[normalize-space()='已发货']"
             )
@@ -114,6 +117,7 @@ async def rpc_tracking_export(params: dict) -> dict:
                 await asyncio.sleep(2)
             except Exception as e:
                 logger.warning(f"[tracking][{idx+1}] 点击查看物流失败: {e}")
+                logger.info(f"[tracking][perf] row {idx+1} elapsed={time.perf_counter() - row_t0:.2f}s")
                 idx += 1
                 continue
             try:
@@ -170,11 +174,17 @@ async def rpc_tracking_export(params: dict) -> dict:
                 await asyncio.sleep(1)
             except Exception:
                 pass
+            logger.info(f"[tracking][perf] row {idx+1} elapsed={time.perf_counter() - row_t0:.2f}s")
             idx += 1
+        logger.info(
+            f"[tracking][perf] page processed_rows={idx} new_count={count} "
+            f"elapsed={time.perf_counter() - page_t0:.2f}s"
+        )
         return count
 
     # ---------- 主流程 ----------
     logger.info("[RPC] tracking_export: 开始导出物流单号")
+    rpc_t0 = time.perf_counter()
 
     if not os.path.exists(state_file):
         return {"ok": False, "error": "未登录抖店，请先在售后页面创建店铺账号并扫码登录后再导出物流", "tracking_numbers": []}
@@ -186,26 +196,40 @@ async def rpc_tracking_export(params: dict) -> dict:
     try:
         async with async_playwright() as p:
             logger.info("[tracking] 正在启动浏览器...")
-            browser = await launch_browser(p, channel=BROWSER_CHANNEL)
+            step_t0 = time.perf_counter()
+            browser = await launch_browser(
+                p,
+                channel=BROWSER_CHANNEL,
+                foreground=params.get("browser_mode") == "foreground",
+            )
+            logger.info(f"[tracking][perf] browser_ready elapsed={time.perf_counter() - step_t0:.2f}s")
             logger.info("[tracking] 正在创建隔离上下文...")
+            step_t0 = time.perf_counter()
             context = await browser.new_isolated_context(
                 storage_state=state_file, no_viewport=True
             )
+            logger.info(f"[tracking][perf] isolated_context elapsed={time.perf_counter() - step_t0:.2f}s")
             try:
                 logger.info("[tracking] 正在打开抖店首页...")
                 page = await context.new_page()
+                step_t0 = time.perf_counter()
                 await page.goto(HOMEPAGE_URL, wait_until="domcontentloaded")
                 await asyncio.sleep(3)
+                logger.info(f"[tracking][perf] homepage_loaded elapsed={time.perf_counter() - step_t0:.2f}s")
 
+                step_t0 = time.perf_counter()
                 order_link = page.locator('xpath=(//a[text()="订单管理"])[1]')
                 await order_link.wait_for(state="visible", timeout=15000)
                 await order_link.click()
                 await asyncio.sleep(3)
+                logger.info(f"[tracking][perf] order_page_opened elapsed={time.perf_counter() - step_t0:.2f}s")
 
+                step_t0 = time.perf_counter()
                 filter_btn = page.locator('xpath=//span[text()="24h需发货及揽收"]')
                 await filter_btn.wait_for(state="visible", timeout=15000)
                 await filter_btn.click()
                 await asyncio.sleep(3)
+                logger.info(f"[tracking][perf] filter_applied elapsed={time.perf_counter() - step_t0:.2f}s")
 
                 page_num = 1
                 while True:
@@ -218,8 +242,10 @@ async def rpc_tracking_export(params: dict) -> dict:
                         'xpath=//li[@title="下一页" and not(contains(@class,"disabled"))]/button'
                     )
                     if await next_btn.count() > 0 and await next_btn.first.is_visible(timeout=3000):
+                        step_t0 = time.perf_counter()
                         await next_btn.first.click()
                         await asyncio.sleep(3)
+                        logger.info(f"[tracking][perf] next_page elapsed={time.perf_counter() - step_t0:.2f}s")
                         page_num += 1
                     else:
                         break
@@ -227,12 +253,14 @@ async def rpc_tracking_export(params: dict) -> dict:
                 await context.close()
     except Exception as e:
         logger.exception(f"[tracking] 执行失败: {e}")
+        logger.info(f"[tracking][perf] total elapsed={time.perf_counter() - rpc_t0:.2f}s")
         return {"ok": False, "error": str(e)[:500], "tracking_numbers": new_numbers}
 
     if new_numbers:
         append_history(new_numbers)
 
     logger.info(f"[RPC] tracking_export 完成: 新增 {total_new} 条")
+    logger.info(f"[tracking][perf] total elapsed={time.perf_counter() - rpc_t0:.2f}s")
     return {
         "ok": True,
         "total_new": total_new,
