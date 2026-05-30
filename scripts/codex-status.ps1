@@ -29,9 +29,9 @@ function Try-JsonRequest {
 }
 
 function Get-GhJson {
-    param([string[]]$Args)
+    param([string[]]$GhArgs)
     try {
-        $raw = & gh @Args 2>$null
+        $raw = & gh @GhArgs 2>$null
         if (-not $raw) { return $null }
         return $raw | ConvertFrom-Json
     }
@@ -81,29 +81,49 @@ if (-not $SkipGitHub) {
         Write-Host "No open PRs or gh unavailable"
     }
 
-    Write-Section "Active Codex Issues"
-    $issues = Get-GhJson @("issue", "list", "--state", "open", "--label", "codex:active", "--json", "number,title,labels,assignees", "--limit", "50")
-    if ($issues -and $issues.Count -gt 0) {
-        foreach ($issue in $issues) {
-            $labels = @($issue.labels | ForEach-Object { $_.name }) -join ","
-            Write-Host ("#{0} {1} [{2}]" -f $issue.number, $issue.title, $labels)
+    Write-Section "Codex Lanes"
+    $lanes = Get-GhJson @("issue", "list", "--state", "open", "--label", "codex:lane", "--json", "number,title,labels,assignees", "--limit", "20")
+    if ($lanes -and $lanes.Count -gt 0) {
+        foreach ($lane in $lanes) {
+            $labels = @($lane.labels | ForEach-Object { $_.name }) -join ","
+            Write-Host ("#{0} {1} [{2}]" -f $lane.number, $lane.title, $labels)
         }
     }
     else {
+        Write-Host "No Codex lane issues or gh unavailable"
+    }
+
+    Write-Section "Active Codex Issues"
+    $issues = Get-GhJson @("issue", "list", "--state", "open", "--label", "codex:active", "--json", "number,title,labels,assignees", "--limit", "50")
+    $activeTaskCount = 0
+    if ($issues -and $issues.Count -gt 0) {
+        foreach ($issue in $issues) {
+            $labelNames = @($issue.labels | ForEach-Object { $_.name })
+            if ($labelNames -contains "codex:lane") {
+                continue
+            }
+            $labels = $labelNames -join ","
+            Write-Host ("#{0} {1} [{2}]" -f $issue.number, $issue.title, $labels)
+            $activeTaskCount += 1
+        }
+    }
+    if ($activeTaskCount -eq 0) {
         Write-Host "No active Codex issues or gh unavailable"
     }
 
     Write-Section "Locks"
     $lockIssues = Get-GhJson @("issue", "list", "--state", "open", "--json", "number,title,labels", "--limit", "100")
+    $lockCount = 0
     if ($lockIssues -and $lockIssues.Count -gt 0) {
         foreach ($issue in $lockIssues) {
             $locks = @($issue.labels | Where-Object { $_.name -like "lock:*" } | ForEach-Object { $_.name }) -join ","
             if ($locks) {
                 Write-Host ("#{0} {1} [{2}]" -f $issue.number, $issue.title, $locks)
+                $lockCount += 1
             }
         }
     }
-    else {
+    if ($lockCount -eq 0) {
         Write-Host "No open lock issues or gh unavailable"
     }
 
