@@ -7,9 +7,11 @@ Content scheduler — 内容排期调度
   - 同一商品内容跨平台至少错开 2 小时
 
 黄金时段（按宝妈生活节奏）：
-  抖音:   07:00-09:00 / 20:00-22:00, 单店日上限 4 条
+  抖店:   07:00-09:00 / 20:00-22:00, 单店日上限 4 条
   小红书: 12:00-14:00 / 21:00-23:00, 单店日上限 4 条
   拼多多: 09:00-11:00 / 19:00-21:00, 单店日上限 3 条
+  千牛:   12:00-14:00 / 16:00-18:00, 单店日上限 3 条
+  视频号: 16:00-18:00 / 20:00-22:00, 单店日上限 5 条
 """
 import logging
 from datetime import datetime, timedelta
@@ -23,12 +25,16 @@ GOLDEN_HOURS: dict[str, list[tuple[int, int]]] = {
     "doudian": [(7, 9), (20, 22)],
     "xhs": [(12, 14), (21, 23)],
     "pinduoduo": [(9, 11), (19, 21)],
+    "qianniu": [(12, 14), (16, 18)],
+    "shipinhao": [(16, 18), (20, 22)],
 }
 
 DAILY_LIMITS: dict[str, int] = {
     "doudian": 4,
     "xhs": 4,
     "pinduoduo": 3,
+    "qianniu": 3,
+    "shipinhao": 5,
 }
 
 CONTENT_BATCH = {"image_text": 10, "video": 1}
@@ -123,7 +129,7 @@ class ContentScheduler:
 
     async def schedule_batch(self, product_ids: list[int], platforms: Optional[list[str]] = None) -> list[dict]:
         if platforms is None:
-            platforms = ["doudian", "xhs", "pinduoduo"]
+            platforms = ["doudian", "xhs", "pinduoduo", "qianniu", "shipinhao"]
 
         all_plans = []
         for platform in platforms:
@@ -148,6 +154,12 @@ class ContentScheduler:
             elif platform == "pinduoduo":
                 from jvlang.services.content_publisher import publish_pinduoduo_content
                 await publish_pinduoduo_content(product_id, content_type)
+            elif platform == "qianniu":
+                from jvlang.uploader.qianniu_image_text_publisher import publish_image_text
+                await publish_image_text(product_id)
+            elif platform == "shipinhao":
+                from jvlang.uploader.shipinhao_image_text_publisher import publish_image_text
+                await publish_image_text(product_id)
         except Exception as e:
             logger.error(f"发布失败: {e}")
             await notify_error("content_scheduler", str(e), {"product_id": product_id, "platform": platform})

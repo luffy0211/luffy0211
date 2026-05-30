@@ -1,6 +1,6 @@
 from datetime import datetime
 from typing import Optional
-from sqlalchemy import String, Integer, Boolean, DateTime, Text, ForeignKey, UniqueConstraint
+from sqlalchemy import String, Integer, Boolean, DateTime, Text, Float, ForeignKey, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from jvlang.database import Base
 
@@ -247,6 +247,49 @@ class ProductListing(Base):
     sale_price: Mapped[str] = mapped_column(String(50), default="")
     platform_product_id: Mapped[str] = mapped_column(String(200), default="")
     listed_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+
+
+class ImageTextContent(Base):
+    """AI 生成的图文内容 + 跨平台发布记录"""
+    __tablename__ = "image_text_contents"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    product_id: Mapped[int] = mapped_column(ForeignKey("products.id"), index=True)
+    shop_account_id: Mapped[Optional[int]] = mapped_column(ForeignKey("shop_accounts.id"), nullable=True, index=True)
+    platform: Mapped[str] = mapped_column(String(20), index=True)
+    title: Mapped[str] = mapped_column(String(500), default="")
+    body: Mapped[str] = mapped_column(Text, default="")
+    tags: Mapped[str] = mapped_column(Text, default="[]")
+    image_urls: Mapped[str] = mapped_column(Text, default="[]")
+    platform_content_id: Mapped[str] = mapped_column(String(200), default="")
+    status: Mapped[str] = mapped_column(String(20), default="pending", index=True)
+    scheduled_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    published_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    error_msg: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+
+    product: Mapped["Product"] = relationship("Product")
+
+
+class ContentSnapshot(Base):
+    """图文热度每日快照"""
+    __tablename__ = "content_snapshots"
+    __table_args__ = (
+        UniqueConstraint("content_id", "snapshot_date", name="uq_content_snapshot_date"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    content_id: Mapped[int] = mapped_column(ForeignKey("image_text_contents.id"), index=True)
+    product_id: Mapped[int] = mapped_column(ForeignKey("products.id"), index=True)
+    platform: Mapped[str] = mapped_column(String(20), index=True)
+    snapshot_date: Mapped[str] = mapped_column(String(10))
+    views: Mapped[int] = mapped_column(Integer, default=0)
+    likes: Mapped[int] = mapped_column(Integer, default=0)
+    comments: Mapped[int] = mapped_column(Integer, default=0)
+    collects: Mapped[int] = mapped_column(Integer, default=0)
+    shares: Mapped[int] = mapped_column(Integer, default=0)
+    engagement_rate: Mapped[float] = mapped_column(Float, default=0.0)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
 
 

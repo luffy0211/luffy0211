@@ -9,5 +9,6 @@ export * from "./batch-image";
 export * from "./seedance";
 export * from "./kpi";
 export * from "./monitor";
+export * from "./content-monitor";
 export * from "./notes";
 export * from "./pricing";

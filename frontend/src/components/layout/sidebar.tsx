@@ -14,7 +14,12 @@ import {
   KeyRound,
   Users as UsersIcon,
   GitBranch,
+  Eye,
+  Trophy,
+  Rocket,
+  Sparkles,
 } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/providers/auth-provider";
 import { getActiveTab } from "./top-nav";
@@ -23,6 +28,7 @@ interface NavItem {
   href: string;
   label: string;
   icon: React.ComponentType<{ className?: string }>;
+  soon?: boolean;
 }
 
 const TAB_ITEMS: Record<string, NavItem[]> = {
@@ -34,7 +40,11 @@ const TAB_ITEMS: Record<string, NavItem[]> = {
   monitor: [
     { href: "/jvlang/kpi", label: "KPI 看板", icon: BarChart3 },
     { href: "/jvlang/monitor", label: "风控面板", icon: Shield },
+    { href: "/jvlang/content-monitor", label: "内容监控", icon: Eye },
     { href: "/jvlang/after-sales", label: "售后工作台", icon: ShoppingBag },
+    { href: "", label: "活动自动报名", icon: Trophy, soon: true },
+    { href: "", label: "自动投流", icon: Rocket, soon: true },
+    { href: "", label: "店铺优化", icon: Sparkles, soon: true },
   ],
   ai: [
     { href: "/jvlang/batch-image", label: "批量生图", icon: ImageIcon },
@@ -74,7 +84,19 @@ export function Sidebar() {
               {TAB_LABELS[activeTab]}
             </div>
             <nav className="flex flex-col gap-0.5">
-              {visibleItems.map(({ href, label, icon: Icon }) => {
+              {visibleItems.map(({ href, label, icon: Icon, soon }) => {
+                if (soon) {
+                  return (
+                    <div
+                      key={label}
+                      className="flex items-center gap-2 h-8 px-2 rounded-md text-sm text-slate-400 cursor-not-allowed select-none"
+                    >
+                      <Icon className="h-4 w-4 shrink-0" />
+                      <span className="truncate">{label}</span>
+                      <Badge tone="muted" className="h-4 text-[9px] px-1 leading-none ml-auto">即将上线</Badge>
+                    </div>
+                  );
+                }
                 const active =
                   pathname === href || pathname.startsWith(href + "/");
                 return (

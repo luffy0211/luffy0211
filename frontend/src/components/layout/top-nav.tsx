@@ -27,7 +27,7 @@ export const TOP_NAV_TABS: TopNavTab[] = [
   {
     key: "monitor",
     label: "运营监控",
-    paths: ["/jvlang/kpi", "/jvlang/monitor", "/jvlang/after-sales"],
+    paths: ["/jvlang/kpi", "/jvlang/monitor", "/jvlang/content-monitor", "/jvlang/after-sales"],
     defaultPath: "/jvlang/kpi",
   },
   {

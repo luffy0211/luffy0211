@@ -273,6 +273,16 @@ async def run_note_pipeline(
         if result.get("success"):
             _update_status(task_id, 3, total_steps, "发布成功", "done")
             logger.info(f"[Pipeline] 笔记发布成功: {result.get('url', '')}")
+            await _save_content_record(
+                user_id=user_id,
+                product=product,
+                title=title,
+                body=content,
+                tags=tags,
+                images=images,
+                url=result.get("url", ""),
+                published_at=datetime.now(),
+            )
         else:
             _update_status(task_id, 3, total_steps, f"发布失败: {result.get('error', '未知')}", "failed")
             logger.error(f"[Pipeline] 笔记发布失败: {result.get('error', '')}")
@@ -283,6 +293,64 @@ async def run_note_pipeline(
         _save_result(
             {"task_id": task_id, "user_id": user_id, "success": False, "error": str(e)[:500]}
         )
+
+
+async def _save_content_record(
+    user_id: int,
+    product,
+    title: str,
+    body: str,
+    tags: list[str],
+    images: list[str],
+    url: str,
+    published_at,
+):
+    """发布成功后写入 ImageTextContent 表，供内容监控使用。"""
+    import re
+    from jvlang.database import async_session
+    from jvlang.models import ImageTextContent, ShopAccount
+    from sqlalchemy import select
+
+    # 从 URL 提取内容 ID
+    platform_content_id = ""
+    if url:
+        m = re.search(r"/explore/([a-f0-9]{16,})", url)
+        if m:
+            platform_content_id = m.group(1)
+        elif url:
+            platform_content_id = url.rsplit("/", 1)[-1][:200]
+
+    if not product:
+        logger.warning("[Pipeline] product=None，跳过 ImageTextContent 写入")
+        return
+
+    try:
+        async with async_session() as db:
+            shop_result = await db.execute(
+                select(ShopAccount).where(
+                    ShopAccount.user_id == user_id,
+                    ShopAccount.platform_code == "xhs_note",
+                ).limit(1)
+            )
+            shop = shop_result.scalar_one_or_none()
+
+            content = ImageTextContent(
+                product_id=product.id,
+                shop_account_id=shop.id if shop else None,
+                platform="xhs",
+                title=title,
+                body=body,
+                tags=json.dumps(tags, ensure_ascii=False),
+                image_urls=json.dumps(images[:9], ensure_ascii=False),
+                platform_content_id=platform_content_id,
+                status="published",
+                published_at=published_at,
+            )
+            db.add(content)
+            await db.commit()
+            logger.info(f"[Pipeline] ImageTextContent 已写入: id={content.id}")
+    except Exception:
+        logger.exception("[Pipeline] 写入 ImageTextContent 失败（不影响发布）")
 
 
 def _update_status(task_id: str, step: int, total: int, message: str, status: str = "running"):

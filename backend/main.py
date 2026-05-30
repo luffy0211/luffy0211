@@ -44,22 +44,40 @@ async def lifespan(app: FastAPI):
         from apscheduler.triggers.cron import CronTrigger
 
         async def daily_batch_wrapper():
-            from jvlang.database import async_session
-            from jvlang.services.sales_monitor import take_all_snapshots, check_delist_candidates
-            from jvlang.services.hot_product_service import scan_and_trigger
-            from jvlang.services.delist_service import batch_delist, archive_old_delisted
-            from jvlang.services.dispatch_fallback import run_daily_fallback_check
+            import logging
+            _log = logging.getLogger("cron.daily_batch")
+            try:
+                from jvlang.database import async_session
+                from jvlang.services.sales_monitor import take_all_snapshots, check_delist_candidates
+                from jvlang.services.hot_product_service import scan_and_trigger
+                from jvlang.services.delist_service import batch_delist, archive_old_delisted
+                from jvlang.services.dispatch_fallback import run_daily_fallback_check
 
-            async with async_session() as db:
-                await take_all_snapshots(db)
-                await scan_and_trigger(db)
-                candidates = await check_delist_candidates(db)
-                stats = {d["product_id"]: d for d in candidates}
-                await batch_delist(db, [d["product_id"] for d in candidates], stats)
-                await archive_old_delisted(db)
-                await run_daily_fallback_check(db)
+                async with async_session() as db:
+                    await take_all_snapshots(db)
+                    await scan_and_trigger(db)
+                    candidates = await check_delist_candidates(db)
+                    stats = {d["product_id"]: d for d in candidates}
+                    await batch_delist(db, [d["product_id"] for d in candidates], stats)
+                    await archive_old_delisted(db)
+                    await run_daily_fallback_check(db)
+            except Exception:
+                _log.exception("daily_batch 执行失败")
 
         scheduler.add_job(daily_batch_wrapper, trigger=CronTrigger(hour=2, minute=0), id="daily_batch", replace_existing=True)
+
+        async def content_snapshot_wrapper():
+            import logging
+            _log = logging.getLogger("cron.content_snapshot")
+            try:
+                from jvlang.database import async_session
+                from jvlang.services.content_monitor_service import take_all_content_snapshots
+                async with async_session() as db:
+                    await take_all_content_snapshots(db)
+            except Exception:
+                _log.exception("content_snapshot 执行失败")
+
+        scheduler.add_job(content_snapshot_wrapper, trigger=CronTrigger(hour=1, minute=45), id="content_snapshot", replace_existing=True)
 
         from jvlang.services.task_cleanup import cleanup_stuck_tasks
         from apscheduler.triggers.interval import IntervalTrigger
