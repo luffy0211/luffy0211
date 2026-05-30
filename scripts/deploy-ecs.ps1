@@ -127,8 +127,7 @@ if (-not $SkipBackendDeps) {
 }
 
 if (-not $SkipDbMigration) {
-    $migration = @"
-cd $RemotePath/backend && runuser -u ecom -- .venv/bin/python - <<PY
+    $migrationPython = @"
 import asyncio
 from jvlang.database import Base, engine
 async def main():
@@ -136,8 +135,9 @@ async def main():
         await conn.run_sync(Base.metadata.create_all)
     print(chr(100)+chr(98)+chr(58)+chr(32)+chr(111)+chr(107))
 asyncio.run(main())
-PY
 "@
+    $migrationPayload = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes(($migrationPython -replace "`r", "")))
+    $migration = "cd $RemotePath/backend && printf '%s' '$migrationPayload' | base64 -d | runuser -u ecom -- .venv/bin/python -"
     Invoke-Remote -Command $migration -Step "database metadata sync"
 }
 
