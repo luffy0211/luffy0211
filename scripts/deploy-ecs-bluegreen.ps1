@@ -103,14 +103,17 @@ function New-DeployArchive {
 }
 
 function Get-RemoteActivePort {
-    $cmd = "python3 - <<'PY'
-import re, pathlib
-path = pathlib.Path('$NginxSite')
-text = path.read_text()
-match = re.search(r'upstream\s+jvlang_backend\s*\{.*?server\s+127\.0\.0\.1:(\d+);', text, re.S)
-print(match.group(1) if match else '')
-PY"
-    $port = (& ssh -i $RemoteKey $RemoteHost $cmd).Trim()
+    $script = @"
+import pathlib
+import re
+
+text = pathlib.Path("$NginxSite").read_text()
+match = re.search(r"upstream\s+jvlang_backend\s*\{.*?server\s+127\.0\.0\.1:(\d+);", text, re.S)
+print(match.group(1) if match else "")
+"@
+    $payload = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes(($script -replace "`r", "")))
+    $output = & ssh -i $RemoteKey $RemoteHost "printf '%s' '$payload' | base64 -d | python3 -"
+    $port = ($output | Select-Object -Last 1).Trim()
     if ($LASTEXITCODE -ne 0 -or -not $port) {
         throw "Unable to determine active nginx backend port."
     }
