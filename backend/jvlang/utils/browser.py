@@ -253,6 +253,7 @@ class BrowserSession:
         self._migrated_states: dict[str, float] = {}  # path → mtime，文件变更后重新注入
         self._mode: str = "uninitialized"
         self._inst_lock = asyncio.Lock()
+        self._foreground_requested: bool = False
         self._ctx_dead: bool = False  # 事件回调设置；ensure_alive 用此标记判活
 
     @classmethod
@@ -296,16 +297,24 @@ class BrowserSession:
             except Exception:
                 pass
         for page in pages:
-            try:
-                await page.evaluate("() => { window.moveTo(0, 0); window.resizeTo(1920, 1040); }")
-                await page.bring_to_front()
-            except Exception:
-                pass
+            await self._show_page(page)
         if temp_page:
             try:
                 await temp_page.close()
             except Exception:
                 pass
+        _bring_browser_to_foreground(self._user_data_dir)
+
+    async def _show_page(self, page: Page):
+        """Move a page and the owning Edge window back on screen for foreground tasks."""
+        try:
+            await page.evaluate("() => { window.moveTo(0, 0); window.resizeTo(1920, 1040); }")
+        except Exception:
+            pass
+        try:
+            await page.bring_to_front()
+        except Exception:
+            pass
         _bring_browser_to_foreground(self._user_data_dir)
 
     async def hide(self):
@@ -862,7 +871,10 @@ class _CompatContext:
 
     async def new_page(self):
         ctx = await self._live()
-        return await ctx.new_page()
+        page = await ctx.new_page()
+        if getattr(self._session, "_foreground_requested", False) is True:
+            await self._session._show_page(page)
+        return page
 
     async def add_cookies(self, cookies):
         ctx = await self._live()
@@ -1032,6 +1044,7 @@ async def launch_browser(
 
     sess = await BrowserSession.get()
     await sess.ensure_alive()
+    sess._foreground_requested = bool(foreground)
     logger.info(f"浏览器已启动 (channel={channel}, mode={sess.mode})")
     if foreground:
         await asyncio.sleep(0.8)
