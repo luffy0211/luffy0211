@@ -1,11 +1,11 @@
 "use client";
 
-import { Eye, CheckCircle, Package, Loader2 } from "lucide-react";
+import { Eye, CheckCircle, Package } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ProductImage } from "@/components/products/product-image";
 import { ProductDetailSheet } from "@/components/products/product-detail-sheet";
-import { getProductTitle } from "@/components/products/product-utils";
+import { formatPriceYuan, getProductTitle } from "@/components/products/product-utils";
 import { useSelectionTask, useSelectionTaskProducts } from "@/hooks/use-selection-tasks";
 import { TaskStatusBadge } from "@/components/tasks/task-status-badge";
 import { cn } from "@/lib/utils";
@@ -150,7 +150,7 @@ export function StepReview({
                 </p>
                 <div className="flex items-center justify-between">
                   <span className="text-[11px] font-semibold text-purple-600">
-                    &yen;{(() => { const price = parseInt(p.price || "0", 10); return price > 0 ? (price / 100).toFixed(2) : "—"; })()}
+                    &yen;{formatPriceYuan(p.price)}
                   </span>
                   <button
                     onClick={(e) => {
