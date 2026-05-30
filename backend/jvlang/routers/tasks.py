@@ -67,6 +67,8 @@ class UploadTaskCreate(BaseModel):
     account_ids: Optional[dict[str, int]] = None
     browser_mode: str = Field(default="foreground", max_length=20)
     workflow_source: str = Field(default="", max_length=20)
+    auto_pricing: Optional[bool] = None
+    auto_title: Optional[bool] = None
     schedule_type: str = Field(default="immediate", max_length=20)
     cron_expr: str = Field(default="", max_length=100)
     scheduled_at: Optional[datetime] = None
@@ -343,8 +345,11 @@ async def create_upload_task(body: UploadTaskCreate, db: AsyncSession = Depends(
     config = {"platforms": body.platforms, "browser_mode": "foreground"}
     if body.account_ids:
         config["account_ids"] = body.account_ids
-    if body.workflow_source:
-        config["workflow_source"] = body.workflow_source
+    workflow_source = body.workflow_source
+    if not workflow_source and body.auto_pricing is False and body.auto_title is False:
+        workflow_source = "hot"
+    if workflow_source:
+        config["workflow_source"] = workflow_source
     if body.manual_prices:
         config["manual_prices"] = body.manual_prices
     task = Task(

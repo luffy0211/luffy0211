@@ -191,6 +191,20 @@ async def test_upload_task_stores_workflow_source(async_client, auth_headers):
 
 
 @pytest.mark.asyncio
+async def test_upload_task_infers_hot_workflow_from_legacy_flags(async_client, auth_headers):
+    response = await _add_task_via_api(
+        async_client,
+        auth_headers,
+        "upload",
+        auto_pricing=False,
+        auto_title=False,
+    )
+    assert response.status_code == 200
+    config = json.loads(response.json()["config_json"])
+    assert config["workflow_source"] == "hot"
+
+
+@pytest.mark.asyncio
 async def test_tracking_and_after_sale_browser_mode(async_client, auth_headers):
     tracking = await _add_task_via_api(
         async_client,

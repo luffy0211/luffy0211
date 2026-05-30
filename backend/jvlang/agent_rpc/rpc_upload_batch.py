@@ -259,6 +259,51 @@ async def _extract_platform_product_id(page, context, state_file, platform: str,
     """上传成功后到商品管理页，按标题找到刚上架的商品，提取平台商品ID。"""
     item_title = (item_dict.get("title") or "").strip()
     if not item_title or not list_url:
+        if platform == "xhs":
+            for tab_text in ["审核中", "审核", "全部"]:
+                clicked = await list_page.evaluate(
+                    """(text) => {
+                        const nodes = Array.from(document.querySelectorAll('button, a, div, span'));
+                        const node = nodes.find((el) => (el.textContent || '').trim().includes(text));
+                        if (node) { node.click(); return true; }
+                        return false;
+                    }""",
+                    tab_text,
+                )
+                if clicked:
+                    logger.info(f"[RPC] XHS list tab clicked: {tab_text}")
+                    await asyncio.sleep(3)
+
+                for _ in range(6):
+                    await list_page.wait_for_timeout(2000)
+                    result = await list_page.evaluate(
+                        """([titleSel, idSel, targetTitle]) => {
+                            const rows = document.querySelectorAll(titleSel);
+                            for (const row of rows) {
+                                const text = (row.textContent || '').trim();
+                                if (text === targetTitle || text.includes(targetTitle) || targetTitle.includes(text)) {
+                                    const tr = row.closest('tr') || row.closest('[class*=table]') || row.closest('[class*=item]') || row.parentElement;
+                                    let productId = '';
+                                    const idEl = tr ? tr.querySelector(idSel) : document.querySelector(idSel);
+                                    if (idEl) {
+                                        productId = (idEl.textContent || '').replace(/^(商品ID[:：]|ID[:：]|产品ID[:：])\\s*/i, '').trim();
+                                    }
+                                    if (!productId && tr) {
+                                        const m = (tr.textContent || '').match(/(?:商品ID|ID|产品ID)[:：\\s]*([0-9]{5,})/i);
+                                        if (m) productId = m[1];
+                                    }
+                                    return {found: true, productId};
+                                }
+                            }
+                            return {found: false};
+                        }""",
+                        [title_sel, id_sel, item_title],
+                    )
+                    if isinstance(result, dict) and result.get("found"):
+                        product_id = result.get("productId", "")
+                        logger.info(f"[RPC] matched xhs product_id={product_id} tab={tab_text}")
+                        return product_id
+
         return ""
 
     list_page = await context.new_page()
