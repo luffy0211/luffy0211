@@ -24,10 +24,28 @@ import {
 import { usePlatforms } from "@/hooks/use-platforms";
 import { useShopAccounts } from "@/hooks/use-shop-accounts";
 import { useCreateUploadTask } from "@/hooks/use-tasks";
+import { createShopAccount } from "@/lib/api/shop-accounts";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
 const PUBLISHABLE = ["shipinhao", "xiaohongshu", "xhs", "doudian", "qianniu", "pinduoduo"];
+
+function accKey(a: { id: number; account_name: string; platform_code: string }): string {
+  return a.id !== 0 ? String(a.id) : `v:${a.platform_code}:${a.account_name}`;
+}
+
+function parseAccKey(key: string): { id: number; platform_code: string; account_name: string } | null {
+  if (key.startsWith("v:")) {
+    const parts = key.split(":");
+    if (parts.length >= 3) {
+      return { id: 0, platform_code: parts[1], account_name: parts.slice(2).join(":") };
+    }
+    return null;
+  }
+  const num = Number(key);
+  if (isNaN(num)) return null;
+  return { id: num, platform_code: "", account_name: "" };
+}
 
 export function ProductPublishDialog({
   open,
@@ -41,11 +59,11 @@ export function ProductPublishDialog({
   onSuccess?: () => void;
 }) {
   const { data: platforms } = usePlatforms();
-  const { data: shopAccounts } = useShopAccounts("doudian");
+  const { data: shopAccounts } = useShopAccounts();
   const createTask = useCreateUploadTask();
 
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [accountId, setAccountId] = useState<string>("");
+  const [selectedKeys, setSelectedKeys] = useState<Record<string, string>>({});
   const [autoPricing, setAutoPricing] = useState(false);
   const [autoTitle, setAutoTitle] = useState(false);
   const [scheduleMode, setScheduleMode] = useState("immediate");
@@ -54,8 +72,10 @@ export function ProductPublishDialog({
   const togglePlatform = (code: string) => {
     setSelected((prev) => {
       const next = new Set(prev);
-      if (next.has(code)) next.delete(code);
-      else next.add(code);
+      if (next.has(code)) {
+        next.delete(code);
+        setSelectedKeys((prev) => { const n = { ...prev }; delete n[code]; return n; });
+      } else next.add(code);
       return next;
     });
   };
@@ -63,10 +83,23 @@ export function ProductPublishDialog({
   const handleSubmit = async () => {
     if (selected.size === 0) return;
     try {
+      const accountIds: Record<string, number> = {};
+
+      for (const [pcode, key] of Object.entries(selectedKeys)) {
+        const parsed = parseAccKey(key);
+        if (!parsed) continue;
+        if (parsed.id > 0) {
+          accountIds[pcode] = parsed.id;
+        } else {
+          const created = await createShopAccount(parsed.platform_code, parsed.account_name);
+          accountIds[pcode] = created.id;
+        }
+      }
+
       await createTask.mutateAsync({
         product_ids: productIds,
         platforms: Array.from(selected),
-        account_ids: accountId ? { doudian: Number(accountId) } : undefined,
+        account_ids: Object.keys(accountIds).length > 0 ? accountIds : undefined,
         schedule_type: scheduleMode,
         ...(scheduleMode === "once" ? { scheduled_at: scheduledAt } : {}),
         auto_pricing: autoPricing,
@@ -75,6 +108,7 @@ export function ProductPublishDialog({
       toast.success("上架任务已创建");
       onOpenChange(false);
       setSelected(new Set());
+      setSelectedKeys({});
       setAutoPricing(false);
       setAutoTitle(false);
       onSuccess?.();
@@ -127,23 +161,37 @@ export function ProductPublishDialog({
             </div>
           </div>
 
-          {selected.has("doudian") && shopAccounts && shopAccounts.length > 0 && (
-            <div>
-              <Label>抖店账号</Label>
-              <Select value={accountId} onValueChange={setAccountId}>
-                <SelectTrigger className="mt-1.5">
-                  <SelectValue placeholder="选择账号" />
-                </SelectTrigger>
-                <SelectContent>
-                  {shopAccounts.map((s) => (
-                    <SelectItem key={s.id} value={String(s.id)}>
-                      {s.account_name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          )}
+          {shopAccounts && shopAccounts.length > 0 && Array.from(selected).map((platformCode) => {
+            const platformAccounts = shopAccounts.filter((s) => s.platform_code === platformCode);
+            if (platformAccounts.length === 0) return null;
+            const platformName = list.find((p) => p.code === platformCode)?.name || platformCode;
+            return (
+              <div key={platformCode}>
+                <Label>{platformName} 店铺</Label>
+                <Select
+                  value={selectedKeys[platformCode] || ""}
+                  onValueChange={(v) => {
+                    if (!v) {
+                      setSelectedKeys((prev) => { const n = { ...prev }; delete n[platformCode]; return n; });
+                    } else {
+                      setSelectedKeys((prev) => ({ ...prev, [platformCode]: v }));
+                    }
+                  }}
+                >
+                  <SelectTrigger className="mt-1.5">
+                    <SelectValue placeholder="选择店铺" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {platformAccounts.map((s) => (
+                      <SelectItem key={accKey(s)} value={accKey(s)}>
+                        {s.account_name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            );
+          })}
 
           <div className="space-y-2">
             <label className="flex items-start gap-2 text-sm">

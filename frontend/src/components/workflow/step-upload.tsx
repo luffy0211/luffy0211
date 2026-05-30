@@ -15,6 +15,7 @@ import {
 import { usePlatforms } from "@/hooks/use-platforms";
 import { useShopAccounts } from "@/hooks/use-shop-accounts";
 import { useCreateUploadTask } from "@/hooks/use-tasks";
+import { createShopAccount } from "@/lib/api/shop-accounts";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
@@ -37,6 +38,23 @@ const PLATFORM_COLORS: Record<string, string> = {
   pinduoduo: "bg-red-600",
 };
 
+function accKey(a: { id: number; account_name: string; platform_code: string }): string {
+  return a.id !== 0 ? String(a.id) : `v:${a.platform_code}:${a.account_name}`;
+}
+
+function parseAccKey(key: string): { id: number; platform_code: string; account_name: string } | null {
+  if (key.startsWith("v:")) {
+    const parts = key.split(":");
+    if (parts.length >= 3) {
+      return { id: 0, platform_code: parts[1], account_name: parts.slice(2).join(":") };
+    }
+    return null;
+  }
+  const num = Number(key);
+  if (isNaN(num)) return null;
+  return { id: num, platform_code: "", account_name: "" };
+}
+
 interface StepUploadProps {
   productIds: number[];
   onSuccess: () => void;
@@ -44,14 +62,14 @@ interface StepUploadProps {
 
 export function StepUpload({ productIds, onSuccess }: StepUploadProps) {
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [accountId, setAccountId] = useState<string>("");
+  const [selectedKeys, setSelectedKeys] = useState<Record<string, string>>({});
   const [autoPricing, setAutoPricing] = useState(false);
   const [autoTitle, setAutoTitle] = useState(false);
   const [schedule, setSchedule] = useState<"immediate" | "once">("immediate");
   const [scheduledAt, setScheduledAt] = useState("");
 
   const { data: platforms } = usePlatforms();
-  const { data: shopAccounts } = useShopAccounts("doudian");
+  const { data: shopAccounts } = useShopAccounts();
   const createTask = useCreateUploadTask();
 
   const list = (platforms || []).filter((p) => PUBLISHABLE.includes(p.code));
@@ -59,8 +77,10 @@ export function StepUpload({ productIds, onSuccess }: StepUploadProps) {
   function toggle(code: string) {
     setSelected((prev) => {
       const n = new Set(prev);
-      if (n.has(code)) n.delete(code);
-      else n.add(code);
+      if (n.has(code)) {
+        n.delete(code);
+        setSelectedKeys((prev) => { const a = { ...prev }; delete a[code]; return a; });
+      } else n.add(code);
       return n;
     });
   }
@@ -68,10 +88,23 @@ export function StepUpload({ productIds, onSuccess }: StepUploadProps) {
   async function submit() {
     if (selected.size === 0) return toast.error("请至少选择一个平台");
     try {
+      const accountIds: Record<string, number> = {};
+
+      for (const [pcode, key] of Object.entries(selectedKeys)) {
+        const parsed = parseAccKey(key);
+        if (!parsed) continue;
+        if (parsed.id > 0) {
+          accountIds[pcode] = parsed.id;
+        } else {
+          const created = await createShopAccount(parsed.platform_code, parsed.account_name);
+          accountIds[pcode] = created.id;
+        }
+      }
+
       await createTask.mutateAsync({
         product_ids: productIds,
         platforms: [...selected],
-        account_ids: accountId ? { doudian: Number(accountId) } : undefined,
+        account_ids: Object.keys(accountIds).length > 0 ? accountIds : undefined,
         schedule_type: schedule,
         scheduled_at: schedule === "once" ? scheduledAt : undefined,
         auto_pricing: autoPricing,
@@ -153,25 +186,38 @@ export function StepUpload({ productIds, onSuccess }: StepUploadProps) {
           </div>
         )}
 
-        {/* Douyin account selector */}
-        {selected.has("doudian") && shopAccounts && shopAccounts.length > 0 && (
-          <div className="mt-4 pt-4 border-t border-border">
-            <Label className="text-xs">抖店店铺</Label>
-            <Select value={accountId} onValueChange={setAccountId}>
-              <SelectTrigger className="mt-1.5 max-w-xs">
-                <SelectValue placeholder="选择店铺" />
-              </SelectTrigger>
-              <SelectContent>
-                {(shopAccounts || []).map((a) => (
-                  <SelectItem key={a.id} value={String(a.id)}>
-                    {a.account_name}
-                    {a.login_active ? " ✓" : " (未登录)"}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-        )}
+        {/* Per-platform account selectors */}
+        {shopAccounts && shopAccounts.length > 0 && Array.from(selected).map((platformCode) => {
+          const platformAccounts = shopAccounts.filter((s) => s.platform_code === platformCode);
+          if (platformAccounts.length === 0) return null;
+          return (
+            <div key={platformCode} className="mt-4 pt-4 border-t border-border">
+              <Label className="text-xs">{PLATFORM_LABELS[platformCode] || platformCode} 店铺</Label>
+              <Select
+                value={selectedKeys[platformCode] || ""}
+                onValueChange={(v) => {
+                  if (!v) {
+                    setSelectedKeys((prev) => { const a = { ...prev }; delete a[platformCode]; return a; });
+                  } else {
+                    setSelectedKeys((prev) => ({ ...prev, [platformCode]: v }));
+                  }
+                }}
+              >
+                <SelectTrigger className="mt-1.5 max-w-xs">
+                  <SelectValue placeholder="选择店铺" />
+                </SelectTrigger>
+                <SelectContent>
+                  {platformAccounts.map((a) => (
+                    <SelectItem key={accKey(a)} value={accKey(a)}>
+                      {a.account_name}
+                      {a.login_active ? " ✓" : " (未登录)"}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          );
+        })}
       </div>
 
       {/* Options */}
