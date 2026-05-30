@@ -80,6 +80,7 @@ npm run build    # 静态导出到 out/
   - `skills/git-sync/SKILL.md`：Git 同步协作。
   - `skills/uploader-self-heal/SKILL.md`：给 uploader 注入 checkpoint + AI selector 自愈。
 - Claude hooks 不会自动迁移到 Codex；对应的人工规则见 `docs/CODEX_SETUP.md`。
+- Codex 日常提示模板、风险控制和协作技巧见 `docs/CODEX_TIPS.md`。
 - MCP 需要在 Codex 环境单独配置；原 Claude 侧提示过的重点能力是 Playwright、GitHub、Context7/文档查询、Sequential Thinking、Exa/Web 搜索。
 
 ## Codex 工作流

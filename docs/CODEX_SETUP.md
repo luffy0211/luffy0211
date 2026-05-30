@@ -6,6 +6,7 @@
 
 - 项目架构、API 入口、认证方式、开发命令：见 `AGENTS.md`。
 - 文件所有权、保护文件、合并冲突规则：保留在 `CLAUDE.md`，Codex 改文件前也要遵守。
+- Codex 日常协作技巧、提示模板和风险控制：见 `docs/CODEX_TIPS.md`。
 - Claude 项目 skills：保留在仓库 `skills/` 目录，Codex 遇到对应任务时先读相关 `SKILL.md`。
 
 ## Claude hooks 的 Codex 对应规则
