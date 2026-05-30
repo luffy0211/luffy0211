@@ -7,6 +7,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Badge } from "@/components/ui/badge";
 import {
   Select,
   SelectContent,
@@ -102,6 +103,9 @@ export function TaskCrawlForm() {
           <label className="flex items-center gap-2 text-xs text-slate-600">
             <Checkbox checked={foreground} onCheckedChange={(c) => setForeground(!!c)} />
             前台监控执行
+            <Badge tone={foreground ? "warning" : "muted"} className="ml-1">
+              {foreground ? "前台监控" : "后台执行"}
+            </Badge>
           </label>
           <Button type="submit" size="sm" disabled={create.isPending}>
             {create.isPending ? "创建中…" : "创建采集任务"}

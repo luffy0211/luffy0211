@@ -7,6 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { TaskTable } from "@/components/tasks/task-table";
 import { useShopAccounts } from "@/hooks/use-shop-accounts";
@@ -230,6 +231,9 @@ export default function AfterSalesPage() {
       <label className="flex items-center gap-2 text-xs text-slate-600">
         <Checkbox checked={foreground} onCheckedChange={(c) => setForeground(!!c)} />
         前台监控执行
+        <Badge tone={foreground ? "warning" : "muted"} className="ml-1">
+          {foreground ? "前台监控" : "后台执行"}
+        </Badge>
       </label>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
@@ -312,7 +316,7 @@ export default function AfterSalesPage() {
                     </button>
                   </>
                 ) : (
-                  <span className="text-[11px] text-slate-400">输入姓名后点击"保存预设"，下次可直接点击使用</span>
+                  <span className="text-[11px] text-slate-400">输入姓名后点击保存预设，下次可直接点击使用</span>
                 )}
               </div>
             </div>

@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Badge } from "@/components/ui/badge";
 import {
   Select,
   SelectContent,
@@ -63,6 +64,9 @@ export function SelectionCreateForm() {
             <Checkbox checked={foreground} onCheckedChange={(c) => setForeground(!!c)} />
             前台监控执行
           </label>
+          <Badge tone={foreground ? "warning" : "muted"}>
+            {foreground ? "前台监控" : "后台执行"}
+          </Badge>
         </div>
       </CardContent>
     </Card>

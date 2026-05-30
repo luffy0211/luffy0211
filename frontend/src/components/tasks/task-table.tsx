@@ -1,6 +1,7 @@
 "use client";
 
 import { Fragment, useMemo, useState } from "react";
+import type { ReactNode } from "react";
 import { ChevronDown, ChevronRight, Copy, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -14,6 +15,7 @@ import {
 } from "@/components/ui/table";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Progress } from "@/components/ui/progress";
+import { Badge } from "@/components/ui/badge";
 import { TaskStatusBadge, TaskTypeBadge, getTaskProgress } from "./task-status-badge";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { formatDateTime } from "@/lib/format";
@@ -29,6 +31,97 @@ interface Props {
   page: number;
   pageSize: number;
   onPageChange: (p: number) => void;
+}
+
+type JsonRecord = Record<string, unknown>;
+
+function parseJsonRecord(json: string): JsonRecord {
+  try {
+    const parsed = JSON.parse(json || "{}");
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+      ? (parsed as JsonRecord)
+      : {};
+  } catch {
+    return {};
+  }
+}
+
+function asText(value: unknown): string {
+  if (typeof value === "string") return value;
+  if (typeof value === "number") return String(value);
+  return "";
+}
+
+function browserMode(taskType: string, config: JsonRecord): "foreground" | "hidden" {
+  if (config.browser_mode === "foreground") return "foreground";
+  if (config.browser_mode === "hidden") return "hidden";
+  return taskType === "upload" ? "foreground" : "hidden";
+}
+
+function accountLabel(config: JsonRecord): string {
+  const directName = asText(config.account_name);
+  if (directName) return directName;
+
+  const directId = asText(config.account_id);
+  if (directId) return `#${directId}`;
+
+  if (config.account_ids && typeof config.account_ids === "object" && !Array.isArray(config.account_ids)) {
+    const entries = Object.entries(config.account_ids as Record<string, unknown>);
+    if (entries.length > 0) {
+      return entries
+        .map(([platform, id]) => `${platform} #${asText(id) || "-"}`)
+        .join(" / ");
+    }
+  }
+
+  return "自动分配";
+}
+
+function scheduleLabel(task: Task): string {
+  if (task.schedule_type === "once" && task.scheduled_at) {
+    return `定时 ${formatDateTime(task.scheduled_at)}`;
+  }
+  if (task.schedule_type === "cron" && task.cron_expr) return `周期 ${task.cron_expr}`;
+  return "立即执行";
+}
+
+function formatDuration(ms: number): string {
+  const totalSeconds = Math.max(0, Math.floor(ms / 1000));
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+
+  if (hours > 0) return `${hours}h ${minutes}m`;
+  if (minutes > 0) return `${minutes}m ${seconds}s`;
+  return `${seconds}s`;
+}
+
+function taskRuntime(task: Task): string {
+  const start = task.started_at || (task.status === "pending" ? "" : task.created_at);
+  if (!start) return "-";
+
+  const startTime = new Date(start).getTime();
+  if (!Number.isFinite(startTime)) return "-";
+
+  if (!task.finished_at) return "运行中";
+
+  const end = new Date(task.finished_at).getTime();
+  if (!Number.isFinite(end)) return "-";
+
+  return formatDuration(end - startTime);
+}
+
+function errorSummary(task: Task, result: JsonRecord): string {
+  const resultError = asText(result.error);
+  const itemError = task.items?.find((item) => item.error_msg)?.error_msg || "";
+  return resultError || itemError || "";
+}
+
+function ExecutionModeBadge({ mode }: { mode: "foreground" | "hidden" }) {
+  if (mode === "foreground") {
+    return <Badge tone="warning">前台监控</Badge>;
+  }
+  return <Badge tone="muted">后台执行</Badge>;
 }
 
 export function TaskTable({
@@ -47,7 +140,6 @@ export function TaskTable({
   const batchDelete = useBatchDeleteTasks();
 
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
-
   function toggleExpand(id: number) {
     setExpanded((p) => {
       const n = new Set(p);
@@ -114,8 +206,11 @@ export function TaskTable({
               <TableHead className="w-10" />
               <TableHead className="w-16">ID</TableHead>
               <TableHead className="w-24">类型</TableHead>
+              <TableHead className="w-28">执行模式</TableHead>
+              <TableHead className="w-36">账号</TableHead>
               <TableHead>进度</TableHead>
               <TableHead className="w-24">状态</TableHead>
+              <TableHead className="w-28">耗时</TableHead>
               <TableHead className="w-44">创建时间</TableHead>
               <TableHead className="w-32">操作</TableHead>
             </TableRow>
@@ -124,24 +219,23 @@ export function TaskTable({
             {isLoading && tasks.length === 0
               ? Array.from({ length: 5 }).map((_, i) => (
                   <TableRow key={i}>
-                    <TableCell colSpan={8}>
+                    <TableCell colSpan={11}>
                       <Skeleton className="h-9" />
                     </TableCell>
                   </TableRow>
                 ))
               : tasks.map((t) => {
                   const isExpanded = expanded.has(t.id);
+                  const config = parseJsonRecord(t.config_json);
+                  const result = parseJsonRecord(t.result_json);
+                  const mode = browserMode(t.type, config);
                   const progress = getTaskProgress(t);
                   const total = t.items?.length ?? 0;
                   const done = (t.items ?? []).filter((i) =>
                     ["completed", "done", "failed", "cancelled"].includes(i.status),
                   ).length;
                   const canCancel = ["pending", "running"].includes(t.status);
-                  const hasTrackingResult =
-                    t.type === "tracking-export" && t.status === "done";
-                  const hasAfterSaleResult =
-                    t.type === "after-sale-query" && t.status === "done" && !!t.result_json;
-                  const expandable = total > 0 || hasTrackingResult || hasAfterSaleResult;
+                  const expandable = true;
                   return (
                     <Fragment key={t.id}>
                       <TableRow
@@ -173,6 +267,12 @@ export function TaskTable({
                           <TaskTypeBadge type={t.type} />
                         </TableCell>
                         <TableCell>
+                          <ExecutionModeBadge mode={mode} />
+                        </TableCell>
+                        <TableCell className="max-w-[160px] truncate text-xs text-slate-600">
+                          {accountLabel(config)}
+                        </TableCell>
+                        <TableCell>
                           {total > 0 ? (
                             <div className="flex items-center gap-2">
                               <Progress value={progress} className="w-32" />
@@ -186,6 +286,9 @@ export function TaskTable({
                         </TableCell>
                         <TableCell>
                           <TaskStatusBadge status={t.status} />
+                        </TableCell>
+                        <TableCell className="text-xs text-slate-500 tabular-nums">
+                          {taskRuntime(t)}
                         </TableCell>
                         <TableCell className="text-xs text-slate-500">
                           {formatDateTime(t.created_at)}
@@ -205,9 +308,17 @@ export function TaskTable({
                           </div>
                         </TableCell>
                       </TableRow>
+                      {isExpanded && (
+                        <TaskMetaRow
+                          task={t}
+                          config={config}
+                          result={result}
+                          runtime={taskRuntime(t)}
+                        />
+                      )}
                       {isExpanded && total > 0 && (
                         <TableRow className="bg-secondary/30 hover:bg-secondary/30">
-                          <TableCell colSpan={8} className="py-2">
+                          <TableCell colSpan={11} className="py-2">
                             <ul className="space-y-1 max-h-48 overflow-auto">
                               {t.items.map((it) => (
                                 <li
@@ -243,7 +354,7 @@ export function TaskTable({
                 })}
             {!isLoading && tasks.length === 0 && (
               <TableRow>
-                <TableCell colSpan={8} className="h-24 text-center text-xs text-muted-foreground">
+                <TableCell colSpan={11} className="h-24 text-center text-xs text-muted-foreground">
                   暂无任务
                 </TableCell>
               </TableRow>
@@ -288,6 +399,65 @@ export function TaskTable({
   );
 }
 
+function TaskMetaRow({
+  task,
+  config,
+  result,
+  runtime,
+}: {
+  task: Task;
+  config: JsonRecord;
+  result: JsonRecord;
+  runtime: string;
+}) {
+  const mode = browserMode(task.type, config);
+  const error = errorSummary(task, result);
+  const keywords = Array.isArray(config.keywords)
+    ? config.keywords.map(asText).filter(Boolean).join(" ")
+    : "";
+  const platforms = Array.isArray(config.platforms)
+    ? config.platforms.map(asText).filter(Boolean).join(" / ")
+    : "";
+
+  return (
+    <TableRow className="bg-secondary/30 hover:bg-secondary/30">
+      <TableCell colSpan={11} className="py-3">
+        <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 text-xs">
+          <MetaItem label="执行模式">
+            <ExecutionModeBadge mode={mode} />
+          </MetaItem>
+          <MetaItem label="店铺账号">{accountLabel(config)}</MetaItem>
+          <MetaItem label="执行计划">{scheduleLabel(task)}</MetaItem>
+          <MetaItem label="已耗时">{runtime}</MetaItem>
+          <MetaItem label="Agent">在线代理自动分配</MetaItem>
+          {platforms && <MetaItem label="平台">{platforms}</MetaItem>}
+          {keywords && <MetaItem label="退款姓名">{keywords}</MetaItem>}
+          {error && (
+            <div className="col-span-2 lg:col-span-5 rounded-md border border-red-100 bg-danger-bg px-3 py-2 text-danger">
+              {error}
+            </div>
+          )}
+        </div>
+      </TableCell>
+    </TableRow>
+  );
+}
+
+function MetaItem({
+  label,
+  children,
+}: {
+  label: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="rounded-md border border-border bg-card px-3 py-2 min-w-0">
+      <div className="mb-1 text-[11px] text-slate-400">{label}</div>
+      <div className="truncate text-slate-700">{children}</div>
+    </div>
+  );
+}
+
 function TrackingResultRow({ resultJson }: { resultJson: string }) {
   const [copied, setCopied] = useState(false);
 
@@ -323,7 +493,7 @@ function TrackingResultRow({ resultJson }: { resultJson: string }) {
 
   return (
     <TableRow className="bg-secondary/30 hover:bg-secondary/30">
-      <TableCell colSpan={8} className="py-2">
+      <TableCell colSpan={11} className="py-2">
         <div className="flex items-start gap-2">
           <p className="text-xs text-slate-700 font-mono break-all flex-1">
             {sorted.join("  ")}
@@ -434,7 +604,7 @@ function AfterSaleResultRow({ resultJson }: { resultJson: string }) {
   if (!data.ok || data.error) {
     return (
       <TableRow className="bg-secondary/30 hover:bg-secondary/30">
-        <TableCell colSpan={8} className="py-2">
+        <TableCell colSpan={11} className="py-2">
           <p className="text-xs text-danger">{data.error || "执行失败"}</p>
         </TableCell>
       </TableRow>
@@ -444,7 +614,7 @@ function AfterSaleResultRow({ resultJson }: { resultJson: string }) {
   if (!data.matched || data.matched.length === 0) {
     return (
       <TableRow className="bg-secondary/30 hover:bg-secondary/30">
-        <TableCell colSpan={8} className="py-2">
+        <TableCell colSpan={11} className="py-2">
           <p className="text-xs text-slate-500">未匹配到待退款订单</p>
         </TableCell>
       </TableRow>
@@ -453,7 +623,7 @@ function AfterSaleResultRow({ resultJson }: { resultJson: string }) {
 
   return (
     <TableRow className="bg-secondary/30 hover:bg-secondary/30">
-      <TableCell colSpan={8} className="py-2">
+      <TableCell colSpan={11} className="py-2">
         <div className="space-y-2">
           <div className="flex items-center gap-3 text-xs">
             <span className="text-slate-500">
