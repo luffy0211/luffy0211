@@ -17,7 +17,11 @@ export function ProductImage({
   className?: string;
 }) {
   const [errored, setErrored] = useState(false);
-  const url = product.oss_image_urls || productImageUrl(product.id);
+  const canUseLocalProxy =
+    typeof window !== "undefined" &&
+    (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1");
+  const ossUrl = (product.oss_image_urls || "").split(";").find((url) => url.trim())?.trim() || "";
+  const url = ossUrl || (canUseLocalProxy ? productImageUrl(product.id) : "");
 
   const fixedStyle = size != null ? { width: size, height: size } : undefined;
 
