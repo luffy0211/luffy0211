@@ -17,6 +17,8 @@ param(
     [switch]$SetupOnly,
     [switch]$Rollback,
     [switch]$StopOldAfterSwitch,
+    [switch]$SkipAgentSwitchCheck,
+    [int]$AgentReconnectSeconds = 45,
     [int]$TargetPort = 0
 )
 
@@ -237,6 +239,44 @@ function Test-RemoteBackend {
     Invoke-Remote -Command "curl -fsS http://127.0.0.1:$Port/api/health && echo && curl -fsS http://127.0.0.1:$Port/api/jvlang/health && echo && curl -fsS http://127.0.0.1:$Port/api/jvlang/agent/version" -Step "$Label health check"
 }
 
+function Get-RemoteAgentCount {
+    param([int]$Port)
+    $raw = & ssh -i $RemoteKey $RemoteHost "curl -fsS http://127.0.0.1:$Port/api/health"
+    if ($LASTEXITCODE -ne 0 -or -not $raw) {
+        throw "Unable to read agent count from backend port $Port."
+    }
+    $health = $raw | ConvertFrom-Json
+    if ($null -eq $health.agents) {
+        return 0
+    }
+    return [int]$health.agents
+}
+
+function Wait-AgentsAfterSwitch {
+    param(
+        [int]$Port,
+        [int]$ExpectedAgents
+    )
+
+    if ($SkipAgentSwitchCheck -or $ExpectedAgents -le 0) {
+        Write-Host "[info] agent switch check skipped; expected agents: $ExpectedAgents"
+        return
+    }
+
+    $deadline = (Get-Date).AddSeconds($AgentReconnectSeconds)
+    do {
+        $count = Get-RemoteAgentCount -Port $Port
+        if ($count -ge $ExpectedAgents) {
+            Write-Host "[ok] agents on port $Port recovered: $count/$ExpectedAgents"
+            return
+        }
+        Write-Host "[info] waiting for agents on port ${Port}: $count/$ExpectedAgents"
+        Start-Sleep -Seconds 5
+    } while ((Get-Date) -lt $deadline)
+
+    throw "Agents did not recover on port $Port within $AgentReconnectSeconds seconds."
+}
+
 function Switch-NginxPort {
     param([int]$Port)
     $script = @"
@@ -248,7 +288,9 @@ import time
 
 path = pathlib.Path("$NginxSite")
 text = path.read_text()
-backup = path.with_name(path.name + ".bluegreen-" + time.strftime("%Y%m%d-%H%M%S"))
+backup_dir = pathlib.Path("/etc/nginx/bluegreen-backups")
+backup_dir.mkdir(parents=True, exist_ok=True)
+backup = backup_dir / (path.name + ".bluegreen-" + time.strftime("%Y%m%d-%H%M%S"))
 shutil.copy2(path, backup)
 
 def replace_upstream(body, name):
@@ -383,8 +425,20 @@ asyncio.run(main())
 
 Start-PortService -Port $deployPort
 Test-RemoteBackend -Port $deployPort -Label "new backend"
+$expectedAgents = Get-RemoteAgentCount -Port $activePort
+Write-Host "[info] agents on active port $activePort before switch: $expectedAgents"
 Switch-NginxPort -Port $deployPort
 Invoke-Remote -Command "curl -fsS https://jvlangai.com/api/health && echo && curl -fsS https://jvlangai.com/api/jvlang/health" -Step "public health check"
+try {
+    Wait-AgentsAfterSwitch -Port $deployPort -ExpectedAgents $expectedAgents
+}
+catch {
+    Write-Host "[fail] $($_.Exception.Message)"
+    Write-Host "[run] rolling nginx back to port $activePort"
+    Switch-NginxPort -Port $activePort
+    Invoke-Remote -Command "curl -fsS https://jvlangai.com/api/health && echo && curl -fsS https://jvlangai.com/api/jvlang/health" -Step "rollback public health check"
+    throw "Blue-green deploy rolled back because agents did not reconnect to the new backend."
+}
 
 if ($DrainSeconds -gt 0) {
     Write-Host "[info] draining old backend for $DrainSeconds seconds"

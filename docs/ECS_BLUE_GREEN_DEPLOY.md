@@ -55,11 +55,14 @@ powershell -ExecutionPolicy Bypass -File .\scripts\deploy-ecs-bluegreen.ps1 -Sto
 5. 判断 Nginx 当前 upstream 指向端口，例如 `8001`。
 6. 把新版本启动在另一个端口，例如 `8002`。
 7. 新端口通过 `/api/health`、`/api/jvlang/health`、`/api/jvlang/agent/version` 后，修改 Nginx upstream 并 `nginx -t && systemctl reload nginx`。
-8. 公网健康检查通过后等待 drain 时间，默认保留旧端口作为回滚窗口；只有显式 `-StopOldAfterSwitch` 才停止旧端口。
+8. 公网健康检查通过后，检查新端口上的 Agent 数是否恢复到切流前水平。
+9. 如果 Agent 没有在等待窗口内恢复，脚本自动把 Nginx 切回旧端口并报错。
+10. Agent 恢复后等待 drain 时间，默认保留旧端口作为回滚窗口；只有显式 `-StopOldAfterSwitch` 才停止旧端口。
 
 ## 风险边界
 
 - Nginx reload 是平滑的，但 Agent WebSocket 长连接仍可能在切流或旧服务停止时断开一次。
+- 如果切流后 Agent 继续挂在旧端口，新端口会显示 `agents=0`；脚本会自动回滚，不能把这种状态当作发布成功。
 - 数据库 metadata 同步仍然发生在切流前；涉及不兼容 schema 的变更必须先单独评估。
 - `-Force` 会绕过运行中任务保护，只能在人工确认任务可中断或可恢复时使用。
 - 默认保留旧端口会多占用一份后端进程资源；下一次蓝绿发布会先停止非当前流量端口再启动新版本。
