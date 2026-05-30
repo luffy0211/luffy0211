@@ -33,10 +33,11 @@ export function useSelectionTasks(params?: {
 }
 
 export function useSelectionTask(id: number | null) {
+  const enabled = Number.isInteger(id) && (id ?? 0) > 0;
   return useQuery({
     queryKey: ["selection", "task", id],
     queryFn: () => getSelectionTask(id!),
-    enabled: !!id,
+    enabled,
     refetchInterval: (query) => {
       const status = query.state.data?.status;
       return status && ACTIVE.includes(status) ? 3_000 : false;
@@ -45,10 +46,11 @@ export function useSelectionTask(id: number | null) {
 }
 
 export function useSelectionTaskProducts(taskId: number | null) {
+  const enabled = Number.isInteger(taskId) && (taskId ?? 0) > 0;
   return useQuery({
     queryKey: ["selection", "task", taskId, "products"],
     queryFn: () => getSelectionTaskProducts(taskId!),
-    enabled: !!taskId,
+    enabled,
   });
 }
 

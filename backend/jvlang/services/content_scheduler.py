@@ -15,6 +15,7 @@ Content scheduler — 内容排期调度
 """
 import logging
 from datetime import datetime, timedelta
+from collections.abc import Iterable
 from typing import Optional
 
 from apscheduler.triggers.date import DateTrigger
@@ -39,6 +40,24 @@ DAILY_LIMITS: dict[str, int] = {
 
 CONTENT_BATCH = {"image_text": 10, "video": 1}
 CROSS_PLATFORM_GAP_HOURS = 2
+SUPPORTED_PLATFORMS = set(GOLDEN_HOURS)
+PLATFORM_CONTENT_TYPES: dict[str, set[str]] = {
+    "doudian": {"image_text", "video"},
+    "xhs": {"image_text"},
+    "pinduoduo": {"image_text"},
+    "qianniu": {"image_text"},
+    "shipinhao": {"image_text"},
+}
+
+
+def _normalize_content_types(content_types: Optional[Iterable[str]]) -> set[str]:
+    if content_types is None:
+        return set(CONTENT_BATCH)
+    return {str(t).strip() for t in content_types if str(t).strip()}
+
+
+def _content_type_supported(platform: str, content_type: str) -> bool:
+    return content_type in PLATFORM_CONTENT_TYPES.get(platform, set())
 
 
 def get_golden_slots(platform: str) -> list[datetime]:
@@ -56,16 +75,26 @@ def get_golden_slots(platform: str) -> list[datetime]:
     return slots
 
 
-def distribute_content(platform: str, product_count: int) -> list[dict]:
+def distribute_content(
+    platform: str,
+    product_count: int,
+    product_ids: Optional[list[int]] = None,
+    content_types: Optional[Iterable[str]] = None,
+) -> list[dict]:
+    if product_count <= 0:
+        return []
+
     slots = get_golden_slots(platform)
     daily_limit = DAILY_LIMITS.get(platform, 3)
     plans = []
     total_image_text = product_count * CONTENT_BATCH["image_text"]
+    requested_types = _normalize_content_types(content_types)
+    allowed_types = PLATFORM_CONTENT_TYPES.get(platform, {"image_text"}) & requested_types
 
     slot_idx = 0
     day_counts: dict[str, int] = {}
 
-    for i in range(total_image_text):
+    for i in range(total_image_text if "image_text" in allowed_types else 0):
         while slot_idx < len(slots):
             slot = slots[slot_idx]
             day_key = slot.strftime("%Y-%m-%d")
@@ -81,26 +110,33 @@ def distribute_content(platform: str, product_count: int) -> list[dict]:
         day_key = slot.strftime("%Y-%m-%d")
         day_counts[day_key] = day_counts.get(day_key, 0) + 1
 
-        plans.append({
-            "product_index": i % product_count,
+        product_index = i % product_count
+        plan = {
+            "product_index": product_index,
             "scheduled_at": slot,
             "content_type": "image_text",
             "platform": platform,
-        })
+        }
+        if product_ids:
+            plan["product_id"] = product_ids[product_index]
+        plans.append(plan)
         slot_idx += 1
 
     # 视频：每天 1 条，放在当天第二个时段
-    for day_offset in range(3):
+    for day_offset in range(3 if "video" in allowed_types else 0):
         day = datetime.now() + timedelta(days=day_offset)
         evening_hours = GOLDEN_HOURS.get(platform, [(9, 11)])[-1]
         video_slot = day.replace(hour=evening_hours[0] + 1, minute=0, second=0, microsecond=0)
         if video_slot > datetime.now():
-            plans.append({
+            plan = {
                 "product_index": 0,
                 "scheduled_at": video_slot,
                 "content_type": "video",
                 "platform": platform,
-            })
+            }
+            if product_ids:
+                plan["product_id"] = product_ids[0]
+            plans.append(plan)
 
     return plans
 
@@ -110,7 +146,7 @@ def stagger_cross_platform(plans: list[dict]) -> list[dict]:
 
     by_product: dict[int, list[dict]] = defaultdict(list)
     for p in plans:
-        by_product[p["product_index"]].append(p)
+        by_product[p.get("product_id", p["product_index"])].append(p)
 
     for product_idx, entries in by_product.items():
         entries.sort(key=lambda x: x["scheduled_at"])
@@ -127,13 +163,24 @@ class ContentScheduler:
     def __init__(self):
         self.jobs: dict[str, dict] = {}
 
-    async def schedule_batch(self, product_ids: list[int], platforms: Optional[list[str]] = None) -> list[dict]:
+    async def schedule_batch(
+        self,
+        product_ids: list[int],
+        platforms: Optional[list[str]] = None,
+        content_types: Optional[Iterable[str]] = None,
+    ) -> list[dict]:
+        if not product_ids:
+            return []
+
         if platforms is None:
             platforms = ["doudian", "xhs", "pinduoduo", "qianniu", "shipinhao"]
 
         all_plans = []
         for platform in platforms:
-            plans = distribute_content(platform, len(product_ids))
+            if platform not in SUPPORTED_PLATFORMS:
+                logger.warning(f"跳过不支持的平台: {platform}")
+                continue
+            plans = distribute_content(platform, len(product_ids), product_ids, content_types)
             all_plans.extend(plans)
 
         all_plans = stagger_cross_platform(all_plans)
@@ -144,35 +191,59 @@ class ContentScheduler:
         from jvlang.services.notify_service import notify_error
 
         logger.info(f"[{platform}] 发布 {content_type} product={product_id}")
+        if not _content_type_supported(platform, content_type):
+            msg = f"{platform} 不支持 {content_type} 内容发布"
+            logger.warning(msg)
+            return {
+                "success": False,
+                "unsupported": True,
+                "error": msg,
+                "product_id": product_id,
+                "platform": platform,
+                "content_type": content_type,
+            }
+
         try:
             if platform == "xhs":
                 from jvlang.uploader.xhs_note_publisher import publish_note
-                await publish_note({"product_id": product_id, "content_type": content_type})
+                return await publish_note({"product_id": product_id, "content_type": content_type})
             elif platform == "doudian":
                 from jvlang.services.content_publisher import publish_doudian_content
-                await publish_doudian_content(product_id, content_type)
+                return await publish_doudian_content(product_id, content_type)
             elif platform == "pinduoduo":
                 from jvlang.services.content_publisher import publish_pinduoduo_content
-                await publish_pinduoduo_content(product_id, content_type)
+                return await publish_pinduoduo_content(product_id, content_type)
             elif platform == "qianniu":
                 from jvlang.uploader.qianniu_image_text_publisher import publish_image_text
-                await publish_image_text(product_id)
+                return await publish_image_text(product_id)
             elif platform == "shipinhao":
                 from jvlang.uploader.shipinhao_image_text_publisher import publish_image_text
-                await publish_image_text(product_id)
+                return await publish_image_text(product_id)
+            raise ValueError(f"不支持的平台: {platform}")
         except Exception as e:
             logger.error(f"发布失败: {e}")
             await notify_error("content_scheduler", str(e), {"product_id": product_id, "platform": platform})
+            return {"success": False, "error": str(e), "product_id": product_id, "platform": platform}
 
     def register_jobs(self, plans: list[dict]):
         from jvlang.services.scheduler_service import scheduler
 
         for plan in plans:
-            job_id = f"content_{plan['platform']}_{plan['product_index']}_{plan['content_type']}_{plan['scheduled_at'].timestamp()}"
+            product_id = plan.get("product_id")
+            if product_id is None:
+                logger.warning(f"跳过缺少 product_id 的排期: {plan}")
+                continue
+            content_type = plan["content_type"]
+            platform = plan["platform"]
+            if not _content_type_supported(platform, content_type):
+                logger.warning(f"跳过不支持的发布任务: {platform}/{content_type}/product={product_id}")
+                continue
+
+            job_id = f"content_{platform}_{product_id}_{content_type}_{plan['scheduled_at'].timestamp()}"
             scheduler.add_job(
                 self.publish_at_time,
                 trigger=DateTrigger(run_date=plan["scheduled_at"]),
-                args=[plan["product_index"], plan["platform"], plan["content_type"]],
+                args=[product_id, platform, content_type],
                 id=job_id,
                 replace_existing=True,
             )

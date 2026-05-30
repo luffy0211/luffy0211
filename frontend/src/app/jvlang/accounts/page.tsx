@@ -18,6 +18,7 @@ import { Input } from "@/components/ui/input";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { EmptyState, ErrorState } from "@/components/jvlang/state-views";
 import {
   usePlatforms,
   useTriggerLogin,
@@ -64,7 +65,13 @@ export default function AccountsPage() {
   const [category, setCategory] = useState<Category>("全部");
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
 
-  const { data: platforms, isLoading: platformsLoading, refetch: refetchPlatforms } = usePlatforms();
+  const {
+    data: platforms,
+    isLoading: platformsLoading,
+    isError: platformsError,
+    error: platformsErr,
+    refetch: refetchPlatforms,
+  } = usePlatforms();
   const { data: agentStatus } = useAgentStatus();
   const agentOnline = agentStatus?.connected ?? false;
 
@@ -82,6 +89,7 @@ export default function AccountsPage() {
   });
 
   const accountsLoading = accountQueries.some((q) => q.isLoading);
+  const accountsError = accountQueries.find((q) => q.isError)?.error;
   const loading = platformsLoading || accountsLoading;
 
   function refresh() {
@@ -143,6 +151,14 @@ export default function AccountsPage() {
         </Button>
       </div>
 
+      {(platformsError || accountsError) && (
+        <ErrorState
+          title="账号数据加载失败"
+          error={platformsError ? platformsErr : accountsError}
+          className="min-h-16"
+        />
+      )}
+
       {loading && displayPlatforms.length === 0 ? (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           {Array.from({ length: 4 }).map((_, i) => (
@@ -165,10 +181,8 @@ export default function AccountsPage() {
         </div>
       )}
 
-      {!loading && displayPlatforms.length === 0 && (
-        <div className="py-12 text-center text-xs text-muted-foreground">
-          该分类下暂无平台
-        </div>
+      {!loading && !platformsError && displayPlatforms.length === 0 && (
+        <EmptyState title="该分类下暂无平台" description="切换分类或先到设备管理完成平台绑定。" />
       )}
     </div>
   );

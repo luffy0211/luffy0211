@@ -4,13 +4,13 @@ import { useState } from "react";
 import { Activity, ChevronDown, ChevronRight } from "lucide-react";
 import { useRecentActivities } from "@/hooks/use-dashboard";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
+import { EmptyState, ErrorState } from "@/components/jvlang/state-views";
 import { TaskTypeBadge, TaskStatusBadge } from "@/components/tasks/task-status-badge";
 import { formatRelativeTime } from "@/lib/format";
 
 export function RecentActivities() {
-  const { data, isLoading } = useRecentActivities();
+  const { data, isLoading, isError, error } = useRecentActivities();
   const [expanded, setExpanded] = useState<number | null>(null);
 
   return (
@@ -27,8 +27,10 @@ export function RecentActivities() {
               <Skeleton key={i} className="h-10" />
             ))}
           </div>
+        ) : isError ? (
+          <ErrorState title="最近活动加载失败" error={error} className="min-h-32" />
         ) : !data || data.length === 0 ? (
-          <div className="py-10 text-center text-xs text-muted-foreground">暂无任务记录</div>
+          <EmptyState title="暂无任务记录" description="采集、上架或选品任务执行后会出现在这里。" />
         ) : (
           <ul className="divide-y divide-border -mx-1">
             {data.map((a) => {

@@ -5,9 +5,10 @@ import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { usePlatforms } from "@/hooks/use-platforms";
 import { cn } from "@/lib/utils";
+import { EmptyState, ErrorState } from "@/components/jvlang/state-views";
 
 export function PlatformStatus() {
-  const { data, isLoading } = usePlatforms();
+  const { data, isLoading, isError, error } = usePlatforms();
 
   return (
     <Card>
@@ -23,8 +24,10 @@ export function PlatformStatus() {
               <Skeleton key={i} className="h-9" />
             ))}
           </div>
+        ) : isError ? (
+          <ErrorState title="平台状态加载失败" error={error} className="min-h-32" />
         ) : !data || data.length === 0 ? (
-          <div className="py-10 text-center text-xs text-muted-foreground">暂无平台</div>
+          <EmptyState title="暂无平台" description="设备管理绑定平台后会显示登录状态。" />
         ) : (
           <ul className="space-y-2">
             {data.map((p) => (

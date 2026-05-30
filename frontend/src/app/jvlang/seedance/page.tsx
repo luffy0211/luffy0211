@@ -31,6 +31,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { TaskStatusBadge } from "@/components/tasks/task-status-badge";
+import { ErrorState } from "@/components/jvlang/state-views";
 import {
   useCancelSeedance,
   useCreateSeedance,
@@ -63,7 +64,7 @@ export default function SeedancePage() {
   const [duration, setDuration] = useState("5");
 
   const create = useCreateSeedance();
-  const { data, isLoading } = useSeedanceTasks({ page_size: 50 });
+  const { data, isLoading, isError, error } = useSeedanceTasks({ page_size: 50 });
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -194,10 +195,16 @@ export default function SeedancePage() {
                     <Skeleton className="h-9" />
                   </TableCell>
                 </TableRow>
+              ) : isError ? (
+                <TableRow>
+                  <TableCell colSpan={6}>
+                    <ErrorState title="视频任务加载失败" error={error} className="min-h-20" />
+                  </TableCell>
+                </TableRow>
               ) : (
                 (data?.items ?? []).map((t) => <SeedanceRow key={t.id} task={t} />)
               )}
-              {!isLoading && (data?.items.length ?? 0) === 0 && (
+              {!isLoading && !isError && (data?.items.length ?? 0) === 0 && (
                 <TableRow>
                   <TableCell
                     colSpan={6}

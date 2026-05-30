@@ -141,7 +141,7 @@ async def run_image_text_pipeline(
     from jvlang.services.content_scheduler import ContentScheduler
 
     scheduler = ContentScheduler()
-    plans = await scheduler.schedule_batch([product_id], platforms)
+    plans = await scheduler.schedule_batch([product_id], platforms, content_types=["image_text"])
 
     # 创建 ImageTextContent 记录 + 注册定时任务
     records = []

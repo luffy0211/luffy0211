@@ -396,17 +396,31 @@ export const getSelectionTasks = (params?: { page?: number; page_size?: number; 
   return req<{ total: number; items: SelectionTask[] }>("GET", `/selection/tasks${qs ? `?${qs}` : ""}`);
 };
 
-export const getSelectionTask = (id: number) =>
-  req<SelectionTask>("GET", `/selection/tasks/${id}`);
+function requirePositiveId(id: number, label: string) {
+  if (!Number.isInteger(id) || id <= 0) {
+    throw new Error(`${label}无效`);
+  }
+}
 
-export const deleteSelectionTask = (id: number) =>
-  req<{ message: string }>("DELETE", `/selection/tasks/${id}`);
+export const getSelectionTask = (id: number) => {
+  requirePositiveId(id, "选品任务 ID");
+  return req<SelectionTask>("GET", `/selection/tasks/${id}`);
+};
 
-export const cancelSelectionTask = (id: number) =>
-  req<{ message: string }>("POST", `/selection/tasks/${id}/cancel`);
+export const deleteSelectionTask = (id: number) => {
+  requirePositiveId(id, "选品任务 ID");
+  return req<{ message: string }>("DELETE", `/selection/tasks/${id}`);
+};
 
-export const getSelectionTaskProducts = (taskId: number) =>
-  req<Product[]>("GET", `/selection/tasks/${taskId}/products`);
+export const cancelSelectionTask = (id: number) => {
+  requirePositiveId(id, "选品任务 ID");
+  return req<{ message: string }>("POST", `/selection/tasks/${id}/cancel`);
+};
+
+export const getSelectionTaskProducts = (taskId: number) => {
+  requirePositiveId(taskId, "选品任务 ID");
+  return req<Product[]>("GET", `/selection/tasks/${taskId}/products`);
+};
 
 // ── Pricing ──
 

@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
+import { EmptyState, ErrorState } from "@/components/jvlang/state-views";
 import {
   useContentStats,
   useContentList,
@@ -32,11 +33,11 @@ const STATUS_LABELS: Record<string, string> = {
 };
 
 export function ContentMonitorPanel() {
-  const { data: stats, isLoading: statsLoading } = useContentStats();
-  const { data: contentList, isLoading: contentLoading } = useContentList();
-  const { data: hotContents } = useHotContents();
+  const { data: stats, isLoading: statsLoading, isError: statsError, error: statsErr } = useContentStats();
+  const { data: contentList, isLoading: contentLoading, isError: contentError, error: contentErr } = useContentList();
+  const { data: hotContents, isError: hotError, error: hotErr } = useHotContents();
   const triggerSnapshot = useTriggerContentSnapshot();
-  const { data: trends } = useContentTrends(7);
+  const { data: trends, isError: trendsError, error: trendsErr } = useContentTrends(7);
   const [filterStatus, setFilterStatus] = useState("");
 
   const items: ContentItem[] = contentList?.items ?? [];
@@ -53,10 +54,22 @@ export function ContentMonitorPanel() {
 
   return (
     <div className="space-y-5">
+      {(hotError || trendsError) && (
+        <ErrorState
+          title="部分内容监控数据加载失败"
+          error={hotError ? hotErr : trendsErr}
+          className="min-h-16"
+        />
+      )}
+
       {/* Overview cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
         {statsLoading ? (
           Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-20" />)
+        ) : statsError ? (
+          <div className="sm:col-span-2 lg:col-span-5">
+            <ErrorState title="内容统计加载失败" error={statsErr} className="min-h-20" />
+          </div>
         ) : (
           <>
             <Card className="shadow-card">
@@ -172,10 +185,10 @@ export function ContentMonitorPanel() {
         <div className="space-y-2">
           {Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-16" />)}
         </div>
+      ) : contentError ? (
+        <ErrorState title="图文内容加载失败" error={contentErr} />
       ) : Object.keys(byProduct).length === 0 ? (
-        <div className="py-12 text-center text-xs text-muted-foreground">
-          暂无图文内容
-        </div>
+        <EmptyState title="暂无图文内容" description="发布笔记或内容后会在这里汇总平台表现。" />
       ) : (
         <div className="space-y-3">
           {Object.entries(byProduct).map(([pid, { title, items: productItems }]) => (

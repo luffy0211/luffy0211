@@ -115,7 +115,7 @@ async def hot_contents(
 @router.post("/snapshot")
 async def trigger_snapshot(db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
     from jvlang.services.content_monitor_service import take_all_content_snapshots
-    return await take_all_content_snapshots(db)
+    return await take_all_content_snapshots(db, user_id=user.id)
 
 
 @router.get("/trends")

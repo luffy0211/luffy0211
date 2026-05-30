@@ -1,7 +1,10 @@
 """Tests for services/content_scheduler.py — pure scheduling logic."""
+import pytest
+
 from jvlang.services.content_scheduler import (
     DAILY_LIMITS,
     CONTENT_BATCH,
+    ContentScheduler,
     get_golden_slots,
     distribute_content,
     stagger_cross_platform,
@@ -67,6 +70,12 @@ class TestDistributeContent:
         for v in videos:
             assert v["scheduled_at"].hour >= 18
 
+    def test_qianniu_shipinhao_do_not_schedule_unsupported_video(self):
+        for platform in ("qianniu", "shipinhao"):
+            plans = distribute_content(platform, 1)
+            assert plans
+            assert {p["content_type"] for p in plans} == {"image_text"}
+
 
 class TestStaggerCrossPlatform:
     def test_idempotent_on_single_product(self):
@@ -77,6 +86,28 @@ class TestStaggerCrossPlatform:
 
     def test_handles_empty(self):
         assert stagger_cross_platform([]) == []
+
+
+class TestContentScheduler:
+    @pytest.mark.asyncio
+    async def test_schedule_batch_maps_product_id_from_product_index(self):
+        product_ids = [101, 202]
+        scheduler = ContentScheduler()
+        plans = await scheduler.schedule_batch(
+            product_ids,
+            platforms=["doudian"],
+            content_types=["image_text"],
+        )
+
+        assert plans
+        for plan in plans:
+            assert plan["product_id"] == product_ids[plan["product_index"]]
+
+    @pytest.mark.asyncio
+    async def test_schedule_batch_skips_unknown_platform(self):
+        scheduler = ContentScheduler()
+        plans = await scheduler.schedule_batch([101], platforms=["unknown"])
+        assert plans == []
 
 
 class TestConstants:

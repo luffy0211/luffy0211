@@ -11,6 +11,7 @@ import { TaskStatusBadge } from "@/components/tasks/task-status-badge";
 import { ProductImage } from "@/components/products/product-image";
 import { ProductPublishDialog } from "@/components/products/product-publish-dialog";
 import { formatPriceYuan, getProductTitle } from "@/components/products/product-utils";
+import { EmptyState, ErrorState } from "@/components/jvlang/state-views";
 import {
   useSelectionTask,
   useSelectionTaskProducts,
@@ -23,8 +24,8 @@ export function SelectionReviewGrid({
   taskId: number;
   onBack: () => void;
 }) {
-  const { data: task } = useSelectionTask(taskId);
-  const { data: products, isLoading } = useSelectionTaskProducts(taskId);
+  const { data: task, isError: taskError, error: taskErr } = useSelectionTask(taskId);
+  const { data: products, isLoading, isError: productsError, error: productsErr } = useSelectionTaskProducts(taskId);
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [showPublish, setShowPublish] = useState(false);
 
@@ -84,10 +85,13 @@ export function SelectionReviewGrid({
                 <Skeleton key={i} className="h-40" />
               ))}
             </div>
+          ) : taskError || productsError ? (
+            <ErrorState
+              title="选品商品加载失败"
+              error={taskError ? taskErr : productsErr}
+            />
           ) : !products || products.length === 0 ? (
-            <div className="py-12 text-center text-xs text-muted-foreground">
-              该任务还没有产出商品
-            </div>
+            <EmptyState title="该任务还没有产出商品" description="任务完成后，合格商品会显示在这里。" />
           ) : (
             <ul className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
               {products.map((p) => {

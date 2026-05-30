@@ -19,7 +19,13 @@ logger = logging.getLogger("hot_product_service")
 ESTIMATED_PRODUCTION_QTY = 200
 
 
-async def trigger_hot_product(db: AsyncSession, product_id: int, total_sales: int, platforms: dict) -> dict:
+async def trigger_hot_product(
+    db: AsyncSession,
+    product_id: int,
+    total_sales: int,
+    platforms: dict,
+    dry_run: bool = False,
+) -> dict:
     from jvlang.models import Product
     from jvlang.services.notify_service import notify_hot_product, notify_production
 
@@ -31,15 +37,31 @@ async def trigger_hot_product(db: AsyncSession, product_id: int, total_sales: in
 
     title = product.title or f"#{product_id}"
 
+    from jvlang.services.content_scheduler import ContentScheduler
+    cs = ContentScheduler()
+    plans = await cs.schedule_batch([product_id], platforms=["doudian", "xhs", "pinduoduo"])
+
+    if dry_run:
+        logger.info(f"爆品流程 dry-run: #{product_id} {title} ({total_sales}单)")
+        return {
+            "success": True,
+            "dry_run": True,
+            "product_id": product_id,
+            "title": title,
+            "total_sales": total_sales,
+            "status": product.status,
+            "would_status": "hot",
+            "production_qty": ESTIMATED_PRODUCTION_QTY,
+            "content_plans": len(plans),
+            "would_notify": True,
+            "would_register_jobs": True,
+        }
+
     product.status = "hot"
     await db.commit()
 
     await notify_hot_product(product_id, title, total_sales, platforms)
     await notify_production(product_id, title, ESTIMATED_PRODUCTION_QTY)
-
-    from jvlang.services.content_scheduler import ContentScheduler
-    cs = ContentScheduler()
-    plans = await cs.schedule_batch([product_id], platforms=["doudian", "xhs", "pinduoduo"])
     cs.register_jobs(plans)
 
     logger.info(f"爆品流程完成: #{product_id} {title} ({total_sales}单)")
@@ -54,14 +76,14 @@ async def trigger_hot_product(db: AsyncSession, product_id: int, total_sales: in
     }
 
 
-async def scan_and_trigger(db: AsyncSession) -> dict:
+async def scan_and_trigger(db: AsyncSession, dry_run: bool = False) -> dict:
     from jvlang.services.sales_monitor import check_hot_products
 
     hot_list = await check_hot_products(db)
     results = {"triggered": 0, "details": []}
 
     for item in hot_list:
-        r = await trigger_hot_product(db, item["product_id"], item["total_7d"], item["platforms"])
+        r = await trigger_hot_product(db, item["product_id"], item["total_7d"], item["platforms"], dry_run=dry_run)
         results["details"].append(r)
         if r["success"]:
             results["triggered"] += 1

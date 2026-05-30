@@ -18,6 +18,8 @@ import {
   Trophy,
   Rocket,
   Sparkles,
+  LayoutDashboard,
+  PackageSearch,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
@@ -33,6 +35,10 @@ interface NavItem {
 
 const TAB_ITEMS: Record<string, NavItem[]> = {
   products: [
+    { href: "/jvlang/dashboard", label: "经营仪表盘", icon: LayoutDashboard },
+    { href: "/jvlang/products", label: "商品管理", icon: PackageSearch },
+    { href: "/jvlang/tasks", label: "任务管理", icon: ListChecks },
+    { href: "/jvlang/selection", label: "3e3e 选品", icon: Sparkles },
     { href: "/jvlang/workflow", label: "爆品自动化工作流", icon: GitBranch },
     { href: "/jvlang/manual-workflow", label: "手动上品工作流", icon: ListChecks },
     { href: "/jvlang/notes", label: "笔记发布", icon: StickyNote },
@@ -76,7 +82,7 @@ export function Sidebar() {
       : items;
 
   return (
-    <aside className="w-[200px] shrink-0 h-full flex flex-col bg-card border-r border-border">
+    <aside className="hidden w-[200px] shrink-0 flex-col border-r border-border bg-card md:flex">
       <div className="flex-1 overflow-y-auto py-4">
         {activeTab && (
           <div className="px-3 mb-4">

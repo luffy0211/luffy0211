@@ -59,6 +59,7 @@ import {
 import { useAgentStatus } from "@/hooks/use-devices";
 import { ProductImage } from "@/components/products/product-image";
 import { getProductTitle } from "@/components/products/product-utils";
+import { EmptyState, ErrorState } from "@/components/jvlang/state-views";
 import { getStatus as getNoteStatus } from "@/lib/api/notes";
 import { formatDateTime } from "@/lib/format";
 import { toast } from "@/lib/toast";
@@ -90,7 +91,7 @@ export default function NotesPage() {
   const [dryRun, setDryRun] = useState(true);
   const [showQr, setShowQr] = useState(false);
 
-  const { data: history } = useNoteHistory();
+  const { data: history, isLoading: historyLoading, isError: historyError, error: historyErr } = useNoteHistory();
   const { data: platforms } = usePlatforms();
   const { data: agentStatus } = useAgentStatus();
   const triggerLogin = useTriggerLogin();
@@ -304,14 +305,20 @@ export default function NotesPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {history === undefined ? (
+              {historyLoading ? (
                 <TableRow>
                   <TableCell colSpan={3}>
                     <Skeleton className="h-9" />
                   </TableCell>
                 </TableRow>
+              ) : historyError ? (
+                <TableRow>
+                  <TableCell colSpan={3}>
+                    <ErrorState title="发布历史加载失败" error={historyErr} className="min-h-20" />
+                  </TableCell>
+                </TableRow>
               ) : (
-                history.items.map((h) => (
+                (history?.items ?? []).map((h) => (
                   <TableRow key={h.task_id}>
                     <TableCell className="text-xs text-slate-500">
                       {formatDateTime(h.published_at)}
@@ -338,7 +345,7 @@ export default function NotesPage() {
                   </TableRow>
                 ))
               )}
-              {history && history.items.length === 0 && (
+              {!historyLoading && !historyError && history && history.items.length === 0 && (
                 <TableRow>
                   <TableCell
                     colSpan={3}
@@ -380,7 +387,7 @@ export default function NotesPage() {
 
 function PickStep({ onPick }: { onPick: (p: Product) => void }) {
   const [search, setSearch] = useState("");
-  const { data, isLoading } = useProducts({
+  const { data, isLoading, isError, error } = useProducts({
     page: 1,
     page_size: 12,
     search: search || undefined,
@@ -405,6 +412,10 @@ function PickStep({ onPick }: { onPick: (p: Product) => void }) {
               <Skeleton key={i} className="h-32" />
             ))}
           </div>
+        ) : isError ? (
+          <ErrorState title="商品列表加载失败" error={error} />
+        ) : (data?.items.length ?? 0) === 0 ? (
+          <EmptyState title="暂无可选商品" description="先完成商品采集后再创建笔记。" />
         ) : (
           <ul className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
             {(data?.items ?? []).map((p) => (

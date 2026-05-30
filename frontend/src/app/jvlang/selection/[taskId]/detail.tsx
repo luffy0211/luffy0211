@@ -12,12 +12,15 @@ import {
   type SelectionTask, type Product, type Platform, type ShopAccount,
 } from "@/lib/jvlang-api";
 import { statusBadge } from "@/lib/task-utils";
+import { EmptyState, ErrorState } from "@/components/jvlang/state-views";
 
 export function SelectionTaskDetail() {
   const { taskId } = useParams<{ taskId: string }>();
   const id = Number(taskId);
+  const validTaskId = Number.isInteger(id) && id > 0;
 
   const [task, setTask] = useState<SelectionTask | null>(null);
+  const [taskError, setTaskError] = useState<unknown>(null);
   const [products, setProducts] = useState<Product[]>([]);
   const [productsLoading, setProductsLoading] = useState(false);
   const [selected, setSelected] = useState<Set<number>>(new Set());
@@ -32,20 +35,28 @@ export function SelectionTaskDetail() {
   const [selectedAccountIds, setSelectedAccountIds] = useState<Set<number>>(new Set());
 
   const loadTask = useCallback(() => {
+    if (!validTaskId) return;
+    setTaskError(null);
     getSelectionTask(id)
       .then(r => setTask(r.data))
-      .catch(() => toast.error("加载任务失败"));
-  }, [id]);
+      .catch((err) => {
+        setTaskError(err);
+        toast.error("加载任务失败");
+      });
+  }, [id, validTaskId]);
 
   const loadProducts = useCallback(() => {
+    if (!validTaskId) return;
     setProductsLoading(true);
     getSelectionTaskProducts(id)
       .then(r => setProducts(r.data))
       .catch(() => toast.error("加载商品失败"))
       .finally(() => setProductsLoading(false));
-  }, [id]);
+  }, [id, validTaskId]);
 
-  useEffect(() => { loadTask(); }, [loadTask]);
+  useEffect(() => {
+    if (validTaskId) loadTask();
+  }, [loadTask, validTaskId]);
 
   useEffect(() => {
     if (!task) return;
@@ -136,6 +147,32 @@ export function SelectionTaskDetail() {
       return r.total || 0;
     } catch { return 0; }
   })();
+
+  if (!validTaskId) {
+    return (
+      <div className="mx-auto max-w-5xl space-y-4 px-5 py-6">
+        <Link href="/jvlang/selection" className="inline-flex items-center gap-1 text-sm text-neutral-500 hover:text-neutral-700">
+          <ArrowLeft className="w-4 h-4" /> 返回选品列表
+        </Link>
+        <EmptyState
+          title="请选择一个选品任务"
+          description="从选品列表进入任务详情后，可以查看产出商品并批量上架。"
+          className="min-h-56"
+        />
+      </div>
+    );
+  }
+
+  if (taskError) {
+    return (
+      <div className="mx-auto max-w-5xl space-y-4 px-5 py-6">
+        <Link href="/jvlang/selection" className="inline-flex items-center gap-1 text-sm text-neutral-500 hover:text-neutral-700">
+          <ArrowLeft className="w-4 h-4" /> 返回选品列表
+        </Link>
+        <ErrorState title="选品任务加载失败" error={taskError} className="min-h-56" />
+      </div>
+    );
+  }
 
   if (!task) {
     return (

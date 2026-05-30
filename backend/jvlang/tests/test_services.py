@@ -1,8 +1,8 @@
 """DB-dependent tests for delist_service, hot_product_service, sales_monitor."""
 import pytest
 from datetime import datetime, timedelta
-from sqlalchemy import select
-from jvlang.models import Product, ProductListing, SalesSnapshot, ShopAccount, User
+from sqlalchemy import select, func
+from jvlang.models import Product, ProductListing, SalesSnapshot, ShopAccount, User, ImageTextContent, ContentSnapshot
 
 
 async def _add_listed_product(db_session, title="Test Product", created_days_ago=0):
@@ -179,6 +179,85 @@ class TestHotProductService:
         assert result["status"] == "hot"
         await db_session.refresh(p)
         assert p.status == "hot"
+
+    @pytest.mark.asyncio
+    async def test_trigger_hot_product_dry_run_has_no_side_effects(self, db_session):
+        from jvlang.services.hot_product_service import trigger_hot_product
+        p = await _add_listed_product(db_session, title="Dry Run Hot")
+        result = await trigger_hot_product(db_session, p.id, 150, {"doudian": 150}, dry_run=True)
+
+        assert result["success"] is True
+        assert result["dry_run"] is True
+        assert result["would_status"] == "hot"
+        assert result["content_plans"] > 0
+        await db_session.refresh(p)
+        assert p.status == "listed"
+
+
+class TestContentMonitorService:
+    @pytest.mark.asyncio
+    async def test_save_snapshots_updates_same_day_record(self, db_session):
+        from jvlang.services.content_monitor_service import _save_snapshots
+
+        product = await _add_listed_product(db_session, title="Content Snapshot")
+        content = ImageTextContent(
+            product_id=product.id,
+            platform="doudian",
+            title="Snapshot content",
+            status="published",
+            platform_content_id="remote-1",
+            published_at=datetime.now(),
+        )
+        db_session.add(content)
+        await db_session.commit()
+        await db_session.refresh(content)
+
+        await _save_snapshots(db_session, [content], [{"platform_content_id": "remote-1", "views": "1,000", "likes": 10}], "doudian")
+        await db_session.commit()
+        await _save_snapshots(db_session, [content], [{"platform_content_id": "remote-1", "views": 2000, "likes": 30}], "doudian")
+        await db_session.commit()
+
+        count_result = await db_session.execute(select(func.count(ContentSnapshot.id)))
+        assert count_result.scalar() == 1
+        snap_result = await db_session.execute(select(ContentSnapshot).where(ContentSnapshot.content_id == content.id))
+        snap = snap_result.scalar_one()
+        assert snap.views == 2000
+        assert snap.likes == 30
+
+    @pytest.mark.asyncio
+    async def test_snapshot_treats_unimplemented_agent_rpc_as_unsupported(self, db_session, monkeypatch):
+        from jvlang.agent_registry import AgentCallError
+        import jvlang.agent_registry as registry_module
+        from jvlang.services.content_monitor_service import take_all_content_snapshots
+
+        product = await _add_listed_product(db_session, title="Unsupported Monitor")
+        content = ImageTextContent(
+            product_id=product.id,
+            platform="doudian",
+            title="Unsupported content",
+            status="published",
+            platform_content_id="remote-unsupported",
+            published_at=datetime.now(),
+        )
+        db_session.add(content)
+        await db_session.commit()
+
+        class FakeConn:
+            agent_id = "fake-agent"
+
+        class FakeRegistry:
+            def get_any_for_user(self, user_id):
+                return FakeConn()
+
+            async def call(self, agent_id, method, params, timeout=120.0):
+                raise AgentCallError("unknown method: content_monitor")
+
+        monkeypatch.setattr(registry_module, "agent_registry", FakeRegistry())
+        result = await take_all_content_snapshots(db_session, user_id=1)
+
+        assert result["total_snapshots"] == 0
+        assert result["errors"] == []
+        assert result["unsupported"][0]["platform"] == "doudian"
 
 
 class TestDispatchFallback:

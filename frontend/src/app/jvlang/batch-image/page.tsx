@@ -27,6 +27,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { TaskStatusBadge } from "@/components/tasks/task-status-badge";
+import { ErrorState } from "@/components/jvlang/state-views";
 import {
   useBatchImageTasks,
   useCancelBatchImage,
@@ -66,7 +67,7 @@ export default function BatchImagePage() {
   const [allRefs, setAllRefs] = useState(false);
 
   const create = useCreateBatchImage();
-  const { data, isLoading } = useBatchImageTasks({ page_size: 50 });
+  const { data, isLoading, isError, error } = useBatchImageTasks({ page_size: 50 });
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -205,10 +206,16 @@ export default function BatchImagePage() {
                     <Skeleton className="h-9" />
                   </TableCell>
                 </TableRow>
+              ) : isError ? (
+                <TableRow>
+                  <TableCell colSpan={6}>
+                    <ErrorState title="批量生图任务加载失败" error={error} className="min-h-20" />
+                  </TableCell>
+                </TableRow>
               ) : (
                 (data?.items ?? []).map((t) => <BatchImageRow key={t.id} task={t} />)
               )}
-              {!isLoading && (data?.items.length ?? 0) === 0 && (
+              {!isLoading && !isError && (data?.items.length ?? 0) === 0 && (
                 <TableRow>
                   <TableCell
                     colSpan={6}

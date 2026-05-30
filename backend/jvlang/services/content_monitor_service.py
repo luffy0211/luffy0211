@@ -36,14 +36,29 @@ HOT_THRESHOLDS: dict[str, dict] = {
 INVALID_THRESHOLD = {"views": 100}
 
 
-async def take_all_content_snapshots(db: AsyncSession) -> dict:
+def _is_unsupported_rpc_error(message: str) -> bool:
+    text = (message or "").lower()
+    markers = ("unsupported", "not implemented", "unknown method", "no handler", "未实现", "不支持")
+    return any(marker in text for marker in markers)
+
+
+def _to_int(value) -> int:
+    if value is None or value == "":
+        return 0
+    try:
+        return int(str(value).replace(",", "").strip())
+    except (TypeError, ValueError):
+        return 0
+
+
+async def take_all_content_snapshots(db: AsyncSession, user_id: int | None = None) -> dict:
     """全平台内容热度快照（凌晨定时触发）。
 
     Returns:
-        {"total_snapshots": N, "platforms": {"xhs": 5, ...}, "errors": [...]}
+        {"total_snapshots": N, "platforms": {"xhs": 5, ...}, "errors": [...], "unsupported": [...]}
     """
     from jvlang.models import ImageTextContent
-    from jvlang.agent_registry import agent_registry, AgentNotConnected
+    from jvlang.agent_registry import agent_registry, AgentNotConnected, AgentCallError
 
     result = await db.execute(
         select(ImageTextContent).where(ImageTextContent.status == "published")
@@ -52,7 +67,7 @@ async def take_all_content_snapshots(db: AsyncSession) -> dict:
 
     if not published:
         logger.info("无已发布内容，跳过快照")
-        return {"total_snapshots": 0, "platforms": {}, "errors": []}
+        return {"total_snapshots": 0, "platforms": {}, "errors": [], "unsupported": []}
 
     # 按平台分组
     by_platform: dict[str, list] = {}
@@ -60,26 +75,57 @@ async def take_all_content_snapshots(db: AsyncSession) -> dict:
         by_platform.setdefault(c.platform, []).append(c)
 
     errors = []
+    unsupported = []
     total = 0
 
     async def snapshot_platform(platform: str, contents: list) -> int:
+        content_ids = [c.platform_content_id for c in contents if c.platform_content_id]
+        if not content_ids:
+            return 0
+
         try:
-            conn = agent_registry.get_any_for_user(None)
-            content_ids = [c.platform_content_id for c in contents if c.platform_content_id]
-            if not content_ids:
-                return 0
+            conn = agent_registry.get_any_for_user(user_id) if user_id is not None else agent_registry.get_any()
 
             result = await agent_registry.call(
                 conn.agent_id, "content_monitor",
                 {"platform": platform, "content_ids": content_ids},
                 timeout=120.0,
             )
-            if not result.get("ok"):
-                raise Exception(result.get("error", "RPC 返回失败"))
+            if not isinstance(result, dict):
+                raise ValueError("RPC 返回格式无效")
 
-            return await _save_snapshots(db, contents, result.get("contents", []), platform)
+            error_msg = str(result.get("error", ""))
+            if result.get("unsupported") or _is_unsupported_rpc_error(error_msg):
+                logger.warning(f"[{platform}] content_monitor 未支持，跳过内容快照: {error_msg}")
+                unsupported.append({"platform": platform, "error": error_msg or "unsupported"})
+                return 0
+            if not result.get("ok"):
+                raise ValueError(error_msg or "RPC 返回失败")
+
+            for item in result.get("errors", []) or []:
+                if isinstance(item, dict):
+                    errors.append({"platform": platform, "partial": True, **item})
+                else:
+                    errors.append({"platform": platform, "partial": True, "error": str(item)[:500]})
+
+            scraped = result.get("contents", [])
+            if scraped is None:
+                scraped = []
+            if not isinstance(scraped, list):
+                raise ValueError("RPC contents 返回格式无效")
+
+            return await _save_snapshots(db, contents, scraped, platform)
         except AgentNotConnected:
             logger.warning(f"[{platform}] Agent 不在线，跳过内容快照")
+            return 0
+        except AgentCallError as e:
+            message = str(e)
+            if _is_unsupported_rpc_error(message):
+                logger.warning(f"[{platform}] content_monitor 未实现，跳过内容快照: {message}")
+                unsupported.append({"platform": platform, "error": message[:500]})
+                return 0
+            logger.error(f"[{platform}] Agent RPC 快照失败: {message}")
+            errors.append({"platform": platform, "error": message[:500]})
             return 0
         except Exception as e:
             logger.error(f"[{platform}] 快照失败: {e}")
@@ -92,43 +138,68 @@ async def take_all_content_snapshots(db: AsyncSession) -> dict:
 
     await db.commit()
     logger.info(f"内容快照完成: {total} 条 ({len(errors)} 个平台失败)")
-    return {"total_snapshots": total, "platforms": dict(zip(by_platform.keys(), counts)), "errors": errors}
+    return {
+        "total_snapshots": total,
+        "platforms": dict(zip(by_platform.keys(), counts)),
+        "errors": errors,
+        "unsupported": unsupported,
+    }
 
 
 async def _save_snapshots(db: AsyncSession, contents: list, scraped: list[dict], platform: str) -> int:
-    """将抓取数据写入 ContentSnapshot。"""
+    """将抓取数据写入 ContentSnapshot；同一内容同一天重复抓取时更新旧快照。"""
     from jvlang.models import ContentSnapshot
 
     today = datetime.now().strftime("%Y-%m-%d")
     by_id = {c.platform_content_id: c for c in contents}
+    content_ids = [c.id for c in contents]
+    existing_by_content_id: dict[int, ContentSnapshot] = {}
+    if content_ids:
+        existing_result = await db.execute(
+            select(ContentSnapshot).where(
+                ContentSnapshot.content_id.in_(content_ids),
+                ContentSnapshot.snapshot_date == today,
+            )
+        )
+        existing_by_content_id = {s.content_id: s for s in existing_result.scalars().all()}
+
     count = 0
+    seen_content_ids: set[int] = set()
 
     for item in scraped:
-        cid = item.get("platform_content_id", "")
+        cid = item.get("platform_content_id") or item.get("content_id") or ""
         content = by_id.get(cid)
-        if not content:
+        if not content or content.id in seen_content_ids:
             continue
+        seen_content_ids.add(content.id)
 
-        views = int(item.get("views", 0))
-        likes = int(item.get("likes", 0))
-        comments = int(item.get("comments", 0))
-        collects = int(item.get("collects", 0))
-        shares = int(item.get("shares", 0))
+        views = _to_int(item.get("views"))
+        likes = _to_int(item.get("likes"))
+        comments = _to_int(item.get("comments"))
+        collects = _to_int(item.get("collects"))
+        shares = _to_int(item.get("shares"))
         total_interactions = likes + comments + collects + shares
         engagement = total_interactions / max(views, 1)
 
-        db.add(ContentSnapshot(
-            content_id=content.id,
-            product_id=content.product_id,
-            platform=platform,
-            snapshot_date=today,
-            views=views,
-            likes=likes,
-            comments=comments,
-            collects=collects,
-            shares=shares,
-            engagement_rate=round(engagement, 4),
-        ))
+        snap = existing_by_content_id.get(content.id)
+        if snap is None:
+            snap = ContentSnapshot(
+                content_id=content.id,
+                product_id=content.product_id,
+                platform=platform,
+                snapshot_date=today,
+            )
+            db.add(snap)
+            existing_by_content_id[content.id] = snap
+
+        snap.product_id = content.product_id
+        snap.platform = platform
+        snap.views = views
+        snap.likes = likes
+        snap.comments = comments
+        snap.collects = collects
+        snap.shares = shares
+        snap.engagement_rate = round(engagement, 4)
         count += 1
 
     return count

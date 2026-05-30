@@ -21,8 +21,16 @@ export const TOP_NAV_TABS: TopNavTab[] = [
   {
     key: "products",
     label: "商品运营",
-    paths: ["/jvlang/workflow", "/jvlang/manual-workflow", "/jvlang/notes"],
-    defaultPath: "/jvlang/workflow",
+    paths: [
+      "/jvlang/dashboard",
+      "/jvlang/products",
+      "/jvlang/tasks",
+      "/jvlang/selection",
+      "/jvlang/workflow",
+      "/jvlang/manual-workflow",
+      "/jvlang/notes",
+    ],
+    defaultPath: "/jvlang/dashboard",
   },
   {
     key: "monitor",
@@ -60,22 +68,22 @@ export function TopNav() {
   const activeTab = getActiveTab(pathname);
 
   return (
-    <header className="h-12 shrink-0 flex items-center justify-between px-4 border-b border-border bg-card">
-      <div className="flex items-center">
-        <Link href="/jvlang/dashboard" className="flex items-center gap-2 mr-6">
+    <header className="h-12 shrink-0 flex items-center justify-between gap-2 border-b border-border bg-card px-3 sm:px-4">
+      <div className="flex min-w-0 flex-1 items-center">
+        <Link href="/jvlang/dashboard" className="mr-3 flex shrink-0 items-center gap-2 sm:mr-6">
           <div className="h-6 w-6 rounded-md bg-brand-500 flex items-center justify-center text-white text-xs font-semibold">
             J
           </div>
           <span className="text-sm font-semibold text-slate-900">Jvlang</span>
         </Link>
-        <nav className="flex items-center gap-1">
+        <nav className="-mb-px flex min-w-0 items-center gap-1 overflow-x-auto">
           {TOP_NAV_TABS.map((tab) => (
             <button
               key={tab.key}
               type="button"
               onClick={() => router.push(tab.defaultPath)}
               className={cn(
-                "h-12 px-3 text-sm font-medium border-b-2 transition-colors",
+                "h-12 shrink-0 px-3 text-sm font-medium border-b-2 transition-colors",
                 activeTab === tab.key
                   ? "border-brand-600 text-brand-700"
                   : "border-transparent text-slate-500 hover:text-slate-700 hover:bg-slate-50"
@@ -87,8 +95,8 @@ export function TopNav() {
         </nav>
       </div>
 
-      <div className="flex items-center gap-2">
-        <AgentStatusBadge />
+      <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+        <AgentStatusBadge className="hidden sm:inline-flex" />
         <Link
           href="/jvlang/notifications"
           className="h-8 w-8 rounded-md flex items-center justify-center text-slate-500 hover:text-brand-700 hover:bg-brand-50 transition-colors"

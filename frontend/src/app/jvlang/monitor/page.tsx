@@ -17,6 +17,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { EmptyState, ErrorState } from "@/components/jvlang/state-views";
 import {
   useDelistCandidates,
   useHotProducts,
@@ -43,10 +44,10 @@ function platformBreakdown(platforms: Record<string, number>): string {
 }
 
 export default function MonitorPage() {
-  const { data: hot, isLoading: hotLoading } = useHotProducts();
-  const { data: delist, isLoading: delistLoading } = useDelistCandidates();
-  const { data: monitored, isLoading: monitoredLoading } = useMonitoredProducts();
-  const { data: risk } = useRiskAudit();
+  const { data: hot, isLoading: hotLoading, isError: hotError, error: hotErr } = useHotProducts();
+  const { data: delist, isLoading: delistLoading, isError: delistError, error: delistErr } = useDelistCandidates();
+  const { data: monitored, isLoading: monitoredLoading, isError: monitoredError, error: monitoredErr } = useMonitoredProducts();
+  const { data: risk, isLoading: riskLoading, isError: riskError, error: riskErr } = useRiskAudit();
   const runBatch = useRunDailyBatch();
   const remove = useRemoveMonitored();
   const [confirmRemoveId, setConfirmRemoveId] = useState<number | null>(null);
@@ -111,6 +112,12 @@ export default function MonitorPage() {
                     <Skeleton className="h-9" />
                   </TableCell>
                 </TableRow>
+              ) : monitoredError ? (
+                <TableRow>
+                  <TableCell colSpan={4}>
+                    <ErrorState title="监控列表加载失败" error={monitoredErr} className="min-h-20" />
+                  </TableCell>
+                </TableRow>
               ) : (
                 (monitored ?? []).map((p) => (
                   <TableRow key={p.product_id}>
@@ -137,7 +144,7 @@ export default function MonitorPage() {
                   </TableRow>
                 ))
               )}
-              {!monitoredLoading && (monitored?.length ?? 0) === 0 && (
+              {!monitoredLoading && !monitoredError && (monitored?.length ?? 0) === 0 && (
                 <TableRow>
                   <TableCell colSpan={4} className="h-16 text-center text-xs text-muted-foreground">
                     暂无上架商品被监控
@@ -162,8 +169,12 @@ export default function MonitorPage() {
           </CardTitle>
         </CardHeader>
         <CardContent className="text-xs space-y-3">
-          {!risk ? (
+          {riskLoading ? (
             <Skeleton className="h-32" />
+          ) : riskError ? (
+            <ErrorState title="风控自检加载失败" error={riskErr} className="min-h-32" />
+          ) : !risk ? (
+            <EmptyState title="风控自检暂无数据" description="接口未返回可展示的自检结果。" className="min-h-32" />
           ) : (
             <>
               {risk.captcha_alerts.alerts > 0 && (
@@ -262,6 +273,12 @@ export default function MonitorPage() {
                       <Skeleton className="h-9" />
                     </TableCell>
                   </TableRow>
+                ) : hotError ? (
+                  <TableRow>
+                    <TableCell colSpan={3}>
+                      <ErrorState title="爆品数据加载失败" error={hotErr} className="min-h-20" />
+                    </TableCell>
+                  </TableRow>
                 ) : (
                   (hot ?? []).map((h) => (
                     <TableRow key={h.product_id}>
@@ -282,7 +299,7 @@ export default function MonitorPage() {
                     </TableRow>
                   ))
                 )}
-                {!hotLoading && (hot?.length ?? 0) === 0 && (
+                {!hotLoading && !hotError && (hot?.length ?? 0) === 0 && (
                   <TableRow>
                     <TableCell colSpan={3} className="h-16 text-center text-xs text-muted-foreground">
                       暂无爆品
@@ -318,6 +335,12 @@ export default function MonitorPage() {
                       <Skeleton className="h-9" />
                     </TableCell>
                   </TableRow>
+                ) : delistError ? (
+                  <TableRow>
+                    <TableCell colSpan={3}>
+                      <ErrorState title="下架候选加载失败" error={delistErr} className="min-h-20" />
+                    </TableCell>
+                  </TableRow>
                 ) : (
                   (delist ?? []).map((d) => (
                     <TableRow key={d.product_id}>
@@ -338,7 +361,7 @@ export default function MonitorPage() {
                     </TableRow>
                   ))
                 )}
-                {!delistLoading && (delist?.length ?? 0) === 0 && (
+                {!delistLoading && !delistError && (delist?.length ?? 0) === 0 && (
                   <TableRow>
                     <TableCell colSpan={3} className="h-16 text-center text-xs text-muted-foreground">
                       暂无下架候选

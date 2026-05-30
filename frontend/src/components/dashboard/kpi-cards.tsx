@@ -10,12 +10,13 @@ import {
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useDashboardStats } from "@/hooks/use-dashboard";
+import { ErrorState } from "@/components/jvlang/state-views";
 
 const ICONS = [Package, CloudDownload, CloudUpload, Clock];
 const LABELS = ["商品总数", "今日采集", "今日上架", "待处理任务"];
 
 export function KpiCards() {
-  const { data, isLoading } = useDashboardStats();
+  const { data, isLoading, isError, error } = useDashboardStats();
 
   if (isLoading) {
     return (
@@ -25,6 +26,10 @@ export function KpiCards() {
         ))}
       </div>
     );
+  }
+
+  if (isError) {
+    return <ErrorState title="仪表盘统计加载失败" error={error} />;
   }
 
   const values = [

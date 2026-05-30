@@ -1,6 +1,12 @@
 import { api, toQuery } from "./client";
 import type { SelectionTask, SelectionTaskListResponse, Product } from "@/lib/types";
 
+function requirePositiveId(id: number, label: string) {
+  if (!Number.isInteger(id) || id <= 0) {
+    throw new Error(`${label}无效`);
+  }
+}
+
 export const createSelectionTask = (body?: {
   max_items?: number;
   browser_mode?: "hidden" | "foreground";
@@ -18,14 +24,22 @@ export const listSelectionTasks = (params?: {
   `/selection/tasks${toQuery(params as Record<string, unknown>)}`,
 );
 
-export const getSelectionTask = (id: number) =>
-  api.get<SelectionTask>(`/selection/tasks/${id}`);
+export const getSelectionTask = (id: number) => {
+  requirePositiveId(id, "选品任务 ID");
+  return api.get<SelectionTask>(`/selection/tasks/${id}`);
+};
 
-export const deleteSelectionTask = (id: number) =>
-  api.del<{ message: string }>(`/selection/tasks/${id}`);
+export const deleteSelectionTask = (id: number) => {
+  requirePositiveId(id, "选品任务 ID");
+  return api.del<{ message: string }>(`/selection/tasks/${id}`);
+};
 
-export const cancelSelectionTask = (id: number) =>
-  api.post<{ message: string }>(`/selection/tasks/${id}/cancel`);
+export const cancelSelectionTask = (id: number) => {
+  requirePositiveId(id, "选品任务 ID");
+  return api.post<{ message: string }>(`/selection/tasks/${id}/cancel`);
+};
 
-export const getSelectionTaskProducts = (taskId: number) =>
-  api.get<Product[]>(`/selection/tasks/${taskId}/products`);
+export const getSelectionTaskProducts = (taskId: number) => {
+  requirePositiveId(taskId, "选品任务 ID");
+  return api.get<Product[]>(`/selection/tasks/${taskId}/products`);
+};
