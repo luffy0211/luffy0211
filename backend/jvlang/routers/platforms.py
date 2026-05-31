@@ -66,10 +66,17 @@ async def list_platforms(
             rpc_params["account_names"] = dict(account_names_by_platform)
         raw = await conn.call("get_login_status", rpc_params, timeout=120.0 if verify else 5.0)
 
+        platform_codes = {p.code for p in platforms}
         for key, active in raw.items():
-            if active:
-                platform_code = key.rsplit("_", 1)[0] if "_" in key else key
-                status_map[platform_code] = True
+            if not active:
+                continue
+            if key in platform_codes:
+                status_map[key] = True
+                continue
+            for platform_code in sorted(platform_codes, key=len, reverse=True):
+                if key.startswith(f"{platform_code}_"):
+                    status_map[platform_code] = True
+                    break
         # 浏览器验证过的标记
         if verify:
             verified_map = {k: v for k, v in raw.items()}

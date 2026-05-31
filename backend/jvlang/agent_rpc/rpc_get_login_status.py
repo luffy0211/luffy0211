@@ -36,6 +36,7 @@ async def _browser_verify(platform_code: str, url: str, state_file: str) -> bool
 _VERIFY_URLS = {
     "doudian": "https://fxg.jinritemai.com/ffa/mshop/homepage/index",
     "xhs": "https://ark.xiaohongshu.com/app-item/list/shelf",
+    "xhs_note": "https://creator.xiaohongshu.com/publish/publish",
     "qianniu": "https://myseller.taobao.com/home.htm/SellManage/on_sale",
     "pinduoduo": "https://mms.pinduoduo.com/goods/goods_list",
     "shipinhao": "https://store.weixin.qq.com/shop/goods/list",
