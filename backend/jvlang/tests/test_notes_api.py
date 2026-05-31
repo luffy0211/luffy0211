@@ -28,7 +28,7 @@ async def _add_product(db_session, user_id: int, title: str, listed: bool, platf
     if listed:
         account = ShopAccount(
             user_id=user_id,
-            platform_code="doudian",
+            platform_code="xhs",
             account_name=f"note-shop-{product.id}",
         )
         db_session.add(account)

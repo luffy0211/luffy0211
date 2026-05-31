@@ -169,12 +169,14 @@ async def _run_upload(db, task):
     account_ids: dict[str, int] = config.get("account_ids") or {}
     # Pre-resolve account names per platform
     account_names: dict[str, str] = {}
+    account_meta: dict[str, dict] = {}
     if account_ids:
         from jvlang.models import ShopAccount
         for pcode, aid in account_ids.items():
             acct = await db.get(ShopAccount, aid)
             if acct and acct.user_id == task.user_id:
                 account_names[pcode] = acct.account_name
+                account_meta[pcode] = {"shop_account_id": acct.id, "capability": "listing"}
     conn = agent_registry.get_any_for_user(task.user_id) if task.user_id else agent_registry.get_any()
     groups: dict[str, list] = defaultdict(list)
     for item in task.items:
@@ -206,6 +208,8 @@ async def _run_upload(db, task):
                 rpc_params["workflow_source"] = workflow_source
             if platform in account_names:
                 rpc_params["account_name"] = account_names[platform]
+            if platform in account_meta:
+                rpc_params.update(account_meta[platform])
             result = await agent_registry.call(
                 conn.agent_id, "upload_batch", rpc_params,
                 timeout=600.0,
@@ -279,18 +283,23 @@ async def _run_tracking_export(db, task):
     config = json.loads(task.config_json or "{}")
     browser_mode = _browser_mode(config)
     account_name = config.get("account_name") or None
+    shop_account_id = config.get("account_id") or None
     if not account_name:
-        account_id = config.get("account_id")
+        account_id = shop_account_id
         if account_id:
             acct = await db.get(ShopAccount, account_id)
             if acct and acct.user_id == task.user_id:
                 account_name = acct.account_name
+                shop_account_id = acct.id
 
     try:
         conn = agent_registry.get_any_for_user(task.user_id) if task.user_id else agent_registry.get_any()
         params = {"browser_mode": browser_mode}
         if account_name:
             params["account_name"] = account_name
+        if shop_account_id:
+            params["shop_account_id"] = shop_account_id
+            params["capability"] = "after_sale"
         result = await agent_registry.call(
             conn.agent_id,
             "tracking_export",
@@ -326,18 +335,23 @@ async def _run_after_sale_query(db, task):
     browser_mode = _browser_mode(config)
     keywords = config.get("keywords") or []
     account_name = config.get("account_name") or None
+    shop_account_id = config.get("account_id") or None
     if not account_name:
-        account_id = config.get("account_id")
+        account_id = shop_account_id
         if account_id:
             acct = await db.get(ShopAccount, account_id)
             if acct and acct.user_id == task.user_id:
                 account_name = acct.account_name
+                shop_account_id = acct.id
 
     try:
         conn = agent_registry.get_any_for_user(task.user_id) if task.user_id else agent_registry.get_any()
         params = {"keywords": keywords, "browser_mode": browser_mode}
         if account_name:
             params["account_name"] = account_name
+        if shop_account_id:
+            params["shop_account_id"] = shop_account_id
+            params["capability"] = "after_sale"
         result = await agent_registry.call(
             conn.agent_id,
             "after_sale_query",

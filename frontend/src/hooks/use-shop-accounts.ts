@@ -33,7 +33,8 @@ export function useDeleteShopAccount() {
 export function useLoginShopAccount() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (id: number) => loginShopAccount(id),
+    mutationFn: ({ id, capability }: { id: number; capability?: string }) =>
+      loginShopAccount(id, capability),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["shop-accounts"] }),
   });
 }

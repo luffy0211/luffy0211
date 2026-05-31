@@ -60,6 +60,7 @@ export interface NoteDraftResult {
 
 export interface NotePublishBody {
   product_id?: number;
+  shop_account_id?: number;
   title?: string;
   content?: string;
   tags?: string[];

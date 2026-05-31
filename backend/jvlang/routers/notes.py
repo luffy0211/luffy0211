@@ -17,7 +17,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from jvlang.database import get_db
-from jvlang.models import User, Product, ProductListing
+from jvlang.models import User, Product, ProductListing, ShopAccount
 from jvlang.routers.auth import get_current_user
 
 logger = logging.getLogger("jvlang.notes")
@@ -35,6 +35,7 @@ NOTE_DRAFT_KEY = "xhs_note_draft"
 # 真正的白名单（IMAGE_ROOT/data 子树）由 agent 端在 rpc_publish_note 内执行
 MAX_IMAGE_PATH_LEN = 1024
 MAX_IMAGES_PER_NOTE = 10
+XHS_SHOP_PLATFORM_CODES = ("xhs", "xhs_note", "xiaohongshu")
 
 
 def _sanitize_image_paths(paths: list[str]) -> list[str]:
@@ -55,6 +56,7 @@ def _sanitize_image_paths(paths: list[str]) -> list[str]:
 
 class PublishNoteRequest(BaseModel):
     product_id: int = None  # 从已有商品数据创建笔记
+    shop_account_id: int = None
     title: str = ""
     content: str = ""
     tags: list[str] = []
@@ -207,21 +209,34 @@ def _note_quality_fields(note_or_draft: dict) -> dict:
     }
 
 
-async def _get_user_listed_product(db: AsyncSession, user_id: int, product_id: int) -> Product:
+async def _get_user_xhs_listing(
+    db: AsyncSession,
+    user_id: int,
+    product_id: int,
+    shop_account_id: int | None = None,
+    require_unique_shop: bool = False,
+) -> tuple[Product, ProductListing, ShopAccount]:
     result = await db.execute(
-        select(Product)
+        select(Product, ProductListing, ShopAccount)
         .join(ProductListing, Product.id == ProductListing.product_id)
+        .join(ShopAccount, ProductListing.shop_account_id == ShopAccount.id)
         .where(
             Product.id == product_id,
             Product.user_id == user_id,
+            ShopAccount.user_id == user_id,
+            ShopAccount.platform_code.in_(XHS_SHOP_PLATFORM_CODES),
             ProductListing.platform_product_id != "",
         )
-        .limit(1)
     )
-    product = result.scalars().first()
-    if not product:
+    rows = list(result.all())
+    if shop_account_id:
+        rows = [row for row in rows if row[2].id == shop_account_id]
+    if not rows:
         raise HTTPException(404, "商品不存在或尚未从系统上架并获取商品ID")
-    return product
+    shop_ids = {row[2].id for row in rows}
+    if require_unique_shop and not shop_account_id and len(shop_ids) > 1:
+        raise HTTPException(400, "该商品已上架到多个小红书店铺，请指定 shop_account_id 后再发布笔记")
+    return rows[0]
 
 
 @router.post("/generate-images", response_model=GenerateImagesResponse)
@@ -231,7 +246,7 @@ async def generate_images(
     db: AsyncSession = Depends(get_db),
 ):
     """AI 生成模特穿搭图 — 云端构建 prompt，委派 Agent 调用 API易。"""
-    product = await _get_user_listed_product(db, user.id, body.product_id)
+    product, _, _ = await _get_user_xhs_listing(db, user.id, body.product_id)
 
     draft = _get_note_draft(product)
     cached_urls = _draft_image_urls(draft)
@@ -353,7 +368,7 @@ async def generate_copy(
     db: AsyncSession = Depends(get_db),
 ):
     """AI 生成笔记文案 — 优先走 Agent 端（可视觉分析本地图片），Agent 不在线则云端降级。"""
-    product = await _get_user_listed_product(db, user.id, body.product_id)
+    product, _, _ = await _get_user_xhs_listing(db, user.id, body.product_id)
 
     draft = _get_note_draft(product)
     if not body.force and (draft.get("title") or draft.get("content")):
@@ -466,7 +481,7 @@ async def get_note_draft(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    product = await _get_user_listed_product(db, user.id, product_id)
+    product, _, _ = await _get_user_xhs_listing(db, user.id, product_id)
     draft = _get_note_draft(product)
     tags = draft.get("tags", [])
     return NoteDraftResponse(
@@ -495,9 +510,16 @@ async def create_note_publish(
     task_id = f"note_{int(__import__('time').time())}"
 
     # 如果指定了商品，先查商品信息
-    product = None
-    if body.product_id:
-        product = await _get_user_listed_product(db, user.id, body.product_id)
+    if not body.product_id:
+        raise HTTPException(400, "请选择已在小红书店铺上架的商品后再发布笔记")
+
+    product, listing, shop = await _get_user_xhs_listing(
+        db,
+        user.id,
+        body.product_id,
+        shop_account_id=body.shop_account_id,
+        require_unique_shop=True,
+    )
 
     # 路径在 agent 端，云端只做基础合法性校验
     safe_images = _sanitize_image_paths(body.images or [])
@@ -516,6 +538,9 @@ async def create_note_publish(
         dry_run=body.dry_run,
         review_seconds=body.review_seconds,
         ref_image_base64=body.ref_image_base64,
+        shop_account_id=shop.id,
+        shop_account_name=shop.account_name,
+        platform_product_id=listing.platform_product_id or "",
     )
 
     return PublishNoteResponse(

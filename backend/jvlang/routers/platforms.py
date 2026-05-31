@@ -44,6 +44,7 @@ async def list_platforms(
 ):
     from collections import defaultdict
     from jvlang.models import ShopAccount
+    from jvlang.services.login_state_service import canonical_shop_platform
 
     result = await db.execute(select(Platform))
     platforms = result.scalars().all()
@@ -59,6 +60,9 @@ async def list_platforms(
     account_names_by_platform: dict[str, list[str]] = defaultdict(list)
     for a in accounts:
         account_names_by_platform[a.platform_code].append(a.account_name)
+        if canonical_shop_platform(a.platform_code) == "xhs":
+            account_names_by_platform["xhs"].append(a.account_name)
+            account_names_by_platform["xhs_note"].append(a.account_name)
 
     # 向 agent 查登录状态
     status_map: dict[str, bool] = {}

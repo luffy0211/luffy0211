@@ -54,6 +54,9 @@ def execute_note_task_background(
     dry_run: bool = False,
     review_seconds: int = 0,
     ref_image_base64: str = "",
+    shop_account_id: int | None = None,
+    shop_account_name: str = "",
+    platform_product_id: str = "",
 ) -> None:
     """在后台线程中执行笔记发布 pipeline。"""
 
@@ -75,6 +78,9 @@ def execute_note_task_background(
                 dry_run=dry_run,
                 review_seconds=review_seconds,
                 ref_image_base64=ref_image_base64,
+                shop_account_id=shop_account_id,
+                shop_account_name=shop_account_name,
+                platform_product_id=platform_product_id,
             ))
         finally:
             loop.close()
@@ -95,6 +101,9 @@ async def run_note_pipeline(
     dry_run: bool = False,
     review_seconds: int = 0,
     ref_image_base64: str = "",
+    shop_account_id: int | None = None,
+    shop_account_name: str = "",
+    platform_product_id: str = "",
 ) -> None:
     """执行笔记发布 pipeline。
 
@@ -253,6 +262,7 @@ async def run_note_pipeline(
                 body=content,
                 tags=tags,
                 images=images,
+                shop_account_id=shop_account_id,
                 status="failed",
                 error_msg="no images",
             )
@@ -273,6 +283,7 @@ async def run_note_pipeline(
                 body=content,
                 tags=tags,
                 images=images,
+                shop_account_id=shop_account_id,
                 status="failed",
                 error_msg="agent not connected",
             )
@@ -286,12 +297,27 @@ async def run_note_pipeline(
             })
             return
 
-        platform_product_id = await _resolve_xhs_platform_product_id()
         if product and not platform_product_id:
-            logger.warning(
-                "[Pipeline] product=%s has no xhs platform_product_id; publish without product link",
-                product.id,
+            error_msg = "商品没有绑定小红书上架记录，不能发布笔记"
+            await _save_content_record(
+                user_id=user_id,
+                product=product,
+                title=title,
+                body=content,
+                tags=tags,
+                images=images,
+                shop_account_id=shop_account_id,
+                status="failed",
+                error_msg=error_msg,
             )
+            _update_status(task_id, 3, total_steps, f"失败: {error_msg}", "failed")
+            _save_result({
+                "task_id": task_id, "user_id": user_id, "success": False,
+                "error": error_msg, "title": title, "content": content,
+                "tags": tags, "pinned_comment": pinned_comment,
+                "published_at": datetime.now().isoformat(),
+            })
+            return
 
         try:
             result = await agent_registry.call(
@@ -304,6 +330,9 @@ async def run_note_pipeline(
                     "images": images,
                     "product_id": platform_product_id,
                     "product_name": product_name,
+                    "account_name": shop_account_name,
+                    "shop_account_id": shop_account_id,
+                    "capability": "content",
                     "dry_run": dry_run,
                     "pinned_comment": pinned_comment,
                     "review_seconds": review_seconds,
@@ -344,6 +373,7 @@ async def run_note_pipeline(
                 images=images,
                 url=result.get("url", ""),
                 published_at=datetime.now() if content_status == "published" else None,
+                shop_account_id=shop_account_id,
                 status=content_status,
             )
         else:
@@ -355,6 +385,7 @@ async def run_note_pipeline(
                 body=content,
                 tags=tags,
                 images=images,
+                shop_account_id=shop_account_id,
                 status="failed",
                 error_msg=error_msg,
             )
@@ -386,14 +417,14 @@ async def _save_content_record(
     images: list[str],
     url: str = "",
     published_at=None,
+    shop_account_id: int | None = None,
     status: str = "published",
     error_msg: str = "",
 ):
     """发布成功后写入 ImageTextContent 表，供内容监控使用。"""
     import re
     from jvlang.database import async_session
-    from jvlang.models import ImageTextContent, ShopAccount
-    from sqlalchemy import select
+    from jvlang.models import ImageTextContent
 
     # 从 URL 提取内容 ID
     platform_content_id = ""
@@ -412,17 +443,9 @@ async def _save_content_record(
 
     try:
         async with async_session() as db:
-            shop_result = await db.execute(
-                select(ShopAccount).where(
-                    ShopAccount.user_id == user_id,
-                    ShopAccount.platform_code == "xhs_note",
-                ).limit(1)
-            )
-            shop = shop_result.scalar_one_or_none()
-
             content = ImageTextContent(
                 product_id=product.id,
-                shop_account_id=shop.id if shop else None,
+                shop_account_id=shop_account_id,
                 platform="xhs",
                 title=title,
                 body=body,

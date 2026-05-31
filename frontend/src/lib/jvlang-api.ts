@@ -263,7 +263,14 @@ export interface ShopAccount {
   id: number;
   platform_code: string;
   account_name: string;
+  external_shop_id?: string;
+  external_shop_name?: string;
+  identity_fingerprint?: string;
+  status?: string;
   login_active: boolean;
+  login_status?: string;
+  login_capabilities?: Record<string, boolean>;
+  last_error?: string;
   last_login: string | null;
   created_at: string;
 }
@@ -277,8 +284,8 @@ export const createShopAccount = (platform_code: string, account_name: string) =
 export const deleteShopAccount = (id: number) =>
   req("DELETE", `/shop-accounts/${id}`);
 
-export const loginShopAccount = (id: number) =>
-  req("POST", `/shop-accounts/${id}/login`);
+export const loginShopAccount = (id: number, capability?: string) =>
+  req("POST", `/shop-accounts/${id}/login${capability ? `?capability=${encodeURIComponent(capability)}` : ""}`);
 
 export const logoutShopAccount = (id: number) =>
   req("POST", `/shop-accounts/${id}/logout`);

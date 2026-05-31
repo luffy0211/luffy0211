@@ -51,7 +51,6 @@ const PLATFORM_CONFIG: Record<
   "3e3e": { name: "3e3e 网商园", icon: Store, color: "bg-blue-600", category: "采集" },
   shipinhao: { name: "视频号小店", icon: Store, color: "bg-green-500", category: "上架" },
   xhs: { name: "小红书", icon: Camera, color: "bg-red-600", category: "上架" },
-  xhs_note: { name: "小红书笔记", icon: Camera, color: "bg-red-500", category: "上架" },
   qianniu: { name: "千牛", icon: Store, color: "bg-orange-600", category: "上架" },
   doudian: { name: "抖店", icon: Video, color: "bg-slate-900", category: "售后" },
   pinduoduo: { name: "拼多多", icon: Store, color: "bg-red-500", category: "上架" },
@@ -366,6 +365,7 @@ function ShopAccountRow({
   const del = useDeleteShopAccount();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [polling, setPolling] = useState(false);
+  const [pollingCapability, setPollingCapability] = useState("");
 
   // poll login status after triggering login
   useEffect(() => {
@@ -379,30 +379,37 @@ function ShopAccountRow({
           queryFn: () => listShopAccounts(platformCode),
         });
         const target = fresh.find((a) => a.id === account.id);
-        if (target?.login_active) {
+        const capabilityActive = pollingCapability
+          ? Boolean(target?.login_capabilities?.[pollingCapability])
+          : Boolean(target?.login_active);
+        if (capabilityActive) {
           clearInterval(timer);
           setPolling(false);
+          setPollingCapability("");
           toast.success(`${account.account_name} 登录成功`);
         } else if (attempts >= 20) {
           clearInterval(timer);
           setPolling(false);
+          setPollingCapability("");
         }
       } catch {
         // poll failure is non-critical; keep trying until max attempts
         if (attempts >= 20) {
           clearInterval(timer);
           setPolling(false);
+          setPollingCapability("");
         }
       }
     }, 3000);
     return () => clearInterval(timer);
-  }, [polling, qc, platformCode, account.id, account.account_name]);
+  }, [polling, pollingCapability, qc, platformCode, account.id, account.account_name]);
 
-  async function handleLogin() {
+  async function handleLogin(capability = "listing") {
     if (!agentOnline) return toast.error("Agent 未连接");
     try {
-      await login.mutateAsync(account.id);
+      await login.mutateAsync({ id: account.id, capability });
       toast.success(`${account.account_name} 登录已启动，请在 Agent 端扫码`);
+      setPollingCapability(capability);
       setPolling(true);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "登录失败");
@@ -420,8 +427,12 @@ function ShopAccountRow({
   }
 
   const isVirtual = account.id === 0;
+  const isXhs = account.platform_code === "xhs" || platformCode === "xhs";
+  const capabilities = account.login_capabilities ?? {};
+  const listingActive = isXhs ? Boolean(capabilities.listing) : account.login_active;
+  const contentActive = isXhs ? Boolean(capabilities.content) : false;
   const isActing =
-    (login.isPending && login.variables === account.id) ||
+    (login.isPending && login.variables?.id === account.id) ||
     (logout.isPending && logout.variables === account.id) ||
     polling;
 
@@ -444,6 +455,10 @@ function ShopAccountRow({
         <div className="text-[11px]">
           {isActing ? (
             <span className="text-slate-400">处理中…</span>
+          ) : isXhs ? (
+            <span className={cn((listingActive || contentActive) ? "text-success font-medium" : "text-slate-400")}>
+              上架{listingActive ? "已登录" : "未登录"} · 笔记{contentActive ? "已登录" : "未登录"}
+            </span>
           ) : account.login_active ? (
             <span className="text-success font-medium">已登录</span>
           ) : (
@@ -472,6 +487,25 @@ function ShopAccountRow({
           </Button>
         ) : isActing ? (
           <Loader2 className="h-4 w-4 animate-spin text-slate-400" />
+        ) : isXhs ? (
+          <>
+            <Button
+              size="sm"
+              variant={listingActive ? "outline" : "default"}
+              onClick={() => handleLogin("listing")}
+              disabled={!agentOnline}
+            >
+              上架
+            </Button>
+            <Button
+              size="sm"
+              variant={contentActive ? "outline" : "default"}
+              onClick={() => handleLogin("content")}
+              disabled={!agentOnline}
+            >
+              笔记
+            </Button>
+          </>
         ) : account.login_active ? (
           <Button
             size="sm"
@@ -483,7 +517,7 @@ function ShopAccountRow({
             退出
           </Button>
         ) : (
-          <Button size="sm" onClick={handleLogin} disabled={!agentOnline}>
+          <Button size="sm" onClick={() => handleLogin()} disabled={!agentOnline}>
             登录
           </Button>
         )}

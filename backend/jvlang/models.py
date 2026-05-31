@@ -112,7 +112,60 @@ class ShopAccount(Base):
     user_id: Mapped[int] = mapped_column(ForeignKey("jvlang_users.id"), index=True)
     platform_code: Mapped[str] = mapped_column(String(50), default="doudian")
     account_name: Mapped[str] = mapped_column(String(100))
+    external_shop_id: Mapped[str] = mapped_column(String(200), default="")
+    external_shop_name: Mapped[str] = mapped_column(String(200), default="")
+    identity_fingerprint: Mapped[str] = mapped_column(String(200), default="")
+    status: Mapped[str] = mapped_column(String(20), default="active")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+
+
+class LoginState(Base):
+    """Agent-local browser state metadata. Secrets/cookies stay on the Agent machine."""
+    __tablename__ = "login_states"
+    __table_args__ = (
+        UniqueConstraint("user_id", "platform_code", "capability", "state_key", name="uq_login_state_user_capability_key"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("jvlang_users.id"), index=True)
+    shop_account_id: Mapped[Optional[int]] = mapped_column(ForeignKey("shop_accounts.id"), nullable=True, index=True)
+    platform_code: Mapped[str] = mapped_column(String(50), default="")
+    capability: Mapped[str] = mapped_column(String(30), default="listing")
+    scope: Mapped[str] = mapped_column(String(20), default="shop")
+    agent_id: Mapped[str] = mapped_column(String(100), default="")
+    state_key: Mapped[str] = mapped_column(String(200), default="")
+    state_path_hint: Mapped[str] = mapped_column(String(500), default="")
+    profile_path_hint: Mapped[str] = mapped_column(String(500), default="")
+    state_sha256: Mapped[str] = mapped_column(String(100), default="")
+    cookie_domains: Mapped[str] = mapped_column(Text, default="[]")
+    login_status: Mapped[str] = mapped_column(String(30), default="unknown")
+    last_login_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    last_verified_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    last_error: Mapped[str] = mapped_column(Text, default="")
+    identity_snapshot_json: Mapped[str] = mapped_column(Text, default="{}")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+
+
+class LoginSession(Base):
+    """Visible login workflow state for the frontend."""
+    __tablename__ = "login_sessions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("jvlang_users.id"), index=True)
+    shop_account_id: Mapped[Optional[int]] = mapped_column(ForeignKey("shop_accounts.id"), nullable=True, index=True)
+    platform_code: Mapped[str] = mapped_column(String(50), default="")
+    capability: Mapped[str] = mapped_column(String(30), default="listing")
+    scope: Mapped[str] = mapped_column(String(20), default="shop")
+    agent_id: Mapped[str] = mapped_column(String(100), default="")
+    status: Mapped[str] = mapped_column(String(30), default="starting")
+    message: Mapped[str] = mapped_column(String(500), default="")
+    error_msg: Mapped[str] = mapped_column(Text, default="")
+    identity_snapshot_json: Mapped[str] = mapped_column(Text, default="{}")
+    started_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+    finished_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
 
 
 class PricingRule(Base):

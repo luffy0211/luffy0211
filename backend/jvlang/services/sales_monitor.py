@@ -58,6 +58,8 @@ async def _fetch_products_via_agent(
             conn.agent_id, rpc_method,
             {
                 "account_name": account.account_name,
+                "shop_account_id": account.id,
+                "capability": "listing",
                 "browser_mode": "foreground" if browser_mode == "foreground" else "hidden",
                 "auto_login": browser_mode == "foreground",
             },

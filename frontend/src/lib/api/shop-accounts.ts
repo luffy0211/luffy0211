@@ -12,8 +12,10 @@ export const createShopAccount = (platform_code: string, account_name: string) =
 export const deleteShopAccount = (id: number) =>
   api.del<unknown>(`/shop-accounts/${id}`);
 
-export const loginShopAccount = (id: number) =>
-  api.post<unknown>(`/shop-accounts/${id}/login`);
+export const loginShopAccount = (id: number, capability?: string) =>
+  api.post<unknown>(
+    `/shop-accounts/${id}/login${capability ? `?capability=${encodeURIComponent(capability)}` : ""}`,
+  );
 
 export const logoutShopAccount = (id: number) =>
   api.post<unknown>(`/shop-accounts/${id}/logout`);

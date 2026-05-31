@@ -1,5 +1,4 @@
 """Agent RPC: rpc_login"""
-import os
 import logging
 
 logger = logging.getLogger("agent.rpc_login")
@@ -29,16 +28,25 @@ async def rpc_login(params: dict) -> dict:
     import importlib
 
     mod = importlib.import_module(module_path)
-    await mod.login_and_save_state(account_name=account_name)
+    login_result = await mod.login_and_save_state(account_name=account_name)
     logger.info(f"[RPC] login 完成: {platform_code} account={account_name}")
 
-    if account_name:
-        from config import get_state_file
-        import shutil
-        src = get_state_file(platform_code, account_name)
-        dst = get_state_file(platform_code)
-        if os.path.exists(src):
-            shutil.copy2(src, dst)
-            logger.info(f"[RPC] login 已同步平台级 state: {dst}")
+    from config import get_state_file
+    state_path = get_state_file(platform_code, account_name)
+    state_key = f"{platform_code}:{account_name}" if account_name else f"{platform_code}:default"
+    identity = {}
+    if isinstance(login_result, dict):
+        identity = login_result.get("identity") or {}
+        state_path = login_result.get("state_file") or state_path
+    elif isinstance(login_result, str):
+        state_path = login_result
 
-    return {"ok": True}
+    return {
+        "ok": True,
+        "platform": platform_code,
+        "account_name": account_name or "",
+        "state_key": state_key,
+        "state_path": state_path,
+        "scope": "shop" if account_name else "collector",
+        "identity": identity,
+    }

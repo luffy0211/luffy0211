@@ -87,6 +87,7 @@ async def rpc_publish_note(params: dict) -> dict:
     images = params.get("images", []) or []
     product_id = params.get("product_id", "")
     product_name = params.get("product_name", "")
+    account_name = params.get("account_name", "") or None
     dry_run = bool(params.get("dry_run", False))
     use_stealth = bool(params.get("use_stealth", True))
     review_seconds = int(params.get("review_seconds", 0))
@@ -187,12 +188,25 @@ async def rpc_publish_note(params: dict) -> dict:
     except ImportError:
         from jvlang.uploader.xhs_note_publisher import publish_note
 
+    state_file = None
+    try:
+        from config import get_state_file
+        state_file = get_state_file("xhs_note", account_name) if account_name else None
+    except Exception:
+        state_file = None
+    if account_name and (not state_file or not os.path.exists(state_file)):
+        return {
+            "success": False,
+            "error": f"未找到店铺 {account_name} 的小红书笔记登录态，请先在账号管理里登录该店铺的笔记能力",
+        }
+
     try:
         result = await publish_note(
             title=title,
             content=content,
             tags=tags,
             images=processed,
+            state_file=state_file,
             product_id=str(product_id) if product_id else None,
             product_name=product_name or None,
             dry_run=dry_run,

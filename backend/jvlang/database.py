@@ -49,6 +49,11 @@ async def _ensure_columns():
         ("image_text_contents", "scheduled_at", "DATETIME", ""),
         ("image_text_contents", "published_at", "DATETIME", ""),
         ("image_text_contents", "error_msg", "TEXT", "DEFAULT ''"),
+        ("shop_accounts", "external_shop_id", "VARCHAR(200)", "DEFAULT ''"),
+        ("shop_accounts", "external_shop_name", "VARCHAR(200)", "DEFAULT ''"),
+        ("shop_accounts", "identity_fingerprint", "VARCHAR(200)", "DEFAULT ''"),
+        ("shop_accounts", "status", "VARCHAR(20)", "DEFAULT 'active'"),
+        ("shop_accounts", "updated_at", "DATETIME", ""),
     ]
 
     async with aiosqlite.connect(DB_PATH) as db:
@@ -94,14 +99,81 @@ async def _add_indexes():
         "CREATE INDEX IF NOT EXISTS ix_image_text_contents_platform ON image_text_contents(platform)",
         "CREATE INDEX IF NOT EXISTS ix_image_text_contents_status ON image_text_contents(status)",
         "CREATE INDEX IF NOT EXISTS ix_image_text_contents_published_at ON image_text_contents(published_at)",
+        "CREATE INDEX IF NOT EXISTS ix_login_states_user_shop ON login_states(user_id, shop_account_id)",
+        "CREATE INDEX IF NOT EXISTS ix_login_states_agent ON login_states(agent_id)",
+        "CREATE INDEX IF NOT EXISTS ix_login_sessions_user_shop ON login_sessions(user_id, shop_account_id)",
     ]
     async with engine.begin() as conn:
         for idx_sql in indexes:
             await conn.execute(text(idx_sql))
 
 
+async def _normalize_xhs_note_shop_accounts():
+    """Treat legacy xhs_note ShopAccount rows as XHS shops.
+
+    xhs_note is now a shop capability/state surface, not a separate business
+    shop. The migration is conservative: merge same-name duplicates and keep
+    ProductListing/ImageTextContent references attached to a canonical xhs shop.
+    """
+    import aiosqlite
+
+    async with aiosqlite.connect(DB_PATH) as db:
+        cur = await db.execute(
+            "SELECT id, user_id, account_name FROM shop_accounts WHERE platform_code = 'xhs_note'"
+        )
+        rows = await cur.fetchall()
+        await cur.close()
+        for old_id, user_id, account_name in rows:
+            cur = await db.execute(
+                "SELECT id FROM shop_accounts WHERE user_id = ? AND platform_code = 'xhs' AND account_name = ? LIMIT 1",
+                (user_id, account_name),
+            )
+            existing = await cur.fetchone()
+            await cur.close()
+            if not existing:
+                await db.execute(
+                    "UPDATE shop_accounts SET platform_code = 'xhs', updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+                    (old_id,),
+                )
+                continue
+
+            target_id = existing[0]
+            cur = await db.execute(
+                "SELECT id, product_id, sale_title, sale_price, platform_product_id FROM product_listings WHERE shop_account_id = ?",
+                (old_id,),
+            )
+            listings = await cur.fetchall()
+            await cur.close()
+            for listing_id, product_id, sale_title, sale_price, platform_product_id in listings:
+                cur = await db.execute(
+                    "SELECT id, platform_product_id FROM product_listings WHERE shop_account_id = ? AND product_id = ? LIMIT 1",
+                    (target_id, product_id),
+                )
+                duplicate = await cur.fetchone()
+                await cur.close()
+                if duplicate:
+                    duplicate_id, duplicate_platform_product_id = duplicate
+                    if platform_product_id and not duplicate_platform_product_id:
+                        await db.execute(
+                            "UPDATE product_listings SET platform_product_id = ?, sale_title = COALESCE(NULLIF(?, ''), sale_title), sale_price = COALESCE(NULLIF(?, ''), sale_price) WHERE id = ?",
+                            (platform_product_id, sale_title or "", sale_price or "", duplicate_id),
+                        )
+                    await db.execute("DELETE FROM product_listings WHERE id = ?", (listing_id,))
+                else:
+                    await db.execute(
+                        "UPDATE product_listings SET shop_account_id = ? WHERE id = ?",
+                        (target_id, listing_id),
+                    )
+            await db.execute(
+                "UPDATE image_text_contents SET shop_account_id = ? WHERE shop_account_id = ?",
+                (target_id, old_id),
+            )
+            await db.execute("DELETE FROM shop_accounts WHERE id = ?", (old_id,))
+        await db.commit()
+
+
 async def init_db():
-    from jvlang.models import Product, Task, TaskItem, Platform, DevicePair, User, ShopAccount, SelectionTask, BatchImageTask, SeedanceTask, PendingRegistration, SchemaVersion  # noqa: F401
+    from jvlang.models import Product, Task, TaskItem, Platform, DevicePair, User, ShopAccount, LoginState, LoginSession, SelectionTask, BatchImageTask, SeedanceTask, PendingRegistration, SchemaVersion  # noqa: F401
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
 
@@ -109,6 +181,7 @@ async def init_db():
     await _ensure_columns()
     await _track_schema_version()
     await _add_indexes()
+    await _normalize_xhs_note_shop_accounts()
     await _migrate_db()
 
     async with async_session() as session:
