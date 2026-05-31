@@ -82,11 +82,12 @@ def _resolve_state_file(state_file: str | None = None) -> str | None:
 
 async def _attach_product(page: Page, product_id: str = None, product_name: str = None) -> bool:
     """关联商品卡（挂链接）。"""
-    if not product_id and not product_name:
-        logger.info("[Publisher] 未提供商品信息，跳过挂链接")
+    product_id = str(product_id or "").strip()
+    if not product_id:
+        logger.info("[Publisher] 未提供商品ID，跳过挂链接")
         return False
 
-    logger.info(f"[Publisher] 关联商品: {product_id or product_name}")
+    logger.info(f"[Publisher] 关联商品ID: {product_id}")
 
     try:
         add_btn_selectors = [
@@ -110,7 +111,7 @@ async def _attach_product(page: Page, product_id: str = None, product_name: str 
         await add_btn.click()
         await asyncio.sleep(random.uniform(2, 3.5))
 
-        search_term = product_id or (product_name or "")[:15]
+        search_term = product_id
         id_input = await page.wait_for_selector(
             'div[class*="d-grid-item"] div[class*="text"] input[class*="d-text"]',
             timeout=8000,
@@ -144,6 +145,11 @@ async def _attach_product(page: Page, product_id: str = None, product_name: str 
 
     except Exception as e:
         logger.warning(f"[Publisher] 关联商品失败: {e}，继续发布")
+        try:
+            await page.keyboard.press("Escape")
+            await asyncio.sleep(random.uniform(0.5, 1))
+        except Exception:
+            pass
 
     return False
 

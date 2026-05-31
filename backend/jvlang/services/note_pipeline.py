@@ -119,6 +119,38 @@ async def run_note_pipeline(
         with open(result_file, "w", encoding="utf-8") as f:
             json.dump(payload, f, ensure_ascii=False, indent=2)
 
+    async def _resolve_xhs_platform_product_id() -> str:
+        if not product:
+            return ""
+
+        try:
+            from jvlang.database import async_session
+            from jvlang.models import ProductListing, ShopAccount
+            from sqlalchemy import select
+
+            async with async_session() as db:
+                result = await db.execute(
+                    select(ProductListing.platform_product_id, ShopAccount.platform_code)
+                    .join(ShopAccount, ProductListing.shop_account_id == ShopAccount.id)
+                    .where(
+                        ProductListing.product_id == product.id,
+                        ShopAccount.user_id == user_id,
+                        ProductListing.platform_product_id != "",
+                    )
+                )
+                rows = result.all()
+
+            for platform_code in ("xhs", "xiaohongshu", "xhs_note"):
+                for platform_product_id, row_platform_code in rows:
+                    platform_product_id = str(platform_product_id or "").strip()
+                    if platform_product_id and row_platform_code == platform_code:
+                        return platform_product_id
+
+            return ""
+        except Exception:
+            logger.exception("[Pipeline] resolve xhs platform_product_id failed")
+            return ""
+
     from jvlang.agent_registry import agent_registry, AgentNotConnected, AgentCallError
 
     # 提前获取 agent 连接（后续步骤复用）
@@ -254,6 +286,13 @@ async def run_note_pipeline(
             })
             return
 
+        platform_product_id = await _resolve_xhs_platform_product_id()
+        if product and not platform_product_id:
+            logger.warning(
+                "[Pipeline] product=%s has no xhs platform_product_id; publish without product link",
+                product.id,
+            )
+
         try:
             result = await agent_registry.call(
                 conn.agent_id,
@@ -263,6 +302,7 @@ async def run_note_pipeline(
                     "content": content,
                     "tags": tags,
                     "images": images,
+                    "product_id": platform_product_id,
                     "product_name": product_name,
                     "dry_run": dry_run,
                     "pinned_comment": pinned_comment,
