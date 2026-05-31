@@ -14,6 +14,7 @@ import logging
 import os
 import shutil
 import sys
+import urllib.request
 import zipfile
 from datetime import datetime
 from pathlib import Path
@@ -207,22 +208,43 @@ def _version_newer(server: str, local: str) -> bool:
 async def _http_get_json(path: str) -> dict:
     import aiohttp
     url = f"{SERVER_BASE_URL}{API_PREFIX}{path}"
-    async with aiohttp.ClientSession() as session:
-        async with session.get(url, timeout=aiohttp.ClientTimeout(total=10)) as resp:
-            return await resp.json()
+    try:
+        async with aiohttp.ClientSession() as session:
+            async with session.get(url, timeout=aiohttp.ClientTimeout(total=10)) as resp:
+                return await resp.json()
+    except Exception as e:
+        logger.warning("[hot-reload] aiohttp json failed: %s, using urllib fallback", e)
+        return await asyncio.to_thread(_urllib_get_json, url, 10)
+
+
+def _urllib_get_json(url: str, timeout: int) -> dict:
+    req = urllib.request.Request(url, headers={"User-Agent": "jvlang-agent"})
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        data = resp.read()
+    return json.loads(data.decode("utf-8"))
+
+
+def _urllib_download(url: str, timeout: int) -> bytes:
+    req = urllib.request.Request(url, headers={"User-Agent": "jvlang-agent"})
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        return resp.read()
 
 
 async def _download_file(url: str, dest: str, expected_sha256: str) -> bool:
     """Download file and verify SHA256. Returns True on success."""
     import aiohttp
     try:
-        timeout = aiohttp.ClientTimeout(total=120, connect=15)
-        async with aiohttp.ClientSession(timeout=timeout) as session:
-            async with session.get(url) as resp:
-                if resp.status != 200:
-                    logger.error("[hot-reload] download HTTP %s: %s", resp.status, url)
-                    return False
-                data = await resp.read()
+        try:
+            timeout = aiohttp.ClientTimeout(total=120, connect=15)
+            async with aiohttp.ClientSession(timeout=timeout) as session:
+                async with session.get(url) as resp:
+                    if resp.status != 200:
+                        logger.error("[hot-reload] download HTTP %s: %s", resp.status, url)
+                        return False
+                    data = await resp.read()
+        except Exception as e:
+            logger.warning("[hot-reload] aiohttp download failed: %s, using urllib fallback", e)
+            data = await asyncio.to_thread(_urllib_download, url, 120)
 
         actual_sha256 = hashlib.sha256(data).hexdigest()
         if actual_sha256 != expected_sha256:

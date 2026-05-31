@@ -207,7 +207,11 @@ async def publish_note(
 
             # 1. 导航到发布页
             logger.info("[Publisher] 导航到发布页...")
-            await page.goto(PUBLISH_URL, wait_until="networkidle", timeout=30000)
+            await page.goto(PUBLISH_URL, wait_until="domcontentloaded", timeout=45000)
+            try:
+                await page.wait_for_load_state("load", timeout=10000)
+            except Exception:
+                logger.info("[Publisher] page load not fully idle, continuing after DOM ready")
             await asyncio.sleep(random.uniform(1, 2))
 
             if "login" in page.url:
@@ -217,7 +221,7 @@ async def publish_note(
 
             # 1.5 切换到「图文」模式
             logger.info("[Publisher] 切换到图文模式...")
-            await page.wait_for_load_state("networkidle")
+            await page.wait_for_selector('div.creator-tab, input[type="file"]', timeout=30000)
 
             os.makedirs(DEBUG_DIR, exist_ok=True)
             await page.screenshot(path=os.path.join(DEBUG_DIR, "debug_before_switch.png"), full_page=True)

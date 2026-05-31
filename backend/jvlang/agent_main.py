@@ -22,6 +22,7 @@ import subprocess
 import sys
 import time
 import traceback
+import urllib.request
 from pathlib import Path
 
 # ── Hot-reload modules ──
@@ -201,15 +202,42 @@ async def http_request(method: str, path: str, body: dict | None = None) -> dict
     import aiohttp
 
     url = f"{SERVER_BASE_URL}{API_PREFIX}{path}"
-    async with aiohttp.ClientSession() as session:
-        if method.upper() == "GET":
-            async with session.get(url, timeout=aiohttp.ClientTimeout(total=10)) as resp:
-                return await resp.json()
-        else:
-            async with session.post(
-                url, json=body, timeout=aiohttp.ClientTimeout(total=10)
-            ) as resp:
-                return await resp.json()
+    try:
+        async with aiohttp.ClientSession() as session:
+            if method.upper() == "GET":
+                async with session.get(url, timeout=aiohttp.ClientTimeout(total=10)) as resp:
+                    return await resp.json()
+            else:
+                async with session.post(
+                    url, json=body, timeout=aiohttp.ClientTimeout(total=10)
+                ) as resp:
+                    return await resp.json()
+    except Exception as e:
+        logger.warning("[http] aiohttp request failed: %s, using urllib fallback", e)
+        return await asyncio.to_thread(_urllib_json_request, method, url, body, 10)
+
+
+def _urllib_json_request(method: str, url: str, body: dict | None, timeout: int) -> dict:
+    data = None
+    headers = {"User-Agent": "jvlang-agent"}
+    if body is not None:
+        data = json.dumps(body).encode("utf-8")
+        headers["Content-Type"] = "application/json"
+    req = urllib.request.Request(url, data=data, headers=headers, method=method.upper())
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        raw = resp.read()
+    return json.loads(raw.decode("utf-8"))
+
+
+def _urllib_download_to_file(url: str, dest: str, timeout: int = 300) -> None:
+    req = urllib.request.Request(url, headers={"User-Agent": "jvlang-agent"})
+    with urllib.request.urlopen(req, timeout=timeout) as resp:
+        with open(dest, "wb") as f:
+            while True:
+                chunk = resp.read(1024 * 1024)
+                if not chunk:
+                    break
+                f.write(chunk)
 
 
 # ---------- 设备配对 ----------
@@ -692,20 +720,24 @@ async def perform_self_update(download_url: str):
     for attempt in range(3):
         try:
             timeout = aiohttp.ClientTimeout(total=300, connect=15, sock_connect=15)
-            async with aiohttp.ClientSession(timeout=timeout) as session:
-                async with session.get(download_url) as resp:
-                    if resp.status != 200:
-                        raise RuntimeError(f"HTTP {resp.status}")
-                    total = int(resp.headers.get("content-length", 0))
-                    downloaded = 0
-                    with open(new_path, "wb") as f:
-                        async for chunk in resp.content.iter_chunked(1024 * 1024):
-                            f.write(chunk)
-                            downloaded += len(chunk)
-                            if total:
-                                pct = downloaded * 100 // total
-                                print(f"\r  下载进度: {pct}%", end="", flush=True)
-                    print()
+            try:
+                async with aiohttp.ClientSession(timeout=timeout) as session:
+                    async with session.get(download_url) as resp:
+                        if resp.status != 200:
+                            raise RuntimeError(f"HTTP {resp.status}")
+                        total = int(resp.headers.get("content-length", 0))
+                        downloaded = 0
+                        with open(new_path, "wb") as f:
+                            async for chunk in resp.content.iter_chunked(1024 * 1024):
+                                f.write(chunk)
+                                downloaded += len(chunk)
+                                if total:
+                                    pct = downloaded * 100 // total
+                                    print(f"\r  download progress: {pct}%", end="", flush=True)
+                        print()
+            except Exception as e:
+                logger.warning("[update] aiohttp download failed: %s, using urllib fallback", e)
+                await asyncio.to_thread(_urllib_download_to_file, download_url, new_path, 300)
             break
         except Exception as e:
             last_error = e
