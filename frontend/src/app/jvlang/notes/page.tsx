@@ -177,24 +177,22 @@ export default function NotesPage() {
 
     const nextImages = Array.isArray(savedDraft.images) ? savedDraft.images : [];
     const nextTags = Array.isArray(savedDraft.tags) ? savedDraft.tags.join(" ") : "";
-    const defaultTitle = product.sale_title || product.title || "";
-    const defaultTags = defaultNoteTags(product);
     let applied = false;
 
     loadedDraftForRef.current = product.id;
-    if (nextImages.length > 0 && generated.length === 0) {
+    if (nextImages.length > 0) {
       setGenerated(nextImages);
       applied = true;
     }
-    if (savedDraft.title && (!title.trim() || title === defaultTitle)) {
+    if (savedDraft.title) {
       setTitle(savedDraft.title);
       applied = true;
     }
-    if (savedDraft.content && !content.trim()) {
+    if (savedDraft.content) {
       setContent(savedDraft.content);
       applied = true;
     }
-    if (nextTags && (!tagsInput.trim() || tagsInput === defaultTags)) {
+    if (nextTags) {
       setTagsInput(nextTags);
       applied = true;
     }

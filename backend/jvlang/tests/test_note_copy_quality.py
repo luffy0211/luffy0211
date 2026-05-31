@@ -203,6 +203,7 @@ def test_optimize_note_copy_cleans_latest_bad_generation():
     assert "勒肚子" not in combined
     assert "100%" not in combined
     assert "不闷" not in combined
+    assert "不挑身材" not in combined
     assert "纯棉套装" not in note["tags"]
     assert "条纹小马" in note["title"]
     assert note["quality_score"] >= 85
