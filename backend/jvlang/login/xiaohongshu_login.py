@@ -4,6 +4,8 @@ import asyncio
 import logging
 import os
 import re
+import socket
+import subprocess
 import sys
 from pathlib import Path
 
@@ -11,6 +13,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import config
 from playwright.async_api import async_playwright
+from utils.browser import _find_edge_exe
 
 logging.basicConfig(
     level=logging.INFO,
@@ -29,6 +32,46 @@ def _safe_name(value: str | None) -> str:
 def _profile_dir(account_name: str | None) -> str:
     local = os.environ.get("LOCALAPPDATA", os.path.expanduser("~\\AppData\\Local"))
     return str(Path(local) / "Jvlang" / "login-profiles" / f"xhs_{_safe_name(account_name)}")
+
+
+def _pick_login_port() -> int:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.bind(("127.0.0.1", 0))
+        return int(sock.getsockname()[1])
+
+
+async def _launch_visible_context(playwright, profile_dir: str):
+    edge_exe = _find_edge_exe()
+    if not edge_exe:
+        raise RuntimeError("未找到 Microsoft Edge")
+
+    port = _pick_login_port()
+    args = [
+        edge_exe,
+        f"--remote-debugging-port={port}",
+        f"--user-data-dir={profile_dir}",
+        "--no-first-run",
+        "--no-default-browser-check",
+        "--start-maximized",
+        "--disable-blink-features=AutomationControlled",
+        "--disable-infobars",
+    ]
+    subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    last_err = None
+    for _ in range(60):
+        await asyncio.sleep(0.5)
+        try:
+            browser = await playwright.chromium.connect_over_cdp(f"http://127.0.0.1:{port}")
+            context = browser.contexts[0] if browser.contexts else await browser.new_context(
+                locale="zh-CN",
+                timezone_id="Asia/Shanghai",
+                no_viewport=True,
+            )
+            return browser, context
+        except Exception as e:
+            last_err = e
+    raise RuntimeError(f"小红书商家后台登录浏览器连接超时: {last_err!r}")
 
 
 async def _wait_login_ready(page, timeout_seconds: int = 180) -> bool:
@@ -60,21 +103,7 @@ async def login_and_save_state(account_name=None):
     os.makedirs(_profile_dir(account_name), exist_ok=True)
 
     async with async_playwright() as p:
-        context = await p.chromium.launch_persistent_context(
-            user_data_dir=_profile_dir(account_name),
-            headless=False,
-            channel=config.BROWSER_CHANNEL,
-            args=[
-                "--start-maximized",
-                "--disable-blink-features=AutomationControlled",
-                "--disable-infobars",
-            ],
-            ignore_default_args=["--enable-automation"],
-            no_viewport=True,
-            accept_downloads=True,
-            locale="zh-CN",
-            timezone_id="Asia/Shanghai",
-        )
+        browser, context = await _launch_visible_context(p, _profile_dir(account_name))
 
         page = context.pages[0] if context.pages else await context.new_page()
         await page.bring_to_front()
@@ -95,7 +124,7 @@ async def login_and_save_state(account_name=None):
         logger.info("小红书商家后台登录态已保存到: %s", state_file)
 
         await asyncio.sleep(3)
-        await context.close()
+        await browser.close()
 
 
 login_xiaohongshu = login_and_save_state
