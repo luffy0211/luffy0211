@@ -3,6 +3,8 @@ import os
 import sys
 import time
 import logging
+import hashlib
+from urllib.parse import urlparse
 
 logger = logging.getLogger("agent.rpc_publish_note")
 
@@ -10,6 +12,67 @@ if getattr(sys, 'frozen', False):
     BASE_DIR = os.path.dirname(sys.executable)
 else:
     BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+
+MAX_REMOTE_IMAGE_BYTES = 15 * 1024 * 1024
+REMOTE_IMAGE_TIMEOUT = 30
+
+
+def _is_remote_image(value: str) -> bool:
+    try:
+        parsed = urlparse(value)
+    except Exception:
+        return False
+    return parsed.scheme in ("http", "https") and bool(parsed.netloc)
+
+
+def _extension_from_content_type(content_type: str) -> str:
+    content_type = (content_type or "").split(";", 1)[0].strip().lower()
+    return {
+        "image/jpeg": ".jpg",
+        "image/jpg": ".jpg",
+        "image/png": ".png",
+        "image/webp": ".webp",
+    }.get(content_type, ".jpg")
+
+
+def _download_remote_image(url: str, target_dir: str) -> str | None:
+    import requests
+
+    os.makedirs(target_dir, exist_ok=True)
+    try:
+        resp = requests.get(url, timeout=REMOTE_IMAGE_TIMEOUT, stream=True)
+        if resp.status_code != 200:
+            logger.warning("[publish_note] 图片下载失败 %s: HTTP %s", url[:120], resp.status_code)
+            return None
+
+        content_type = resp.headers.get("Content-Type", "")
+        if content_type and not content_type.lower().startswith("image/"):
+            logger.warning("[publish_note] 远程资源不是图片 %s: %s", url[:120], content_type)
+            return None
+
+        ext = _extension_from_content_type(content_type)
+        name = hashlib.sha256(url.encode("utf-8")).hexdigest()[:20] + ext
+        dst = os.path.join(target_dir, name)
+
+        total = 0
+        with open(dst, "wb") as f:
+            for chunk in resp.iter_content(chunk_size=1024 * 256):
+                if not chunk:
+                    continue
+                total += len(chunk)
+                if total > MAX_REMOTE_IMAGE_BYTES:
+                    logger.warning("[publish_note] 远程图片超过大小限制: %s", url[:120])
+                    try:
+                        os.remove(dst)
+                    except OSError:
+                        pass
+                    return None
+                f.write(chunk)
+        return dst if os.path.isfile(dst) else None
+    except Exception as e:
+        logger.warning("[publish_note] 下载远程图片异常 %s: %s", url[:120], e)
+        return None
+
 
 async def rpc_publish_note(params: dict) -> dict:
     """发布小红书笔记 — 完整在 agent 本地完成，包含图片裁切、EXIF 注入、Playwright 上传。
@@ -46,8 +109,23 @@ async def rpc_publish_note(params: dict) -> dict:
     allowed_roots.append(os.path.realpath(os.path.join(BASE_DIR, "data")) + os.sep)
     allowed_roots.append(os.path.realpath(os.path.join(BASE_DIR, "..", "data")) + os.sep)
 
+    remote_dir = os.path.join(BASE_DIR, "data", "note_inputs", str(int(time.time())))
+    normalized_images = []
+    for p in images[:10]:
+        if not isinstance(p, str):
+            continue
+        p = p.strip()
+        if not p:
+            continue
+        if _is_remote_image(p):
+            downloaded = _download_remote_image(p, remote_dir)
+            if downloaded:
+                normalized_images.append(downloaded)
+            continue
+        normalized_images.append(p)
+
     safe_images = []
-    for p in images:
+    for p in normalized_images:
         try:
             real = os.path.realpath(p)
         except Exception:
