@@ -1,5 +1,6 @@
-"""Agent RPC: rpc_get_login_status — 文件检测 + 可选浏览器验证"""
+"""Agent RPC: get login status by state file and optional browser verification."""
 import asyncio
+import glob
 import logging
 import os
 
@@ -7,32 +8,40 @@ logger = logging.getLogger("agent.rpc_get_login_status")
 
 
 async def _browser_verify(platform_code: str, url: str, state_file: str) -> bool:
-    """用 Playwright 打开平台页面，检测是否被重定向到登录页"""
+    """Open the platform page with saved storage and detect login redirects."""
+    import config
     from playwright.async_api import async_playwright
 
     if not os.path.exists(state_file):
         return False
 
+    browser = None
     try:
         async with async_playwright() as p:
-            browser = await p.chromium.launch(headless=True)
+            browser = await p.chromium.launch(
+                headless=True,
+                channel=config.BROWSER_CHANNEL,
+            )
             context = await browser.new_context(storage_state=state_file)
             page = await context.new_page()
             await page.goto(url, wait_until="domcontentloaded", timeout=15000)
             await asyncio.sleep(2)
 
             current_url = page.url.lower()
-            # 检测登录页关键词
             login_keywords = ["login", "passport", "signin", "auth", "qr", "scan"]
             is_login_page = any(kw in current_url for kw in login_keywords)
             await browser.close()
             return not is_login_page
     except Exception as e:
-        logger.warning(f"浏览器验证 {platform_code} 失败: {e}")
+        logger.warning(f"browser verify failed: platform={platform_code}, error={e}")
+        if browser is not None:
+            try:
+                await browser.close()
+            except Exception:
+                pass
         return False
 
 
-# 平台首页 URL（用于检测是否跳转到登录页）
 _VERIFY_URLS = {
     "doudian": "https://fxg.jinritemai.com/ffa/mshop/homepage/index",
     "xhs": "https://ark.xiaohongshu.com/app-item/list/shelf",
@@ -46,26 +55,48 @@ _VERIFY_URLS = {
 }
 
 
+def _account_state_files(state_dir: str, code: str) -> list[str]:
+    """Return account state files for exactly one platform code."""
+    files = glob.glob(os.path.join(state_dir, f"{code}_*_state.json"))
+    if code == "xhs":
+        files = [
+            path for path in files
+            if not os.path.basename(path).startswith("xhs_note")
+        ]
+    return files
+
+
 async def rpc_get_login_status(params: dict) -> dict:
-    """检查各平台登录状态。
+    """Check platform login status.
 
     params:
-      verify: bool = False  — 是否用浏览器验证（默认仅检查文件）
-      platforms: list[str]  — 指定平台，默认全检查
-      account_names: dict   — 多账号查询
+      verify: bool = False
+      platforms: list[str]
+      account_names: dict[str, list[str]]
     """
     from config import (
-        TAOBAO_STATE_FILE, WEIXIN_STATE_FILE, SHIPINHAO_STATE_FILE,
-        XHS_STATE_FILE, XHS_NOTE_STATE_FILE, DOUDIAN_STATE_FILE,
-        QIANNIU_STATE_FILE, E3E3_STATE_FILE, PINDUODUO_STATE_FILE,
-        STATE_DIR, get_state_file,
+        DOUDIAN_STATE_FILE,
+        E3E3_STATE_FILE,
+        PINDUODUO_STATE_FILE,
+        QIANNIU_STATE_FILE,
+        SHIPINHAO_STATE_FILE,
+        STATE_DIR,
+        TAOBAO_STATE_FILE,
+        WEIXIN_STATE_FILE,
+        XHS_NOTE_STATE_FILE,
+        XHS_STATE_FILE,
+        get_state_file,
     )
 
     state_map = {
-        "taobao": TAOBAO_STATE_FILE, "weixin": WEIXIN_STATE_FILE,
-        "shipinhao": SHIPINHAO_STATE_FILE, "xhs": XHS_STATE_FILE,
-        "xhs_note": XHS_NOTE_STATE_FILE, "doudian": DOUDIAN_STATE_FILE,
-        "qianniu": QIANNIU_STATE_FILE, "3e3e": E3E3_STATE_FILE,
+        "taobao": TAOBAO_STATE_FILE,
+        "weixin": WEIXIN_STATE_FILE,
+        "shipinhao": SHIPINHAO_STATE_FILE,
+        "xhs": XHS_STATE_FILE,
+        "xhs_note": XHS_NOTE_STATE_FILE,
+        "doudian": DOUDIAN_STATE_FILE,
+        "qianniu": QIANNIU_STATE_FILE,
+        "3e3e": E3E3_STATE_FILE,
         "pinduoduo": PINDUODUO_STATE_FILE,
     }
 
@@ -74,20 +105,15 @@ async def rpc_get_login_status(params: dict) -> dict:
 
     result = {}
     discovered: dict[str, list[str]] = {}
-    import glob as _glob
-    import re as _re
 
     for code in target_platforms:
         path = state_map.get(code, "")
         file_exists = os.path.exists(path) if path else False
 
-        # 扫描账号级 state 文件: {platform}_{name}_state.json
-        pattern = os.path.join(STATE_DIR, f"{code}_*_state.json")
-        for f in _glob.glob(pattern):
+        prefix = f"{code}_"
+        suffix = "_state.json"
+        for f in _account_state_files(STATE_DIR, code):
             basename = os.path.basename(f)
-            # 去掉平台前缀和后缀: 3e3e_czy_state.json → czy
-            prefix = f"{code}_"
-            suffix = "_state.json"
             if basename.startswith(prefix) and basename.endswith(suffix):
                 name = basename[len(prefix):-len(suffix)]
                 if name:
@@ -105,7 +131,6 @@ async def rpc_get_login_status(params: dict) -> dict:
         else:
             result[code] = file_exists
 
-    # 多账号状态
     account_names = params.get("account_names", {})
     if isinstance(account_names, dict):
         for platform_code, names in account_names.items():

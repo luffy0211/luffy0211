@@ -524,7 +524,7 @@ async def _handle_rpc(send_queue: asyncio.Queue, req_id: int, method: str, param
         _set_console_title("已连接，等待任务")
     except Exception as e:
         msg = str(e)
-        if any(m in msg for m in _BROWSER_DEAD_MARKERS):
+        if method != "login" and any(m in msg for m in _BROWSER_DEAD_MARKERS):
             logger.error(f"[rpc] 检测到浏览器已死，触发 BrowserSession 重建: {msg}")
             try:
                 from utils.browser import BrowserSession
