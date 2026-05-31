@@ -5,6 +5,9 @@ import logging
 
 logger = logging.getLogger("agent.rpc_upload_batch")
 
+XHS_REVIEW_LIST_URL = "https://ark.xiaohongshu.com/app-item/list/auditing"
+XHS_REVIEW_TAB_XPATH = '//*[@id="ark-app-itemark-mount-container"]/div[2]/div/div/div[3]/div[1]/div[1]/div/div[6]/div/div[1]'
+
 
 async def _force_foreground_page(page, reason: str = ""):
     """Best-effort foreground fallback for hot-reloaded RPC modules."""
@@ -317,6 +320,25 @@ async def _extract_platform_product_id(page, context, state_file, platform: str,
             )
 
         async def click_tab(tab_text: str) -> bool:
+            if platform == "xhs" and tab_text == "审核中":
+                try:
+                    review_tab = list_page.locator(f"xpath={XHS_REVIEW_TAB_XPATH}").first
+                    await review_tab.wait_for(state="visible", timeout=5000)
+                    await review_tab.scroll_into_view_if_needed(timeout=5000)
+                    await review_tab.click(timeout=8000)
+                    try:
+                        await list_page.wait_for_url("**/app-item/list/auditing", timeout=5000)
+                    except Exception:
+                        pass
+                    return True
+                except Exception as e:
+                    logger.info(f"[RPC] XHS review xpath click skipped: {e}")
+                    try:
+                        await list_page.goto(XHS_REVIEW_LIST_URL, wait_until="domcontentloaded", timeout=30000)
+                        return True
+                    except Exception as goto_error:
+                        logger.info(f"[RPC] XHS review url fallback skipped: {goto_error}")
+
             return await list_page.evaluate(
                 """(text) => {
                     const nodes = Array.from(document.querySelectorAll('button, a, div, span, [role=tab]'));
