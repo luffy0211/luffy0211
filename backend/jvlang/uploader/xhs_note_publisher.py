@@ -39,6 +39,47 @@ DEFAULT_STATE = os.path.join(ROOT, "jvlang", "state", "xhs_note_state.json")
 DEBUG_DIR = os.path.join(ROOT, "data", "debug_screenshots")
 
 
+def _state_candidates(state_file: str | None = None) -> list[str]:
+    candidates = []
+    if state_file:
+        candidates.append(state_file)
+
+    try:
+        from config import get_state_file
+    except ImportError:
+        try:
+            from jvlang.config import get_state_file
+        except ImportError:
+            get_state_file = None
+
+    if get_state_file:
+        candidates.append(get_state_file("xhs_note"))
+
+    candidates.append(DEFAULT_STATE)
+    candidates.append(os.path.join(os.getcwd(), "state", "xhs_note_state.json"))
+    candidates.append(os.path.join(os.path.dirname(sys.executable), "state", "xhs_note_state.json"))
+    candidates.append(os.path.join(os.environ.get("LOCALAPPDATA", ""), "Jvlang", "state", "xhs_note_state.json"))
+
+    seen = set()
+    unique = []
+    for path in candidates:
+        if not path:
+            continue
+        real = os.path.realpath(path)
+        if real in seen:
+            continue
+        seen.add(real)
+        unique.append(real)
+    return unique
+
+
+def _resolve_state_file(state_file: str | None = None) -> str | None:
+    for path in _state_candidates(state_file):
+        if os.path.exists(path):
+            return path
+    return None
+
+
 async def _attach_product(page: Page, product_id: str = None, product_name: str = None) -> bool:
     """关联商品卡（挂链接）。"""
     if not product_id and not product_name:
@@ -136,10 +177,11 @@ async def publish_note(
     Returns:
         { success: bool, url?: string, error?: string, screenshot?: string }
     """
-    state = state_file or DEFAULT_STATE
+    state = _resolve_state_file(state_file)
 
-    if not os.path.exists(state):
-        return {"success": False, "error": f"未找到登录状态文件: {state}，请先登录小红书创作者中心"}
+    if not state:
+        checked = " | ".join(_state_candidates(state_file)[:5])
+        return {"success": False, "error": f"未找到登录状态文件，请先登录小红书创作者中心。已检查: {checked}"}
 
     if not images:
         return {"success": False, "error": "没有图片"}
