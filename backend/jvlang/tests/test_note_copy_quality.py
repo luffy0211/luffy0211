@@ -101,3 +101,34 @@ def test_optimize_note_copy_rewrites_adult_fashion_language_for_childrenswear():
     assert "显瘦套装" not in note["tags"]
     assert len(note["tags"]) >= 6
     assert note["quality_score"] >= 90
+
+
+def test_optimize_note_copy_cleans_real_childrenswear_generation_edges():
+    product = {
+        "name": "韩嘟服饰&条纹小马短袖套装",
+        "category": "童装",
+        "style": "韩式",
+        "season": "夏季",
+        "material": "棉(100%)",
+        "color": "粉色",
+        "sizes": "90-140cm",
+        "gender": "女",
+        "safety_level": "B类",
+    }
+    raw_note = {
+        "title": "条纹+蝴蝶结 这套韩系套装娃穿上就不想脱",
+        "content": "纯棉材质很舒服，粉色条纹和小马细节适合幼儿园。",
+        "tags": ["女宝穿搭", "夏季童装", "幼儿园穿搭"],
+        "pinned_comment": "",
+    }
+
+    note = optimize_note_copy(product, raw_note, "粉色条纹，小马细节，幼儿园日常")
+    combined = note["title"] + note["content"] + " ".join(note["tags"]) + " ".join(note["title_candidates"])
+
+    assert "娃" not in combined
+    assert "不想脱" not in combined
+    assert "女宝" not in combined
+    assert "女童穿搭" in note["tags"]
+    assert "女童" in note["facts_used"]
+    assert "纯棉未在商品字段确认" not in note["quality_reasons"]
+    assert note["quality_score"] >= 90

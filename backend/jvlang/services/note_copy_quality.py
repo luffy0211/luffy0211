@@ -68,6 +68,11 @@ ADULT_STYLE_REPLACEMENTS = {
     "高级感": "干净感",
     "氛围感": "拍照感",
     "炸街": "出门",
+    "娃穿上就不想脱": "孩子穿着舒服",
+    "不想脱": "穿着舒服",
+    "女宝": "女童",
+    "男宝": "男童",
+    "娃": "孩子",
 }
 
 PATTERN_WORDS = [
@@ -156,6 +161,11 @@ def _normalize_gender(value: str) -> str:
     return gender
 
 
+def _material_confirms_cotton(material: str) -> bool:
+    normalized = material.replace(" ", "").replace("（", "(").replace("）", ")").upper()
+    return any(token in normalized for token in ("纯棉", "100%棉", "棉100%", "棉(100%)", "COTTON100%"))
+
+
 def _infer_product_type(product: dict[str, Any]) -> str:
     haystack = "".join(_text(product.get(k)) for k in ("name", "category", "style"))
     return _contains_any(haystack, TYPE_WORDS) or "童装"
@@ -171,7 +181,7 @@ def extract_note_facts(product: dict[str, Any], vision_brief: str = "") -> list[
     for key in ("style", "season", "material", "fabric", "color", "sizes", "gender", "safety_level"):
         value = _text(product.get(key))
         if value:
-            facts.append(value)
+            facts.append(_normalize_gender(value) if key == "gender" else value)
 
     name = _text(product.get("name") or product.get("title"))
     facts.extend(_extract_keywords(name, TYPE_WORDS + PATTERN_WORDS))
@@ -214,7 +224,7 @@ def _apply_risk_filters(text: str, product: dict[str, Any]) -> tuple[str, list[s
 
     material = _text(product.get("material") or product.get("fabric"))
     safety = _text(product.get("safety_level"))
-    if "纯棉" in result and "纯棉" not in material and "100%棉" not in material and "100% 棉" not in material:
+    if "纯棉" in result and not _material_confirms_cotton(material):
         result = result.replace("纯棉", "棉感")
         reasons.append("纯棉未在商品字段确认")
     if "A类" in result and "A" not in safety.upper() and "a" not in safety:
@@ -355,6 +365,8 @@ def _compose_body(product: dict[str, Any], facts: list[str], raw_content: str) -
 
 def _clean_tag(tag: Any) -> str:
     tag = _clean_line(str(tag or ""))
+    for phrase, replacement in ADULT_STYLE_REPLACEMENTS.items():
+        tag = tag.replace(phrase, replacement)
     tag = tag.lstrip("#＃")
     tag = re.sub(r"[^\w\u4e00-\u9fff]", "", tag)
     tag = tag.replace("_", "")
@@ -364,7 +376,7 @@ def _clean_tag(tag: Any) -> str:
 def _tag_allowed(tag: str, product: dict[str, Any]) -> bool:
     material = _text(product.get("material") or product.get("fabric"))
     safety = _text(product.get("safety_level"))
-    if tag == "纯棉" and "纯棉" not in material and "100%棉" not in material and "100% 棉" not in material:
+    if tag == "纯棉" and not _material_confirms_cotton(material):
         return False
     if tag == "A类" and "A" not in safety.upper() and "a" not in safety:
         return False
