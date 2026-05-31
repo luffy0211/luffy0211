@@ -284,23 +284,21 @@ async def publish_note(
             await body_el.click()
             await page.keyboard.press("Control+End")
             await asyncio.sleep(random.uniform(0.3, 0.5))
-            await page.keyboard.press("Enter")
-            await asyncio.sleep(random.uniform(0.2, 0.4))
+            clean_tags = []
             for tag in tags[:8]:
-                raw_tag = (tag if tag.startswith("#") else f"#{tag}") + " "
-                await page.keyboard.type(raw_tag)
-                await asyncio.sleep(random.uniform(1, 1.5))
-                first_item = await page.query_selector('[class*="topic-item"], [class*="tag-item"], [class*="suggest-item"]')
-                if first_item:
-                    try:
-                        await first_item.click()
-                        await asyncio.sleep(random.uniform(0.4, 0.7))
-                    except Exception:
-                        pass
+                text = str(tag or "").strip().lstrip("#")
+                if text:
+                    clean_tags.append(f"#{text}")
+            if clean_tags:
+                await page.keyboard.press("Enter")
+                await asyncio.sleep(random.uniform(0.2, 0.4))
+                await page.keyboard.insert_text(" ".join(clean_tags))
+                await asyncio.sleep(random.uniform(0.8, 1.2))
 
             # 5.5 滚动到底部
             logger.info("[Publisher] 滚动页面到底部...")
             await page.evaluate("""
+                (() => {
                 const containers = [
                     document.querySelector('.publish-form'),
                     document.querySelector('[class*="publish"]'),
@@ -316,6 +314,7 @@ async def publish_note(
                     }
                 }
                 window.scrollTo(0, document.body.scrollHeight);
+                })();
             """)
             await asyncio.sleep(random.uniform(1.5, 2.5))
 
