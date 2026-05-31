@@ -138,3 +138,33 @@ def test_optimize_note_copy_cleans_real_childrenswear_generation_edges():
     assert "女童" in note["facts_used"]
     assert "纯棉未在商品字段确认" not in note["quality_reasons"]
     assert note["quality_score"] >= 90
+
+
+def test_optimize_note_copy_rejects_unconfirmed_title_detail_and_hype():
+    product = {
+        "name": "韩嘟服饰&条纹小马短袖套装",
+        "category": "童装",
+        "style": "韩式",
+        "season": "夏季",
+        "material": "棉(100%)",
+        "color": "粉色",
+        "sizes": "90-140cm",
+        "gender": "女",
+        "safety_level": "B类",
+    }
+    raw_note = {
+        "title": "条纹+蝴蝶结 这套套装穿去幼儿园被追着问",
+        "content": "粉色条纹和小马细节适合幼儿园日常穿，整体不是夸张的款。",
+        "tags": ["女童条纹套装", "幼儿园穿搭", "夏季童装"],
+        "pinned_comment": "",
+    }
+
+    note = optimize_note_copy(product, raw_note, "粉色条纹，小马细节，幼儿园日常")
+    combined_titles = note["title"] + " ".join(note["title_candidates"])
+
+    assert "蝴蝶结" not in combined_titles
+    assert "被追着问" not in combined_titles
+    assert "条纹小马" in note["title"]
+    assert "标题装饰词未在商品字段确认: 蝴蝶结" in note["quality_reasons"]
+    assert "标题表达过度夸张: 被追着问" in note["quality_reasons"]
+    assert note["quality_score"] >= 90

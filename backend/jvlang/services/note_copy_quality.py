@@ -97,6 +97,16 @@ SCENE_WORDS = ["幼儿园", "上学", "周末", "出游", "日常", "居家", "�
 
 SCENE_TAGS = ["幼儿园穿搭", "儿童ootd", "周末出游", "童装上新", "日常穿搭"]
 
+TITLE_HYPE_WORDS = [
+    "被追着问", "被问了好几次", "被问爆", "问爆", "被夸爆", "回头率",
+    "人见人夸", "谁穿谁好看",
+]
+
+TITLE_DETAIL_WORDS = [
+    "条纹", "格子", "碎花", "印花", "小马", "刺绣", "蝴蝶结", "荷叶边",
+    "圆领", "翻领", "短袖", "长袖", "背带", "连帽", "拼色", "蕾丝",
+]
+
 
 @dataclass
 class CopyQuality:
@@ -209,6 +219,40 @@ def _extract_keywords(text: str, candidates: list[str]) -> list[str]:
     return [word for word in candidates if word and word in text]
 
 
+def _product_fact_text(product: dict[str, Any]) -> str:
+    keys = (
+        "name", "title", "category", "style", "season", "material", "fabric",
+        "color", "sizes", "gender", "safety_level",
+    )
+    return "".join(_text(product.get(k)) for k in keys)
+
+
+def _title_has_unsupported_detail(title: str, product: dict[str, Any]) -> str:
+    product_text = _product_fact_text(product)
+    for word in TITLE_DETAIL_WORDS:
+        if word in title and word not in product_text:
+            return word
+    return ""
+
+
+def _title_is_too_hyped(title: str) -> str:
+    return _contains_any(title, TITLE_HYPE_WORDS)
+
+
+def _compact_title_pattern(product: dict[str, Any], facts: list[str]) -> str:
+    product_text = _product_fact_text(product)
+    product_patterns = _extract_keywords(product_text, PATTERN_WORDS)
+    if "条纹" in product_patterns and "小马" in product_patterns:
+        return "条纹小马"
+    if "条纹" in product_patterns and "刺绣" in product_patterns:
+        return "条纹刺绣"
+    if "小马" in product_patterns:
+        return "小马"
+    if product_patterns:
+        return "".join(product_patterns[:2])
+    return _contains_any("".join(facts), PATTERN_WORDS)
+
+
 def extract_note_facts(product: dict[str, Any], vision_brief: str = "") -> list[str]:
     facts: list[str] = []
 
@@ -274,19 +318,24 @@ def _apply_risk_filters(text: str, product: dict[str, Any]) -> tuple[str, list[s
 
 def _build_title_candidates(product: dict[str, Any], facts: list[str], raw_title: str) -> list[str]:
     product_type = _infer_product_type(product)
-    name = _text(product.get("name") or product.get("title"))
-    pattern = _contains_any("".join(facts) + name, PATTERN_WORDS)
+    pattern = _compact_title_pattern(product, facts)
     season = _text(product.get("season"))
     color = _text(product.get("color")).split("、")[0].split(",")[0]
     gender = _normalize_gender(_text(product.get("gender")))
     scene = _contains_any("".join(facts), SCENE_WORDS) or "幼儿园"
 
     candidates = []
-    if raw_title and not any(word in raw_title for word in ADULT_STYLE_REPLACEMENTS):
+    if (
+        raw_title
+        and not any(word in raw_title for word in ADULT_STYLE_REPLACEMENTS)
+        and not _title_is_too_hyped(raw_title)
+        and not _title_has_unsupported_detail(raw_title, product)
+    ):
         candidates.append(_shorten_title(raw_title))
     if pattern and product_type:
-        candidates.append(f"{scene}穿这套{pattern}{product_type}很清爽")
-        candidates.append(f"{pattern}{product_type}日常拍照很乖")
+        candidates.append(f"{pattern}{product_type}{scene}日常穿")
+        candidates.append(f"{pattern}{product_type}上学周末都能穿")
+        candidates.append(f"{pattern}{product_type}日常拍照很清爽")
     if season and product_type:
         candidates.append(f"{gender}{season}{product_type}这样穿省心" if gender else f"{season}{product_type}这样穿省心")
     if color and product_type:
@@ -301,7 +350,7 @@ def _build_title_candidates(product: dict[str, Any], facts: list[str], raw_title
             continue
         seen.add(item)
         clean.append(item)
-    return clean[:4]
+    return clean[:5]
 
 
 def _pick_title(candidates: list[str], facts: list[str]) -> str:
@@ -508,8 +557,21 @@ def optimize_note_copy(
     risk_reasons.extend(title_risks)
     risk_reasons.extend(pinned_risks)
 
-    risky_title_words = list(ADULT_STYLE_REPLACEMENTS) + list(UNVERIFIED_CLAIMS) + list(ABSOLUTE_REPLACEMENTS)
+    risky_title_words = (
+        list(ADULT_STYLE_REPLACEMENTS)
+        + list(UNVERIFIED_CLAIMS)
+        + list(ABSOLUTE_REPLACEMENTS)
+    )
     title_for_candidates = "" if any(word in raw_title for word in risky_title_words) else safe_title
+    title_candidate_check = title_for_candidates
+    unsupported_title_detail = _title_has_unsupported_detail(title_candidate_check, product)
+    hyped_title = _title_is_too_hyped(title_candidate_check)
+    if unsupported_title_detail:
+        risk_reasons.append(f"标题装饰词未在商品字段确认: {unsupported_title_detail}")
+        title_for_candidates = ""
+    if hyped_title:
+        risk_reasons.append(f"标题表达过度夸张: {hyped_title}")
+        title_for_candidates = ""
     title_candidates = _build_title_candidates(product, facts, title_for_candidates)
     title = _pick_title(title_candidates, facts)
     content = _compose_body(product, facts, safe_content)
