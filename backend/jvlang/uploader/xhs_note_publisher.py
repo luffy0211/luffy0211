@@ -226,12 +226,14 @@ async def publish_note(
             os.makedirs(DEBUG_DIR, exist_ok=True)
             await page.screenshot(path=os.path.join(DEBUG_DIR, "debug_before_switch.png"), full_page=True)
 
-            tabs = await page.query_selector_all("div.creator-tab")
-            img_text_tab = tabs[2] if len(tabs) > 2 else None
-            if not img_text_tab:
-                raise ValueError("找不到「上传图文」tab")
+            img_text_tab = page.get_by_text("上传图文", exact=True).first
+            await img_text_tab.wait_for(timeout=10000)
             await img_text_tab.click()
             await asyncio.sleep(random.uniform(1.5, 2.5))
+            try:
+                await page.get_by_text("上传图片", exact=False).first.wait_for(timeout=10000)
+            except Exception:
+                await page.get_by_text("图片", exact=False).first.wait_for(timeout=5000)
 
             await page.screenshot(path=os.path.join(DEBUG_DIR, "debug_after_switch.png"), full_page=True)
             logger.info("[Publisher] 已切换到图文模式")
