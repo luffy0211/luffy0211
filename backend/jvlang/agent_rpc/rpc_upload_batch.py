@@ -2,11 +2,13 @@
 import os
 import asyncio
 import logging
+import re
 
 logger = logging.getLogger("agent.rpc_upload_batch")
 
 XHS_REVIEW_LIST_URL = "https://ark.xiaohongshu.com/app-item/list/auditing"
 XHS_REVIEW_TAB_XPATH = '//*[@id="ark-app-itemark-mount-container"]/div[2]/div/div/div[3]/div[1]/div[1]/div/div[6]/div/div[1]'
+XHS_REVIEW_FIRST_ID_XPATH = '//*[@id="ark-app-itemark-mount-container"]/div[2]/div/div/div[5]/div/table/tbody/tr/td[1]/div/div/div[2]/div/div/span'
 
 
 async def _force_foreground_page(page, reason: str = ""):
@@ -353,6 +355,21 @@ async def _extract_platform_product_id(page, context, state_file, platform: str,
                 tab_text,
             )
 
+        async def read_xhs_review_first_id() -> str:
+            try:
+                id_span = list_page.locator(f"xpath={XHS_REVIEW_FIRST_ID_XPATH}").first
+                await id_span.wait_for(state="visible", timeout=3000)
+                text = (await id_span.text_content(timeout=3000) or "").strip()
+                match = re.search(r"(\d{5,})", text)
+                product_id = match.group(1) if match else text
+                product_id = product_id.strip()
+                if product_id:
+                    logger.info(f"[RPC] matched xhs review first product_id={product_id}")
+                    return product_id
+            except Exception as e:
+                logger.info(f"[RPC] XHS review first id xpath skipped: {e}")
+            return ""
+
         if platform == "xhs":
             for tab_text in ["审核中", "审核", "全部", "售卖中"]:
                 clicked = await click_tab(tab_text)
@@ -362,6 +379,10 @@ async def _extract_platform_product_id(page, context, state_file, platform: str,
 
                 for _ in range(8):
                     await list_page.wait_for_timeout(1500)
+                    if tab_text == "审核中":
+                        product_id = await read_xhs_review_first_id()
+                        if product_id:
+                            return product_id
                     result = await find_current_page_product_id()
                     if isinstance(result, dict) and result.get("found"):
                         product_id = (result.get("productId") or "").strip()
