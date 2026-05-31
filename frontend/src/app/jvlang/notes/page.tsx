@@ -2,8 +2,6 @@
 
 import { useEffect, useRef, useState } from "react";
 import {
-  ArrowLeft,
-  ArrowRight,
   Eye,
   ImagePlus,
   Loader2,
@@ -67,12 +65,9 @@ import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import type { Product } from "@/lib/types";
 
-type Step = "pick" | "image" | "copy" | "publish";
-
 const NOTE_DRAFT_KEY = "jvlang:notes:draft:v1";
 
 type NoteDraft = {
-  step: Step;
   product: Product;
   generated: string[];
   refImagePreview: string;
@@ -120,7 +115,6 @@ const PREVIEWABLE_REF_IMAGE_TYPES = new Set([
 ]);
 
 export default function NotesPage() {
-  const [step, setStep] = useState<Step>("pick");
   const [product, setProduct] = useState<Product | null>(null);
   const [generated, setGenerated] = useState<string[]>([]);
   const [refImageFile, setRefImageFile] = useState<File | null>(null);
@@ -149,11 +143,7 @@ export default function NotesPage() {
       if (!raw) return;
       const draft = JSON.parse(raw) as Partial<NoteDraft>;
       if (!draft.product?.id) return;
-      const draftStep: Step = ["pick", "image", "copy", "publish"].includes(draft.step || "")
-        ? (draft.step as Step)
-        : "image";
       setProduct(draft.product);
-      setStep(draftStep === "pick" ? "image" : draftStep);
       setGenerated(Array.isArray(draft.generated) ? draft.generated : []);
       setRefImageFile(null);
       setRefImagePreview(draft.refImagePreview || "");
@@ -172,7 +162,6 @@ export default function NotesPage() {
   useEffect(() => {
     if (!product) return;
     const draft: NoteDraft = {
-      step,
       product,
       generated,
       refImagePreview,
@@ -184,7 +173,7 @@ export default function NotesPage() {
       dryRun,
     };
     localStorage.setItem(NOTE_DRAFT_KEY, JSON.stringify(draft));
-  }, [step, product, generated, refImagePreview, title, content, tagsInput, pinned, reviewMode, dryRun]);
+  }, [product, generated, refImagePreview, title, content, tagsInput, pinned, reviewMode, dryRun]);
 
   useEffect(() => {
     if (!product || !savedDraft?.success) return;
@@ -252,13 +241,11 @@ export default function NotesPage() {
     setGenerated([]);
     setRefImageFile(null);
     setRefImagePreview("");
-    setStep("image");
   }
 
   function reset() {
     localStorage.removeItem(NOTE_DRAFT_KEY);
     loadedDraftForRef.current = null;
-    setStep("pick");
     setProduct(null);
     setGenerated([]);
     setRefImageFile(null);
@@ -324,95 +311,66 @@ export default function NotesPage() {
         </CardContent>
       </Card>
 
-      {/* Step indicator */}
-      <ol className="flex items-center gap-1 text-xs">
-        {[
-          { id: "pick", label: "1 选品" },
-          { id: "image", label: "2 生图" },
-          { id: "copy", label: "3 文案" },
-          { id: "publish", label: "4 发布" },
-        ].map((s, i) => {
-          const idx = ["pick", "image", "copy", "publish"].indexOf(step);
-          const active = step === s.id;
-          const done = i < idx;
-          return (
-            <li key={s.id} className="flex items-center gap-1">
-              <button
-                type="button"
-                onClick={() => {
-                  if (i <= idx) setStep(s.id as Step);
+      <div className="grid gap-4 xl:grid-cols-[360px_minmax(0,1fr)]">
+        <PickStep
+          selectedProductId={product?.id ?? null}
+          onPick={pickProduct}
+        />
+
+        <div className="space-y-4">
+          {product ? (
+            <>
+              <ImageStep
+                product={product}
+                generated={generated}
+                setGenerated={setGenerated}
+                refImageFile={refImageFile}
+                setRefImageFile={setRefImageFile}
+                refImagePreview={refImagePreview}
+                setRefImagePreview={setRefImagePreview}
+                agentOnline={agentOnline}
+              />
+              <CopyStep
+                product={product}
+                title={title}
+                content={content}
+                tagsInput={tagsInput}
+                pinned={pinned}
+                hasAiImages={generated.length > 0}
+                onChange={(p) => {
+                  if (p.title !== undefined) setTitle(p.title);
+                  if (p.content !== undefined) setContent(p.content);
+                  if (p.tags !== undefined) setTagsInput(p.tags);
+                  if (p.pinned !== undefined) setPinned(p.pinned);
                 }}
-                className={cn(
-                  "px-2.5 py-1 rounded-md font-medium transition-colors",
-                  active && "bg-brand-500 text-white",
-                  done && "bg-brand-50 text-brand-700",
-                  !active && !done && "bg-secondary text-slate-500",
-                )}
-              >
-                {s.label}
-              </button>
-              {i < 3 && <ArrowRight className="h-3 w-3 text-slate-300" />}
-            </li>
-          );
-        })}
-      </ol>
-
-      {step === "pick" && <PickStep onPick={pickProduct} />}
-
-      {step === "image" && product && (
-        <ImageStep
-          product={product}
-          generated={generated}
-          setGenerated={setGenerated}
-          refImageFile={refImageFile}
-          setRefImageFile={setRefImageFile}
-          refImagePreview={refImagePreview}
-          setRefImagePreview={setRefImagePreview}
-          agentOnline={agentOnline}
-          onBack={() => setStep("pick")}
-          onNext={() => setStep("copy")}
-        />
-      )}
-
-      {step === "copy" && product && (
-        <CopyStep
-          product={product}
-          title={title}
-          content={content}
-          tagsInput={tagsInput}
-          pinned={pinned}
-          hasAiImages={generated.length > 0}
-          onChange={(p) => {
-            if (p.title !== undefined) setTitle(p.title);
-            if (p.content !== undefined) setContent(p.content);
-            if (p.tags !== undefined) setTagsInput(p.tags);
-            if (p.pinned !== undefined) setPinned(p.pinned);
-          }}
-          onBack={() => setStep("image")}
-          onNext={() => setStep("publish")}
-        />
-      )}
-
-      {step === "publish" && product && (
-        <PublishStep
-          product={product}
-          title={title}
-          content={content}
-          tags={tagsInput
-            .split(/[\s,]+/)
-            .map((t) => (t.startsWith("#") ? t.slice(1) : t))
-            .filter(Boolean)}
-          aiImages={generated}
-          refImageFile={refImageFile}
-          refImagePreview={refImagePreview}
-          dryRun={dryRun}
-          onDryRun={setDryRun}
-          reviewMode={reviewMode}
-          onReviewMode={setReviewMode}
-          onBack={() => setStep("copy")}
-          onDone={reset}
-        />
-      )}
+              />
+              <PublishStep
+                product={product}
+                title={title}
+                content={content}
+                tags={tagsInput
+                  .split(/[\s,]+/)
+                  .map((t) => (t.startsWith("#") ? t.slice(1) : t))
+                  .filter(Boolean)}
+                aiImages={generated}
+                refImageFile={refImageFile}
+                refImagePreview={refImagePreview}
+                dryRun={dryRun}
+                onDryRun={setDryRun}
+                reviewMode={reviewMode}
+                onReviewMode={setReviewMode}
+                onDone={reset}
+              />
+            </>
+          ) : (
+            <Card>
+              <CardContent className="min-h-64 p-6 flex items-center justify-center">
+                <EmptyState title="先选择商品" description="选择左侧已上架商品后，生图、文案和发布设置会在这里集中编辑。" />
+              </CardContent>
+            </Card>
+          )}
+        </div>
+      </div>
 
       <Card>
         <CardHeader>
@@ -508,7 +466,13 @@ export default function NotesPage() {
   );
 }
 
-function PickStep({ onPick }: { onPick: (p: Product) => void }) {
+function PickStep({
+  selectedProductId,
+  onPick,
+}: {
+  selectedProductId: number | null;
+  onPick: (p: Product) => void;
+}) {
   const [search, setSearch] = useState("");
   const { data, isLoading, isError, error } = useProducts({
     page: 1,
@@ -547,7 +511,10 @@ function PickStep({ onPick }: { onPick: (p: Product) => void }) {
               <li
                 key={p.id}
                 onClick={() => onPick(p)}
-                className="cursor-pointer rounded-md border border-border bg-card p-3 hover:border-brand-500 hover:bg-brand-50 transition-colors"
+                className={cn(
+                  "cursor-pointer rounded-md border border-border bg-card p-3 hover:border-brand-500 hover:bg-brand-50 transition-colors",
+                  selectedProductId === p.id && "border-brand-500 bg-brand-50",
+                )}
               >
                 <ProductImage product={p} size={80} />
                 <div className="mt-2 text-xs font-medium text-slate-700 line-clamp-2">
@@ -571,8 +538,6 @@ function ImageStep({
   refImagePreview,
   setRefImagePreview,
   agentOnline,
-  onBack,
-  onNext,
 }: {
   product: Product;
   generated: string[];
@@ -582,8 +547,6 @@ function ImageStep({
   refImagePreview: string;
   setRefImagePreview: (v: string) => void;
   agentOnline: boolean;
-  onBack: () => void;
-  onNext: () => void;
 }) {
   const gen = useGenerateImages();
   const fileRef = useRef<HTMLInputElement>(null);
@@ -727,14 +690,6 @@ function ImageStep({
           </div>
         )}
 
-        <div className="flex items-center gap-2 pt-2">
-          <Button variant="outline" size="sm" onClick={onBack}>
-            <ArrowLeft className="h-3 w-3" /> 返回
-          </Button>
-          <Button size="sm" onClick={onNext}>
-            下一步 <ArrowRight className="h-3 w-3" />
-          </Button>
-        </div>
       </CardContent>
     </Card>
   );
@@ -748,8 +703,6 @@ function CopyStep({
   pinned,
   hasAiImages,
   onChange,
-  onBack,
-  onNext,
 }: {
   product: Product;
   title: string;
@@ -763,8 +716,6 @@ function CopyStep({
     tags?: string;
     pinned?: string;
   }) => void;
-  onBack: () => void;
-  onNext: () => void;
 }) {
   const gen = useGenerateCopy();
 
@@ -843,14 +794,6 @@ function CopyStep({
             onChange={(e) => onChange({ pinned: e.target.value })}
           />
         </div>
-        <div className="flex items-center gap-2 pt-1">
-          <Button variant="outline" size="sm" onClick={onBack}>
-            <ArrowLeft className="h-3 w-3" /> 返回
-          </Button>
-          <Button size="sm" onClick={onNext} disabled={!title || !content}>
-            下一步 <ArrowRight className="h-3 w-3" />
-          </Button>
-        </div>
       </CardContent>
     </Card>
   );
@@ -868,7 +811,6 @@ function PublishStep({
   onDryRun,
   reviewMode,
   onReviewMode,
-  onBack,
   onDone,
 }: {
   product: Product;
@@ -882,7 +824,6 @@ function PublishStep({
   onDryRun: (v: boolean) => void;
   reviewMode: boolean;
   onReviewMode: (v: boolean) => void;
-  onBack: () => void;
   onDone: () => void;
 }) {
   const publish = usePublishNote();
@@ -1012,9 +953,6 @@ function PublishStep({
         </div>
 
         <div className="flex items-center gap-2 pt-1">
-          <Button variant="outline" size="sm" onClick={onBack} disabled={polling}>
-            <ArrowLeft className="h-3 w-3" /> 返回
-          </Button>
           <Button
             size="sm"
             onClick={submit}

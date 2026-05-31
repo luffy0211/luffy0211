@@ -28,3 +28,9 @@ def test_state_candidates_include_localappdata_jvlang_state(monkeypatch, tmp_pat
     assert os.path.realpath(
         tmp_path / "LocalAppData" / "Jvlang" / "state" / "xhs_note_state.json"
     ) in candidates
+
+
+def test_clean_note_tags_strips_hash_whitespace_and_duplicates():
+    tags = ["#童装", " 上新 ", "#小 马", "", "#童装", None]
+
+    assert publisher._clean_note_tags(tags) == ["童装", "上新", "小马"]

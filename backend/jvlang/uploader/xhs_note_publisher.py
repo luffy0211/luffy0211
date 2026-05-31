@@ -80,6 +80,98 @@ def _resolve_state_file(state_file: str | None = None) -> str | None:
     return None
 
 
+def _clean_note_tags(tags: list[str]) -> list[str]:
+    clean = []
+    seen = set()
+    for tag in tags[:8]:
+        text = str(tag or "").strip().lstrip("#")
+        text = "".join(text.split())
+        if not text or text in seen:
+            continue
+        seen.add(text)
+        clean.append(text)
+    return clean
+
+
+async def _click_topic_candidate(page: Page, tag_text: str) -> bool:
+    return bool(await page.evaluate(
+        """(tagText) => {
+            const needle = String(tagText || '').replace(/\\s/g, '');
+            if (!needle) return false;
+            const selectors = [
+                '[role="option"]',
+                '[class*="topic"]',
+                '[class*="tag"]',
+                '[class*="suggest"]',
+                '[class*="dropdown"]',
+                '[class*="popover"]',
+                '[class*="menu"]'
+            ];
+            const nodes = Array.from(document.querySelectorAll(selectors.join(',')));
+            const visible = (el) => {
+                const rect = el.getBoundingClientRect();
+                const style = window.getComputedStyle(el);
+                return rect.width > 0 && rect.height > 0 && style.visibility !== 'hidden' && style.display !== 'none';
+            };
+            const classPath = (el) => {
+                const parts = [];
+                let cur = el;
+                while (cur && cur !== document.body) {
+                    parts.push(String(cur.className || ''));
+                    parts.push(String(cur.getAttribute('role') || ''));
+                    cur = cur.parentElement;
+                }
+                return parts.join(' ');
+            };
+            for (const el of nodes) {
+                if (!visible(el)) continue;
+                const text = String(el.innerText || el.textContent || '').replace(/\\s/g, '');
+                if (!text || text.length > 120) continue;
+                if (!text.includes(needle) && !text.includes(`#${needle}`)) continue;
+                if (!/(topic|tag|suggest|dropdown|popover|menu|option)/i.test(classPath(el))) continue;
+                el.click();
+                return true;
+            }
+            return false;
+        }""",
+        tag_text,
+    ))
+
+
+async def _fill_tags(page: Page, body_el, tags: list[str]) -> None:
+    clean_tags = _clean_note_tags(tags)
+    if not clean_tags:
+        return
+
+    await body_el.click()
+    await page.keyboard.press("Control+End")
+    await asyncio.sleep(random.uniform(0.3, 0.5))
+    await page.keyboard.press("Enter")
+    await asyncio.sleep(random.uniform(0.2, 0.4))
+
+    for tag_text in clean_tags:
+        await page.keyboard.type(f"#{tag_text}", delay=random.randint(20, 45))
+        await asyncio.sleep(random.uniform(0.8, 1.2))
+
+        selected = False
+        try:
+            selected = await _click_topic_candidate(page, tag_text)
+        except Exception:
+            logger.debug("[Publisher] 标签候选点击失败: %s", tag_text, exc_info=True)
+
+        if not selected:
+            try:
+                await page.keyboard.press("Enter")
+                selected = True
+            except Exception:
+                selected = False
+
+        logger.info("[Publisher] 标签%s: #%s", "已选择" if selected else "已输入", tag_text)
+        await asyncio.sleep(random.uniform(0.3, 0.6))
+        await page.keyboard.press("Space")
+        await asyncio.sleep(random.uniform(0.2, 0.4))
+
+
 async def _attach_product(page: Page, product_id: str = None, product_name: str = None) -> bool:
     """关联商品卡（挂链接）。"""
     product_id = str(product_id or "").strip()
@@ -287,19 +379,8 @@ async def publish_note(
 
             # 5. 添加标签
             logger.info("[Publisher] 添加标签...")
-            await body_el.click()
-            await page.keyboard.press("Control+End")
-            await asyncio.sleep(random.uniform(0.3, 0.5))
-            clean_tags = []
-            for tag in tags[:8]:
-                text = str(tag or "").strip().lstrip("#")
-                if text:
-                    clean_tags.append(f"#{text}")
-            if clean_tags:
-                await page.keyboard.press("Enter")
-                await asyncio.sleep(random.uniform(0.2, 0.4))
-                await page.keyboard.insert_text(" ".join(clean_tags))
-                await asyncio.sleep(random.uniform(0.8, 1.2))
+            await _fill_tags(page, body_el, tags)
+            await page.screenshot(path=os.path.join(DEBUG_DIR, "debug_after_tags.png"), full_page=True)
 
             # 5.5 滚动到底部
             logger.info("[Publisher] 滚动页面到底部...")
