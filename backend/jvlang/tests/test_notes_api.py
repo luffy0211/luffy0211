@@ -1,3 +1,4 @@
+import json
 from datetime import datetime
 
 import pytest
@@ -96,3 +97,85 @@ async def test_notes_publish_rejects_listed_product_without_platform_id(async_cl
         },
     )
     assert response.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_notes_generate_copy_returns_saved_draft(async_client, auth_headers, db_session):
+    user = await _current_user(db_session)
+    product = await _add_product(
+        db_session,
+        user.id,
+        "Cached Copy Product",
+        listed=True,
+        platform_product_id="xhs-123",
+    )
+    product.ai_features_json = json.dumps({
+        "xhs_note_draft": {
+            "title": "Saved title",
+            "content": "Saved content",
+            "tags": ["#saved", "#tag"],
+            "pinned_comment": "Saved pin",
+            "updated_at": "2026-05-31T12:00:00",
+        }
+    })
+    await db_session.commit()
+
+    response = await async_client.post(
+        "/api/jvlang/notes/generate-copy",
+        headers=auth_headers,
+        json={"product_id": product.id},
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["success"] is True
+    assert data["cached"] is True
+    assert data["title"] == "Saved title"
+    assert data["content"] == "Saved content"
+    assert data["tags"] == ["#saved", "#tag"]
+    assert data["pinned_comment"] == "Saved pin"
+
+
+@pytest.mark.asyncio
+async def test_notes_draft_and_generate_images_return_saved_images(async_client, auth_headers, db_session):
+    user = await _current_user(db_session)
+    product = await _add_product(
+        db_session,
+        user.id,
+        "Cached Image Product",
+        listed=True,
+        platform_product_id="xhs-456",
+    )
+    product.ai_features_json = json.dumps({
+        "xhs_note_draft": {
+            "images": [
+                {"url": "https://cdn.example/a.jpg", "created_at": "2026-05-31T12:00:00"},
+                {"url": "https://cdn.example/b.jpg", "created_at": "2026-05-31T12:00:00"},
+            ],
+            "title": "Saved title",
+            "content": "Saved content",
+            "tags": ["#saved"],
+            "updated_at": "2026-05-31T12:00:00",
+        }
+    })
+    await db_session.commit()
+
+    draft_response = await async_client.get(
+        f"/api/jvlang/notes/draft/{product.id}",
+        headers=auth_headers,
+    )
+    assert draft_response.status_code == 200
+    draft = draft_response.json()
+    assert draft["images"] == ["https://cdn.example/a.jpg", "https://cdn.example/b.jpg"]
+    assert draft["title"] == "Saved title"
+
+    image_response = await async_client.post(
+        "/api/jvlang/notes/generate-images",
+        headers=auth_headers,
+        json={"product_id": product.id},
+    )
+    assert image_response.status_code == 200
+    data = image_response.json()
+    assert data["success"] is True
+    assert data["cached"] is True
+    assert data["generated"] == ["https://cdn.example/a.jpg", "https://cdn.example/b.jpg"]

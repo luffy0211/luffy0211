@@ -3,18 +3,27 @@ import type {
   NoteHistoryItem,
   NoteImageGenResult,
   NoteCopyGenResult,
+  NoteDraftResult,
   NotePublishBody,
   NoteTaskStatus,
 } from "@/lib/types";
 
-export const generateImages = (productId: number, refImageBase64?: string) =>
+export const generateImages = (
+  productId: number,
+  refImageBase64?: string,
+  force = false,
+) =>
   api.post<NoteImageGenResult>("/notes/generate-images", {
     product_id: productId,
     ref_image_base64: refImageBase64 || "",
+    force,
   });
 
-export const generateCopy = (productId: number) =>
-  api.post<NoteCopyGenResult>("/notes/generate-copy", { product_id: productId });
+export const generateCopy = (productId: number, force = false) =>
+  api.post<NoteCopyGenResult>("/notes/generate-copy", { product_id: productId, force });
+
+export const getDraft = (productId: number) =>
+  api.get<NoteDraftResult>(`/notes/draft/${productId}`);
 
 export const publishNote = (body: NotePublishBody) =>
   api.post<{ success: boolean; task_id: string; message: string }>(

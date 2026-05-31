@@ -9,6 +9,7 @@ GET  /api/jvlang/notes/history   — 发布历史列表
 import json
 import logging
 import os
+from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
@@ -24,6 +25,7 @@ logger = logging.getLogger("jvlang.notes")
 router = APIRouter(tags=["notes"])
 
 RESULTS_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), "data", "results")
+NOTE_DRAFT_KEY = "xhs_note_draft"
 
 # 路径在 agent 那边（云端不一定有这些文件），云端只做基础合法性校验：
 #   - 必须是字符串
@@ -72,6 +74,7 @@ class PublishNoteResponse(BaseModel):
 class GenerateImagesRequest(BaseModel):
     product_id: int
     ref_image_base64: str = ""
+    force: bool = False
 
 
 class GenerateImagesResponse(BaseModel):
@@ -80,6 +83,100 @@ class GenerateImagesResponse(BaseModel):
     failed: int = 0
     total: int = 0
     error: str = ""
+    cached: bool = False
+    updated_at: str = ""
+
+
+class NoteDraftResponse(BaseModel):
+    success: bool
+    images: list[str] = []
+    title: str = ""
+    content: str = ""
+    tags: list[str] = []
+    pinned_comment: str = ""
+    updated_at: str = ""
+    error: str = ""
+
+
+def _load_ai_features(product: Product) -> dict:
+    try:
+        data = json.loads(product.ai_features_json or "{}")
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def _get_note_draft(product: Product) -> dict:
+    data = _load_ai_features(product)
+    draft = data.get(NOTE_DRAFT_KEY, {})
+    return draft if isinstance(draft, dict) else {}
+
+
+def _draft_image_urls(draft: dict) -> list[str]:
+    images = draft.get("images", [])
+    urls = []
+    if isinstance(images, list):
+        for item in images:
+            if isinstance(item, str):
+                url = item.strip()
+            elif isinstance(item, dict):
+                url = str(item.get("url", "")).strip()
+            else:
+                url = ""
+            if url:
+                urls.append(url)
+    return urls
+
+
+def _draft_updated_at(draft: dict) -> str:
+    return str(
+        draft.get("updated_at")
+        or draft.get("copy_updated_at")
+        or draft.get("images_updated_at")
+        or ""
+    )
+
+
+async def _save_note_images_cache(db: AsyncSession, product: Product, urls: list[str]) -> str:
+    now = datetime.now().isoformat()
+    features = _load_ai_features(product)
+    draft = features.get(NOTE_DRAFT_KEY, {})
+    if not isinstance(draft, dict):
+        draft = {}
+    draft["images"] = [{"url": url, "created_at": now} for url in urls if url]
+    draft["images_updated_at"] = now
+    draft["updated_at"] = now
+    features[NOTE_DRAFT_KEY] = draft
+    product.ai_features_json = json.dumps(features, ensure_ascii=False)
+    await db.commit()
+    return now
+
+
+async def _save_note_copy_cache(
+    db: AsyncSession,
+    product: Product,
+    title: str,
+    content: str,
+    tags: list[str],
+    pinned_comment: str = "",
+) -> str:
+    now = datetime.now().isoformat()
+    features = _load_ai_features(product)
+    draft = features.get(NOTE_DRAFT_KEY, {})
+    if not isinstance(draft, dict):
+        draft = {}
+    draft.update({
+        "title": title or "",
+        "content": content or "",
+        "tags": tags or [],
+        "pinned_comment": pinned_comment or "",
+        "copy_updated_at": now,
+        "updated_at": now,
+    })
+    features[NOTE_DRAFT_KEY] = draft
+    product.ai_features_json = json.dumps(features, ensure_ascii=False)
+    await db.commit()
+    return now
 
 
 async def _get_user_listed_product(db: AsyncSession, user_id: int, product_id: int) -> Product:
@@ -107,6 +204,18 @@ async def generate_images(
 ):
     """AI 生成模特穿搭图 — 云端构建 prompt，委派 Agent 调用 API易。"""
     product = await _get_user_listed_product(db, user.id, body.product_id)
+
+    draft = _get_note_draft(product)
+    cached_urls = _draft_image_urls(draft)
+    if cached_urls and not body.force:
+        return GenerateImagesResponse(
+            success=True,
+            generated=cached_urls,
+            failed=0,
+            total=len(cached_urls),
+            cached=True,
+            updated_at=_draft_updated_at(draft),
+        )
 
     main_images = [p.strip() for p in (product.main_images or "").split(";") if p.strip()]
     if not main_images:
@@ -153,6 +262,7 @@ async def generate_images(
         if result.get("success") and result.get("generated_b64"):
             from jvlang.utils.oss_upload import _upload_image
             for i, b64 in enumerate(result["generated_b64"]):
+                tmp_path = ""
                 try:
                     import base64 as _b64
                     import tempfile
@@ -163,15 +273,21 @@ async def generate_images(
                     oss_url = _upload_image(tmp_path, body.product_id, f"ai_{i+1}")
                     if oss_url:
                         urls.append(oss_url)
-                    os.unlink(tmp_path)
                 except Exception:
                     logger.exception("OSS upload ai image failed")
+                finally:
+                    if tmp_path and os.path.exists(tmp_path):
+                        os.unlink(tmp_path)
+        updated_at = ""
+        if urls:
+            updated_at = await _save_note_images_cache(db, product, urls)
         return GenerateImagesResponse(
             success=result.get("success", False),
             generated=urls,
             failed=result.get("failed", 0),
             total=result.get("total", 0),
             error=result.get("error", ""),
+            updated_at=updated_at,
         )
     except AgentNotConnected:
         return GenerateImagesResponse(success=False, error="本地代理未连接")
@@ -184,6 +300,7 @@ async def generate_images(
 
 class GenerateCopyRequest(BaseModel):
     product_id: int
+    force: bool = False
 
 
 class GenerateCopyResponse(BaseModel):
@@ -193,6 +310,8 @@ class GenerateCopyResponse(BaseModel):
     tags: list[str] = []
     pinned_comment: str = ""
     error: str = ""
+    cached: bool = False
+    updated_at: str = ""
 
 
 @router.post("/generate-copy", response_model=GenerateCopyResponse)
@@ -203,6 +322,18 @@ async def generate_copy(
 ):
     """AI 生成笔记文案 — 优先走 Agent 端（可视觉分析本地图片），Agent 不在线则云端降级。"""
     product = await _get_user_listed_product(db, user.id, body.product_id)
+
+    draft = _get_note_draft(product)
+    if not body.force and (draft.get("title") or draft.get("content")):
+        return GenerateCopyResponse(
+            success=True,
+            title=str(draft.get("title", "")),
+            content=str(draft.get("content", "")),
+            tags=draft.get("tags", []) if isinstance(draft.get("tags"), list) else [],
+            pinned_comment=str(draft.get("pinned_comment", "")),
+            cached=True,
+            updated_at=_draft_updated_at(draft),
+        )
 
     product_dict = {
         "name": product.title or "",
@@ -247,12 +378,21 @@ async def generate_copy(
             timeout=180.0,
         )
         if note.get("success"):
+            updated_at = await _save_note_copy_cache(
+                db,
+                product,
+                note["title"],
+                note["content"],
+                note["tags"],
+                note.get("pinned_comment", ""),
+            )
             return GenerateCopyResponse(
                 success=True,
                 title=note["title"],
                 content=note["content"],
                 tags=note["tags"],
                 pinned_comment=note.get("pinned_comment", ""),
+                updated_at=updated_at,
             )
         logger.warning(f"Agent generate_note 失败: {note.get('error')}, 降级云端")
     except (AgentNotConnected, AgentCallError, Exception) as e:
@@ -262,16 +402,45 @@ async def generate_copy(
     try:
         from jvlang.ai.note_copywriter import generate_note
         note = await generate_note(product_dict, [])
+        updated_at = await _save_note_copy_cache(
+            db,
+            product,
+            note["title"],
+            note["content"],
+            note["tags"],
+            note.get("pinned_comment", ""),
+        )
         return GenerateCopyResponse(
             success=True,
             title=note["title"],
             content=note["content"],
             tags=note["tags"],
             pinned_comment=note.get("pinned_comment", ""),
+            updated_at=updated_at,
         )
     except Exception as e:
         logger.exception("generate-copy failed")
         return GenerateCopyResponse(success=False, error=str(e)[:500])
+
+
+@router.get("/draft/{product_id}", response_model=NoteDraftResponse)
+async def get_note_draft(
+    product_id: int,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    product = await _get_user_listed_product(db, user.id, product_id)
+    draft = _get_note_draft(product)
+    tags = draft.get("tags", [])
+    return NoteDraftResponse(
+        success=True,
+        images=_draft_image_urls(draft),
+        title=str(draft.get("title", "")),
+        content=str(draft.get("content", "")),
+        tags=tags if isinstance(tags, list) else [],
+        pinned_comment=str(draft.get("pinned_comment", "")),
+        updated_at=_draft_updated_at(draft),
+    )
 
 
 @router.post("/publish", response_model=PublishNoteResponse)

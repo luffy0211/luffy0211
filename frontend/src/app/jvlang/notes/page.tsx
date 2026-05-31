@@ -49,6 +49,7 @@ import { useProducts } from "@/hooks/use-products";
 import {
   useGenerateCopy,
   useGenerateImages,
+  useNoteDraft,
   useNoteHistory,
   usePublishNote,
 } from "@/hooks/use-notes";
@@ -105,6 +106,13 @@ function dataUrlToBase64(dataUrl: string): string {
   return dataUrl.startsWith("data:") ? dataUrl.split(",", 2)[1] || "" : "";
 }
 
+function defaultNoteTags(p: Product): string {
+  return [p.style, p.season, p.material, "童装", "上新"]
+    .filter(Boolean)
+    .map((t) => `#${t}`)
+    .join(" ");
+}
+
 const PREVIEWABLE_REF_IMAGE_TYPES = new Set([
   "image/jpeg",
   "image/png",
@@ -124,7 +132,9 @@ export default function NotesPage() {
   const [reviewMode, setReviewMode] = useState(false);
   const [dryRun, setDryRun] = useState(true);
   const [showQr, setShowQr] = useState(false);
+  const loadedDraftForRef = useRef<number | null>(null);
 
+  const { data: savedDraft } = useNoteDraft(product?.id ?? null);
   const { data: history, isLoading: historyLoading, isError: historyError, error: historyErr } = useNoteHistory();
   const { data: platforms } = usePlatforms(true);
   const { data: agentStatus } = useAgentStatus();
@@ -176,6 +186,42 @@ export default function NotesPage() {
     localStorage.setItem(NOTE_DRAFT_KEY, JSON.stringify(draft));
   }, [step, product, generated, refImagePreview, title, content, tagsInput, pinned, reviewMode, dryRun]);
 
+  useEffect(() => {
+    if (!product || !savedDraft?.success) return;
+    if (loadedDraftForRef.current === product.id) return;
+
+    const nextImages = Array.isArray(savedDraft.images) ? savedDraft.images : [];
+    const nextTags = Array.isArray(savedDraft.tags) ? savedDraft.tags.join(" ") : "";
+    const defaultTitle = product.sale_title || product.title || "";
+    const defaultTags = defaultNoteTags(product);
+    let applied = false;
+
+    loadedDraftForRef.current = product.id;
+    if (nextImages.length > 0 && generated.length === 0) {
+      setGenerated(nextImages);
+      applied = true;
+    }
+    if (savedDraft.title && (!title.trim() || title === defaultTitle)) {
+      setTitle(savedDraft.title);
+      applied = true;
+    }
+    if (savedDraft.content && !content.trim()) {
+      setContent(savedDraft.content);
+      applied = true;
+    }
+    if (nextTags && (!tagsInput.trim() || tagsInput === defaultTags)) {
+      setTagsInput(nextTags);
+      applied = true;
+    }
+    if (savedDraft.pinned_comment && !pinned.trim()) {
+      setPinned(savedDraft.pinned_comment);
+      applied = true;
+    }
+    if (applied) {
+      toast.info("已加载该商品上次保存的图片和文案");
+    }
+  }, [product, savedDraft, generated.length, title, content, tagsInput, pinned]);
+
   // Poll login state when QR is shown
   useEffect(() => {
     if (!showQr) return;
@@ -196,14 +242,11 @@ export default function NotesPage() {
   }, [showQr, xhsLogin]);
 
   function pickProduct(p: Product) {
+    loadedDraftForRef.current = null;
     setProduct(p);
     // auto-fill title + tags
     setTitle(p.sale_title || p.title || "");
-    const tags = [p.style, p.season, p.material, "童装", "上新"]
-      .filter(Boolean)
-      .map((t) => `#${t}`)
-      .join(" ");
-    setTagsInput(tags);
+    setTagsInput(defaultNoteTags(p));
     setContent("");
     setPinned("");
     setGenerated([]);
@@ -214,6 +257,7 @@ export default function NotesPage() {
 
   function reset() {
     localStorage.removeItem(NOTE_DRAFT_KEY);
+    loadedDraftForRef.current = null;
     setStep("pick");
     setProduct(null);
     setGenerated([]);
@@ -582,10 +626,15 @@ function ImageStep({
       const r = await gen.mutateAsync({
         productId: product.id,
         refImageBase64: refBase64 || undefined,
+        force: generated.length > 0,
       });
       if (r.success) {
         setGenerated(r.generated);
-        toast.success(`AI 生图完成 ${r.generated.length}/${r.total}`);
+        toast.success(
+          r.cached
+            ? `已加载历史生图 ${r.generated.length} 张`
+            : `AI 生图完成 ${r.generated.length}/${r.total}`,
+        );
       } else {
         toast.error(r.error || "生图失败");
       }
@@ -721,7 +770,10 @@ function CopyStep({
 
   async function generate() {
     try {
-      const r = await gen.mutateAsync(product.id);
+      const r = await gen.mutateAsync({
+        productId: product.id,
+        force: Boolean(content.trim()),
+      });
       if (r.success) {
         onChange({
           title: r.title,
@@ -730,7 +782,9 @@ function CopyStep({
           pinned: r.pinned_comment,
         });
         toast.success(
-          `文案已生成 (DeepSeek-V4${hasAiImages ? " + 视觉分析" : ""})`,
+          r.cached
+            ? "已加载历史文案"
+            : `文案已生成 (DeepSeek-V4${hasAiImages ? " + 视觉分析" : ""})`,
         );
       } else {
         toast.error(r.error || "生成失败");
@@ -752,7 +806,7 @@ function CopyStep({
             disabled={gen.isPending}
           >
             <Sparkles className="h-3.5 w-3.5" />
-            {gen.isPending ? "生成中…" : "AI 生成"}
+            {gen.isPending ? "生成中…" : content.trim() ? "重新生成" : "AI 生成"}
           </Button>
         </CardTitle>
       </CardHeader>

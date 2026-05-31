@@ -24,6 +24,8 @@ export interface NoteImageGenResult {
   failed: number;
   total: number;
   error?: string;
+  cached?: boolean;
+  updated_at?: string;
 }
 
 export interface NoteCopyGenResult {
@@ -32,6 +34,19 @@ export interface NoteCopyGenResult {
   content: string;
   tags: string[];
   pinned_comment: string;
+  error?: string;
+  cached?: boolean;
+  updated_at?: string;
+}
+
+export interface NoteDraftResult {
+  success: boolean;
+  images: string[];
+  title: string;
+  content: string;
+  tags: string[];
+  pinned_comment: string;
+  updated_at: string;
   error?: string;
 }
 
