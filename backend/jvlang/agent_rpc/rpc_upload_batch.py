@@ -259,51 +259,6 @@ async def _extract_platform_product_id(page, context, state_file, platform: str,
     """上传成功后到商品管理页，按标题找到刚上架的商品，提取平台商品ID。"""
     item_title = (item_dict.get("title") or "").strip()
     if not item_title or not list_url:
-        if platform == "xhs":
-            for tab_text in ["审核中", "审核", "全部"]:
-                clicked = await list_page.evaluate(
-                    """(text) => {
-                        const nodes = Array.from(document.querySelectorAll('button, a, div, span'));
-                        const node = nodes.find((el) => (el.textContent || '').trim().includes(text));
-                        if (node) { node.click(); return true; }
-                        return false;
-                    }""",
-                    tab_text,
-                )
-                if clicked:
-                    logger.info(f"[RPC] XHS list tab clicked: {tab_text}")
-                    await asyncio.sleep(3)
-
-                for _ in range(6):
-                    await list_page.wait_for_timeout(2000)
-                    result = await list_page.evaluate(
-                        """([titleSel, idSel, targetTitle]) => {
-                            const rows = document.querySelectorAll(titleSel);
-                            for (const row of rows) {
-                                const text = (row.textContent || '').trim();
-                                if (text === targetTitle || text.includes(targetTitle) || targetTitle.includes(text)) {
-                                    const tr = row.closest('tr') || row.closest('[class*=table]') || row.closest('[class*=item]') || row.parentElement;
-                                    let productId = '';
-                                    const idEl = tr ? tr.querySelector(idSel) : document.querySelector(idSel);
-                                    if (idEl) {
-                                        productId = (idEl.textContent || '').replace(/^(商品ID[:：]|ID[:：]|产品ID[:：])\\s*/i, '').trim();
-                                    }
-                                    if (!productId && tr) {
-                                        const m = (tr.textContent || '').match(/(?:商品ID|ID|产品ID)[:：\\s]*([0-9]{5,})/i);
-                                        if (m) productId = m[1];
-                                    }
-                                    return {found: true, productId};
-                                }
-                            }
-                            return {found: false};
-                        }""",
-                        [title_sel, id_sel, item_title],
-                    )
-                    if isinstance(result, dict) and result.get("found"):
-                        product_id = result.get("productId", "")
-                        logger.info(f"[RPC] matched xhs product_id={product_id} tab={tab_text}")
-                        return product_id
-
         return ""
 
     list_page = await context.new_page()
@@ -322,36 +277,34 @@ async def _extract_platform_product_id(page, context, state_file, platform: str,
         if not title_sel:
             return ""
 
-        # 翻页搜索（最多 10 页），按标题找匹配行
-        for _ in range(10):
-            await list_page.wait_for_timeout(2000)
-
-            result = await list_page.evaluate(
+        async def find_current_page_product_id() -> dict:
+            return await list_page.evaluate(
                 """([titleSel, idSel, targetTitle, microApp, attrName]) => {
                     let root = document;
                     if (microApp) {
                         const ma = document.querySelector(microApp);
                         if (ma && ma.shadowRoot) root = ma.shadowRoot;
                     }
-                    const rows = root.querySelectorAll(titleSel);
+                    const rows = Array.from(root.querySelectorAll(titleSel));
                     for (const row of rows) {
                         const text = (row.textContent || '').trim();
-                        if (text === targetTitle || text.includes(targetTitle)) {
-                            const tr = row.closest('tr');
+                        if (!text) continue;
+                        if (text === targetTitle || text.includes(targetTitle) || targetTitle.includes(text)) {
+                            const tr = row.closest('tr') || row.closest('[class*=table]') || row.closest('[class*=item]') || row.parentElement;
                             let productId = '';
-                            // 优先用 id 选择器提取文本
                             if (idSel) {
                                 let idEl = tr ? tr.querySelector(idSel) : null;
                                 if (!idEl) idEl = root.querySelector(idSel);
                                 if (idEl) {
-                                    let t = (idEl.textContent || '').trim();
-                                    t = t.replace(/^(商品ID[:：]|ID[:：]|产品ID[:：])\\s*/i, '').trim();
-                                    productId = t;
+                                    productId = (idEl.textContent || '').replace(/^(商品ID[:：]|ID[:：]|产品ID[:：])\\s*/i, '').trim();
                                 }
                             }
-                            // 兜底：用 data 属性
-                            if (!productId && attrName) {
-                                if (tr) productId = tr.getAttribute(attrName) || row.getAttribute(attrName) || '';
+                            if (!productId && attrName && tr) {
+                                productId = tr.getAttribute(attrName) || row.getAttribute(attrName) || '';
+                            }
+                            if (!productId && tr) {
+                                const m = (tr.textContent || '').match(/(?:商品ID|ID|产品ID)[:：\\s]*([0-9]{5,})/i);
+                                if (m) productId = m[1];
                             }
                             return {found: true, productId};
                         }
@@ -363,13 +316,46 @@ async def _extract_platform_product_id(page, context, state_file, platform: str,
                 [title_sel, id_sel, item_title, micro_app, id_attr],
             )
 
-            if isinstance(result, dict) and result.get("found"):
-                return result.get("productId", "")
+        async def click_tab(tab_text: str) -> bool:
+            return await list_page.evaluate(
+                """(text) => {
+                    const nodes = Array.from(document.querySelectorAll('button, a, div, span, [role=tab]'));
+                    const node = nodes.find((el) => (el.textContent || '').trim().includes(text));
+                    if (node) {
+                        node.scrollIntoView({block: 'center', inline: 'center'});
+                        node.click();
+                        return true;
+                    }
+                    return false;
+                }""",
+                tab_text,
+            )
 
+        if platform == "xhs":
+            for tab_text in ["审核中", "审核", "全部", "售卖中"]:
+                clicked = await click_tab(tab_text)
+                if clicked:
+                    logger.info(f"[RPC] XHS list tab clicked: {tab_text}")
+                    await asyncio.sleep(2)
+
+                for _ in range(8):
+                    await list_page.wait_for_timeout(1500)
+                    result = await find_current_page_product_id()
+                    if isinstance(result, dict) and result.get("found"):
+                        product_id = (result.get("productId") or "").strip()
+                        logger.info(f"[RPC] matched xhs product_id={product_id} tab={tab_text}")
+                        if product_id:
+                            return product_id
+                logger.info(f"[RPC] XHS product not matched on tab: {tab_text}")
+            return ""
+
+        for _ in range(10):
+            await list_page.wait_for_timeout(2000)
+            result = await find_current_page_product_id()
+            if isinstance(result, dict) and result.get("found"):
+                return (result.get("productId") or "").strip()
             if not isinstance(result, dict) or not result.get("hasNext"):
                 break
-
-            # 点击下一页
             await list_page.evaluate(
                 """(microApp) => {
                     let root = document;
@@ -387,7 +373,7 @@ async def _extract_platform_product_id(page, context, state_file, platform: str,
                 }""",
                 micro_app,
             )
-            await asyncio.sleep(2000)
+            await asyncio.sleep(2)
 
         return ""
     except Exception as e:
