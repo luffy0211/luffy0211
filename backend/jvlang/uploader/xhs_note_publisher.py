@@ -20,7 +20,7 @@ from datetime import datetime
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from playwright.async_api import Page
+from playwright.async_api import Page, async_playwright
 
 # 双路径 import：源码下走 jvlang.* 命名空间，agent 打包后走扁平结构
 try:
@@ -188,7 +188,7 @@ async def publish_note(
 
     logger.info("[Publisher] 启动浏览器 (CloakBrowser 反检测)...")
 
-    async with __import__("playwright.async_api").async_playwright() as p:
+    async with async_playwright() as p:
         browser = await launch_browser(
             p,
             use_stealth=use_stealth,
