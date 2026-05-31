@@ -351,11 +351,6 @@ class BrowserSession:
         local_state = self._user_data_dir / "Local State"
         if not local_state.exists():
             local_state.write_text('{"browser":{"enabled_labs_experiments":[]}}', encoding="utf-8")
-        # preflight：清理可能占着 profile 的 Edge 进程（Win ProcessSingleton 会让新 Edge 静默退出）
-        await self._force_kill_profile_owners()
-        # 额外清理：杀端口 9222 上的残留进程（上轮 CDP 留下的 Edge）
-        await _kill_port_owner(9222)
-
         t0 = time.monotonic()
         logger.info(f"[browser] t0 prepare user_data_dir={self._user_data_dir}")
         if self._pw is None:
@@ -430,6 +425,18 @@ class BrowserSession:
                     await self._diagnose_failure(cdp_err)
                 except Exception:
                     pass
+                owners = self._check_profile_owners()
+                if owners:
+                    logger.warning(
+                        f"[browser] profile 被旧 Agent Edge 占用，清理后重试: {owners}"
+                    )
+                    await self._force_kill_profile_owners()
+                    await _kill_port_owner(9222)
+                    try:
+                        await self._fallback_cdp()
+                        return
+                    except Exception as retry_err:
+                        logger.warning(f"[browser] CDP 清理后重试失败: {retry_err!r}")
                 # CDP 失败 → persistent 兜底
                 try:
                     self._ctx = await self._pw.chromium.launch_persistent_context(
