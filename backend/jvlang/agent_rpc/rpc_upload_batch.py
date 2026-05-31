@@ -11,6 +11,17 @@ XHS_REVIEW_TAB_XPATH = '//*[@id="ark-app-itemark-mount-container"]/div[2]/div/di
 XHS_REVIEW_FIRST_ID_XPATH = '//*[@id="ark-app-itemark-mount-container"]/div[2]/div/div/div[5]/div/table/tbody/tr/td[1]/div/div/div[2]/div/div/span'
 
 
+def _clean_xhs_platform_id(raw: str) -> str:
+    text = (raw or "").strip()
+    if not text:
+        return ""
+    text = re.sub(r"^(商品ID[:：]?|ID[:：]?|产品ID[:：]?)\s*", "", text, flags=re.I).strip()
+    tokens = re.findall(r"[A-Za-z0-9_-]{5,}", text)
+    if tokens:
+        return max(tokens, key=len)
+    return text
+
+
 async def _force_foreground_page(page, reason: str = ""):
     """Best-effort foreground fallback for hot-reloaded RPC modules."""
     try:
@@ -308,7 +319,7 @@ async def _extract_platform_product_id(page, context, state_file, platform: str,
                                 productId = tr.getAttribute(attrName) || row.getAttribute(attrName) || '';
                             }
                             if (!productId && tr) {
-                                const m = (tr.textContent || '').match(/(?:商品ID|ID|产品ID)[:：\\s]*([0-9]{5,})/i);
+                                const m = (tr.textContent || '').match(/(?:商品ID|ID|产品ID)[:：\\s]*([A-Za-z0-9_-]{5,})/i);
                                 if (m) productId = m[1];
                             }
                             return {found: true, productId};
@@ -355,19 +366,37 @@ async def _extract_platform_product_id(page, context, state_file, platform: str,
                 tab_text,
             )
 
-        async def read_xhs_review_first_id() -> str:
+        async def read_xhs_first_row_id() -> str:
             try:
                 id_span = list_page.locator(f"xpath={XHS_REVIEW_FIRST_ID_XPATH}").first
                 await id_span.wait_for(state="visible", timeout=3000)
                 text = (await id_span.text_content(timeout=3000) or "").strip()
-                match = re.search(r"(\d{5,})", text)
-                product_id = match.group(1) if match else text
-                product_id = product_id.strip()
+                product_id = _clean_xhs_platform_id(text)
                 if product_id:
-                    logger.info(f"[RPC] matched xhs review first product_id={product_id}")
+                    logger.info(f"[RPC] matched xhs xpath first-row product_id={product_id}")
                     return product_id
             except Exception as e:
-                logger.info(f"[RPC] XHS review first id xpath skipped: {e}")
+                logger.info(f"[RPC] XHS xpath first-row id skipped: {e}")
+
+            try:
+                text = await list_page.evaluate(
+                    """() => {
+                        const row = document.querySelector('#ark-app-itemark-mount-container table tbody tr')
+                            || document.querySelector('table tbody tr')
+                            || document.querySelector('tbody tr');
+                        if (!row) return '';
+                        const idEl = row.querySelector('.ids-wrapper span') || row.querySelector('[class*=ids] span');
+                        if (idEl) return (idEl.textContent || '').trim();
+                        const m = (row.innerText || row.textContent || '').match(/(?:商品ID|ID|产品ID)[:：\\s]*([A-Za-z0-9_-]{5,})/i);
+                        return m ? m[1] : '';
+                    }"""
+                )
+                product_id = _clean_xhs_platform_id(text or "")
+                if product_id:
+                    logger.info(f"[RPC] matched xhs first-row product_id={product_id}")
+                    return product_id
+            except Exception as e:
+                logger.info(f"[RPC] XHS first-row id fallback skipped: {e}")
             return ""
 
         if platform == "xhs":
@@ -379,13 +408,12 @@ async def _extract_platform_product_id(page, context, state_file, platform: str,
 
                 for _ in range(8):
                     await list_page.wait_for_timeout(1500)
-                    if tab_text == "审核中":
-                        product_id = await read_xhs_review_first_id()
-                        if product_id:
-                            return product_id
+                    product_id = await read_xhs_first_row_id()
+                    if product_id:
+                        return product_id
                     result = await find_current_page_product_id()
                     if isinstance(result, dict) and result.get("found"):
-                        product_id = (result.get("productId") or "").strip()
+                        product_id = _clean_xhs_platform_id(result.get("productId") or "")
                         logger.info(f"[RPC] matched xhs product_id={product_id} tab={tab_text}")
                         if product_id:
                             return product_id
