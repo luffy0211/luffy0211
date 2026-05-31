@@ -94,6 +94,10 @@ class NoteDraftResponse(BaseModel):
     content: str = ""
     tags: list[str] = []
     pinned_comment: str = ""
+    title_candidates: list[str] = []
+    facts_used: list[str] = []
+    quality_score: int = 0
+    quality_reasons: list[str] = []
     updated_at: str = ""
     error: str = ""
 
@@ -159,6 +163,7 @@ async def _save_note_copy_cache(
     content: str,
     tags: list[str],
     pinned_comment: str = "",
+    quality: dict | None = None,
 ) -> str:
     now = datetime.now().isoformat()
     features = _load_ai_features(product)
@@ -173,10 +178,33 @@ async def _save_note_copy_cache(
         "copy_updated_at": now,
         "updated_at": now,
     })
+    if quality:
+        draft["copy_quality"] = {
+            "title_candidates": quality.get("title_candidates", []),
+            "facts_used": quality.get("facts_used", []),
+            "quality_score": quality.get("quality_score", 0),
+            "quality_reasons": quality.get("quality_reasons", []),
+        }
     features[NOTE_DRAFT_KEY] = draft
     product.ai_features_json = json.dumps(features, ensure_ascii=False)
     await db.commit()
     return now
+
+
+def _note_quality_fields(note_or_draft: dict) -> dict:
+    quality = note_or_draft.get("copy_quality", note_or_draft)
+    if not isinstance(quality, dict):
+        quality = {}
+    try:
+        quality_score = int(quality.get("quality_score") or 0)
+    except (TypeError, ValueError):
+        quality_score = 0
+    return {
+        "title_candidates": quality.get("title_candidates", []) if isinstance(quality.get("title_candidates"), list) else [],
+        "facts_used": quality.get("facts_used", []) if isinstance(quality.get("facts_used"), list) else [],
+        "quality_score": quality_score,
+        "quality_reasons": quality.get("quality_reasons", []) if isinstance(quality.get("quality_reasons"), list) else [],
+    }
 
 
 async def _get_user_listed_product(db: AsyncSession, user_id: int, product_id: int) -> Product:
@@ -309,6 +337,10 @@ class GenerateCopyResponse(BaseModel):
     content: str = ""
     tags: list[str] = []
     pinned_comment: str = ""
+    title_candidates: list[str] = []
+    facts_used: list[str] = []
+    quality_score: int = 0
+    quality_reasons: list[str] = []
     error: str = ""
     cached: bool = False
     updated_at: str = ""
@@ -331,6 +363,7 @@ async def generate_copy(
             content=str(draft.get("content", "")),
             tags=draft.get("tags", []) if isinstance(draft.get("tags"), list) else [],
             pinned_comment=str(draft.get("pinned_comment", "")),
+            **_note_quality_fields(draft),
             cached=True,
             updated_at=_draft_updated_at(draft),
         )
@@ -385,6 +418,7 @@ async def generate_copy(
                 note["content"],
                 note["tags"],
                 note.get("pinned_comment", ""),
+                _note_quality_fields(note),
             )
             return GenerateCopyResponse(
                 success=True,
@@ -392,6 +426,7 @@ async def generate_copy(
                 content=note["content"],
                 tags=note["tags"],
                 pinned_comment=note.get("pinned_comment", ""),
+                **_note_quality_fields(note),
                 updated_at=updated_at,
             )
         logger.warning(f"Agent generate_note 失败: {note.get('error')}, 降级云端")
@@ -409,6 +444,7 @@ async def generate_copy(
             note["content"],
             note["tags"],
             note.get("pinned_comment", ""),
+            _note_quality_fields(note),
         )
         return GenerateCopyResponse(
             success=True,
@@ -416,6 +452,7 @@ async def generate_copy(
             content=note["content"],
             tags=note["tags"],
             pinned_comment=note.get("pinned_comment", ""),
+            **_note_quality_fields(note),
             updated_at=updated_at,
         )
     except Exception as e:
@@ -439,6 +476,7 @@ async def get_note_draft(
         content=str(draft.get("content", "")),
         tags=tags if isinstance(tags, list) else [],
         pinned_comment=str(draft.get("pinned_comment", "")),
+        **_note_quality_fields(draft),
         updated_at=_draft_updated_at(draft),
     )
 

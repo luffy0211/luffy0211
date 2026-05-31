@@ -13,11 +13,13 @@ try:
     from jvlang.ai.note_prompts import (
         SYSTEM_PROMPT, FORBIDDEN, VISION_PROMPT, build_user_prompt, scrub_content,
     )
+    from jvlang.services.note_copy_quality import optimize_note_copy
 except ImportError:
     from ai.llm_router import get_router, LLMCall
     from ai.note_prompts import (
         SYSTEM_PROMPT, FORBIDDEN, VISION_PROMPT, build_user_prompt, scrub_content,
     )
+    from services.note_copy_quality import optimize_note_copy
 
 logger = logging.getLogger("ai.note_copywriter")
 
@@ -119,9 +121,19 @@ async def generate_note(
     content = scrub_content(content)
     title = scrub_content(title)
 
-    return {
-        "title": title,
-        "content": content,
-        "tags": tags[:5],
-        "pinned_comment": pinned or "",
-    }
+    optimized = optimize_note_copy(
+        product,
+        {
+            "title": title,
+            "content": content,
+            "tags": tags,
+            "pinned_comment": pinned or "",
+        },
+        vision_brief,
+    )
+    logger.info(
+        "[Copywriter] 文案质检: score=%s reasons=%s",
+        optimized.get("quality_score"),
+        optimized.get("quality_reasons", [])[:3],
+    )
+    return optimized

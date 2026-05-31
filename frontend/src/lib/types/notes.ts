@@ -34,6 +34,10 @@ export interface NoteCopyGenResult {
   content: string;
   tags: string[];
   pinned_comment: string;
+  title_candidates?: string[];
+  facts_used?: string[];
+  quality_score?: number;
+  quality_reasons?: string[];
   error?: string;
   cached?: boolean;
   updated_at?: string;
@@ -46,6 +50,10 @@ export interface NoteDraftResult {
   content: string;
   tags: string[];
   pinned_comment: string;
+  title_candidates?: string[];
+  facts_used?: string[];
+  quality_score?: number;
+  quality_reasons?: string[];
   updated_at: string;
   error?: string;
 }

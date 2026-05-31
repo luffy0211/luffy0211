@@ -15,6 +15,7 @@ logger = logging.getLogger("agent.rpc_generate_note")
 from jvlang.ai.note_prompts import (
     SYSTEM_PROMPT, VISION_PROMPT, build_user_prompt, scrub_content,
 )
+from jvlang.services.note_copy_quality import optimize_note_copy
 
 if getattr(sys, 'frozen', False):
     BASE_DIR = os.path.dirname(sys.executable)
@@ -173,10 +174,23 @@ async def rpc_generate_note(params: dict) -> dict:
     content = scrub_content(content)
     title = scrub_content(title)
 
+    optimized = optimize_note_copy(
+        product,
+        {
+            "title": title,
+            "content": content,
+            "tags": tags,
+            "pinned_comment": pinned_comment,
+        },
+        vision_brief,
+    )
+    logger.info(
+        "[generate_note] 文案质检: score=%s reasons=%s",
+        optimized.get("quality_score"),
+        optimized.get("quality_reasons", [])[:3],
+    )
+
     return {
         "success": True,
-        "title": title,
-        "content": content,
-        "tags": tags[:5],
-        "pinned_comment": pinned_comment,
+        **optimized,
     }
