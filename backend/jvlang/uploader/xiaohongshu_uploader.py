@@ -181,32 +181,42 @@ async def set_hot_workflow_presale_mode(page: Page, days: int = 15):
 
     try:
         delivery = page.locator('xpath=//*[@id="anchor-cell-itemDelivery"]')
+        await delivery.scroll_into_view_if_needed(timeout=5000)
         mode_candidates = [
+            delivery.locator('xpath=.//div[contains(@class, "radio") and contains(normalize-space(.), "全款预售")]').first,
+            delivery.locator('xpath=.//*[contains(normalize-space(.), "全款预售模式")]/ancestor::*[contains(@class, "radio")][1]').first,
             delivery.get_by_text("全款预售模式", exact=True),
             delivery.locator('xpath=.//*[contains(normalize-space(.), "全款预售模式")]').first,
+            delivery.locator('xpath=.//*[contains(normalize-space(.), "全款预售")]').first,
             page.get_by_text("全款预售模式", exact=True),
         ]
+        mode_clicked = False
         for candidate in mode_candidates:
             try:
                 if await candidate.is_visible(timeout=3000):
                     await candidate.click()
                     logger.info("爆品流程：已选择全款预售模式")
+                    mode_clicked = True
                     break
             except Exception:
                 continue
+        if not mode_clicked:
+            logger.warning("爆品流程：未找到全款预售模式选项")
+        await page.wait_for_timeout(1000)
 
         input_candidates = [
             delivery.locator('xpath=.//*[contains(normalize-space(.), "全款预售发货时间")]/following::input[1]'),
+            delivery.locator('xpath=.//*[contains(normalize-space(.), "付款后")]/following::input[1]'),
+            delivery.locator('xpath=.//input[not(@disabled) and not(@readonly)]').last,
             delivery.locator('xpath=.//input[@type="number"]').first,
             delivery.locator('xpath=.//input').first,
         ]
         for candidate in input_candidates:
             try:
                 if await candidate.is_visible(timeout=3000):
-                    await candidate.click()
-                    await candidate.fill(str(days))
-                    logger.info(f"爆品流程：全款预售发货时间已设置为 {days} 天")
-                    return True
+                    if await _fill_and_verify_input(candidate, str(days)):
+                        logger.info(f"爆品流程：全款预售发货时间已设置为 {days} 天")
+                        return True
             except Exception:
                 continue
 
@@ -214,6 +224,34 @@ async def set_hot_workflow_presale_mode(page: Page, days: int = 15):
         return False
     except Exception as e:
         logger.error(f"爆品流程：设置全款预售失败: {e}")
+        return False
+
+
+async def _fill_and_verify_input(locator, value: str) -> bool:
+    try:
+        await locator.scroll_into_view_if_needed(timeout=3000)
+    except Exception:
+        pass
+    await locator.click(timeout=5000)
+    await locator.fill("")
+    await locator.type(value, delay=30)
+    try:
+        current = await locator.input_value(timeout=2000)
+        if current == value:
+            return True
+    except Exception:
+        pass
+    await locator.evaluate(
+        """(el, val) => {
+            el.value = val;
+            el.dispatchEvent(new Event('input', {bubbles: true}));
+            el.dispatchEvent(new Event('change', {bubbles: true}));
+        }""",
+        value,
+    )
+    try:
+        return await locator.input_value(timeout=2000) == value
+    except Exception:
         return False
 
 
@@ -765,7 +803,9 @@ async def process_single_item(page: Page, item: dict, index: int):
 
     # 4. 设置预售
     if item.get("_hot_workflow"):
-        await set_hot_workflow_presale_mode(page, 15)
+        if not await set_hot_workflow_presale_mode(page, 15):
+            logger.error("爆品流程：全款预售 15 天未设置成功，终止上架")
+            return False
     else:
         await set_presale_mode(page, 15)
 
@@ -852,6 +892,7 @@ async def process_single_item(page: Page, item: dict, index: int):
         await page.wait_for_timeout(3000)
     except Exception as e:
         logger.error(f"提交商品失败: {e}")
+        return False
     
     await page.wait_for_timeout(2000)
     logger.info(f"第 {index} 条处理完成")
