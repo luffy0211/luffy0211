@@ -22,7 +22,7 @@ if (-not (Test-Path $PYTHON_EXE)) {
 
 # Step 1: Install deps
 Write-Host "[1/4] Installing dependencies..."
-& $PIP_EXE install -q pyinstaller "websockets>=12.0,<16.0" aiohttp openpyxl playwright -i https://mirrors.aliyun.com/pypi/simple/
+& $PIP_EXE install -q pyinstaller "websockets>=12.0,<16.0" aiohttp openpyxl requests beautifulsoup4 lxml "playwright==1.45.0" "cloakbrowser==0.3.27" "camoufox==0.4.11" -i https://mirrors.aliyun.com/pypi/simple/
 Write-Host "  Done"
 
 # Step 2: Playwright browsers
@@ -55,49 +55,7 @@ Write-Host "  Version: $CURRENT_VERSION"
 Write-Host "[4/4] Building jvlang-agent.exe ..."
 Set-Location $JVLANG_DIR
 
-$pyiArgs = @(
-    "-m", "PyInstaller",
-    "--onefile", "--name", "jvlang-agent", "--console", "--noconfirm", "--clean",
-    "--hidden-import", "playwright",
-    "--hidden-import", "playwright.async_api",
-    "--hidden-import", "websockets",
-    "--hidden-import", "aiohttp",
-    "--hidden-import", "openpyxl",
-    "--hidden-import", "config",
-    "--hidden-import", "utils",
-    "--hidden-import", "utils.browser",
-    "--hidden-import", "utils.excel",
-    "--hidden-import", "utils.image",
-    "--hidden-import", "utils.logger",
-    "--hidden-import", "login",
-    "--hidden-import", "login.taobao_login",
-    "--hidden-import", "login.weixin_login",
-    "--hidden-import", "login.shipinhao_login",
-    "--hidden-import", "login.doudian_login",
-    "--hidden-import", "login.qianniu_login",
-    "--hidden-import", "login.e3e3_login",
-    "--hidden-import", "login.xiaohongshu_login",
-    "--hidden-import", "crawler",
-    "--hidden-import", "crawler.tmall_crawler",
-    "--hidden-import", "uploader",
-    "--hidden-import", "uploader.weixin_uploader",
-    "--hidden-import", "uploader.shipinhao_uploader",
-    "--hidden-import", "uploader.doudian_uploader",
-    "--hidden-import", "uploader.xiaohongshu_uploader",
-    "--hidden-import", "uploader.qianniu_uploader",
-    "--hidden-import", "jvlang.services.crawler_service",
-    "--hidden-import", "jvlang.services.uploader_service",
-    "--add-data", "config.py;.",
-    "--add-data", "utils;utils",
-    "--add-data", "login;login",
-    "--add-data", "crawler;crawler",
-    "--add-data", "uploader;uploader",
-    "--add-data", "services;jvlang\services",
-    "--add-data", "state;state",
-    "agent_main.py"
-)
-
-& $PYTHON_EXE @pyiArgs
+& $PYTHON_EXE -m PyInstaller --noconfirm --clean jvlang-agent.spec
 
 if ($LASTEXITCODE -ne 0) {
     Write-Host ""

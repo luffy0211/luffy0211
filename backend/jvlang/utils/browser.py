@@ -940,6 +940,25 @@ class _CompatContext:
         return getattr(ctx, name)
 
 
+class _ManagedStealthBrowser:
+    def __init__(self, browser, manager=None):
+        self._browser = browser
+        self._manager = manager
+        self._closed = False
+
+    def __getattr__(self, name):
+        return getattr(self._browser, name)
+
+    async def close(self):
+        if self._closed:
+            return
+        self._closed = True
+        if self._manager is not None:
+            await self._manager.__aexit__(None, None, None)
+        else:
+            await self._browser.close()
+
+
 async def _legacy_stealth_launch(
     playwright,
     headless: bool,
@@ -980,18 +999,26 @@ async def _legacy_stealth_launch(
             + (f", locale={locale}" if locale else "")
             + ")"
         )
-        return browser
+        return _ManagedStealthBrowser(browser)
     except ImportError:
         pass
     except Exception as e:
         logger.warning(f"CloakBrowser 启动失败，尝试降级: {e!r}")
     try:
-        from camoufox import Camoufox  # type: ignore
-        browser = Camoufox(headless=headless, humanize=True)
+        from camoufox.async_api import AsyncCamoufox  # type: ignore
+        manager = AsyncCamoufox(
+            headless=headless,
+            humanize=True,
+            locale=locale,
+            args=args,
+        )
+        browser = await manager.start()
         logger.info("浏览器已启动 (Camoufox 反检测)")
-        return browser
+        return _ManagedStealthBrowser(browser, manager=manager)
     except ImportError:
         pass
+    except Exception as e:
+        logger.warning(f"Camoufox 启动失败，尝试降级: {e!r}")
     logger.warning("无反检测方案，回退裸 Playwright")
     if playwright is None:
         raise RuntimeError("stealth 回退需要 playwright 句柄")
@@ -1086,7 +1113,10 @@ async def create_context(
         kwargs["locale"] = "zh-CN"
         kwargs["timezone_id"] = "Asia/Shanghai"
         kwargs["extra_http_headers"] = {"Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8"}
-    kwargs["user_agent"] = user_agent or DEFAULT_USER_AGENT
+    if user_agent:
+        kwargs["user_agent"] = user_agent
+    elif not isinstance(browser, _ManagedStealthBrowser):
+        kwargs["user_agent"] = DEFAULT_USER_AGENT
     context = await browser.new_context(**kwargs)
     logger.info("浏览器上下文已创建 (stealth)")
     return context

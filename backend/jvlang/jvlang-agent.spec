@@ -1,12 +1,14 @@
 # -*- mode: python ; coding: utf-8 -*-
 # v1.1.0：onefile 单 exe 分发（客户双击即用）；含 VERSION；collect_submodules playwright
 
-from PyInstaller.utils.hooks import collect_submodules
+from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 
 
 hidden = (
     collect_submodules("playwright")
     + collect_submodules("aiohttp")
+    + collect_submodules("cloakbrowser")
+    + collect_submodules("camoufox")
     + [
         "websockets", "openpyxl", "bs4", "lxml", "requests",
         "config",
@@ -50,6 +52,13 @@ hidden = (
     ]
 )
 
+package_datas = (
+    collect_data_files("apify_fingerprint_datapoints")
+    + collect_data_files("camoufox")
+    + collect_data_files("cloakbrowser")
+    + collect_data_files("language_tags")
+)
+
 
 a = Analysis(
     ['agent_main.py'],
@@ -67,7 +76,7 @@ a = Analysis(
         ('agent_rpc', 'agent_rpc'),
         ('..\\..\\VERSION', '.'),
         ('..\\..\\EXE_VERSION', '.'),
-    ],
+    ] + package_datas,
     hiddenimports=hidden,
     hookspath=[],
     hooksconfig={},

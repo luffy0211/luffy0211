@@ -194,7 +194,7 @@ async def publish_note(
             use_stealth=use_stealth,
             stealth_timezone="Asia/Shanghai",
             stealth_locale="zh-CN",
-            stealth_human_preset="normal",
+            stealth_human_preset="careful",
         )
         context = await create_context(
             browser, state_file=state, no_viewport=False, browser_type="edge"

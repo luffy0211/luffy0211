@@ -63,7 +63,7 @@ BASE_MODULES = {
     "PIL",
     "config", "jvlang.config",
     "sqlalchemy", "aiosqlite",
-    "cloakbrowser", "camoufox",
+    "cloakbrowser", "camoufox", "camoufox.async_api",
     "cv2", "oss2",  # seedance video generation
     "pydantic",  # RPC parameter validation
 }
