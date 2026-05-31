@@ -45,6 +45,7 @@ HOT_RELOAD_FILES = [
     "login/xiaohongshu_login.py", "login/xhs_note_login.py",
     "login/pinduoduo_login.py",
     "services/crawler_service.py", "services/uploader_service.py",
+    "services/note_copy_quality.py",
     "services/pricing.py",
     "ai/image_utils.py", "ai/note_prompts.py", "ai/video_preprocess.py", "ai/seedance_video.py",
     "utils/__init__.py", "utils/browser.py",
