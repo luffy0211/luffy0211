@@ -301,55 +301,59 @@ export default function NotesPage() {
         </CardContent>
       </Card>
 
-      <div className="grid gap-4 xl:grid-cols-[360px_minmax(0,1fr)]">
+      <div className="grid gap-4 xl:grid-cols-[320px_minmax(0,1fr)]">
         <PickStep
           selectedProductId={product?.id ?? null}
           onPick={pickProduct}
         />
 
-        <div className="space-y-4">
+        <div className="min-w-0">
           {product ? (
-            <>
-              <ImageStep
-                product={product}
-                generated={generated}
-                setGenerated={setGenerated}
-                refImageFile={refImageFile}
-                setRefImageFile={setRefImageFile}
-                refImagePreview={refImagePreview}
-                setRefImagePreview={setRefImagePreview}
-                agentOnline={agentOnline}
-              />
-              <CopyStep
-                product={product}
-                title={title}
-                content={content}
-                tagsInput={tagsInput}
-                hasAiImages={generated.length > 0}
-                onChange={(p) => {
-                  if (p.title !== undefined) setTitle(p.title);
-                  if (p.content !== undefined) setContent(p.content);
-                  if (p.tags !== undefined) setTagsInput(p.tags);
-                }}
-              />
-              <PublishStep
-                product={product}
-                title={title}
-                content={content}
-                tags={tagsInput
-                  .split(/[\s,]+/)
-                  .map((t) => (t.startsWith("#") ? t.slice(1) : t))
-                  .filter(Boolean)}
-                aiImages={generated}
-                refImageFile={refImageFile}
-                refImagePreview={refImagePreview}
-                dryRun={dryRun}
-                onDryRun={setDryRun}
-                reviewMode={reviewMode}
-                onReviewMode={setReviewMode}
-                onDone={reset}
-              />
-            </>
+            <div className="grid gap-4 2xl:grid-cols-[minmax(0,1fr)_380px]">
+              <div className="min-w-0 space-y-4">
+                <ImageStep
+                  product={product}
+                  generated={generated}
+                  setGenerated={setGenerated}
+                  refImageFile={refImageFile}
+                  setRefImageFile={setRefImageFile}
+                  refImagePreview={refImagePreview}
+                  setRefImagePreview={setRefImagePreview}
+                  agentOnline={agentOnline}
+                />
+                <CopyStep
+                  product={product}
+                  title={title}
+                  content={content}
+                  tagsInput={tagsInput}
+                  hasAiImages={generated.length > 0}
+                  onChange={(p) => {
+                    if (p.title !== undefined) setTitle(p.title);
+                    if (p.content !== undefined) setContent(p.content);
+                    if (p.tags !== undefined) setTagsInput(p.tags);
+                  }}
+                />
+              </div>
+              <div className="min-w-0 2xl:sticky 2xl:top-20 2xl:self-start">
+                <PublishStep
+                  product={product}
+                  title={title}
+                  content={content}
+                  tags={tagsInput
+                    .split(/[\s,]+/)
+                    .map((t) => (t.startsWith("#") ? t.slice(1) : t))
+                    .filter(Boolean)}
+                  aiImages={generated}
+                  refImageFile={refImageFile}
+                  refImagePreview={refImagePreview}
+                  dryRun={dryRun}
+                  onDryRun={setDryRun}
+                  reviewMode={reviewMode}
+                  onReviewMode={setReviewMode}
+                  onDone={reset}
+                />
+              </div>
+            </div>
           ) : (
             <Card>
               <CardContent className="min-h-64 p-6 flex items-center justify-center">
@@ -470,23 +474,23 @@ function PickStep({
     has_platform_id: true,
   });
   return (
-    <Card>
+    <Card className="xl:sticky xl:top-20 xl:self-start">
       <CardHeader>
-        <CardTitle className="flex items-center justify-between text-sm">
+        <CardTitle className="flex flex-col gap-2 text-sm">
           <span>选择商品</span>
           <Input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="搜索…"
-            className="max-w-xs"
+            className="w-full"
           />
         </CardTitle>
       </CardHeader>
       <CardContent>
         {isLoading ? (
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
+          <div className="space-y-2">
             {Array.from({ length: 8 }).map((_, i) => (
-              <Skeleton key={i} className="h-32" />
+              <Skeleton key={i} className="h-20" />
             ))}
           </div>
         ) : isError ? (
@@ -494,19 +498,22 @@ function PickStep({
         ) : (data?.items.length ?? 0) === 0 ? (
           <EmptyState title="暂无可发布商品" description="只有从系统上架成功的商品会出现在这里。" />
         ) : (
-          <ul className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
+          <ul className="space-y-2">
             {(data?.items ?? []).map((p) => (
               <li
                 key={p.id}
                 onClick={() => onPick(p)}
                 className={cn(
-                  "cursor-pointer rounded-md border border-border bg-card p-3 hover:border-brand-500 hover:bg-brand-50 transition-colors",
+                  "flex cursor-pointer items-center gap-3 rounded-md border border-border bg-card p-2.5 hover:border-brand-500 hover:bg-brand-50 transition-colors",
                   selectedProductId === p.id && "border-brand-500 bg-brand-50",
                 )}
               >
-                <ProductImage product={p} size={80} />
-                <div className="mt-2 text-xs font-medium text-slate-700 line-clamp-2">
-                  {getProductTitle(p)}
+                <ProductImage product={p} size={64} />
+                <div className="min-w-0 flex-1">
+                  <div className="text-xs font-medium text-slate-700 line-clamp-2">
+                    {getProductTitle(p)}
+                  </div>
+                  <div className="mt-1 text-[11px] text-slate-400">ID {p.id}</div>
                 </div>
               </li>
             ))}
@@ -643,13 +650,13 @@ function ImageStep({
                 <span className="text-[10px] mt-0.5">上传</span>
               </button>
             )}
-            <p className="text-[11px] text-slate-400 max-w-xs leading-relaxed">
+            <p className="min-w-0 flex-1 text-[11px] text-slate-400 leading-relaxed">
               上传一张白底产品图作为参考。AI 会用产品图 + 模特生成展示场景。
             </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Button size="sm" onClick={generate} disabled={gen.isPending || !agentOnline}>
             <Sparkles className="h-3.5 w-3.5" />
             {gen.isPending ? "生成中…" : generated.length > 0 ? "重新生成" : "开始生成"}
@@ -658,14 +665,14 @@ function ImageStep({
             <span className="text-xs text-slate-500">已生成 {generated.length} 张</span>
           )}
           {productImages.length > 0 && generated.length === 0 && (
-            <span className="text-[11px] text-slate-400">
+            <span className="min-w-0 text-[11px] leading-relaxed text-slate-400">
               不生图也可：将用 {productImages.length} 张商品主图发布
             </span>
           )}
         </div>
 
         {generated.length > 0 && (
-          <div className="grid grid-cols-3 md:grid-cols-4 gap-2">
+          <div className="grid max-w-3xl grid-cols-3 gap-2">
             {generated.map((src) => (
               <div
                 key={src}
@@ -902,7 +909,7 @@ function PublishStep({
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <Button
             size="sm"
             variant={dryRun ? "default" : "outline"}
@@ -919,7 +926,7 @@ function PublishStep({
           >
             <Send className="h-3.5 w-3.5" /> 正式发布
           </Button>
-          <label className="ml-3 flex items-center gap-2 text-xs text-slate-600">
+          <label className="flex items-center gap-2 text-xs text-slate-600 sm:ml-3">
             <Checkbox
               checked={reviewMode}
               onCheckedChange={(c) => onReviewMode(!!c)}
