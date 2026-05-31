@@ -112,6 +112,46 @@ async def test_list_products_listed_only_uses_listing_records(async_client, auth
 
 
 @pytest.mark.asyncio
+async def test_list_products_has_platform_id_filters_empty_listing_ids(async_client, auth_headers, db_session):
+    with_id = await _add_product(db_session, title="Listed With Platform ID", status="pending")
+    without_id = await _add_product(db_session, title="Listed Without Platform ID", status="pending")
+
+    account = ShopAccount(
+        user_id=with_id.user_id,
+        platform_code="xhs",
+        account_name="xhs-shop",
+    )
+    db_session.add(account)
+    await db_session.flush()
+    db_session.add_all([
+        ProductListing(
+            product_id=with_id.id,
+            shop_account_id=account.id,
+            sale_title="Listed With Platform ID",
+            sale_price="99.00",
+            platform_product_id="6a1bb2fac4095100012198ca",
+        ),
+        ProductListing(
+            product_id=without_id.id,
+            shop_account_id=account.id,
+            sale_title="Listed Without Platform ID",
+            sale_price="88.00",
+            platform_product_id="",
+        ),
+    ])
+    await db_session.commit()
+
+    response = await async_client.get(
+        "/api/jvlang/products?listed_only=true&has_platform_id=true",
+        headers=auth_headers,
+    )
+    assert response.status_code == 200
+    data = response.json()
+    assert data["total"] == 1
+    assert data["items"][0]["id"] == with_id.id
+
+
+@pytest.mark.asyncio
 async def test_get_product(async_client, auth_headers, db_session):
     product = await _add_product(db_session, title="My Product")
 

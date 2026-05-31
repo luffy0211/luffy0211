@@ -62,6 +62,7 @@ async def list_products(
     source: str = Query("", description="来源筛选"),
     status: str = Query("", description="状态筛选"),
     listed_only: bool = Query(False, description="仅返回已从系统上架的商品"),
+    has_platform_id: bool = Query(False, description="仅返回已有平台商品ID的商品"),
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
@@ -75,6 +76,17 @@ async def list_products(
             .select_from(Product)
             .join(ProductListing, Product.id == ProductListing.product_id)
             .where(Product.user_id == user.id)
+        )
+
+    if has_platform_id:
+        if not listed_only:
+            query = query.join(ProductListing, Product.id == ProductListing.product_id).distinct()
+        query = query.where(ProductListing.platform_product_id != "")
+        count_query = (
+            select(func.count(func.distinct(Product.id)))
+            .select_from(Product)
+            .join(ProductListing, Product.id == ProductListing.product_id)
+            .where(Product.user_id == user.id, ProductListing.platform_product_id != "")
         )
 
     if search:

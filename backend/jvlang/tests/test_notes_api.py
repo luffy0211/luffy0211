@@ -11,7 +11,7 @@ async def _current_user(db_session):
     return result.scalar_one()
 
 
-async def _add_product(db_session, user_id: int, title: str, listed: bool) -> Product:
+async def _add_product(db_session, user_id: int, title: str, listed: bool, platform_product_id: str = "") -> Product:
     product = Product(
         user_id=user_id,
         title=title,
@@ -37,6 +37,7 @@ async def _add_product(db_session, user_id: int, title: str, listed: bool) -> Pr
             shop_account_id=account.id,
             sale_title=title,
             sale_price="39.9",
+            platform_product_id=platform_product_id,
         ))
 
     await db_session.commit()
@@ -61,6 +62,26 @@ async def test_notes_generate_copy_rejects_unlisted_product(async_client, auth_h
 async def test_notes_publish_rejects_unlisted_product(async_client, auth_headers, db_session):
     user = await _current_user(db_session)
     product = await _add_product(db_session, user.id, "Unlisted Publish Product", listed=False)
+
+    response = await async_client.post(
+        "/api/jvlang/notes/publish",
+        headers=auth_headers,
+        json={
+            "product_id": product.id,
+            "title": "Title",
+            "content": "Content",
+            "tags": [],
+            "images": ["image.jpg"],
+            "dry_run": True,
+        },
+    )
+    assert response.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_notes_publish_rejects_listed_product_without_platform_id(async_client, auth_headers, db_session):
+    user = await _current_user(db_session)
+    product = await _add_product(db_session, user.id, "Listed Without Platform ID", listed=True)
 
     response = await async_client.post(
         "/api/jvlang/notes/publish",
