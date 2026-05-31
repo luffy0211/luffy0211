@@ -46,3 +46,59 @@ async def test_xhs_note_state_is_not_discovered_as_xhs(tmp_path, monkeypatch):
     assert result["xhs_note"] is True
     assert result["_discovered"]["xhs"] == ["shop"]
     assert result["_discovered"]["xhs_note"] == ["xhsn"]
+
+
+@pytest.mark.asyncio
+async def test_xhs_monitor_auto_login_creates_missing_state(tmp_path, monkeypatch):
+    state_dir = tmp_path / "state"
+    state_dir.mkdir()
+
+    config = types.ModuleType("config")
+    config.XHS_STATE_FILE = str(state_dir / "xiaohongshu_state.json")
+
+    def get_state_file(platform_code, account_name=None):
+        return str(state_dir / f"{platform_code}_{account_name}_state.json")
+
+    config.get_state_file = get_state_file
+    monkeypatch.setitem(sys.modules, "config", config)
+
+    login_module = types.ModuleType("login.xiaohongshu_login")
+
+    async def login_and_save_state(account_name=None):
+        Path(get_state_file("xhs", account_name)).write_text("{}", encoding="utf-8")
+
+    login_module.login_and_save_state = login_and_save_state
+    login_pkg = types.ModuleType("login")
+    monkeypatch.setitem(sys.modules, "login", login_pkg)
+    monkeypatch.setitem(sys.modules, "login.xiaohongshu_login", login_module)
+
+    mod = importlib.import_module("jvlang.agent_rpc.rpc_xhs_monitor")
+    ready, error = await mod._ensure_state_file(
+        get_state_file("xhs", "xhsn"),
+        "xhsn",
+        {"browser_mode": "foreground", "auto_login": True},
+    )
+
+    assert ready is True
+    assert error is None
+    assert Path(get_state_file("xhs", "xhsn")).exists()
+
+
+@pytest.mark.asyncio
+async def test_xhs_monitor_hidden_mode_does_not_auto_login(tmp_path, monkeypatch):
+    state_dir = tmp_path / "state"
+    state_dir.mkdir()
+
+    config = types.ModuleType("config")
+    config.XHS_STATE_FILE = str(state_dir / "xiaohongshu_state.json")
+    monkeypatch.setitem(sys.modules, "config", config)
+
+    mod = importlib.import_module("jvlang.agent_rpc.rpc_xhs_monitor")
+    ready, error = await mod._ensure_state_file(
+        str(state_dir / "xhs_xhsn_state.json"),
+        "xhsn",
+        {"browser_mode": "hidden"},
+    )
+
+    assert ready is False
+    assert "小红书未登录" in error

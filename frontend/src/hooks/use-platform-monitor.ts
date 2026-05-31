@@ -44,7 +44,7 @@ export function useXhsMonitorDebug() {
 export function useTriggerXhsSalesSnapshot() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: () => triggerXhsSalesSnapshot("hidden"),
+    mutationFn: () => triggerXhsSalesSnapshot("foreground"),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["platform-monitor"] }),
   });
 }

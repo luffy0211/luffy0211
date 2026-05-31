@@ -59,6 +59,7 @@ async def _fetch_products_via_agent(
             {
                 "account_name": account.account_name,
                 "browser_mode": "foreground" if browser_mode == "foreground" else "hidden",
+                "auto_login": browser_mode == "foreground",
             },
             timeout=300.0,
         )

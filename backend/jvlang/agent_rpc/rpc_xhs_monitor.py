@@ -7,6 +7,29 @@ logger = logging.getLogger("agent.rpc_xhs_monitor")
 XHS_SHELF_URL = "https://ark.xiaohongshu.com/app-item/list/shelf"
 
 
+async def _ensure_state_file(state_file: str, account_name: str | None, params: dict) -> tuple[bool, str | None]:
+    if os.path.exists(state_file):
+        return True, None
+
+    if not params.get("auto_login") and params.get("browser_mode") != "foreground":
+        return False, f"小红书未登录: {state_file}"
+
+    logger.info("小红书商家后台登录态不存在，拉起可见浏览器登录: %s", state_file)
+    try:
+        try:
+            from login.xiaohongshu_login import login_and_save_state
+        except Exception:
+            from jvlang.login.xiaohongshu_login import login_and_save_state
+        await login_and_save_state(account_name)
+    except Exception as e:
+        logger.error("小红书商家后台登录失败: %s", e)
+        return False, f"小红书商家后台登录失败: {e}"
+
+    if not os.path.exists(state_file):
+        return False, f"小红书登录态保存失败: {state_file}"
+    return True, None
+
+
 async def rpc_xhs_monitor(params: dict) -> dict:
     """抓取小红书商品列表，供服务器端监控匹配"""
     from config import XHS_STATE_FILE, get_state_file
@@ -14,8 +37,9 @@ async def rpc_xhs_monitor(params: dict) -> dict:
     account_name = params.get("account_name")
     state_file = get_state_file("xhs", account_name) if account_name else XHS_STATE_FILE
 
-    if not os.path.exists(state_file):
-        return {"ok": False, "error": f"小红书未登录: {state_file}"}
+    ready, error = await _ensure_state_file(state_file, account_name, params)
+    if not ready:
+        return {"ok": False, "error": error}
 
     from playwright.async_api import async_playwright
     from utils.browser import launch_browser
