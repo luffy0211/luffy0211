@@ -128,6 +128,10 @@ def test_optimize_note_copy_cleans_real_childrenswear_generation_edges():
     assert "娃" not in combined
     assert "不想脱" not in combined
     assert "女宝" not in combined
+    assert "棉(100%)" not in note["content"]
+    assert "棉100" not in " ".join(note["tags"])
+    assert "棉质面料" in note["content"]
+    assert "棉质童装" in note["tags"]
     assert "女童穿搭" in note["tags"]
     assert "女童" in note["facts_used"]
     assert "纯棉未在商品字段确认" not in note["quality_reasons"]

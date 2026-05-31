@@ -166,6 +166,32 @@ def _material_confirms_cotton(material: str) -> bool:
     return any(token in normalized for token in ("纯棉", "100%棉", "棉100%", "棉(100%)", "COTTON100%"))
 
 
+def _material_copy_phrase(material: str) -> str:
+    material = _text(material)
+    if not material:
+        return ""
+    if _material_confirms_cotton(material):
+        return "棉质面料"
+    if "棉" in material:
+        return "棉感面料"
+    if "聚酯" in material or "涤纶" in material:
+        return "日常好打理的面料"
+    if len(material) > 8 or re.search(r"[%()（）\d]", material):
+        return ""
+    return material
+
+
+def _material_tag(material: str) -> str:
+    phrase = _material_copy_phrase(material)
+    if phrase == "棉质面料":
+        return "棉质童装"
+    if phrase == "棉感面料":
+        return "棉感童装"
+    if phrase == "日常好打理的面料":
+        return ""
+    return phrase
+
+
 def _infer_product_type(product: dict[str, Any]) -> str:
     haystack = "".join(_text(product.get(k)) for k in ("name", "category", "style"))
     return _contains_any(haystack, TYPE_WORDS) or "童装"
@@ -321,8 +347,9 @@ def _compose_body(product: dict[str, Any], facts: list[str], raw_content: str) -
     detail = []
     if color:
         detail.append(f"{color}是比较柔和的色调")
-    if material:
-        detail.append(f"材质标的是{material}")
+    material_phrase = _material_copy_phrase(material)
+    if material_phrase:
+        detail.append(f"{material_phrase}更适合日常穿")
     if detail:
         body_lines.append("，".join(detail) + "，配小白鞋或者凉鞋都顺。")
 
@@ -403,7 +430,7 @@ def _build_tags(product: dict[str, Any], facts: list[str], raw_tags: Any) -> lis
         f"{season}童装" if season else "",
         style,
         pattern,
-        _clean_tag(material) if material and len(material) <= 8 else "",
+        _material_tag(material),
         *SCENE_TAGS,
     ])
 
