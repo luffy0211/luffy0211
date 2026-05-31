@@ -136,7 +136,7 @@ export default function NotesPage() {
 
   const { data: savedDraft } = useNoteDraft(product?.id ?? null);
   const { data: history, isLoading: historyLoading, isError: historyError, error: historyErr } = useNoteHistory();
-  const { data: platforms } = usePlatforms(true);
+  const { data: platforms } = usePlatforms(true, ["xhs_note"]);
   const { data: agentStatus } = useAgentStatus();
   const triggerLogin = useTriggerLogin();
   const agentOnline = agentStatus?.connected ?? false;

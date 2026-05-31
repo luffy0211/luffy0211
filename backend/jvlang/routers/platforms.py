@@ -10,7 +10,7 @@ import logging
 from datetime import datetime
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -40,12 +40,16 @@ async def list_platforms(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
     verify: bool = False,  # ?verify=true 启用浏览器验证
+    codes: str = Query("", description="Comma-separated platform codes to return/verify"),
 ):
     from collections import defaultdict
     from jvlang.models import ShopAccount
 
     result = await db.execute(select(Platform))
     platforms = result.scalars().all()
+    requested_codes = {c.strip() for c in codes.split(",") if c.strip()}
+    if requested_codes:
+        platforms = [p for p in platforms if p.code in requested_codes]
 
     # 查该用户的 ShopAccount
     acct_result = await db.execute(
@@ -62,6 +66,8 @@ async def list_platforms(
     try:
         conn = agent_registry.get_any_for_user(user.id)
         rpc_params = {"verify": verify}
+        if requested_codes:
+            rpc_params["platforms"] = sorted(requested_codes)
         if account_names_by_platform:
             rpc_params["account_names"] = dict(account_names_by_platform)
         raw = await conn.call("get_login_status", rpc_params, timeout=120.0 if verify else 5.0)
