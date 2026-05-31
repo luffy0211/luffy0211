@@ -76,22 +76,47 @@ async def _launch_visible_context(playwright, profile_dir: str):
 
 async def _wait_login_ready(page, timeout_seconds: int = 180) -> bool:
     deadline = asyncio.get_running_loop().time() + timeout_seconds
-    selectors = [
-        "[class*='avatar']",
-        "[class*='user']",
-        "[class*='header']",
-        "text=商品",
-        "text=店铺",
+    ready_selectors = [
+        "text=商品ID",
+        "text=商品名称",
+        "text=库存",
+        "text=销量",
+        "text=发布商品",
+        "text=批量操作",
+        ".product-title",
+        ".item-sale-qty-cell",
+        ".stock-cell",
+    ]
+    login_selectors = [
+        "text=登录",
+        "text=扫码登录",
+        "text=手机验证码登录",
+        "text=请输入手机号",
     ]
     while asyncio.get_running_loop().time() < deadline:
         current_url = page.url.lower()
-        if not any(key in current_url for key in ("login", "passport", "signin")):
-            for selector in selectors:
-                try:
-                    if await page.query_selector(selector):
-                        return True
-                except Exception:
-                    pass
+        if any(key in current_url for key in ("login", "passport", "signin")):
+            await asyncio.sleep(2)
+            continue
+
+        has_login_ui = False
+        for selector in login_selectors:
+            try:
+                if await page.query_selector(selector):
+                    has_login_ui = True
+                    break
+            except Exception:
+                pass
+        if has_login_ui:
+            await asyncio.sleep(2)
+            continue
+
+        for selector in ready_selectors:
+            try:
+                if await page.query_selector(selector):
+                    return True
+            except Exception:
+                pass
         await asyncio.sleep(2)
     return False
 
@@ -118,7 +143,7 @@ async def login_and_save_state(account_name=None):
 
         login_ok = await _wait_login_ready(page)
         if not login_ok:
-            logger.warning("未自动确认登录完成，仍会尝试保存当前登录态")
+            raise RuntimeError("未确认小红书商家后台登录完成，未保存登录态")
 
         await context.storage_state(path=state_file)
         logger.info("小红书商家后台登录态已保存到: %s", state_file)
