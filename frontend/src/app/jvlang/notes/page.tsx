@@ -392,6 +392,7 @@ function PickStep({ onPick }: { onPick: (p: Product) => void }) {
     page_size: 12,
     search: search || undefined,
     listed_only: true,
+    has_platform_id: true,
   });
   return (
     <Card>

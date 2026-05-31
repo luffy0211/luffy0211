@@ -86,12 +86,16 @@ async def _get_user_listed_product(db: AsyncSession, user_id: int, product_id: i
     result = await db.execute(
         select(Product)
         .join(ProductListing, Product.id == ProductListing.product_id)
-        .where(Product.id == product_id, Product.user_id == user_id)
+        .where(
+            Product.id == product_id,
+            Product.user_id == user_id,
+            ProductListing.platform_product_id != "",
+        )
         .limit(1)
     )
     product = result.scalars().first()
     if not product:
-        raise HTTPException(404, "商品不存在或尚未从系统上架")
+        raise HTTPException(404, "商品不存在或尚未从系统上架并获取商品ID")
     return product
 
 
