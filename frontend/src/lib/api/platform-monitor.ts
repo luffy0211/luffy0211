@@ -3,6 +3,8 @@ import type {
   PlatformContentsResponse,
   PlatformOverviewResponse,
   PlatformProductsResponse,
+  XhsMonitorDebugResponse,
+  XhsSnapshotTriggerResponse,
 } from "@/lib/types";
 
 export interface PlatformMonitorParams {
@@ -25,3 +27,14 @@ export const getPlatformContents = (params?: PlatformMonitorParams) =>
   api.get<PlatformContentsResponse>(
     `/platform-monitor/contents${toQuery(params as Record<string, unknown>)}`,
   );
+
+export const getXhsMonitorDebug = () =>
+  api.get<XhsMonitorDebugResponse>("/platform-monitor/debug/xhs");
+
+export const triggerXhsSalesSnapshot = (browserMode: "hidden" | "foreground" = "hidden") =>
+  api.post<XhsSnapshotTriggerResponse>("/platform-monitor/debug/xhs/sales-snapshot", {
+    browser_mode: browserMode,
+  });
+
+export const triggerXhsContentSnapshot = () =>
+  api.post<XhsSnapshotTriggerResponse>("/platform-monitor/debug/xhs/content-snapshot");

@@ -261,6 +261,37 @@ class TestContentMonitorService:
         assert snap.likes == 30
 
     @pytest.mark.asyncio
+    async def test_save_snapshots_matches_by_title_without_remote_id(self, db_session):
+        from jvlang.services.content_monitor_service import _save_snapshots
+
+        product = await _add_listed_product(db_session, title="Title Match Product")
+        content = ImageTextContent(
+            product_id=product.id,
+            platform="xhs",
+            title="幼儿园日常穿这套很省心",
+            status="published",
+            platform_content_id="",
+            published_at=datetime.now(),
+        )
+        db_session.add(content)
+        await db_session.commit()
+        await db_session.refresh(content)
+
+        await _save_snapshots(
+            db_session,
+            [content],
+            [{"title": "  幼儿园日常穿这套很省心  ", "views": "1,200", "likes": 20, "collects": 8}],
+            "xhs",
+        )
+        await db_session.commit()
+
+        snap_result = await db_session.execute(select(ContentSnapshot).where(ContentSnapshot.content_id == content.id))
+        snap = snap_result.scalar_one()
+        assert snap.views == 1200
+        assert snap.likes == 20
+        assert snap.collects == 8
+
+    @pytest.mark.asyncio
     async def test_snapshot_treats_unimplemented_agent_rpc_as_unsupported(self, db_session, monkeypatch):
         from jvlang.agent_registry import AgentCallError
         import jvlang.agent_registry as registry_module

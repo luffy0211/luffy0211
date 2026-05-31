@@ -11,6 +11,7 @@ from datetime import datetime, timedelta
 from typing import Any
 
 from fastapi import APIRouter, Depends, Query
+from pydantic import BaseModel
 from sqlalchemy import distinct, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -29,8 +30,8 @@ from jvlang.routers.auth import get_current_user
 router = APIRouter(dependencies=[Depends(get_current_user)])
 
 PLATFORM_LABELS = {
-    "xhs_note": "小红书笔记",
     "xhs": "小红书",
+    "xhs_note": "小红书笔记",
     "doudian": "抖店",
     "pinduoduo": "拼多多",
     "shipinhao": "视频号",
@@ -41,7 +42,6 @@ PLATFORM_LABELS = {
 }
 
 PLATFORM_ORDER = [
-    "xhs_note",
     "xhs",
     "doudian",
     "pinduoduo",
@@ -51,6 +51,36 @@ PLATFORM_ORDER = [
     "tmall",
     "weixin",
 ]
+
+XHS_ALIASES = {"xhs", "xhs_note", "xiaohongshu"}
+XHS_SALES_PLATFORMS = ["xhs"]
+XHS_CONTENT_PLATFORMS = ["xhs", "xhs_note"]
+XHS_SHOP_PLATFORMS = ["xhs", "xhs_note", "xiaohongshu"]
+
+
+class TriggerSnapshotBody(BaseModel):
+    browser_mode: str = "hidden"
+
+
+def _canonical_platform(platform: str) -> str:
+    return "xhs" if platform in XHS_ALIASES else platform
+
+
+def _platform_codes(platform: str, kind: str) -> list[str]:
+    if not platform:
+        return []
+    if platform in XHS_ALIASES:
+        if kind == "sales":
+            return XHS_SALES_PLATFORMS
+        if kind == "content":
+            return XHS_CONTENT_PLATFORMS
+        if kind == "shop":
+            return XHS_SHOP_PLATFORMS
+    return [platform]
+
+
+def _in_filter(column, codes: list[str]):
+    return [column.in_(codes)] if codes else []
 
 
 def _date_range(days: int) -> tuple[list[str], str, datetime]:
@@ -67,6 +97,8 @@ def _iso(value: Any) -> str | None:
 
 
 def _platform_label(platform: str) -> str:
+    if platform in XHS_ALIASES:
+        return "小红书"
     return PLATFORM_LABELS.get(platform, platform or "未知平台")
 
 
@@ -104,10 +136,11 @@ async def platform_overview(
     days: int = Query(14, ge=7, le=60),
 ):
     dates, cutoff, cutoff_dt = _date_range(days)
-    platform_filter = [SalesSnapshot.platform == platform] if platform else []
-    content_platform_filter = [ContentSnapshot.platform == platform] if platform else []
-    image_text_platform_filter = [ImageTextContent.platform == platform] if platform else []
-    listing_platform_filter = [ShopAccount.platform_code == platform] if platform else []
+    platform = _canonical_platform(platform)
+    platform_filter = _in_filter(SalesSnapshot.platform, _platform_codes(platform, "sales"))
+    content_platform_filter = _in_filter(ContentSnapshot.platform, _platform_codes(platform, "content"))
+    image_text_platform_filter = _in_filter(ImageTextContent.platform, _platform_codes(platform, "content"))
+    listing_platform_filter = _in_filter(ShopAccount.platform_code, _platform_codes(platform, "shop"))
 
     sales_rows = (
         await db.execute(
@@ -200,6 +233,7 @@ async def platform_overview(
     platform_data: dict[str, dict[str, Any]] = {}
 
     def ensure_platform(code: str) -> dict[str, Any]:
+        code = _canonical_platform(code)
         if code not in platform_data:
             platform_data[code] = {
                 "platform": code,
@@ -215,7 +249,7 @@ async def platform_overview(
         return platform_data[code]
 
     for row in sales_rows:
-        code = row.platform or ""
+        code = _canonical_platform(row.platform or "")
         item = ensure_platform(code)
         point = {
             "date": row.snapshot_date,
@@ -234,7 +268,7 @@ async def platform_overview(
             day_map[row.snapshot_date]["stock"] += point["stock"]
 
     for row in content_rows:
-        code = row.platform or ""
+        code = _canonical_platform(row.platform or "")
         item = ensure_platform(code)
         interactions = int((row.likes or 0) + (row.comments or 0) + (row.collects or 0) + (row.shares or 0))
         point = {
@@ -258,7 +292,7 @@ async def platform_overview(
     for row in published_rows:
         if not row.published_date:
             continue
-        code = row.platform or ""
+        code = _canonical_platform(row.platform or "")
         item = ensure_platform(code)
         count = int(row.published_count or 0)
         item["published_count"] += count
@@ -267,7 +301,7 @@ async def platform_overview(
             day_map[row.published_date]["published_count"] += count
 
     for row in listing_rows:
-        code = row.platform_code or ""
+        code = _canonical_platform(row.platform_code or "")
         item = ensure_platform(code)
         item["listing_count"] = int(row.listing_count or 0)
         item["latest_activity_at"] = max(filter(None, [item["latest_activity_at"], _iso(row.updated_at)]), default=None)
@@ -336,10 +370,11 @@ async def platform_products(
     limit: int = Query(50, ge=1, le=200),
 ):
     _, cutoff, cutoff_dt = _date_range(days)
-    sales_filter = [SalesSnapshot.platform == platform] if platform else []
-    content_filter = [ImageTextContent.platform == platform] if platform else []
-    snapshot_filter = [ContentSnapshot.platform == platform] if platform else []
-    listing_filter = [ShopAccount.platform_code == platform] if platform else []
+    platform = _canonical_platform(platform)
+    sales_filter = _in_filter(SalesSnapshot.platform, _platform_codes(platform, "sales"))
+    content_filter = _in_filter(ImageTextContent.platform, _platform_codes(platform, "content"))
+    snapshot_filter = _in_filter(ContentSnapshot.platform, _platform_codes(platform, "content"))
+    listing_filter = _in_filter(ShopAccount.platform_code, _platform_codes(platform, "shop"))
 
     sales_rows = (
         await db.execute(
@@ -488,7 +523,8 @@ async def platform_contents(
     limit: int = Query(50, ge=1, le=200),
 ):
     _, _, cutoff_dt = _date_range(days)
-    filters = [ImageTextContent.platform == platform] if platform else []
+    platform = _canonical_platform(platform)
+    filters = _in_filter(ImageTextContent.platform, _platform_codes(platform, "content"))
 
     contents = (
         await db.execute(
@@ -543,3 +579,140 @@ async def platform_contents(
         )
 
     return {"items": items, "total": len(items), "days": days, "platform": platform}
+
+
+@router.get("/debug/xhs")
+async def xhs_monitor_debug(
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    today = datetime.now().strftime("%Y-%m-%d")
+
+    sales_total = (
+        await db.execute(
+            select(func.count(SalesSnapshot.id))
+            .join(Product, SalesSnapshot.product_id == Product.id)
+            .where(Product.user_id == user.id, SalesSnapshot.platform.in_(XHS_SALES_PLATFORMS))
+        )
+    ).scalar() or 0
+    latest_sales = (
+        await db.execute(
+            select(func.max(SalesSnapshot.snapshot_date))
+            .join(Product, SalesSnapshot.product_id == Product.id)
+            .where(Product.user_id == user.id, SalesSnapshot.platform.in_(XHS_SALES_PLATFORMS))
+        )
+    ).scalar()
+    today_sales = (
+        await db.execute(
+            select(func.count(SalesSnapshot.id))
+            .join(Product, SalesSnapshot.product_id == Product.id)
+            .where(
+                Product.user_id == user.id,
+                SalesSnapshot.platform.in_(XHS_SALES_PLATFORMS),
+                SalesSnapshot.snapshot_date == today,
+            )
+        )
+    ).scalar() or 0
+
+    listings = (
+        await db.execute(
+            select(func.count(ProductListing.id))
+            .join(Product, ProductListing.product_id == Product.id)
+            .join(ShopAccount, ProductListing.shop_account_id == ShopAccount.id)
+            .where(
+                Product.user_id == user.id,
+                ShopAccount.user_id == user.id,
+                ShopAccount.platform_code.in_(XHS_SHOP_PLATFORMS),
+            )
+        )
+    ).scalar() or 0
+
+    content_total = (
+        await db.execute(
+            select(func.count(ImageTextContent.id))
+            .join(Product, ImageTextContent.product_id == Product.id)
+            .where(Product.user_id == user.id, ImageTextContent.platform.in_(XHS_CONTENT_PLATFORMS))
+        )
+    ).scalar() or 0
+    content_with_remote_id = (
+        await db.execute(
+            select(func.count(ImageTextContent.id))
+            .join(Product, ImageTextContent.product_id == Product.id)
+            .where(
+                Product.user_id == user.id,
+                ImageTextContent.platform.in_(XHS_CONTENT_PLATFORMS),
+                ImageTextContent.platform_content_id != "",
+            )
+        )
+    ).scalar() or 0
+    content_with_match_key = (
+        await db.execute(
+            select(func.count(ImageTextContent.id))
+            .join(Product, ImageTextContent.product_id == Product.id)
+            .where(
+                Product.user_id == user.id,
+                ImageTextContent.platform.in_(XHS_CONTENT_PLATFORMS),
+                ImageTextContent.title != "",
+            )
+        )
+    ).scalar() or 0
+    content_snapshots = (
+        await db.execute(
+            select(func.count(ContentSnapshot.id))
+            .join(Product, ContentSnapshot.product_id == Product.id)
+            .where(Product.user_id == user.id, ContentSnapshot.platform.in_(XHS_CONTENT_PLATFORMS))
+        )
+    ).scalar() or 0
+    latest_content_snapshot = (
+        await db.execute(
+            select(func.max(ContentSnapshot.snapshot_date))
+            .join(Product, ContentSnapshot.product_id == Product.id)
+            .where(Product.user_id == user.id, ContentSnapshot.platform.in_(XHS_CONTENT_PLATFORMS))
+        )
+    ).scalar()
+
+    return {
+        "platform": "xhs",
+        "sales": {
+            "rpc_method": "xhs_monitor",
+            "listings": listings,
+            "snapshots": sales_total,
+            "today_snapshots": today_sales,
+            "latest_snapshot_date": latest_sales,
+            "ready": listings > 0 and bool(latest_sales),
+        },
+        "notes": {
+            "rpc_method": "content_monitor",
+            "contents": content_total,
+            "contents_with_remote_id": content_with_remote_id,
+            "contents_with_match_key": content_with_match_key,
+            "match_strategy": "title",
+            "snapshots": content_snapshots,
+            "latest_snapshot_date": latest_content_snapshot,
+            "ready": content_with_match_key > 0 and bool(latest_content_snapshot),
+        },
+    }
+
+
+@router.post("/debug/xhs/sales-snapshot")
+async def trigger_xhs_sales_snapshot(
+    body: TriggerSnapshotBody = TriggerSnapshotBody(),
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    from jvlang.services.sales_monitor import take_snapshot_for_platform
+
+    browser_mode = "foreground" if body.browser_mode == "foreground" else "hidden"
+    result = await take_snapshot_for_platform(db, "xhs", browser_mode=browser_mode, user_id=user.id)
+    return {"ok": True, "platform": "xhs", "result": result or {"products_count": 0, "snapshots_count": 0}}
+
+
+@router.post("/debug/xhs/content-snapshot")
+async def trigger_xhs_content_snapshot(
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    from jvlang.services.content_monitor_service import take_all_content_snapshots
+
+    result = await take_all_content_snapshots(db, user_id=user.id)
+    return {"ok": True, "platform": "xhs", "result": result}

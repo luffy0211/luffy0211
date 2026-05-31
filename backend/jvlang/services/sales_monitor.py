@@ -94,7 +94,20 @@ async def _match_and_snapshot(db, listings: list, products: list[dict], account_
         if key:
             pid_by_title[key] = listing.product_id
 
+    listing_product_ids = list({listing.product_id for listing in listings})
+    existing_by_pid = {}
+    if listing_product_ids:
+        existing_result = await db.execute(
+            select(SalesSnapshot).where(
+                SalesSnapshot.product_id.in_(listing_product_ids),
+                SalesSnapshot.platform == platform,
+                SalesSnapshot.snapshot_date == today,
+            )
+        )
+        existing_by_pid = {snap.product_id: snap for snap in existing_result.scalars().all()}
+
     matched, matched_by_id, matched_by_title = 0, 0, 0
+    seen_pids: set[int] = set()
     for dp in products:
         dp_pid = dp.get("product_id", "").strip()
         dp_title = dp.get("title", "").strip()
@@ -109,16 +122,18 @@ async def _match_and_snapshot(db, listings: list, products: list[dict], account_
 
         if pid is None:
             continue
+        if pid in seen_pids:
+            continue
+        seen_pids.add(pid)
 
-        snap = SalesSnapshot(
-            product_id=pid,
-            platform=platform,
-            snapshot_date=today,
-            sales_7d=dp.get("sales_7d", 0) or 0,
-            sales_30d=dp.get("sales_30d", 0) or 0,
-            stock=dp.get("stock", 0) or 0,
-        )
-        db.add(snap)
+        snap = existing_by_pid.get(pid)
+        if snap is None:
+            snap = SalesSnapshot(product_id=pid, platform=platform, snapshot_date=today)
+            db.add(snap)
+            existing_by_pid[pid] = snap
+        snap.sales_7d = dp.get("sales_7d", 0) or 0
+        snap.sales_30d = dp.get("sales_30d", 0) or 0
+        snap.stock = dp.get("stock", 0) or 0
         matched += 1
 
     if matched:
@@ -166,7 +181,12 @@ async def take_snapshot_for_platform(
     for account in accounts:
         products = await _fetch_products_via_agent(db, account, platform, browser_mode)
         if products:
-            matched = await _match_and_snapshot(db, all_listings, products, account.id, platform)
+            account_listings = [listing for listing in all_listings if listing.shop_account_id == account.id]
+            if not account_listings:
+                logger.info(f"[{platform}] [{account.id}] 没有本账号 ProductListing，跳过匹配")
+                await asyncio.sleep(3)
+                continue
+            matched = await _match_and_snapshot(db, account_listings, products, account.id, platform)
             total_checked += len(products)
             total_snapshots += matched
         await asyncio.sleep(3)

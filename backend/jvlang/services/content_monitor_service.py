@@ -16,16 +16,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 logger = logging.getLogger("content_monitor_service")
 
-IMAGE_TEXT_PLATFORMS = {"doudian", "xhs", "qianniu", "pinduoduo", "shipinhao"}
+IMAGE_TEXT_PLATFORMS = {"doudian", "xhs", "xhs_note", "qianniu", "pinduoduo", "shipinhao"}
 
 PLATFORM_LABELS: dict[str, str] = {
-    "doudian": "抖店", "xhs": "小红书", "qianniu": "千牛",
+    "doudian": "抖店", "xhs": "小红书", "xhs_note": "小红书笔记", "qianniu": "千牛",
     "pinduoduo": "拼多多", "shipinhao": "视频号",
 }
 
 # 48h 热度阈值（按平台差异化）
 HOT_THRESHOLDS: dict[str, dict] = {
     "xhs": {"views": 10000, "engagement_rate": 0.08},
+    "xhs_note": {"views": 10000, "engagement_rate": 0.08},
     "doudian": {"views": 5000, "engagement_rate": 0.05},
     "qianniu": {"views": 5000, "engagement_rate": 0.05},
     "pinduoduo": {"views": 5000, "engagement_rate": 0.05},
@@ -49,6 +50,10 @@ def _to_int(value) -> int:
         return int(str(value).replace(",", "").strip())
     except (TypeError, ValueError):
         return 0
+
+
+def _normalize_title(value) -> str:
+    return " ".join(str(value or "").strip().lower().split())
 
 
 async def take_all_content_snapshots(db: AsyncSession, user_id: int | None = None) -> dict:
@@ -81,7 +86,16 @@ async def take_all_content_snapshots(db: AsyncSession, user_id: int | None = Non
 
     async def snapshot_platform(platform: str, contents: list) -> int:
         content_ids = [c.platform_content_id for c in contents if c.platform_content_id]
-        if not content_ids:
+        content_refs = [
+            {
+                "local_id": c.id,
+                "platform_content_id": c.platform_content_id or "",
+                "title": c.title or "",
+            }
+            for c in contents
+            if (c.platform_content_id or c.title)
+        ]
+        if not content_refs:
             return 0
 
         try:
@@ -89,7 +103,7 @@ async def take_all_content_snapshots(db: AsyncSession, user_id: int | None = Non
 
             result = await agent_registry.call(
                 conn.agent_id, "content_monitor",
-                {"platform": platform, "content_ids": content_ids},
+                {"platform": platform, "content_ids": content_ids, "contents": content_refs},
                 timeout=120.0,
             )
             if not isinstance(result, dict):
@@ -152,7 +166,12 @@ async def _save_snapshots(db: AsyncSession, contents: list, scraped: list[dict],
     from jvlang.models import ContentSnapshot
 
     today = datetime.now().strftime("%Y-%m-%d")
-    by_id = {c.platform_content_id: c for c in contents}
+    by_id = {c.platform_content_id: c for c in contents if c.platform_content_id}
+    by_title = {}
+    for c in contents:
+        key = _normalize_title(c.title)
+        if key and key not in by_title:
+            by_title[key] = c
     content_ids = [c.id for c in contents]
     existing_by_content_id: dict[int, ContentSnapshot] = {}
     if content_ids:
@@ -169,7 +188,10 @@ async def _save_snapshots(db: AsyncSession, contents: list, scraped: list[dict],
 
     for item in scraped:
         cid = item.get("platform_content_id") or item.get("content_id") or ""
-        content = by_id.get(cid)
+        title = item.get("title") or item.get("note_title") or ""
+        content = by_id.get(cid) if cid else None
+        if content is None:
+            content = by_title.get(_normalize_title(title))
         if not content or content.id in seen_content_ids:
             continue
         seen_content_ids.add(content.id)

@@ -1,8 +1,11 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   getPlatformContents,
   getPlatformOverview,
   getPlatformProducts,
+  getXhsMonitorDebug,
+  triggerXhsContentSnapshot,
+  triggerXhsSalesSnapshot,
   type PlatformMonitorParams,
 } from "@/lib/api/platform-monitor";
 
@@ -27,5 +30,29 @@ export function usePlatformContents(params: PlatformMonitorParams) {
     queryKey: ["platform-monitor", "contents", params],
     queryFn: () => getPlatformContents(params),
     refetchInterval: 60_000,
+  });
+}
+
+export function useXhsMonitorDebug() {
+  return useQuery({
+    queryKey: ["platform-monitor", "xhs-debug"],
+    queryFn: () => getXhsMonitorDebug(),
+    refetchInterval: 60_000,
+  });
+}
+
+export function useTriggerXhsSalesSnapshot() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => triggerXhsSalesSnapshot("hidden"),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["platform-monitor"] }),
+  });
+}
+
+export function useTriggerXhsContentSnapshot() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => triggerXhsContentSnapshot(),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["platform-monitor"] }),
   });
 }

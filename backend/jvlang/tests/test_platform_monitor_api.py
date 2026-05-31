@@ -47,7 +47,7 @@ async def test_platform_monitor_overview_aggregates_existing_tables(async_client
             ProductListing(product_id=product.id, shop_account_id=account.id, sale_title="Striped Set"),
             SalesSnapshot(
                 product_id=product.id,
-                platform="xhs_note",
+                platform="xhs",
                 snapshot_date=yesterday.strftime("%Y-%m-%d"),
                 sales_7d=3,
                 sales_30d=8,
@@ -55,7 +55,7 @@ async def test_platform_monitor_overview_aggregates_existing_tables(async_client
             ),
             SalesSnapshot(
                 product_id=product.id,
-                platform="xhs_note",
+                platform="xhs",
                 snapshot_date=today.strftime("%Y-%m-%d"),
                 sales_7d=5,
                 sales_30d=12,
@@ -85,9 +85,21 @@ async def test_platform_monitor_overview_aggregates_existing_tables(async_client
     assert data["totals"]["views"] == 100
     assert data["totals"]["published_count"] == 1
 
-    xhs = next(item for item in data["platforms"] if item["platform"] == "xhs_note")
+    xhs = next(item for item in data["platforms"] if item["platform"] == "xhs")
     assert xhs["listing_count"] == 1
     assert xhs["interactions"] == 16
+
+    filtered = await async_client.get("/api/jvlang/platform-monitor/overview?platform=xhs", headers=auth_headers)
+    assert filtered.status_code == 200
+    filtered_data = filtered.json()
+    assert filtered_data["totals"]["sales_7d"] == 5
+    assert filtered_data["totals"]["published_count"] == 1
+
+    debug = await async_client.get("/api/jvlang/platform-monitor/debug/xhs", headers=auth_headers)
+    assert debug.status_code == 200
+    debug_data = debug.json()
+    assert debug_data["sales"]["snapshots"] == 2
+    assert debug_data["notes"]["contents"] == 1
 
 
 @pytest.mark.asyncio

@@ -99,3 +99,38 @@ export interface PlatformContentsResponse {
   days: number;
   platform: string;
 }
+
+export interface XhsMonitorDebugResponse {
+  platform: "xhs";
+  sales: {
+    rpc_method: string;
+    listings: number;
+    snapshots: number;
+    today_snapshots: number;
+    latest_snapshot_date: string | null;
+    ready: boolean;
+  };
+  notes: {
+    rpc_method: string;
+    contents: number;
+    contents_with_remote_id: number;
+    contents_with_match_key: number;
+    match_strategy: string;
+    snapshots: number;
+    latest_snapshot_date: string | null;
+    ready: boolean;
+  };
+}
+
+export interface XhsSnapshotTriggerResponse {
+  ok: boolean;
+  platform: string;
+  result: {
+    products_count?: number;
+    snapshots_count?: number;
+    total_snapshots?: number;
+    platforms?: Record<string, number>;
+    errors?: Array<Record<string, unknown>>;
+    unsupported?: Array<Record<string, unknown>>;
+  };
+}

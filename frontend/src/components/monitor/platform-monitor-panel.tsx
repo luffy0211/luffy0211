@@ -14,12 +14,19 @@ import {
   Store,
   TrendingUp,
 } from "lucide-react";
-import { usePlatformContents, usePlatformOverview, usePlatformProducts } from "@/hooks/use-platform-monitor";
+import {
+  usePlatformContents,
+  usePlatformOverview,
+  usePlatformProducts,
+  useTriggerXhsContentSnapshot,
+  useTriggerXhsSalesSnapshot,
+  useXhsMonitorDebug,
+} from "@/hooks/use-platform-monitor";
 import type { PlatformContentRow, PlatformDailyPoint, PlatformProductRow } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 const DAY_OPTIONS = [7, 14, 30];
-const PRIMARY_PLATFORM = "xhs_note";
+const PRIMARY_PLATFORM = "xhs";
 
 const PLATFORM_SECTIONS = [
   { code: PRIMARY_PLATFORM, label: "小红书", status: "测试中", tone: "active", summary: "销量、笔记热度、内容与商品承接" },
@@ -68,6 +75,145 @@ function MetricCard({
         </div>
       </div>
       <div className="mt-3 text-xs text-slate-500">{sub}</div>
+    </div>
+  );
+}
+
+function statusTone(ok: boolean, partial = false): string {
+  if (ok) return "border-emerald-200 bg-emerald-50 text-emerald-700";
+  if (partial) return "border-amber-200 bg-amber-50 text-amber-700";
+  return "border-slate-200 bg-slate-50 text-slate-600";
+}
+
+function XhsDebugPanel({
+  debug,
+  onSales,
+  onContent,
+  salesBusy,
+  contentBusy,
+  salesMessage,
+  contentMessage,
+}: {
+  debug?: {
+    sales: {
+      listings: number;
+      snapshots: number;
+      today_snapshots: number;
+      latest_snapshot_date: string | null;
+      ready: boolean;
+    };
+    notes: {
+      contents: number;
+      contents_with_remote_id: number;
+      contents_with_match_key: number;
+      match_strategy: string;
+      snapshots: number;
+      latest_snapshot_date: string | null;
+      ready: boolean;
+    };
+  };
+  onSales: () => void;
+  onContent: () => void;
+  salesBusy: boolean;
+  contentBusy: boolean;
+  salesMessage?: string;
+  contentMessage?: string;
+}) {
+  const sales = debug?.sales;
+  const notes = debug?.notes;
+  const salesPartial = !!sales && sales.listings > 0 && sales.snapshots === 0;
+  const notesPartial = !!notes && notes.contents > 0 && notes.snapshots === 0;
+  const salesLabel = sales?.ready
+    ? "销量已接入"
+    : salesPartial
+      ? "有商品待采集"
+      : "等待商品上架";
+  const notesLabel = notes?.ready
+    ? "笔记热度已接入"
+    : notesPartial
+      ? notes.contents_with_match_key > 0
+        ? "等待热度采集"
+        : "缺标题"
+      : "等待笔记发布";
+
+  return (
+    <div className="rounded-lg border border-slate-200 bg-white p-4">
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div>
+          <div className="text-sm font-semibold text-slate-900">小红书采集联调</div>
+          <div className="mt-1 text-xs text-slate-500">
+            页面只展示已落库的数据；这里用来判断采集、匹配、落库是哪一段没通
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={onSales}
+            disabled={salesBusy}
+            className="inline-flex h-8 items-center gap-2 rounded-md border border-slate-200 px-3 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+          >
+            <RefreshCw className={cn("h-4 w-4", salesBusy && "animate-spin")} />
+            同步销量
+          </button>
+          <button
+            type="button"
+            onClick={onContent}
+            disabled={contentBusy}
+            className="inline-flex h-8 items-center gap-2 rounded-md border border-slate-200 px-3 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+          >
+            <RefreshCw className={cn("h-4 w-4", contentBusy && "animate-spin")} />
+            同步笔记热度
+          </button>
+        </div>
+      </div>
+      <div className="mt-4 grid gap-3 md:grid-cols-2">
+        <div className="rounded-md border border-slate-200 p-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="text-sm font-medium text-slate-900">商品销量</div>
+            <span className={cn("rounded-full border px-2 py-0.5 text-xs", statusTone(!!sales?.ready, salesPartial))}>
+              {salesLabel}
+            </span>
+          </div>
+          <div className="mt-3 grid grid-cols-3 gap-2 text-xs text-slate-500">
+            <div>
+              <div>上架商品</div>
+              <div className="mt-1 text-sm font-semibold text-slate-900">{fmtNumber(sales?.listings)}</div>
+            </div>
+            <div>
+              <div>快照数</div>
+              <div className="mt-1 text-sm font-semibold text-slate-900">{fmtNumber(sales?.snapshots)}</div>
+            </div>
+            <div>
+              <div>最新快照</div>
+              <div className="mt-1 text-sm font-semibold text-slate-900">{fmtDate(sales?.latest_snapshot_date)}</div>
+            </div>
+          </div>
+          {salesMessage ? <div className="mt-3 text-xs text-slate-500">{salesMessage}</div> : null}
+        </div>
+        <div className="rounded-md border border-slate-200 p-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="text-sm font-medium text-slate-900">笔记热度</div>
+            <span className={cn("rounded-full border px-2 py-0.5 text-xs", statusTone(!!notes?.ready, notesPartial))}>
+              {notesLabel}
+            </span>
+          </div>
+          <div className="mt-3 grid grid-cols-3 gap-2 text-xs text-slate-500">
+            <div>
+              <div>已发笔记</div>
+              <div className="mt-1 text-sm font-semibold text-slate-900">{fmtNumber(notes?.contents)}</div>
+            </div>
+            <div>
+              <div>可匹配标题</div>
+              <div className="mt-1 text-sm font-semibold text-slate-900">{fmtNumber(notes?.contents_with_match_key)}</div>
+            </div>
+            <div>
+              <div>热度快照</div>
+              <div className="mt-1 text-sm font-semibold text-slate-900">{fmtNumber(notes?.snapshots)}</div>
+            </div>
+          </div>
+          {contentMessage ? <div className="mt-3 text-xs text-slate-500">{contentMessage}</div> : null}
+        </div>
+      </div>
     </div>
   );
 }
@@ -303,12 +449,30 @@ export function PlatformMonitorPanel() {
   const xhsOverview = usePlatformOverview({ platform: PRIMARY_PLATFORM, days });
   const products = usePlatformProducts(xhsParams);
   const contents = usePlatformContents(xhsParams);
+  const debug = useXhsMonitorDebug();
+  const triggerSales = useTriggerXhsSalesSnapshot();
+  const triggerContent = useTriggerXhsContentSnapshot();
 
   const xhsTotals = xhsOverview.data?.totals;
   const xhsDaily = xhsOverview.data?.daily ?? [];
-  const isLoading = allOverview.isLoading || xhsOverview.isLoading || products.isLoading || contents.isLoading;
-  const hasError = allOverview.isError || xhsOverview.isError || products.isError || contents.isError;
+  const isLoading = allOverview.isLoading || xhsOverview.isLoading || products.isLoading || contents.isLoading || debug.isLoading;
+  const hasError = allOverview.isError || xhsOverview.isError || products.isError || contents.isError || debug.isError;
   const allPlatformCount = allOverview.data?.platforms.length ?? PLATFORM_SECTIONS.length;
+  const salesTriggerResult = triggerSales.data?.result;
+  const contentTriggerResult = triggerContent.data?.result;
+  const salesMessage = triggerSales.isError
+    ? "销量采集触发失败，请看后端日志或 Agent 状态"
+    : salesTriggerResult
+      ? `销量采集返回：抓取 ${fmtNumber(salesTriggerResult.products_count)} 个，匹配 ${fmtNumber(salesTriggerResult.snapshots_count)} 个`
+      : "";
+  const unsupportedNotes = contentTriggerResult?.unsupported?.length ?? 0;
+  const contentMessage = triggerContent.isError
+    ? "笔记热度采集触发失败，请看后端日志或 Agent 状态"
+    : contentTriggerResult
+      ? unsupportedNotes > 0
+        ? `笔记热度 RPC 暂未接入：${unsupportedNotes} 个平台 unsupported`
+        : `笔记热度采集返回：写入 ${fmtNumber(contentTriggerResult.total_snapshots)} 条快照`
+      : "";
 
   return (
     <div className="space-y-5 p-4 sm:p-6">
@@ -342,6 +506,7 @@ export function PlatformMonitorPanel() {
               xhsOverview.refetch();
               products.refetch();
               contents.refetch();
+              debug.refetch();
             }}
             className="inline-flex h-9 items-center gap-2 rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-700 hover:bg-slate-50"
           >
@@ -358,6 +523,16 @@ export function PlatformMonitorPanel() {
       )}
 
       <PlatformSectionGrid />
+
+      <XhsDebugPanel
+        debug={debug.data}
+        onSales={() => triggerSales.mutate()}
+        onContent={() => triggerContent.mutate()}
+        salesBusy={triggerSales.isPending}
+        contentBusy={triggerContent.isPending}
+        salesMessage={salesMessage}
+        contentMessage={contentMessage}
+      />
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
         <MetricCard
