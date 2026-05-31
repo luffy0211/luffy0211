@@ -37,11 +37,14 @@ async def test_rpc_publish_note_downloads_remote_images(monkeypatch, tmp_path):
     image_utils.crop_to_3x4 = fake_crop
     publisher = types.ModuleType("jvlang.uploader.xhs_note_publisher")
     publisher.publish_note = fake_publish_note
+    real_publisher = importlib.import_module("jvlang.uploader.xhs_note_publisher")
 
     monkeypatch.setattr(publish_note_module, "BASE_DIR", str(tmp_path))
     monkeypatch.setattr("requests.get", fake_get)
+    monkeypatch.setattr(real_publisher, "publish_note", fake_publish_note)
     monkeypatch.setitem(sys.modules, "jvlang.ai.image_utils", image_utils)
     monkeypatch.setitem(sys.modules, "jvlang.uploader.xhs_note_publisher", publisher)
+    monkeypatch.setitem(sys.modules, "uploader.xhs_note_publisher", publisher)
 
     result = await publish_note_module.rpc_publish_note(
         {
