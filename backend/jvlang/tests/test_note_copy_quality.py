@@ -168,3 +168,41 @@ def test_optimize_note_copy_rejects_unconfirmed_title_detail_and_hype():
     assert "标题装饰词未在商品字段确认: 蝴蝶结" in note["quality_reasons"]
     assert "标题表达过度夸张: 被追着问" in note["quality_reasons"]
     assert note["quality_score"] >= 90
+
+
+def test_optimize_note_copy_cleans_latest_bad_generation():
+    product = {
+        "name": "韩嘟服饰&条纹小马短袖套装",
+        "category": "童装",
+        "style": "韩式",
+        "season": "夏季",
+        "material": "棉(100%)",
+        "color": "粉色",
+        "sizes": "90-140cm",
+        "gender": "女",
+        "safety_level": "B类",
+    }
+    raw_note = {
+        "title": "条纹小马短袖套装 这个设计娃活动不勒肚子",
+        "content": (
+            "这套的设计我第一眼就看中了\n\n"
+            "说人话就是：娃吃完饭肚子鼓鼓的也不勒，蹲下捡玩具、跑跳都舒服\n\n"
+            "面料是100%棉感，夏天穿不闷\n\n"
+            "左下角链接看颜色，尺码拿不准评论区问我。"
+        ),
+        "tags": ["女童短袖套装", "韩式童装", "夏季纯棉套装", "宝宝穿搭", "童装上新"],
+        "pinned_comment": "",
+    }
+
+    note = optimize_note_copy(product, raw_note, "无")
+    combined = note["title"] + note["content"] + " ".join(note["tags"]) + " ".join(note["title_candidates"])
+
+    assert "娃" not in combined
+    assert "宝宝" not in combined
+    assert "不勒肚子" not in combined
+    assert "勒肚子" not in combined
+    assert "100%" not in combined
+    assert "不闷" not in combined
+    assert "纯棉套装" not in note["tags"]
+    assert "条纹小马" in note["title"]
+    assert note["quality_score"] >= 85

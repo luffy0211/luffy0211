@@ -4,6 +4,7 @@ prompts/few-shot 统一维护在 note_prompts.py，与云端共享。
 """
 import os
 import sys
+import asyncio
 import base64
 import json
 import logging
@@ -59,13 +60,53 @@ async def _vision_analyze(image_paths: list[str], api_key: str, base_url: str, m
         data=body,
         headers={"Content-Type": "application/json", "Authorization": f"Bearer {api_key}"},
     )
-    try:
+    def _post() -> str:
         with urllib.request.urlopen(req, timeout=60) as resp:
             data = json.loads(resp.read().decode("utf-8"))
         return data["choices"][0]["message"]["content"].strip()
+
+    try:
+        return await asyncio.to_thread(_post)
     except Exception as e:
         logger.warning(f"[generate_note] 视觉分析失败: {e}")
         return ""
+
+
+async def _deepseek_generate(
+    product: dict,
+    vision_brief: str,
+    deepseek_key: str,
+) -> dict:
+    import urllib.request
+
+    user_prompt = build_user_prompt(product, vision_brief if vision_brief else "无")
+
+    body = json.dumps({
+        "model": "deepseek-chat",
+        "messages": [
+            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "user", "content": user_prompt},
+        ],
+        "temperature": 0.6,
+        "max_tokens": 4096,
+        "response_format": {"type": "json_object"},
+    }).encode("utf-8")
+
+    req = urllib.request.Request(
+        "https://api.deepseek.com/v1/chat/completions",
+        data=body,
+        headers={
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {deepseek_key}",
+        },
+    )
+
+    def _post() -> dict:
+        with urllib.request.urlopen(req, timeout=120) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        return json.loads(data["choices"][0]["message"]["content"])
+
+    return await asyncio.to_thread(_post)
 
 
 async def rpc_generate_note(params: dict) -> dict:
@@ -131,32 +172,7 @@ async def rpc_generate_note(params: dict) -> dict:
     # ── 3. DeepSeek-V4 文案生成 ──
     title, content, tags, pinned_comment = "", "", [], ""
     try:
-        import urllib.request
-
-        user_prompt = build_user_prompt(product, vision_brief if vision_brief else "无")
-
-        body = json.dumps({
-            "model": "deepseek-chat",
-            "messages": [
-                {"role": "system", "content": SYSTEM_PROMPT},
-                {"role": "user", "content": user_prompt},
-            ],
-            "temperature": 0.6,
-            "max_tokens": 4096,
-            "response_format": {"type": "json_object"},
-        }).encode("utf-8")
-
-        req = urllib.request.Request(
-            "https://api.deepseek.com/v1/chat/completions",
-            data=body,
-            headers={
-                "Content-Type": "application/json",
-                "Authorization": f"Bearer {deepseek_key}",
-            },
-        )
-        with urllib.request.urlopen(req, timeout=120) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
-        result = json.loads(data["choices"][0]["message"]["content"])
+        result = await _deepseek_generate(product, vision_brief, deepseek_key)
 
         title = result.get("title", "")
         content = result.get("content", "")

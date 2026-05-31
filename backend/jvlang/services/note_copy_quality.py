@@ -55,6 +55,8 @@ UNVERIFIED_CLAIMS = {
     "怎么洗都": "按水洗标打理更稳",
     "真不闷": "日常穿更舒服",
     "不闷": "日常穿更舒服",
+    "不勒肚子": "活动起来更自在",
+    "勒肚子": "活动起来更自在",
     "透气": "日常穿更舒服",
     "吸汗": "日常穿更舒服",
     "排汗": "日常穿更舒服",
@@ -80,6 +82,7 @@ ADULT_STYLE_REPLACEMENTS = {
     "不想脱": "穿着舒服",
     "女宝": "女童",
     "男宝": "男童",
+    "宝宝": "儿童",
     "娃": "孩子",
 }
 
@@ -305,6 +308,12 @@ def _apply_risk_filters(text: str, product: dict[str, Any]) -> tuple[str, list[s
     if "纯棉" in result and not _material_confirms_cotton(material):
         result = result.replace("纯棉", "棉感")
         reasons.append("纯棉未在商品字段确认")
+    if re.search(r"100\s*%\s*棉感?", result):
+        result = re.sub(r"100\s*%\s*棉感?", "棉质面料", result)
+        reasons.append("删除面料百分比表达")
+    if re.search(r"棉\s*\(\s*100\s*%\s*\)", result):
+        result = re.sub(r"棉\s*\(\s*100\s*%\s*\)", "棉质面料", result)
+        reasons.append("删除面料百分比表达")
     if "A类" in result and "A" not in safety.upper() and "a" not in safety:
         result = result.replace("A类", "")
         reasons.append("A类未在安全等级确认")
@@ -461,6 +470,8 @@ def _tag_allowed(tag: str, product: dict[str, Any]) -> bool:
     material = _text(product.get("material") or product.get("fabric"))
     safety = _text(product.get("safety_level"))
     if tag == "纯棉" and not _material_confirms_cotton(material):
+        return False
+    if "纯棉" in tag or "100" in tag or "宝宝" in tag:
         return False
     if tag == "A类" and "A" not in safety.upper() and "a" not in safety:
         return False
