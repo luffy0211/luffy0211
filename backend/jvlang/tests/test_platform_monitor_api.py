@@ -1,0 +1,131 @@
+from datetime import datetime, timedelta
+
+import pytest
+
+from jvlang.models import (
+    ContentSnapshot,
+    ImageTextContent,
+    Product,
+    ProductListing,
+    SalesSnapshot,
+    ShopAccount,
+    User,
+)
+
+
+async def _current_user(db_session):
+    from sqlalchemy import select
+
+    result = await db_session.execute(select(User).where(User.username == "testuser"))
+    return result.scalar_one()
+
+
+@pytest.mark.asyncio
+async def test_platform_monitor_overview_aggregates_existing_tables(async_client, auth_headers, db_session):
+    user = await _current_user(db_session)
+    product = Product(user_id=user.id, title="Striped Set", price="39.9", status="listed")
+    account = ShopAccount(user_id=user.id, platform_code="xhs_note", account_name="xhs")
+    db_session.add_all([product, account])
+    await db_session.commit()
+    await db_session.refresh(product)
+    await db_session.refresh(account)
+
+    today = datetime.now()
+    yesterday = today - timedelta(days=1)
+    content = ImageTextContent(
+        product_id=product.id,
+        shop_account_id=account.id,
+        platform="xhs_note",
+        title="Note",
+        status="published",
+        published_at=today,
+    )
+    db_session.add(content)
+    await db_session.flush()
+    db_session.add_all(
+        [
+            ProductListing(product_id=product.id, shop_account_id=account.id, sale_title="Striped Set"),
+            SalesSnapshot(
+                product_id=product.id,
+                platform="xhs_note",
+                snapshot_date=yesterday.strftime("%Y-%m-%d"),
+                sales_7d=3,
+                sales_30d=8,
+                stock=20,
+            ),
+            SalesSnapshot(
+                product_id=product.id,
+                platform="xhs_note",
+                snapshot_date=today.strftime("%Y-%m-%d"),
+                sales_7d=5,
+                sales_30d=12,
+                stock=18,
+            ),
+            ContentSnapshot(
+                content_id=content.id,
+                product_id=product.id,
+                platform="xhs_note",
+                snapshot_date=today.strftime("%Y-%m-%d"),
+                views=100,
+                likes=10,
+                comments=2,
+                collects=3,
+                shares=1,
+                engagement_rate=0.16,
+            ),
+        ]
+    )
+    await db_session.commit()
+
+    response = await async_client.get("/api/jvlang/platform-monitor/overview", headers=auth_headers)
+    assert response.status_code == 200
+    data = response.json()
+    assert data["totals"]["sales_7d"] == 5
+    assert data["totals"]["sales_delta_7d"] == 2
+    assert data["totals"]["views"] == 100
+    assert data["totals"]["published_count"] == 1
+
+    xhs = next(item for item in data["platforms"] if item["platform"] == "xhs_note")
+    assert xhs["listing_count"] == 1
+    assert xhs["interactions"] == 16
+
+
+@pytest.mark.asyncio
+async def test_platform_monitor_is_user_scoped(async_client, auth_headers, db_session):
+    from jvlang.routers.auth import _hash_password
+
+    user = await _current_user(db_session)
+    other = User(
+        username="monitor-other",
+        email="monitor-other@example.com",
+        password_hash=_hash_password("testpass123"),
+        email_verified=True,
+        role="operator",
+        is_active=True,
+    )
+    db_session.add(other)
+    await db_session.commit()
+    await db_session.refresh(other)
+
+    own_product = Product(user_id=user.id, title="Own Product")
+    other_product = Product(user_id=other.id, title="Other Product")
+    db_session.add_all([own_product, other_product])
+    await db_session.commit()
+    await db_session.refresh(own_product)
+    await db_session.refresh(other_product)
+
+    today = datetime.now().strftime("%Y-%m-%d")
+    db_session.add_all(
+        [
+            SalesSnapshot(product_id=own_product.id, platform="doudian", snapshot_date=today, sales_7d=4),
+            SalesSnapshot(product_id=other_product.id, platform="doudian", snapshot_date=today, sales_7d=999),
+        ]
+    )
+    await db_session.commit()
+
+    response = await async_client.get("/api/jvlang/platform-monitor/products?platform=doudian", headers=auth_headers)
+    assert response.status_code == 200
+    data = response.json()
+    assert data["total"] == 1
+    assert data["items"][0]["product_id"] == own_product.id
+    assert data["items"][0]["sales_7d"] == 4

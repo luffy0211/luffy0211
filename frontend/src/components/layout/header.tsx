@@ -13,6 +13,7 @@ const TITLES: Record<string, string> = {
   "/jvlang/selection": "3e3e 选品",
   "/jvlang/platforms": "设备管理",
   "/jvlang/accounts": "账号管理",
+  "/jvlang/platform-monitor": "平台经营监控",
   "/jvlang/monitor": "风控面板",
   "/jvlang/after-sales": "售后工作台",
   "/jvlang/kpi": "KPI 看板",

@@ -1,0 +1,446 @@
+"use client";
+
+import { useMemo, useState, type ComponentType } from "react";
+import {
+  Activity,
+  BarChart3,
+  Boxes,
+  Eye,
+  FileText,
+  LineChart,
+  Link2,
+  RefreshCw,
+  ShoppingBag,
+  Store,
+  TrendingUp,
+} from "lucide-react";
+import { usePlatformContents, usePlatformOverview, usePlatformProducts } from "@/hooks/use-platform-monitor";
+import type { PlatformContentRow, PlatformDailyPoint, PlatformProductRow } from "@/lib/types";
+import { cn } from "@/lib/utils";
+
+const DAY_OPTIONS = [7, 14, 30];
+const PRIMARY_PLATFORM = "xhs_note";
+
+const PLATFORM_SECTIONS = [
+  { code: PRIMARY_PLATFORM, label: "小红书", status: "测试中", tone: "active", summary: "销量、笔记热度、内容与商品承接" },
+  { code: "doudian", label: "抖店", status: "静态", tone: "idle", summary: "商品销量与活动表现" },
+  { code: "pinduoduo", label: "拼多多", status: "静态", tone: "idle", summary: "价格、销量与库存变化" },
+  { code: "shipinhao", label: "视频号", status: "静态", tone: "idle", summary: "短视频内容与商品转化" },
+  { code: "qianniu", label: "千牛", status: "静态", tone: "idle", summary: "店铺商品与订单表现" },
+  { code: "taobao", label: "淘宝/天猫", status: "静态", tone: "idle", summary: "货盘、流量与销售变化" },
+];
+
+function fmtNumber(value?: number | null): string {
+  return new Intl.NumberFormat("zh-CN").format(value ?? 0);
+}
+
+function fmtDate(value?: string | null): string {
+  if (!value) return "-";
+  return value.slice(0, 10);
+}
+
+function changeClass(value: number): string {
+  if (value > 0) return "text-emerald-700";
+  if (value < 0) return "text-rose-700";
+  return "text-slate-500";
+}
+
+function MetricCard({
+  icon: Icon,
+  label,
+  value,
+  sub,
+}: {
+  icon: ComponentType<{ className?: string }>;
+  label: string;
+  value: string;
+  sub: string;
+}) {
+  return (
+    <div className="rounded-lg border border-slate-200 bg-white p-4">
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <div className="text-xs text-slate-500">{label}</div>
+          <div className="mt-1 text-2xl font-semibold text-slate-900">{value}</div>
+        </div>
+        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-slate-100 text-slate-600">
+          <Icon className="h-4 w-4" />
+        </div>
+      </div>
+      <div className="mt-3 text-xs text-slate-500">{sub}</div>
+    </div>
+  );
+}
+
+function PlatformSectionGrid() {
+  return (
+    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      {PLATFORM_SECTIONS.map((item) => (
+        <div
+          key={item.code}
+          className={cn(
+            "rounded-lg border bg-white p-4",
+            item.tone === "active" ? "border-brand-500 ring-2 ring-brand-100" : "border-slate-200",
+          )}
+        >
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <Store className={cn("h-4 w-4", item.tone === "active" ? "text-brand-600" : "text-slate-400")} />
+                <span className="font-semibold text-slate-900">{item.label}</span>
+              </div>
+              <div className="mt-2 text-sm text-slate-500">{item.summary}</div>
+            </div>
+            <span
+              className={cn(
+                "shrink-0 rounded-full border px-2 py-0.5 text-xs",
+                item.tone === "active"
+                  ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                  : "border-slate-200 bg-slate-50 text-slate-500",
+              )}
+            >
+              {item.status}
+            </span>
+          </div>
+          <div className="mt-4 grid grid-cols-3 gap-2 text-xs text-slate-500">
+            <div className="rounded-md bg-slate-50 px-2 py-2">
+              <div>销量</div>
+              <div className="mt-1 font-medium text-slate-700">{item.tone === "active" ? "已接入" : "占位"}</div>
+            </div>
+            <div className="rounded-md bg-slate-50 px-2 py-2">
+              <div>内容</div>
+              <div className="mt-1 font-medium text-slate-700">{item.tone === "active" ? "已接入" : "占位"}</div>
+            </div>
+            <div className="rounded-md bg-slate-50 px-2 py-2">
+              <div>承接</div>
+              <div className="mt-1 font-medium text-slate-700">{item.tone === "active" ? "已接入" : "占位"}</div>
+            </div>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function TrendPanel({ points }: { points: PlatformDailyPoint[] }) {
+  const maxSales = Math.max(1, ...points.map((p) => p.sales_7d));
+  const maxViews = Math.max(1, ...points.map((p) => p.views));
+  return (
+    <div className="rounded-lg border border-slate-200 bg-white p-4">
+      <div className="mb-4 flex items-center justify-between gap-3">
+        <div>
+          <div className="text-sm font-semibold text-slate-900">小红书每日变化</div>
+          <div className="mt-1 text-xs text-slate-500">销量快照、笔记浏览、互动与发布节奏</div>
+        </div>
+        <LineChart className="h-4 w-4 text-slate-400" />
+      </div>
+      {points.length === 0 ? (
+        <div className="flex h-40 items-center justify-center rounded-md bg-slate-50 text-sm text-slate-500">
+          暂无趋势数据
+        </div>
+      ) : (
+        <div className="grid grid-cols-[54px_1fr] gap-x-3 gap-y-3">
+          <div className="pt-1 text-xs text-slate-500">销量</div>
+          <div className="flex h-24 items-end gap-1">
+            {points.map((point) => (
+              <div key={`sales-${point.date}`} className="flex min-w-0 flex-1 flex-col items-center justify-end">
+                <div
+                  className="w-full rounded-t bg-brand-500"
+                  style={{ height: `${Math.max(4, (point.sales_7d / maxSales) * 88)}px` }}
+                  title={`${point.date} 销量 ${point.sales_7d}`}
+                />
+              </div>
+            ))}
+          </div>
+          <div className="pt-1 text-xs text-slate-500">热度</div>
+          <div className="flex h-20 items-end gap-1">
+            {points.map((point) => (
+              <div key={`views-${point.date}`} className="flex min-w-0 flex-1 flex-col items-center justify-end">
+                <div
+                  className="w-full rounded-t bg-emerald-500"
+                  style={{ height: `${Math.max(4, (point.views / maxViews) * 72)}px` }}
+                  title={`${point.date} 浏览 ${point.views}`}
+                />
+              </div>
+            ))}
+          </div>
+          <div />
+          <div
+            className="grid gap-1 text-[11px] text-slate-400"
+            style={{ gridTemplateColumns: `repeat(${points.length}, minmax(0, 1fr))` }}
+          >
+            {points.map((point) => (
+              <div key={`date-${point.date}`} className="truncate text-center">
+                {point.date.slice(5)}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ProductTable({ rows }: { rows: PlatformProductRow[] }) {
+  return (
+    <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
+      <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
+        <div>
+          <div className="text-sm font-semibold text-slate-900">小红书商品闭环</div>
+          <div className="mt-1 text-xs text-slate-500">按商品看上架、内容、销量和承接状态</div>
+        </div>
+        <Boxes className="h-4 w-4 text-slate-400" />
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[860px] text-sm">
+          <thead className="bg-slate-50 text-xs text-slate-500">
+            <tr>
+              <th className="px-4 py-2 text-left font-medium">商品</th>
+              <th className="px-3 py-2 text-right font-medium">上架</th>
+              <th className="px-3 py-2 text-right font-medium">笔记</th>
+              <th className="px-3 py-2 text-right font-medium">7日销量</th>
+              <th className="px-3 py-2 text-right font-medium">30日销量</th>
+              <th className="px-3 py-2 text-right font-medium">浏览</th>
+              <th className="px-3 py-2 text-left font-medium">判断</th>
+              <th className="px-4 py-2 text-left font-medium">更新</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {rows.map((row) => (
+              <tr key={row.product_id} className="hover:bg-slate-50">
+                <td className="max-w-[300px] px-4 py-3">
+                  <div className="truncate font-medium text-slate-900">{row.title || `商品 ${row.product_id}`}</div>
+                  <div className="mt-1 text-xs text-slate-500">#{row.product_id} · {row.source || "-"}</div>
+                </td>
+                <td className="px-3 py-3 text-right text-slate-700">{fmtNumber(row.listing_count)}</td>
+                <td className="px-3 py-3 text-right text-slate-700">{fmtNumber(row.content_count)}</td>
+                <td className="px-3 py-3 text-right">
+                  <span className="font-medium text-slate-900">{fmtNumber(row.sales_7d)}</span>
+                  <span className={cn("ml-2 text-xs", changeClass(row.sales_delta_7d))}>
+                    {row.sales_delta_7d > 0 ? "+" : ""}
+                    {fmtNumber(row.sales_delta_7d)}
+                  </span>
+                </td>
+                <td className="px-3 py-3 text-right text-slate-700">{fmtNumber(row.sales_30d)}</td>
+                <td className="px-3 py-3 text-right text-slate-700">{fmtNumber(row.views)}</td>
+                <td className="px-3 py-3">
+                  <span className="rounded-full bg-slate-100 px-2 py-1 text-xs text-slate-700">{row.action_hint}</span>
+                </td>
+                <td className="px-4 py-3 text-xs text-slate-500">{fmtDate(row.latest_sales_date || row.latest_content_date)}</td>
+              </tr>
+            ))}
+            {rows.length === 0 && (
+              <tr>
+                <td colSpan={8} className="px-4 py-10 text-center text-sm text-slate-500">
+                  暂无小红书商品监控数据
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+function ContentTable({ rows }: { rows: PlatformContentRow[] }) {
+  return (
+    <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
+      <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
+        <div>
+          <div className="text-sm font-semibold text-slate-900">小红书笔记表现</div>
+          <div className="mt-1 text-xs text-slate-500">按笔记看浏览、互动、收藏和发布状态</div>
+        </div>
+        <FileText className="h-4 w-4 text-slate-400" />
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[780px] text-sm">
+          <thead className="bg-slate-50 text-xs text-slate-500">
+            <tr>
+              <th className="px-4 py-2 text-left font-medium">笔记</th>
+              <th className="px-3 py-2 text-right font-medium">浏览</th>
+              <th className="px-3 py-2 text-right font-medium">互动</th>
+              <th className="px-3 py-2 text-right font-medium">收藏</th>
+              <th className="px-3 py-2 text-left font-medium">状态</th>
+              <th className="px-4 py-2 text-left font-medium">发布</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {rows.map((row) => (
+              <tr key={row.id} className="hover:bg-slate-50">
+                <td className="max-w-[340px] px-4 py-3">
+                  <div className="truncate font-medium text-slate-900">{row.title || `内容 ${row.id}`}</div>
+                  <div className="mt-1 truncate text-xs text-slate-500">{row.product_title || `商品 ${row.product_id}`}</div>
+                </td>
+                <td className="px-3 py-3 text-right text-slate-700">{fmtNumber(row.views)}</td>
+                <td className="px-3 py-3 text-right text-slate-700">{fmtNumber(row.interactions)}</td>
+                <td className="px-3 py-3 text-right text-slate-700">{fmtNumber(row.collects)}</td>
+                <td className="px-3 py-3">
+                  <span className="rounded-full bg-slate-100 px-2 py-1 text-xs text-slate-700">{row.status}</span>
+                </td>
+                <td className="px-4 py-3 text-xs text-slate-500">{fmtDate(row.published_at || row.created_at)}</td>
+              </tr>
+            ))}
+            {rows.length === 0 && (
+              <tr>
+                <td colSpan={6} className="px-4 py-10 text-center text-sm text-slate-500">
+                  暂无小红书笔记监控数据
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+export function PlatformMonitorPanel() {
+  const [days, setDays] = useState(14);
+  const xhsParams = useMemo(() => ({ platform: PRIMARY_PLATFORM, days, limit: 50 }), [days]);
+
+  const allOverview = usePlatformOverview({ days });
+  const xhsOverview = usePlatformOverview({ platform: PRIMARY_PLATFORM, days });
+  const products = usePlatformProducts(xhsParams);
+  const contents = usePlatformContents(xhsParams);
+
+  const xhsTotals = xhsOverview.data?.totals;
+  const xhsDaily = xhsOverview.data?.daily ?? [];
+  const isLoading = allOverview.isLoading || xhsOverview.isLoading || products.isLoading || contents.isLoading;
+  const hasError = allOverview.isError || xhsOverview.isError || products.isError || contents.isError;
+  const allPlatformCount = allOverview.data?.platforms.length ?? PLATFORM_SECTIONS.length;
+
+  return (
+    <div className="space-y-5 p-4 sm:p-6">
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div>
+          <h1 className="text-xl font-semibold text-slate-900">平台经营监控</h1>
+          <div className="mt-1 text-sm text-slate-500">
+            全平台入口 · 小红书先行测试 · 最近 {days} 天
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex rounded-md border border-slate-200 bg-white p-1">
+            {DAY_OPTIONS.map((option) => (
+              <button
+                key={option}
+                type="button"
+                onClick={() => setDays(option)}
+                className={cn(
+                  "h-8 rounded px-3 text-sm transition-colors",
+                  days === option ? "bg-brand-600 text-white" : "text-slate-600 hover:bg-slate-100",
+                )}
+              >
+                {option}天
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              allOverview.refetch();
+              xhsOverview.refetch();
+              products.refetch();
+              contents.refetch();
+            }}
+            className="inline-flex h-9 items-center gap-2 rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-700 hover:bg-slate-50"
+          >
+            <RefreshCw className={cn("h-4 w-4", isLoading && "animate-spin")} />
+            刷新
+          </button>
+        </div>
+      </div>
+
+      {hasError && (
+        <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+          平台监控数据加载失败，请确认后端已包含 platform-monitor 路由。
+        </div>
+      )}
+
+      <PlatformSectionGrid />
+
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+        <MetricCard
+          icon={ShoppingBag}
+          label="小红书7日销量"
+          value={fmtNumber(xhsTotals?.sales_7d)}
+          sub={`30日销量 ${fmtNumber(xhsTotals?.sales_30d)}`}
+        />
+        <MetricCard
+          icon={TrendingUp}
+          label="销量变化"
+          value={`${(xhsTotals?.sales_delta_7d ?? 0) > 0 ? "+" : ""}${fmtNumber(xhsTotals?.sales_delta_7d)}`}
+          sub="对比窗口内首个快照"
+        />
+        <MetricCard
+          icon={Eye}
+          label="笔记浏览"
+          value={fmtNumber(xhsTotals?.views)}
+          sub={`互动 ${fmtNumber(xhsTotals?.interactions)}`}
+        />
+        <MetricCard
+          icon={FileText}
+          label="已发布笔记"
+          value={fmtNumber(xhsTotals?.published_count)}
+          sub={`上架商品 ${fmtNumber(xhsTotals?.listing_count)}`}
+        />
+        <MetricCard
+          icon={Activity}
+          label="平台入口"
+          value={fmtNumber(allPlatformCount)}
+          sub="小红书为当前详细监控平台"
+        />
+      </div>
+
+      <div className="grid gap-5 xl:grid-cols-[minmax(0,1.35fr)_minmax(320px,0.65fr)]">
+        <TrendPanel points={xhsDaily} />
+        <div className="rounded-lg border border-slate-200 bg-white p-4">
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <div className="text-sm font-semibold text-slate-900">小红书闭环检查</div>
+              <div className="mt-1 text-xs text-slate-500">商品、笔记、热度、销量同屏对齐</div>
+            </div>
+            <Link2 className="h-4 w-4 text-slate-400" />
+          </div>
+          <div className="mt-4 space-y-3">
+            <div className="rounded-md bg-slate-50 px-3 py-3">
+              <div className="text-xs text-slate-500">内容生产</div>
+              <div className="mt-1 text-sm font-medium text-slate-900">{fmtNumber(xhsTotals?.published_count)} 篇笔记</div>
+            </div>
+            <div className="rounded-md bg-slate-50 px-3 py-3">
+              <div className="text-xs text-slate-500">内容反馈</div>
+              <div className="mt-1 text-sm font-medium text-slate-900">{fmtNumber(xhsTotals?.views)} 浏览 / {fmtNumber(xhsTotals?.interactions)} 互动</div>
+            </div>
+            <div className="rounded-md bg-slate-50 px-3 py-3">
+              <div className="text-xs text-slate-500">商品承接</div>
+              <div className="mt-1 text-sm font-medium text-slate-900">{fmtNumber(xhsTotals?.listing_count)} 个上架商品</div>
+            </div>
+            <div className="rounded-md bg-slate-50 px-3 py-3">
+              <div className="text-xs text-slate-500">销售结果</div>
+              <div className="mt-1 text-sm font-medium text-slate-900">{fmtNumber(xhsTotals?.sales_7d)} 单 / 7日</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <ProductTable rows={products.data?.items ?? []} />
+      <ContentTable rows={contents.data?.items ?? []} />
+
+      <div className="rounded-lg border border-slate-200 bg-white p-4">
+        <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+          <BarChart3 className="h-4 w-4 text-slate-400" />
+          后续平台静态区
+        </div>
+        <div className="mt-3 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+          {PLATFORM_SECTIONS.filter((item) => item.code !== PRIMARY_PLATFORM).map((item) => (
+            <div key={item.code} className="rounded-md border border-dashed border-slate-200 px-3 py-3">
+              <div className="text-sm font-medium text-slate-800">{item.label}</div>
+              <div className="mt-1 text-xs text-slate-500">{item.summary}</div>
+              <div className="mt-3 rounded-full bg-slate-100 px-2 py-1 text-center text-xs text-slate-500">待接入详细看板</div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}

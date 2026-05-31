@@ -10,5 +10,6 @@ export * from "./seedance";
 export * from "./kpi";
 export * from "./monitor";
 export * from "./content-monitor";
+export * from "./platform-monitor";
 export * from "./notes";
 export * from "./pricing";

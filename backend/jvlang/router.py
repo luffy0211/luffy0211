@@ -1,6 +1,6 @@
 """Jvlang 商品分发模块 — 统一路由入口，挂载到 /api/jvlang"""
 from fastapi import APIRouter
-from jvlang.routers import agent, ai, ai_images, auth, batch_image, content_monitor, dashboard, devices, kpi, monitor, notes, notify, platforms, pricing, products, seedance, selection, shop_accounts, tasks, users
+from jvlang.routers import agent, ai, ai_images, auth, batch_image, content_monitor, dashboard, devices, kpi, monitor, notes, notify, platform_monitor, platforms, pricing, products, seedance, selection, shop_accounts, tasks, users
 
 router = APIRouter(prefix="/jvlang")
 
@@ -54,4 +54,5 @@ router.include_router(kpi.router, prefix="/kpi", tags=["jvlang-kpi"])
 router.include_router(monitor.router, prefix="/monitor", tags=["jvlang-monitor"])
 router.include_router(batch_image.router, prefix="/batch-image", tags=["jvlang-batch-image"])
 router.include_router(content_monitor.router, prefix="/content-monitor", tags=["jvlang-content-monitor"])
+router.include_router(platform_monitor.router, prefix="/platform-monitor", tags=["jvlang-platform-monitor"])
 router.include_router(seedance.router, prefix="/seedance", tags=["jvlang-seedance"])

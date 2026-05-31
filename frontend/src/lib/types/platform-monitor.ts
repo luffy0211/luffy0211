@@ -1,0 +1,101 @@
+export interface PlatformDailyPoint {
+  date: string;
+  sales_7d: number;
+  sales_30d: number;
+  stock: number;
+  views: number;
+  interactions: number;
+  published_count: number;
+}
+
+export interface PlatformCard {
+  platform: string;
+  platform_label: string;
+  freshness_state: "fresh" | "partial" | "stale" | "empty";
+  latest_snapshot_date: string | null;
+  latest_activity_at: string | null;
+  listing_count: number;
+  published_count: number;
+  sales_7d: number;
+  sales_30d: number;
+  sales_delta_7d: number;
+  stock: number;
+  views: number;
+  interactions: number;
+  engagement_rate: number;
+}
+
+export interface PlatformMonitorTotals {
+  sales_7d: number;
+  sales_30d: number;
+  sales_delta_7d: number;
+  views: number;
+  interactions: number;
+  published_count: number;
+  listing_count: number;
+  stale_platforms: number;
+}
+
+export interface PlatformOverviewResponse {
+  days: number;
+  platform: string;
+  dates: string[];
+  totals: PlatformMonitorTotals;
+  daily: PlatformDailyPoint[];
+  platforms: PlatformCard[];
+}
+
+export interface PlatformProductRow {
+  product_id: number;
+  title: string;
+  price: string;
+  source: string;
+  status: string;
+  listing_count: number;
+  content_count: number;
+  latest_published_at: string | null;
+  latest_sales_date: string | null;
+  latest_content_date: string | null;
+  sales_7d: number;
+  sales_30d: number;
+  sales_delta_7d: number;
+  stock: number;
+  views: number;
+  interactions: number;
+  action_hint: string;
+}
+
+export interface PlatformProductsResponse {
+  items: PlatformProductRow[];
+  total: number;
+  days: number;
+  platform: string;
+}
+
+export interface PlatformContentRow {
+  id: number;
+  product_id: number;
+  product_title: string;
+  platform: string;
+  platform_label: string;
+  title: string;
+  status: string;
+  published_at: string | null;
+  created_at: string | null;
+  platform_content_id: string;
+  views: number;
+  likes: number;
+  comments: number;
+  collects: number;
+  shares: number;
+  interactions: number;
+  engagement_rate: number;
+  snapshot_date: string | null;
+}
+
+export interface PlatformContentsResponse {
+  items: PlatformContentRow[];
+  total: number;
+  days: number;
+  platform: string;
+}

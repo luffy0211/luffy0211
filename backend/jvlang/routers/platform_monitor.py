@@ -1,0 +1,545 @@
+"""Platform-level business monitor API.
+
+This module only aggregates existing listing, content, and snapshot tables. It
+does not trigger any collection job; collectors can keep writing into the same
+tables and the monitor will pick the data up automatically.
+"""
+from __future__ import annotations
+
+from collections import defaultdict
+from datetime import datetime, timedelta
+from typing import Any
+
+from fastapi import APIRouter, Depends, Query
+from sqlalchemy import distinct, func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from jvlang.database import get_db
+from jvlang.models import (
+    ContentSnapshot,
+    ImageTextContent,
+    Product,
+    ProductListing,
+    SalesSnapshot,
+    ShopAccount,
+    User,
+)
+from jvlang.routers.auth import get_current_user
+
+router = APIRouter(dependencies=[Depends(get_current_user)])
+
+PLATFORM_LABELS = {
+    "xhs_note": "小红书笔记",
+    "xhs": "小红书",
+    "doudian": "抖店",
+    "pinduoduo": "拼多多",
+    "shipinhao": "视频号",
+    "qianniu": "千牛",
+    "taobao": "淘宝",
+    "tmall": "天猫",
+    "weixin": "微信小店",
+}
+
+PLATFORM_ORDER = [
+    "xhs_note",
+    "xhs",
+    "doudian",
+    "pinduoduo",
+    "shipinhao",
+    "qianniu",
+    "taobao",
+    "tmall",
+    "weixin",
+]
+
+
+def _date_range(days: int) -> tuple[list[str], str, datetime]:
+    today = datetime.now().date()
+    start = today - timedelta(days=max(days, 1) - 1)
+    dates = [(start + timedelta(days=i)).strftime("%Y-%m-%d") for i in range(days)]
+    return dates, dates[0], datetime.combine(start, datetime.min.time())
+
+
+def _iso(value: Any) -> str | None:
+    if not value:
+        return None
+    return value.isoformat() if hasattr(value, "isoformat") else str(value)
+
+
+def _platform_label(platform: str) -> str:
+    return PLATFORM_LABELS.get(platform, platform or "未知平台")
+
+
+def _freshness_state(date_str: str | None) -> str:
+    if not date_str:
+        return "empty"
+    try:
+        age_days = (datetime.now().date() - datetime.strptime(date_str[:10], "%Y-%m-%d").date()).days
+    except ValueError:
+        return "partial"
+    if age_days <= 1:
+        return "fresh"
+    if age_days <= 7:
+        return "partial"
+    return "stale"
+
+
+def _action_hint(sales_7d: int, sales_delta_7d: int, views: int, content_count: int) -> str:
+    if content_count == 0:
+        return "补内容"
+    if views >= 1000 and sales_7d <= 0:
+        return "检查挂链/承接"
+    if sales_delta_7d >= 20 or sales_7d >= 100:
+        return "爆品跟进"
+    if views >= 500:
+        return "追加笔记"
+    return "观察"
+
+
+@router.get("/overview")
+async def platform_overview(
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+    platform: str = Query("", description="平台筛选"),
+    days: int = Query(14, ge=7, le=60),
+):
+    dates, cutoff, cutoff_dt = _date_range(days)
+    platform_filter = [SalesSnapshot.platform == platform] if platform else []
+    content_platform_filter = [ContentSnapshot.platform == platform] if platform else []
+    image_text_platform_filter = [ImageTextContent.platform == platform] if platform else []
+    listing_platform_filter = [ShopAccount.platform_code == platform] if platform else []
+
+    sales_rows = (
+        await db.execute(
+            select(
+                SalesSnapshot.snapshot_date,
+                SalesSnapshot.platform,
+                func.sum(SalesSnapshot.sales_7d).label("sales_7d"),
+                func.sum(SalesSnapshot.sales_30d).label("sales_30d"),
+                func.sum(SalesSnapshot.stock).label("stock"),
+                func.count(distinct(SalesSnapshot.product_id)).label("product_count"),
+                func.max(SalesSnapshot.created_at).label("updated_at"),
+            )
+            .select_from(SalesSnapshot)
+            .join(Product, SalesSnapshot.product_id == Product.id)
+            .where(Product.user_id == user.id, SalesSnapshot.snapshot_date >= cutoff, *platform_filter)
+            .group_by(SalesSnapshot.snapshot_date, SalesSnapshot.platform)
+            .order_by(SalesSnapshot.snapshot_date)
+        )
+    ).all()
+
+    content_rows = (
+        await db.execute(
+            select(
+                ContentSnapshot.snapshot_date,
+                ContentSnapshot.platform,
+                func.sum(ContentSnapshot.views).label("views"),
+                func.sum(ContentSnapshot.likes).label("likes"),
+                func.sum(ContentSnapshot.comments).label("comments"),
+                func.sum(ContentSnapshot.collects).label("collects"),
+                func.sum(ContentSnapshot.shares).label("shares"),
+                func.avg(ContentSnapshot.engagement_rate).label("engagement_rate"),
+                func.max(ContentSnapshot.created_at).label("updated_at"),
+            )
+            .select_from(ContentSnapshot)
+            .join(Product, ContentSnapshot.product_id == Product.id)
+            .where(Product.user_id == user.id, ContentSnapshot.snapshot_date >= cutoff, *content_platform_filter)
+            .group_by(ContentSnapshot.snapshot_date, ContentSnapshot.platform)
+            .order_by(ContentSnapshot.snapshot_date)
+        )
+    ).all()
+
+    published_rows = (
+        await db.execute(
+            select(
+                func.date(ImageTextContent.published_at).label("published_date"),
+                ImageTextContent.platform,
+                func.count(ImageTextContent.id).label("published_count"),
+                func.max(ImageTextContent.published_at).label("updated_at"),
+            )
+            .select_from(ImageTextContent)
+            .join(Product, ImageTextContent.product_id == Product.id)
+            .where(
+                Product.user_id == user.id,
+                ImageTextContent.published_at.is_not(None),
+                ImageTextContent.published_at >= cutoff_dt,
+                *image_text_platform_filter,
+            )
+            .group_by(func.date(ImageTextContent.published_at), ImageTextContent.platform)
+            .order_by(func.date(ImageTextContent.published_at))
+        )
+    ).all()
+
+    listing_rows = (
+        await db.execute(
+            select(
+                ShopAccount.platform_code,
+                func.count(ProductListing.id).label("listing_count"),
+                func.max(ProductListing.listed_at).label("updated_at"),
+            )
+            .select_from(ProductListing)
+            .join(Product, ProductListing.product_id == Product.id)
+            .join(ShopAccount, ProductListing.shop_account_id == ShopAccount.id)
+            .where(Product.user_id == user.id, ShopAccount.user_id == user.id, *listing_platform_filter)
+            .group_by(ShopAccount.platform_code)
+        )
+    ).all()
+
+    day_map = {
+        date: {
+            "date": date,
+            "sales_7d": 0,
+            "sales_30d": 0,
+            "stock": 0,
+            "views": 0,
+            "interactions": 0,
+            "published_count": 0,
+        }
+        for date in dates
+    }
+    platform_data: dict[str, dict[str, Any]] = {}
+
+    def ensure_platform(code: str) -> dict[str, Any]:
+        if code not in platform_data:
+            platform_data[code] = {
+                "platform": code,
+                "platform_label": _platform_label(code),
+                "sales_points": [],
+                "content_points": [],
+                "listing_count": 0,
+                "published_count": 0,
+                "latest_sales_date": None,
+                "latest_content_date": None,
+                "latest_activity_at": None,
+            }
+        return platform_data[code]
+
+    for row in sales_rows:
+        code = row.platform or ""
+        item = ensure_platform(code)
+        point = {
+            "date": row.snapshot_date,
+            "sales_7d": int(row.sales_7d or 0),
+            "sales_30d": int(row.sales_30d or 0),
+            "stock": int(row.stock or 0),
+            "product_count": int(row.product_count or 0),
+            "updated_at": _iso(row.updated_at),
+        }
+        item["sales_points"].append(point)
+        item["latest_sales_date"] = row.snapshot_date
+        item["latest_activity_at"] = max(filter(None, [item["latest_activity_at"], _iso(row.updated_at)]), default=None)
+        if row.snapshot_date in day_map:
+            day_map[row.snapshot_date]["sales_7d"] += point["sales_7d"]
+            day_map[row.snapshot_date]["sales_30d"] += point["sales_30d"]
+            day_map[row.snapshot_date]["stock"] += point["stock"]
+
+    for row in content_rows:
+        code = row.platform or ""
+        item = ensure_platform(code)
+        interactions = int((row.likes or 0) + (row.comments or 0) + (row.collects or 0) + (row.shares or 0))
+        point = {
+            "date": row.snapshot_date,
+            "views": int(row.views or 0),
+            "likes": int(row.likes or 0),
+            "comments": int(row.comments or 0),
+            "collects": int(row.collects or 0),
+            "shares": int(row.shares or 0),
+            "interactions": interactions,
+            "engagement_rate": round(float(row.engagement_rate or 0), 4),
+            "updated_at": _iso(row.updated_at),
+        }
+        item["content_points"].append(point)
+        item["latest_content_date"] = row.snapshot_date
+        item["latest_activity_at"] = max(filter(None, [item["latest_activity_at"], _iso(row.updated_at)]), default=None)
+        if row.snapshot_date in day_map:
+            day_map[row.snapshot_date]["views"] += point["views"]
+            day_map[row.snapshot_date]["interactions"] += interactions
+
+    for row in published_rows:
+        if not row.published_date:
+            continue
+        code = row.platform or ""
+        item = ensure_platform(code)
+        count = int(row.published_count or 0)
+        item["published_count"] += count
+        item["latest_activity_at"] = max(filter(None, [item["latest_activity_at"], _iso(row.updated_at)]), default=None)
+        if row.published_date in day_map:
+            day_map[row.published_date]["published_count"] += count
+
+    for row in listing_rows:
+        code = row.platform_code or ""
+        item = ensure_platform(code)
+        item["listing_count"] = int(row.listing_count or 0)
+        item["latest_activity_at"] = max(filter(None, [item["latest_activity_at"], _iso(row.updated_at)]), default=None)
+
+    codes = [platform] if platform else PLATFORM_ORDER
+    for code in codes:
+        ensure_platform(code)
+
+    platforms = []
+    for code, item in platform_data.items():
+        sales_points = sorted(item["sales_points"], key=lambda x: x["date"])
+        content_points = sorted(item["content_points"], key=lambda x: x["date"])
+        latest_sales = sales_points[-1] if sales_points else {}
+        first_sales = sales_points[0] if sales_points else {}
+        latest_content = content_points[-1] if content_points else {}
+        latest_date = item["latest_sales_date"] or item["latest_content_date"]
+        platforms.append(
+            {
+                "platform": code,
+                "platform_label": item["platform_label"],
+                "freshness_state": _freshness_state(latest_date),
+                "latest_snapshot_date": latest_date,
+                "latest_activity_at": item["latest_activity_at"],
+                "listing_count": item["listing_count"],
+                "published_count": item["published_count"],
+                "sales_7d": int(latest_sales.get("sales_7d") or 0),
+                "sales_30d": int(latest_sales.get("sales_30d") or 0),
+                "sales_delta_7d": int(latest_sales.get("sales_7d") or 0) - int(first_sales.get("sales_7d") or 0),
+                "stock": int(latest_sales.get("stock") or 0),
+                "views": int(latest_content.get("views") or 0),
+                "interactions": int(latest_content.get("interactions") or 0),
+                "engagement_rate": float(latest_content.get("engagement_rate") or 0),
+            }
+        )
+
+    order_index = {code: i for i, code in enumerate(PLATFORM_ORDER)}
+    platforms.sort(key=lambda x: (order_index.get(x["platform"], 999), x["platform"]))
+
+    totals = {
+        "sales_7d": sum(p["sales_7d"] for p in platforms),
+        "sales_30d": sum(p["sales_30d"] for p in platforms),
+        "sales_delta_7d": sum(p["sales_delta_7d"] for p in platforms),
+        "views": sum(p["views"] for p in platforms),
+        "interactions": sum(p["interactions"] for p in platforms),
+        "published_count": sum(p["published_count"] for p in platforms),
+        "listing_count": sum(p["listing_count"] for p in platforms),
+        "stale_platforms": sum(1 for p in platforms if p["freshness_state"] in {"stale", "empty"}),
+    }
+
+    return {
+        "days": days,
+        "platform": platform,
+        "dates": dates,
+        "totals": totals,
+        "daily": list(day_map.values()),
+        "platforms": platforms,
+    }
+
+
+@router.get("/products")
+async def platform_products(
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+    platform: str = Query("", description="平台筛选"),
+    days: int = Query(14, ge=7, le=60),
+    limit: int = Query(50, ge=1, le=200),
+):
+    _, cutoff, cutoff_dt = _date_range(days)
+    sales_filter = [SalesSnapshot.platform == platform] if platform else []
+    content_filter = [ImageTextContent.platform == platform] if platform else []
+    snapshot_filter = [ContentSnapshot.platform == platform] if platform else []
+    listing_filter = [ShopAccount.platform_code == platform] if platform else []
+
+    sales_rows = (
+        await db.execute(
+            select(SalesSnapshot)
+            .join(Product, SalesSnapshot.product_id == Product.id)
+            .where(Product.user_id == user.id, SalesSnapshot.snapshot_date >= cutoff, *sales_filter)
+            .order_by(SalesSnapshot.product_id, SalesSnapshot.platform, SalesSnapshot.snapshot_date)
+        )
+    ).scalars().all()
+
+    content_count_rows = (
+        await db.execute(
+            select(
+                ImageTextContent.product_id,
+                ImageTextContent.platform,
+                func.count(ImageTextContent.id).label("content_count"),
+                func.max(ImageTextContent.published_at).label("latest_published_at"),
+            )
+            .join(Product, ImageTextContent.product_id == Product.id)
+            .where(
+                Product.user_id == user.id,
+                ImageTextContent.created_at >= cutoff_dt,
+                *content_filter,
+            )
+            .group_by(ImageTextContent.product_id, ImageTextContent.platform)
+        )
+    ).all()
+
+    snapshot_rows = (
+        await db.execute(
+            select(ContentSnapshot)
+            .join(Product, ContentSnapshot.product_id == Product.id)
+            .where(Product.user_id == user.id, ContentSnapshot.snapshot_date >= cutoff, *snapshot_filter)
+            .order_by(ContentSnapshot.product_id, ContentSnapshot.platform, ContentSnapshot.snapshot_date)
+        )
+    ).scalars().all()
+
+    listing_rows = (
+        await db.execute(
+            select(
+                ProductListing.product_id,
+                ShopAccount.platform_code,
+                func.count(ProductListing.id).label("listing_count"),
+                func.max(ProductListing.listed_at).label("latest_listed_at"),
+            )
+            .join(Product, ProductListing.product_id == Product.id)
+            .join(ShopAccount, ProductListing.shop_account_id == ShopAccount.id)
+            .where(Product.user_id == user.id, ShopAccount.user_id == user.id, *listing_filter)
+            .group_by(ProductListing.product_id, ShopAccount.platform_code)
+        )
+    ).all()
+
+    product_ids = {row.product_id for row in sales_rows}
+    product_ids.update(row.product_id for row in content_count_rows)
+    product_ids.update(row.product_id for row in snapshot_rows)
+    product_ids.update(row.product_id for row in listing_rows)
+    if not product_ids:
+        return {"items": [], "total": 0, "days": days, "platform": platform}
+
+    products = (
+        await db.execute(select(Product).where(Product.user_id == user.id, Product.id.in_(product_ids)))
+    ).scalars().all()
+    product_map = {p.id: p for p in products}
+
+    latest_sales_by_key: dict[tuple[int, str], SalesSnapshot] = {}
+    first_sales_by_key: dict[tuple[int, str], SalesSnapshot] = {}
+    for row in sales_rows:
+        key = (row.product_id, row.platform)
+        first_sales_by_key.setdefault(key, row)
+        latest_sales_by_key[key] = row
+
+    latest_content_by_key: dict[tuple[int, str], ContentSnapshot] = {}
+    for row in snapshot_rows:
+        latest_content_by_key[(row.product_id, row.platform)] = row
+
+    content_count_map: dict[int, int] = defaultdict(int)
+    latest_published_map: dict[int, str | None] = defaultdict(lambda: None)
+    for row in content_count_rows:
+        content_count_map[row.product_id] += int(row.content_count or 0)
+        latest = _iso(row.latest_published_at)
+        if latest and (latest_published_map[row.product_id] is None or latest > latest_published_map[row.product_id]):
+            latest_published_map[row.product_id] = latest
+
+    listing_count_map: dict[int, int] = defaultdict(int)
+    for row in listing_rows:
+        listing_count_map[row.product_id] += int(row.listing_count or 0)
+
+    items = []
+    for product_id, product in product_map.items():
+        sales_7d = sales_30d = stock = sales_delta_7d = 0
+        latest_sales_date = None
+        for key, latest in latest_sales_by_key.items():
+            if key[0] != product_id:
+                continue
+            first = first_sales_by_key.get(key)
+            sales_7d += int(latest.sales_7d or 0)
+            sales_30d += int(latest.sales_30d or 0)
+            stock += int(latest.stock or 0)
+            sales_delta_7d += int(latest.sales_7d or 0) - int(first.sales_7d if first else 0)
+            if not latest_sales_date or latest.snapshot_date > latest_sales_date:
+                latest_sales_date = latest.snapshot_date
+
+        views = interactions = 0
+        latest_content_date = None
+        for key, latest in latest_content_by_key.items():
+            if key[0] != product_id:
+                continue
+            views += int(latest.views or 0)
+            interactions += int((latest.likes or 0) + (latest.comments or 0) + (latest.collects or 0) + (latest.shares or 0))
+            if not latest_content_date or latest.snapshot_date > latest_content_date:
+                latest_content_date = latest.snapshot_date
+
+        content_count = content_count_map[product_id]
+        items.append(
+            {
+                "product_id": product_id,
+                "title": product.sale_title or product.title,
+                "price": product.sale_price or product.price,
+                "source": product.source,
+                "status": product.status,
+                "listing_count": listing_count_map[product_id],
+                "content_count": content_count,
+                "latest_published_at": latest_published_map[product_id],
+                "latest_sales_date": latest_sales_date,
+                "latest_content_date": latest_content_date,
+                "sales_7d": sales_7d,
+                "sales_30d": sales_30d,
+                "sales_delta_7d": sales_delta_7d,
+                "stock": stock,
+                "views": views,
+                "interactions": interactions,
+                "action_hint": _action_hint(sales_7d, sales_delta_7d, views, content_count),
+            }
+        )
+
+    items.sort(key=lambda x: (x["sales_delta_7d"], x["sales_7d"], x["views"], x["content_count"]), reverse=True)
+    return {"items": items[:limit], "total": len(items), "days": days, "platform": platform}
+
+
+@router.get("/contents")
+async def platform_contents(
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+    platform: str = Query("", description="平台筛选"),
+    days: int = Query(14, ge=7, le=60),
+    limit: int = Query(50, ge=1, le=200),
+):
+    _, _, cutoff_dt = _date_range(days)
+    filters = [ImageTextContent.platform == platform] if platform else []
+
+    contents = (
+        await db.execute(
+            select(ImageTextContent, Product)
+            .join(Product, ImageTextContent.product_id == Product.id)
+            .where(Product.user_id == user.id, ImageTextContent.created_at >= cutoff_dt, *filters)
+            .order_by(ImageTextContent.created_at.desc())
+            .limit(limit)
+        )
+    ).all()
+
+    content_ids = [content.id for content, _ in contents]
+    latest_snapshots: dict[int, ContentSnapshot] = {}
+    if content_ids:
+        rows = (
+            await db.execute(
+                select(ContentSnapshot)
+                .where(ContentSnapshot.content_id.in_(content_ids))
+                .order_by(ContentSnapshot.content_id, ContentSnapshot.snapshot_date)
+            )
+        ).scalars().all()
+        for row in rows:
+            latest_snapshots[row.content_id] = row
+
+    items = []
+    for content, product in contents:
+        snap = latest_snapshots.get(content.id)
+        interactions = 0
+        if snap:
+            interactions = int((snap.likes or 0) + (snap.comments or 0) + (snap.collects or 0) + (snap.shares or 0))
+        items.append(
+            {
+                "id": content.id,
+                "product_id": content.product_id,
+                "product_title": product.sale_title or product.title,
+                "platform": content.platform,
+                "platform_label": _platform_label(content.platform),
+                "title": content.title,
+                "status": content.status,
+                "published_at": _iso(content.published_at),
+                "created_at": _iso(content.created_at),
+                "platform_content_id": content.platform_content_id,
+                "views": int(snap.views or 0) if snap else 0,
+                "likes": int(snap.likes or 0) if snap else 0,
+                "comments": int(snap.comments or 0) if snap else 0,
+                "collects": int(snap.collects or 0) if snap else 0,
+                "shares": int(snap.shares or 0) if snap else 0,
+                "interactions": interactions,
+                "engagement_rate": round(float(snap.engagement_rate or 0), 4) if snap else 0,
+                "snapshot_date": snap.snapshot_date if snap else None,
+            }
+        )
+
+    return {"items": items, "total": len(items), "days": days, "platform": platform}

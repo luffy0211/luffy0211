@@ -19,6 +19,7 @@ import {
   Rocket,
   Sparkles,
   LayoutDashboard,
+  Activity,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
@@ -40,6 +41,7 @@ const TAB_ITEMS: Record<string, NavItem[]> = {
     { href: "/jvlang/notes", label: "笔记发布", icon: StickyNote },
   ],
   monitor: [
+    { href: "/jvlang/platform-monitor", label: "平台经营监控", icon: Activity },
     { href: "/jvlang/kpi", label: "KPI 看板", icon: BarChart3 },
     { href: "/jvlang/monitor", label: "风控面板", icon: Shield },
     { href: "/jvlang/content-monitor", label: "内容监控", icon: Eye },
