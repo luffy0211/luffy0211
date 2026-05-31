@@ -59,3 +59,45 @@ def test_optimize_note_copy_builds_publish_ready_copy_from_sparse_raw_note():
     assert len(note["title_candidates"]) >= 1
     assert len(note["tags"]) >= 5
     assert note["quality_score"] >= 80
+
+
+def test_optimize_note_copy_rewrites_adult_fashion_language_for_childrenswear():
+    product = {
+        "name": "韩嘟服饰&条纹小马短袖套装",
+        "category": "童装",
+        "style": "韩式",
+        "season": "夏季",
+        "material": "聚酯纤维",
+        "color": "粉色",
+        "sizes": "90-140cm",
+        "gender": "女",
+        "safety_level": "B类",
+    }
+    raw_note = {
+        "title": "条纹小马短袖套装 这个粉色不显黑",
+        "content": (
+            "这套的设计亮点在条纹和小马的搭配。"
+            "条纹是细条纹，间距均匀，视觉上显瘦。"
+            "小马图案是刺绣的，不是印花，洗多了不会裂开。"
+            "粉色选的是柔和的粉，不荧光，黄皮娃穿也不显黑。"
+        ),
+        "tags": ["女童短袖套装", "韩式童装", "夏季女童装", "显瘦套装"],
+        "pinned_comment": "",
+    }
+
+    note = optimize_note_copy(product, raw_note, "粉色条纹，小马刺绣，适合幼儿园日常穿")
+    combined = note["title"] + note["content"] + " ".join(note["tags"])
+
+    assert "显瘦" not in combined
+    assert "不显黑" not in combined
+    assert "黄皮" not in combined
+    assert "不会裂开" not in combined
+    assert "洗多了" not in combined
+    assert "幼儿园" in note["title"] or "幼儿园" in note["content"]
+    assert "周末出门" in note["content"]
+    assert "拍照" in note["content"]
+    assert "小马" in note["content"]
+    assert "条纹" in note["content"]
+    assert "显瘦套装" not in note["tags"]
+    assert len(note["tags"]) >= 6
+    assert note["quality_score"] >= 90

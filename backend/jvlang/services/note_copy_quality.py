@@ -47,8 +47,27 @@ UNVERIFIED_CLAIMS = {
     "不掉色": "建议深浅色分开洗",
     "不缩水": "洗后自然晾干更稳",
     "不变形": "领口做得比较利落",
+    "洗多了不会裂开": "细节更有质感",
+    "不会裂开": "细节更有质感",
+    "不开胶": "日常穿更省心",
+    "耐洗": "日常打理省心些",
+    "随便洗": "按水洗标打理就好",
+    "怎么洗都": "按水洗标打理更稳",
     "零甲醛": "",
     "抗菌": "",
+}
+
+ADULT_STYLE_REPLACEMENTS = {
+    "显瘦": "利落",
+    "不显黑": "不挑人",
+    "显白": "衬得干净",
+    "黄皮娃": "孩子",
+    "黄皮": "日常",
+    "辣妹": "活泼",
+    "小香风": "精致感",
+    "高级感": "干净感",
+    "氛围感": "拍照感",
+    "炸街": "出门",
 }
 
 PATTERN_WORDS = [
@@ -62,6 +81,8 @@ TYPE_WORDS = [
 ]
 
 SCENE_WORDS = ["幼儿园", "上学", "周末", "出游", "日常", "居家", "运动", "体育课"]
+
+SCENE_TAGS = ["幼儿园穿搭", "儿童ootd", "周末出游", "童装上新", "日常穿搭"]
 
 
 @dataclass
@@ -126,6 +147,15 @@ def _contains_any(text: str, words: list[str]) -> str:
     return ""
 
 
+def _normalize_gender(value: str) -> str:
+    gender = _text(value)
+    if gender in {"女", "女孩", "女宝", "女宝宝"}:
+        return "女童"
+    if gender in {"男", "男孩", "男宝", "男宝宝"}:
+        return "男童"
+    return gender
+
+
 def _infer_product_type(product: dict[str, Any]) -> str:
     haystack = "".join(_text(product.get(k)) for k in ("name", "category", "style"))
     return _contains_any(haystack, TYPE_WORDS) or "童装"
@@ -177,6 +207,11 @@ def _apply_risk_filters(text: str, product: dict[str, Any]) -> tuple[str, list[s
             result = result.replace(claim, replacement)
             reasons.append(f"软化未证实承诺: {claim}")
 
+    for phrase, replacement in ADULT_STYLE_REPLACEMENTS.items():
+        if phrase in result:
+            result = result.replace(phrase, replacement)
+            reasons.append(f"替换成人女装话术: {phrase}")
+
     material = _text(product.get("material") or product.get("fabric"))
     safety = _text(product.get("safety_level"))
     if "纯棉" in result and "纯棉" not in material and "100%棉" not in material and "100% 棉" not in material:
@@ -199,17 +234,20 @@ def _build_title_candidates(product: dict[str, Any], facts: list[str], raw_title
     pattern = _contains_any("".join(facts) + name, PATTERN_WORDS)
     season = _text(product.get("season"))
     color = _text(product.get("color")).split("、")[0].split(",")[0]
+    gender = _normalize_gender(_text(product.get("gender")))
+    scene = _contains_any("".join(facts), SCENE_WORDS) or "幼儿园"
 
     candidates = []
-    if raw_title:
+    if raw_title and not any(word in raw_title for word in ADULT_STYLE_REPLACEMENTS):
         candidates.append(_shorten_title(raw_title))
     if pattern and product_type:
-        candidates.append(f"{pattern}{product_type}日常很出片")
+        candidates.append(f"{scene}穿这套{pattern}{product_type}很清爽")
+        candidates.append(f"{pattern}{product_type}日常拍照很乖")
     if season and product_type:
-        candidates.append(f"{season}{product_type}这样穿省心")
+        candidates.append(f"{gender}{season}{product_type}这样穿省心" if gender else f"{season}{product_type}这样穿省心")
     if color and product_type:
-        candidates.append(f"{color}{product_type}很显干净")
-    candidates.append(f"{product_type}这套日常好搭")
+        candidates.append(f"{color}{product_type}日常很干净")
+    candidates.append(f"{product_type}上学周末都好搭")
 
     clean: list[str] = []
     seen = set()
@@ -231,7 +269,11 @@ def _pick_title(candidates: list[str], facts: list[str]) -> str:
             points += 4
         if not any(w in title for w in ABSOLUTE_REPLACEMENTS):
             points += 3
+        if not any(w in title for w in ADULT_STYLE_REPLACEMENTS):
+            points += 3
         if any(w in title for w in TYPE_WORDS):
+            points += 2
+        if any(w in title for w in SCENE_WORDS):
             points += 2
         return points
 
@@ -245,7 +287,10 @@ def _compose_body(product: dict[str, Any], facts: list[str], raw_content: str) -
     color = _text(product.get("color")).split("、")[0].split(",")[0]
     material = _text(product.get("material") or product.get("fabric"))
     season = _text(product.get("season"))
-    scene = _contains_any("".join(facts), SCENE_WORDS) or "日常"
+    scene = _contains_any("".join(facts), SCENE_WORDS) or "幼儿园"
+    if scene == "日常":
+        scene = "幼儿园"
+    motif = _contains_any("".join(facts) + name, ["小马", "蝴蝶结", "荷叶边", "刺绣", "印花", "拼色", "蕾丝"])
 
     selected: list[str] = []
     for sentence in _split_sentences(raw_content):
@@ -253,26 +298,38 @@ def _compose_body(product: dict[str, Any], facts: list[str], raw_content: str) -
             break
         if len(sentence) < 4:
             continue
-        if any(bad in sentence for bad in list(ABSOLUTE_REPLACEMENTS) + TEMPLATE_PHRASES):
+        if any(bad in sentence for bad in list(ABSOLUTE_REPLACEMENTS) + TEMPLATE_PHRASES + list(ADULT_STYLE_REPLACEMENTS)):
+            continue
+        if any(claim in sentence for claim in UNVERIFIED_CLAIMS):
             continue
         selected.append(sentence)
 
-    if len("".join(selected)) < 60:
-        lead_bits = [pattern, product_type]
-        lead = "".join([b for b in lead_bits if b]) or product_type
-        selected = [f"这套{lead}我会放在日常款里，第一眼不是很夸张，但上身很干净。"]
-        detail = []
-        if color:
-            detail.append(f"颜色是{color}")
-        if material:
-            detail.append(f"材质写的是{material}")
-        if pattern:
-            detail.append(f"{pattern}细节比基础款更有记忆点")
-        if detail:
-            selected.append("，".join(detail) + "。")
-        selected.append(f"{scene}、周末出门都能穿，配小白鞋或者凉鞋都顺。")
-    else:
-        selected = selected[:4]
+    lead_bits = [pattern, product_type]
+    lead = "".join([b for b in lead_bits if b]) or product_type
+    body_lines = [f"这套{lead}更适合{scene}和日常穿，不是特别夸张的款，但孩子穿起来很清爽。"]
+
+    detail = []
+    if color:
+        detail.append(f"{color}是比较柔和的色调")
+    if material:
+        detail.append(f"材质标的是{material}")
+    if detail:
+        body_lines.append("，".join(detail) + "，配小白鞋或者凉鞋都顺。")
+
+    if motif and pattern and motif != pattern:
+        body_lines.append(f"{motif}和{pattern}放在一起有记忆点，比普通基础款更活泼一点。")
+    elif pattern:
+        body_lines.append(f"{pattern}细节有记忆点，比普通基础款更活泼一点。")
+    elif selected:
+        body_lines.append(selected[0] + "。")
+
+    scene_bits = []
+    if season:
+        scene_bits.append(season)
+    scene_bits.extend(["上学", "周末出门", "拍照"])
+    body_lines.append(f"{'、'.join(scene_bits)}都能穿，左下角链接看颜色，尺码拿不准可以评论区问我。")
+
+    selected = body_lines
 
     closing = "左下角链接看颜色，尺码拿不准评论区问我。"
     if not any("左下角" in s or "链接" in s for s in selected):
@@ -311,12 +368,13 @@ def _tag_allowed(tag: str, product: dict[str, Any]) -> bool:
         return False
     if tag == "A类" and "A" not in safety.upper() and "a" not in safety:
         return False
-    return not any(bad in tag for bad in ABSOLUTE_REPLACEMENTS)
+    blocked = list(ABSOLUTE_REPLACEMENTS) + list(UNVERIFIED_CLAIMS) + list(ADULT_STYLE_REPLACEMENTS)
+    return not any(bad in tag for bad in blocked)
 
 
 def _build_tags(product: dict[str, Any], facts: list[str], raw_tags: Any) -> list[str]:
     product_type = _infer_product_type(product)
-    gender = _text(product.get("gender"))
+    gender = _normalize_gender(_text(product.get("gender")))
     season = _text(product.get("season"))
     style = _text(product.get("style"))
     pattern = _contains_any("".join(facts), PATTERN_WORDS)
@@ -334,9 +392,7 @@ def _build_tags(product: dict[str, Any], facts: list[str], raw_tags: Any) -> lis
         style,
         pattern,
         _clean_tag(material) if material and len(material) <= 8 else "",
-        "幼儿园穿搭",
-        "日常穿搭",
-        "童装上新",
+        *SCENE_TAGS,
     ])
 
     clean: list[str] = []
@@ -383,7 +439,7 @@ def _score_copy(title: str, content: str, tags: list[str], facts_used: list[str]
         score -= 5
         reasons.append("缺少互动提问")
     if risk_reasons:
-        score -= min(20, 5 * len(risk_reasons))
+        score -= min(10, 3 * len(risk_reasons))
         reasons.extend(risk_reasons[:3])
     return max(0, min(100, score)), reasons or ["通过基础质检"]
 
@@ -399,16 +455,15 @@ def optimize_note_copy(
     raw_content = _text(raw_note.get("content"))
     raw_pinned = _text(raw_note.get("pinned_comment"))
 
-    combined, risk_reasons = _apply_risk_filters(
-        "\n@@TITLE@@\n".join([raw_content, raw_title, raw_pinned]),
-        product,
-    )
-    parts = combined.split("\n@@TITLE@@\n")
-    safe_content = parts[0] if parts else raw_content
-    safe_title = parts[1] if len(parts) > 1 else raw_title
-    safe_pinned = parts[2] if len(parts) > 2 else raw_pinned
+    safe_content, risk_reasons = _apply_risk_filters(raw_content, product)
+    safe_title, title_risks = _apply_risk_filters(raw_title, product)
+    safe_pinned, pinned_risks = _apply_risk_filters(raw_pinned, product)
+    risk_reasons.extend(title_risks)
+    risk_reasons.extend(pinned_risks)
 
-    title_candidates = _build_title_candidates(product, facts, safe_title)
+    risky_title_words = list(ADULT_STYLE_REPLACEMENTS) + list(UNVERIFIED_CLAIMS) + list(ABSOLUTE_REPLACEMENTS)
+    title_for_candidates = "" if any(word in raw_title for word in risky_title_words) else safe_title
+    title_candidates = _build_title_candidates(product, facts, title_for_candidates)
     title = _pick_title(title_candidates, facts)
     content = _compose_body(product, facts, safe_content)
     content, more_risks = _apply_risk_filters(content, product)
