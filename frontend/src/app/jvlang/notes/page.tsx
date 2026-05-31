@@ -77,6 +77,21 @@ function fileToBase64(file: File): Promise<string> {
   });
 }
 
+function fileToDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result || ""));
+    r.onerror = reject;
+    r.readAsDataURL(file);
+  });
+}
+
+const PREVIEWABLE_REF_IMAGE_TYPES = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+]);
+
 export default function NotesPage() {
   const [step, setStep] = useState<Step>("pick");
   const [product, setProduct] = useState<Product | null>(null);
@@ -470,17 +485,28 @@ function ImageStep({
     .map((s) => s.trim())
     .filter(Boolean);
 
-  function onPickFile(e: React.ChangeEvent<HTMLInputElement>) {
+  async function onPickFile(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (file.type && !PREVIEWABLE_REF_IMAGE_TYPES.has(file.type)) {
+      toast.error("参考图仅支持 JPG、PNG、WebP");
+      e.currentTarget.value = "";
+      return;
+    }
+
     setRefImageFile(file);
-    const url = URL.createObjectURL(file);
-    setRefImagePreview(url);
+    setRefImagePreview("");
+    try {
+      setRefImagePreview(await fileToDataUrl(file));
+    } catch {
+      setRefImageFile(null);
+      if (fileRef.current) fileRef.current.value = "";
+      toast.error("参考图读取失败，请重新选择");
+    }
   }
 
   function clearRef() {
     setRefImageFile(null);
-    if (refImagePreview) URL.revokeObjectURL(refImagePreview);
     setRefImagePreview("");
     if (fileRef.current) fileRef.current.value = "";
   }
@@ -523,7 +549,7 @@ function ImageStep({
             <input
               ref={fileRef}
               type="file"
-              accept="image/*"
+              accept="image/jpeg,image/png,image/webp"
               className="hidden"
               onChange={onPickFile}
             />
@@ -534,6 +560,7 @@ function ImageStep({
                   src={refImagePreview}
                   alt=""
                   className="h-20 w-20 rounded-md border border-border object-cover"
+                  onError={clearRef}
                 />
                 <button
                   onClick={clearRef}
