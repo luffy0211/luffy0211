@@ -74,7 +74,6 @@ type NoteDraft = {
   title: string;
   content: string;
   tagsInput: string;
-  pinned: string;
   reviewMode: boolean;
   dryRun: boolean;
 };
@@ -122,7 +121,6 @@ export default function NotesPage() {
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
   const [tagsInput, setTagsInput] = useState("");
-  const [pinned, setPinned] = useState("");
   const [reviewMode, setReviewMode] = useState(false);
   const [dryRun, setDryRun] = useState(true);
   const [showQr, setShowQr] = useState(false);
@@ -150,7 +148,6 @@ export default function NotesPage() {
       setTitle(draft.title || "");
       setContent(draft.content || "");
       setTagsInput(draft.tagsInput || "");
-      setPinned(draft.pinned || "");
       setReviewMode(Boolean(draft.reviewMode));
       setDryRun(draft.dryRun !== false);
       toast.info("已恢复上次笔记发布草稿");
@@ -168,12 +165,11 @@ export default function NotesPage() {
       title,
       content,
       tagsInput,
-      pinned,
       reviewMode,
       dryRun,
     };
     localStorage.setItem(NOTE_DRAFT_KEY, JSON.stringify(draft));
-  }, [product, generated, refImagePreview, title, content, tagsInput, pinned, reviewMode, dryRun]);
+  }, [product, generated, refImagePreview, title, content, tagsInput, reviewMode, dryRun]);
 
   useEffect(() => {
     if (!product || !savedDraft?.success) return;
@@ -202,14 +198,10 @@ export default function NotesPage() {
       setTagsInput(nextTags);
       applied = true;
     }
-    if (savedDraft.pinned_comment && !pinned.trim()) {
-      setPinned(savedDraft.pinned_comment);
-      applied = true;
-    }
     if (applied) {
       toast.info("已加载该商品上次保存的图片和文案");
     }
-  }, [product, savedDraft, generated.length, title, content, tagsInput, pinned]);
+  }, [product, savedDraft, generated.length, title, content, tagsInput]);
 
   // Poll login state when QR is shown
   useEffect(() => {
@@ -237,7 +229,6 @@ export default function NotesPage() {
     setTitle(p.sale_title || p.title || "");
     setTagsInput(defaultNoteTags(p));
     setContent("");
-    setPinned("");
     setGenerated([]);
     setRefImageFile(null);
     setRefImagePreview("");
@@ -253,7 +244,6 @@ export default function NotesPage() {
     setTitle("");
     setContent("");
     setTagsInput("");
-    setPinned("");
     setReviewMode(false);
     setDryRun(true);
   }
@@ -335,13 +325,11 @@ export default function NotesPage() {
                 title={title}
                 content={content}
                 tagsInput={tagsInput}
-                pinned={pinned}
                 hasAiImages={generated.length > 0}
                 onChange={(p) => {
                   if (p.title !== undefined) setTitle(p.title);
                   if (p.content !== undefined) setContent(p.content);
                   if (p.tags !== undefined) setTagsInput(p.tags);
-                  if (p.pinned !== undefined) setPinned(p.pinned);
                 }}
               />
               <PublishStep
@@ -700,7 +688,6 @@ function CopyStep({
   title,
   content,
   tagsInput,
-  pinned,
   hasAiImages,
   onChange,
 }: {
@@ -708,13 +695,11 @@ function CopyStep({
   title: string;
   content: string;
   tagsInput: string;
-  pinned: string;
   hasAiImages: boolean;
   onChange: (p: {
     title?: string;
     content?: string;
     tags?: string;
-    pinned?: string;
   }) => void;
 }) {
   const gen = useGenerateCopy();
@@ -730,7 +715,6 @@ function CopyStep({
           title: r.title,
           content: r.content,
           tags: (r.tags || []).join(" "),
-          pinned: r.pinned_comment,
         });
         toast.success(
           r.cached
@@ -784,14 +768,6 @@ function CopyStep({
             className="mt-1.5"
             value={tagsInput}
             onChange={(e) => onChange({ tags: e.target.value })}
-          />
-        </div>
-        <div>
-          <Label>置顶评论（可选）</Label>
-          <Input
-            className="mt-1.5"
-            value={pinned}
-            onChange={(e) => onChange({ pinned: e.target.value })}
           />
         </div>
       </CardContent>
