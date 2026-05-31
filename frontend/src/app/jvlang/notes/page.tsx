@@ -68,6 +68,21 @@ import type { Product } from "@/lib/types";
 
 type Step = "pick" | "image" | "copy" | "publish";
 
+const NOTE_DRAFT_KEY = "jvlang:notes:draft:v1";
+
+type NoteDraft = {
+  step: Step;
+  product: Product;
+  generated: string[];
+  refImagePreview: string;
+  title: string;
+  content: string;
+  tagsInput: string;
+  pinned: string;
+  reviewMode: boolean;
+  dryRun: boolean;
+};
+
 function fileToBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const r = new FileReader();
@@ -84,6 +99,10 @@ function fileToDataUrl(file: File): Promise<string> {
     r.onerror = reject;
     r.readAsDataURL(file);
   });
+}
+
+function dataUrlToBase64(dataUrl: string): string {
+  return dataUrl.startsWith("data:") ? dataUrl.split(",", 2)[1] || "" : "";
 }
 
 const PREVIEWABLE_REF_IMAGE_TYPES = new Set([
@@ -113,6 +132,49 @@ export default function NotesPage() {
   const agentOnline = agentStatus?.connected ?? false;
   const xhsNote = (platforms ?? []).find((p) => p.code === "xhs_note");
   const xhsLogin = xhsNote?.login_active ?? false;
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(NOTE_DRAFT_KEY);
+      if (!raw) return;
+      const draft = JSON.parse(raw) as Partial<NoteDraft>;
+      if (!draft.product?.id) return;
+      const draftStep: Step = ["pick", "image", "copy", "publish"].includes(draft.step || "")
+        ? (draft.step as Step)
+        : "image";
+      setProduct(draft.product);
+      setStep(draftStep === "pick" ? "image" : draftStep);
+      setGenerated(Array.isArray(draft.generated) ? draft.generated : []);
+      setRefImageFile(null);
+      setRefImagePreview(draft.refImagePreview || "");
+      setTitle(draft.title || "");
+      setContent(draft.content || "");
+      setTagsInput(draft.tagsInput || "");
+      setPinned(draft.pinned || "");
+      setReviewMode(Boolean(draft.reviewMode));
+      setDryRun(draft.dryRun !== false);
+      toast.info("已恢复上次笔记发布草稿");
+    } catch {
+      localStorage.removeItem(NOTE_DRAFT_KEY);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!product) return;
+    const draft: NoteDraft = {
+      step,
+      product,
+      generated,
+      refImagePreview,
+      title,
+      content,
+      tagsInput,
+      pinned,
+      reviewMode,
+      dryRun,
+    };
+    localStorage.setItem(NOTE_DRAFT_KEY, JSON.stringify(draft));
+  }, [step, product, generated, refImagePreview, title, content, tagsInput, pinned, reviewMode, dryRun]);
 
   // Poll login state when QR is shown
   useEffect(() => {
@@ -151,6 +213,7 @@ export default function NotesPage() {
   }
 
   function reset() {
+    localStorage.removeItem(NOTE_DRAFT_KEY);
     setStep("pick");
     setProduct(null);
     setGenerated([]);
@@ -297,6 +360,7 @@ export default function NotesPage() {
             .filter(Boolean)}
           aiImages={generated}
           refImageFile={refImageFile}
+          refImagePreview={refImagePreview}
           dryRun={dryRun}
           onDryRun={setDryRun}
           reviewMode={reviewMode}
@@ -514,7 +578,7 @@ function ImageStep({
   async function generate() {
     if (!agentOnline) return toast.error("Agent 未连接");
     try {
-      const refBase64 = refImageFile ? await fileToBase64(refImageFile) : "";
+      const refBase64 = refImageFile ? await fileToBase64(refImageFile) : dataUrlToBase64(refImagePreview);
       const r = await gen.mutateAsync({
         productId: product.id,
         refImageBase64: refBase64 || undefined,
@@ -745,6 +809,7 @@ function PublishStep({
   tags,
   aiImages,
   refImageFile,
+  refImagePreview,
   dryRun,
   onDryRun,
   reviewMode,
@@ -758,6 +823,7 @@ function PublishStep({
   tags: string[];
   aiImages: string[];
   refImageFile: File | null;
+  refImagePreview: string;
   dryRun: boolean;
   onDryRun: (v: boolean) => void;
   reviewMode: boolean;
@@ -777,7 +843,7 @@ function PublishStep({
   async function submit() {
     if (!title.trim()) return toast.error("请输入标题");
     try {
-      const refBase64 = refImageFile ? await fileToBase64(refImageFile) : "";
+      const refBase64 = refImageFile ? await fileToBase64(refImageFile) : dataUrlToBase64(refImagePreview);
       const r = await publish.mutateAsync({
         product_id: product.id,
         title: title.trim(),
