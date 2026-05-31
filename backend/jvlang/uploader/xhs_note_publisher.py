@@ -226,14 +226,20 @@ async def publish_note(
             os.makedirs(DEBUG_DIR, exist_ok=True)
             await page.screenshot(path=os.path.join(DEBUG_DIR, "debug_before_switch.png"), full_page=True)
 
-            img_text_tab = page.get_by_text("上传图文", exact=True).first
-            await img_text_tab.wait_for(timeout=10000)
+            img_text_tab = page.locator(
+                'xpath=//*[@id="web"]/div/div/div/div[1]/div[1]/div[5]'
+            ).first
+            try:
+                await img_text_tab.wait_for(timeout=10000)
+            except Exception:
+                img_text_tab = page.get_by_text("\u4e0a\u4f20\u56fe\u6587", exact=True).first
+                await img_text_tab.wait_for(timeout=5000)
             await img_text_tab.click()
             await asyncio.sleep(random.uniform(1.5, 2.5))
             try:
-                await page.get_by_text("上传图片", exact=False).first.wait_for(timeout=10000)
+                await page.get_by_text("\u4e0a\u4f20\u56fe\u7247", exact=False).first.wait_for(timeout=10000)
             except Exception:
-                await page.get_by_text("图片", exact=False).first.wait_for(timeout=5000)
+                await page.get_by_text("\u56fe\u7247", exact=False).first.wait_for(timeout=5000)
 
             await page.screenshot(path=os.path.join(DEBUG_DIR, "debug_after_switch.png"), full_page=True)
             logger.info("[Publisher] 已切换到图文模式")
