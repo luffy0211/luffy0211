@@ -116,9 +116,9 @@ def test_optimize_note_copy_cleans_real_childrenswear_generation_edges():
         "safety_level": "B类",
     }
     raw_note = {
-        "title": "条纹+蝴蝶结 这套韩系套装娃穿上就不想脱",
-        "content": "纯棉材质很舒服，粉色条纹和小马细节适合幼儿园。",
-        "tags": ["女宝穿搭", "夏季童装", "幼儿园穿搭"],
+        "title": "纯棉条纹+小马刺绣 这套夏天穿真不闷",
+        "content": "纯棉材质很舒服，粉色条纹和小马细节适合幼儿园，娃穿上就不想脱。",
+        "tags": ["女宝穿搭", "夏季童装", "幼儿园穿搭", "透气童装"],
         "pinned_comment": "",
     }
 
@@ -128,6 +128,8 @@ def test_optimize_note_copy_cleans_real_childrenswear_generation_edges():
     assert "娃" not in combined
     assert "不想脱" not in combined
     assert "女宝" not in combined
+    assert "不闷" not in combined
+    assert "透气" not in combined
     assert "棉(100%)" not in note["content"]
     assert "棉100" not in " ".join(note["tags"])
     assert "棉质面料" in note["content"]
