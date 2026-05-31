@@ -128,6 +128,9 @@ export interface XhsSnapshotTriggerResponse {
   result: {
     products_count?: number;
     snapshots_count?: number;
+    accounts_count?: number;
+    listings_count?: number;
+    skipped_reason?: string;
     total_snapshots?: number;
     platforms?: Record<string, number>;
     errors?: Array<Record<string, unknown>>;

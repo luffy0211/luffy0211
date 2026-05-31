@@ -6,7 +6,6 @@ Sales monitor — 通过 Agent RPC 抓取抖店商品列表，匹配 DB 商品�
 """
 import asyncio
 import logging
-import os
 from datetime import datetime, timedelta
 
 from sqlalchemy import select, func
@@ -27,6 +26,14 @@ async def take_snapshot(db: AsyncSession, product_id: int, platform: str):
 
 _RPC_METHOD = {"doudian": "doudian_monitor", "xhs": "xhs_monitor", "qianniu": "qianniu_monitor", "shipinhao": "shipinhao_monitor", "pinduoduo": "pinduoduo_monitor"}
 _PLATFORM_LABEL = {"doudian": "抖店", "xhs": "小红书", "qianniu": "千牛", "shipinhao": "视频号", "pinduoduo": "拼多多"}
+_ACCOUNT_PLATFORM_ALIASES = {
+    "xhs": ("xhs", "xhs_note", "xiaohongshu"),
+}
+
+
+def _account_platform_codes(platform: str) -> tuple[str, ...]:
+    return _ACCOUNT_PLATFORM_ALIASES.get(platform, (platform,))
+
 
 async def _fetch_products_via_agent(
     db,
@@ -36,15 +43,9 @@ async def _fetch_products_via_agent(
 ) -> list[dict]:
     """通过 Agent RPC 抓取平台商品列表"""
     from jvlang.agent_registry import agent_registry, AgentNotConnected, AgentCallError
-    from jvlang.config import get_state_file
 
     label = _PLATFORM_LABEL.get(platform, platform)
     rpc_method = _RPC_METHOD.get(platform)
-
-    state_file = get_state_file(platform, account.account_name)
-    if not os.path.exists(state_file):
-        logger.warning(f"{label} [{account.account_name}] 未登录，跳过")
-        return []
 
     try:
         conn = agent_registry.get_any_for_user(account.user_id)
@@ -155,26 +156,44 @@ async def take_snapshot_for_platform(
     if platform not in ("doudian", "xhs", "qianniu", "shipinhao", "pinduoduo"):
         return None
 
-    # 查询所有 active listing（关联的商品未归档）
-    listing_query = select(ProductListing).join(Product).where(
-        Product.status.in_(["listed", "hot", "delisted"])
-    )
-    if user_id is not None:
-        listing_query = listing_query.where(Product.user_id == user_id)
-    result = await db.execute(listing_query)
-    all_listings = result.scalars().all()
-    if not all_listings:
-        logger.info("没有 ProductListing 记录，跳过")
-        return {"products_count": 0, "snapshots_count": 0}
-
-    account_query = select(ShopAccount).where(ShopAccount.platform_code == platform)
+    account_codes = _account_platform_codes(platform)
+    account_query = select(ShopAccount).where(ShopAccount.platform_code.in_(account_codes))
     if user_id is not None:
         account_query = account_query.where(ShopAccount.user_id == user_id)
     result = await db.execute(account_query)
     accounts = result.scalars().all()
     if not accounts:
         logger.info(f"没有{_PLATFORM_LABEL.get(platform, platform)}账号，跳过")
-        return {"products_count": 0, "snapshots_count": 0}
+        return {
+            "products_count": 0,
+            "snapshots_count": 0,
+            "accounts_count": 0,
+            "listings_count": 0,
+            "skipped_reason": "no_accounts",
+        }
+
+    account_ids = [account.id for account in accounts]
+    listing_query = (
+        select(ProductListing)
+        .join(Product)
+        .where(
+            Product.status.in_(["listed", "hot", "delisted"]),
+            ProductListing.shop_account_id.in_(account_ids),
+        )
+    )
+    if user_id is not None:
+        listing_query = listing_query.where(Product.user_id == user_id)
+    result = await db.execute(listing_query)
+    all_listings = result.scalars().all()
+    if not all_listings:
+        logger.info(f"没有{_PLATFORM_LABEL.get(platform, platform)} ProductListing 记录，跳过")
+        return {
+            "products_count": 0,
+            "snapshots_count": 0,
+            "accounts_count": len(accounts),
+            "listings_count": 0,
+            "skipped_reason": "no_listings",
+        }
 
     total_checked = 0
     total_snapshots = 0
@@ -191,7 +210,17 @@ async def take_snapshot_for_platform(
             total_snapshots += matched
         await asyncio.sleep(3)
 
-    return {"products_count": total_checked, "snapshots_count": total_snapshots}
+    result = {
+        "products_count": total_checked,
+        "snapshots_count": total_snapshots,
+        "accounts_count": len(accounts),
+        "listings_count": len(all_listings),
+    }
+    if total_checked == 0:
+        result["skipped_reason"] = "rpc_no_products"
+    elif total_snapshots == 0:
+        result["skipped_reason"] = "no_matches"
+    return result
 
 
 async def take_all_snapshots(

@@ -196,6 +196,66 @@ class TestSalesMonitor:
         result = await take_snapshot(db_session, p.id, "nonexistent")
         assert result is None
 
+    @pytest.mark.asyncio
+    async def test_take_snapshot_for_xhs_uses_shop_alias(self, db_session, monkeypatch):
+        from jvlang.routers.auth import _hash_password
+        from jvlang.services import sales_monitor
+
+        user = User(
+            username="xhs-sales-user",
+            email="xhs-sales@example.com",
+            password_hash=_hash_password("testpass123"),
+            email_verified=True,
+            role="user",
+            is_active=True,
+        )
+        db_session.add(user)
+        await db_session.commit()
+        await db_session.refresh(user)
+        product = Product(
+            user_id=user.id,
+            title="XHS Matched Product",
+            price="39.9",
+            source="selection",
+            status="listed",
+        )
+        account = ShopAccount(user_id=user.id, platform_code="xhs_note", account_name="xhsn")
+        db_session.add_all([product, account])
+        await db_session.flush()
+        db_session.add(
+            ProductListing(
+                product_id=product.id,
+                shop_account_id=account.id,
+                sale_title="XHS Matched Product",
+                sale_price="39.9",
+            )
+        )
+        await db_session.commit()
+
+        calls = []
+
+        async def fake_fetch(db, account, platform, browser_mode="hidden"):
+            calls.append((account.platform_code, account.account_name, platform, browser_mode))
+            return [{"title": "XHS Matched Product", "sales_30d": 12, "stock": 8}]
+
+        monkeypatch.setattr(sales_monitor, "_fetch_products_via_agent", fake_fetch)
+
+        snapshot = await sales_monitor.take_snapshot_for_platform(db_session, "xhs", user_id=user.id)
+
+        assert calls == [("xhs_note", "xhsn", "xhs", "hidden")]
+        assert snapshot["accounts_count"] == 1
+        assert snapshot["listings_count"] == 1
+        assert snapshot["products_count"] == 1
+        assert snapshot["snapshots_count"] == 1
+
+        snap_result = await db_session.execute(
+            select(SalesSnapshot).where(SalesSnapshot.product_id == product.id)
+        )
+        saved = snap_result.scalar_one()
+        assert saved.platform == "xhs"
+        assert saved.sales_30d == 12
+        assert saved.stock == 8
+
 
 class TestHotProductService:
     @pytest.mark.asyncio

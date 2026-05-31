@@ -463,7 +463,26 @@ export function PlatformMonitorPanel() {
   const salesMessage = triggerSales.isError
     ? "销量采集触发失败，请看后端日志或 Agent 状态"
     : salesTriggerResult
-      ? `销量采集返回：抓取 ${fmtNumber(salesTriggerResult.products_count)} 个，匹配 ${fmtNumber(salesTriggerResult.snapshots_count)} 个`
+      ? (() => {
+          const productsCount = salesTriggerResult.products_count ?? 0;
+          const snapshotsCount = salesTriggerResult.snapshots_count ?? 0;
+          const accountsCount = salesTriggerResult.accounts_count ?? 0;
+          const listingsCount = salesTriggerResult.listings_count ?? 0;
+          const prefix = `销量采集返回：账号 ${fmtNumber(accountsCount)} 个，上架 ${fmtNumber(listingsCount)} 个，抓取 ${fmtNumber(productsCount)} 个，匹配 ${fmtNumber(snapshotsCount)} 个`;
+          if (salesTriggerResult.skipped_reason === "no_accounts") {
+            return `${prefix}。没有可用的小红书店铺账号`;
+          }
+          if (salesTriggerResult.skipped_reason === "no_listings") {
+            return `${prefix}。账号存在，但没有已上架商品记录`;
+          }
+          if (salesTriggerResult.skipped_reason === "rpc_no_products") {
+            return `${prefix}。已触发 Agent，但未返回商品，请看 Agent 在线、登录态和 xhs_monitor 日志`;
+          }
+          if (salesTriggerResult.skipped_reason === "no_matches") {
+            return `${prefix}。Agent 抓到商品，但没有按商品ID或标题匹配到系统上架记录`;
+          }
+          return prefix;
+        })()
       : "";
   const unsupportedNotes = contentTriggerResult?.unsupported?.length ?? 0;
   const contentMessage = triggerContent.isError
