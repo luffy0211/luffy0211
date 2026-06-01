@@ -172,8 +172,8 @@ async def list_accounts(
         latest_session = latest_sessions.get(a.id)
         last_state = state_rows.get((a.id, "listing")) or state_rows.get((a.id, "content"))
         login_active = any(capabilities.values())
-        login_status_value = latest_session.status if latest_session and latest_session.status not in {"success"} else (
-            "active" if login_active else "unknown"
+        login_status_value = "active" if login_active else (
+            latest_session.status if latest_session and latest_session.status not in {"success"} else "unknown"
         )
         out.append(_account_out(
             a,
@@ -181,7 +181,9 @@ async def list_accounts(
             login_status=login_status_value,
             login_capabilities=capabilities,
             last_login=last_state.last_login_at if last_state else None,
-            last_error=(latest_session.error_msg if latest_session else "") or (last_state.last_error if last_state else ""),
+            last_error="" if login_active else (
+                (latest_session.error_msg if latest_session else "") or (last_state.last_error if last_state else "")
+            ),
         ))
 
     # state 文件中发现但 DB 中没有的账号（虚拟账号，id=0）

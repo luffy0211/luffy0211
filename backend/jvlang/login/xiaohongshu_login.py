@@ -77,6 +77,8 @@ async def _launch_visible_context(playwright, profile_dir: str):
 async def _wait_login_ready(page, timeout_seconds: int = 180) -> bool:
     deadline = asyncio.get_running_loop().time() + timeout_seconds
     ready_selectors = [
+        "text=商品管理",
+        "text=售卖中",
         "text=商品ID",
         "text=商品名称",
         "text=库存",
@@ -110,6 +112,16 @@ async def _wait_login_ready(page, timeout_seconds: int = 180) -> bool:
         if has_login_ui:
             await asyncio.sleep(2)
             continue
+
+        title = ""
+        try:
+            title = await page.title()
+        except Exception:
+            pass
+        if "ark.xiaohongshu.com/app-item/list" in current_url:
+            return True
+        if any(text in title for text in ("售卖中商品", "商品管理")):
+            return True
 
         for selector in ready_selectors:
             try:
