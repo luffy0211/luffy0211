@@ -14,6 +14,8 @@ from jvlang.utils.browser import (
     _CompatBrowser,
     _CompatContext,
     _IsolatedContext,
+    force_page_foreground,
+    open_isolated_task_context,
     _pick_free_port,
 )
 
@@ -188,8 +190,48 @@ async def test_browser_session_show_page_moves_exact_cdp_window():
 
 
 @pytest.mark.asyncio
-async def test_isolated_context_new_page_brings_foreground_page_on_screen():
+async def test_force_page_foreground_moves_exact_cdp_window():
+    client = MagicMock()
+    client.send = AsyncMock(side_effect=[{"windowId": 12}, None])
+    client.detach = AsyncMock()
     page = MagicMock()
+    page.context.new_cdp_session = AsyncMock(return_value=client)
+    page.evaluate = AsyncMock()
+    page.bring_to_front = AsyncMock()
+    page.wait_for_timeout = AsyncMock()
+
+    await force_page_foreground(page, "tracking")
+
+    client.send.assert_any_await("Browser.getWindowForTarget")
+    client.send.assert_any_await(
+        "Browser.setWindowBounds",
+        {
+            "windowId": 12,
+            "bounds": {
+                "windowState": "normal",
+                "left": 0,
+                "top": 0,
+                "width": 1920,
+                "height": 1040,
+            },
+        },
+    )
+    script = page.evaluate.await_args.args[0]
+    assert "window.moveTo(0, 0)" in script
+    assert "window.focus()" in script
+    page.bring_to_front.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_isolated_context_new_page_brings_foreground_page_on_screen():
+    client = MagicMock()
+    client.send = AsyncMock(side_effect=[{"windowId": 13}, None])
+    client.detach = AsyncMock()
+    page = MagicMock()
+    page.context.new_cdp_session = AsyncMock(return_value=client)
+    page.evaluate = AsyncMock()
+    page.bring_to_front = AsyncMock()
+    page.wait_for_timeout = AsyncMock()
     real_ctx = MagicMock()
     real_ctx.new_page = AsyncMock(return_value=page)
     fake_session = MagicMock()
@@ -200,7 +242,66 @@ async def test_isolated_context_new_page_brings_foreground_page_on_screen():
     result = await proxy.new_page()
 
     assert result is page
-    fake_session._show_page.assert_awaited_once_with(page)
+    fake_session._show_page.assert_not_called()
+    page.bring_to_front.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_open_isolated_task_context_foreground_uses_dedicated_browser():
+    context = MagicMock()
+    browser = MagicMock()
+    browser.new_context = AsyncMock(return_value=context)
+    playwright = MagicMock()
+    playwright.chromium.launch = AsyncMock(return_value=browser)
+
+    with patch("jvlang.utils.browser.launch_browser", AsyncMock()) as shared_launch:
+        result = await open_isolated_task_context(
+            playwright,
+            channel="msedge",
+            state_file="state.json",
+            foreground=True,
+            no_viewport=True,
+        )
+
+    assert result == (browser, context)
+    playwright.chromium.launch.assert_awaited_once()
+    launch_kwargs = playwright.chromium.launch.await_args.kwargs
+    assert launch_kwargs["channel"] == "msedge"
+    assert launch_kwargs["headless"] is False
+    assert "--window-position=0,0" in launch_kwargs["args"]
+    browser.new_context.assert_awaited_once_with(
+        no_viewport=True,
+        locale="zh-CN",
+        timezone_id="Asia/Shanghai",
+        user_agent=DEFAULT_USER_AGENT,
+        storage_state="state.json",
+    )
+    shared_launch.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_open_isolated_task_context_background_uses_shared_browser():
+    context = MagicMock()
+    browser = MagicMock()
+    browser.new_isolated_context = AsyncMock(return_value=context)
+    playwright = MagicMock()
+    shared_launch = AsyncMock(return_value=browser)
+
+    with patch("jvlang.utils.browser.launch_browser", shared_launch):
+        result = await open_isolated_task_context(
+            playwright,
+            channel="msedge",
+            state_file="state.json",
+            foreground=False,
+            no_viewport=True,
+        )
+
+    assert result == (browser, context)
+    shared_launch.assert_awaited_once_with(playwright, channel="msedge", foreground=False)
+    browser.new_isolated_context.assert_awaited_once_with(
+        storage_state="state.json",
+        no_viewport=True,
+    )
 
 
 @pytest.mark.asyncio

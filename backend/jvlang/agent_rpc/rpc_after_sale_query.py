@@ -7,37 +7,45 @@ logger = logging.getLogger("agent.rpc_after_sale_query")
 
 async def rpc_after_sale_query(params: dict) -> dict:
     """抖店售后工作台 — 查询待商家收货的已发货订单，匹配关键字"""
-    from utils.browser import launch_browser
+    from playwright.async_api import async_playwright
+    from agent_rpc.task_browser import force_page_foreground, open_isolated_task_context
     from config import get_state_file, BROWSER_CHANNEL
 
     HOMEPAGE_URL = "https://fxg.jinritemai.com/ffa/mshop/homepage/index"
     KEYWORDS = params.get("keywords") or ["惠馨", "王圣召", "王亚威"]
     account_name = params.get("account_name", "") or None
     state_file = get_state_file("doudian", account_name)
+    foreground = params.get("browser_mode") != "hidden"
 
     matched: list[dict] = []
     rpc_t0 = time.perf_counter()
 
+    playwright = None
+    browser = None
+    context = None
     try:
+        playwright = await async_playwright().start()
+        logger.info("[after-sale] 正在启动浏览器... browser_mode=%s foreground=%s", params.get("browser_mode", "foreground"), foreground)
         step_t0 = time.perf_counter()
-        browser = await launch_browser(
-            None,
+        browser, context = await open_isolated_task_context(
+            playwright,
             channel=BROWSER_CHANNEL,
-            foreground=params.get("browser_mode") != "hidden",
+            state_file=state_file,
+            foreground=foreground,
+            no_viewport=True,
         )
         logger.info(f"[after-sale][perf] browser_ready elapsed={time.perf_counter() - step_t0:.2f}s")
-        step_t0 = time.perf_counter()
-        context = await browser.new_isolated_context(
-            storage_state=state_file, no_viewport=True
-        )
-        logger.info(f"[after-sale][perf] isolated_context elapsed={time.perf_counter() - step_t0:.2f}s")
         try:
             page = await context.new_page()
+            if foreground:
+                await force_page_foreground(page, "after-sale initial")
 
             logger.info("[after-sale] 打开首页...")
             step_t0 = time.perf_counter()
             await page.goto(HOMEPAGE_URL, wait_until="domcontentloaded")
             await asyncio.sleep(3)
+            if foreground:
+                await force_page_foreground(page, "after-sale homepage")
             logger.info(f"[after-sale][perf] homepage_loaded elapsed={time.perf_counter() - step_t0:.2f}s")
 
             logger.info("[after-sale] 点击售后工作台...")
@@ -48,6 +56,10 @@ async def rpc_after_sale_query(params: dict) -> dict:
             await after_sale.wait_for(state="visible", timeout=15000)
             await after_sale.click()
             await asyncio.sleep(3)
+            if foreground:
+                await force_page_foreground(page, "after-sale workspace")
+            if page.is_closed():
+                raise RuntimeError("抖店售后页面在筛选前被关闭")
             logger.info(f"[after-sale][perf] after_sale_opened elapsed={time.perf_counter() - step_t0:.2f}s")
 
             # 点击「退货待商家收货」筛选标签（等待页面加载，多试几次）
@@ -309,7 +321,21 @@ async def rpc_after_sale_query(params: dict) -> dict:
                     break
 
         finally:
-            await context.close()
+            if context is not None:
+                try:
+                    await context.close()
+                except Exception as close_err:
+                    logger.warning(f"[after-sale] 关闭上下文失败（已忽略）: {close_err}")
+            if browser is not None:
+                try:
+                    await browser.close()
+                except Exception as close_err:
+                    logger.debug(f"[after-sale] 关闭浏览器失败（已忽略）: {close_err}")
+            if playwright is not None:
+                try:
+                    await playwright.stop()
+                except Exception as close_err:
+                    logger.debug(f"[after-sale] 停止 Playwright 失败（已忽略）: {close_err}")
     except Exception as e:
         logger.exception(f"[after-sale] 执行失败: {e}")
         logger.info(f"[after-sale][perf] total elapsed={time.perf_counter() - rpc_t0:.2f}s")

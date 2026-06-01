@@ -39,12 +39,13 @@ else:
 async def rpc_tracking_export(params: dict) -> dict:
     """导出抖店物流单号（基于 txt1.py 逻辑），结果写入桌面历史文件"""
     from playwright.async_api import async_playwright, TimeoutError as PlaywrightTimeoutError
-    from utils.browser import launch_browser
+    from agent_rpc.task_browser import force_page_foreground, open_isolated_task_context
     from config import get_state_file, BROWSER_CHANNEL
     from datetime import datetime as _dt
 
     account_name = params.get("account_name", "") or None
     state_file = get_state_file("doudian", account_name)
+    foreground = params.get("browser_mode") != "hidden"
 
     HOMEPAGE_URL = "https://fxg.jinritemai.com/ffa/mshop/homepage/index"
     desktop = os.path.join(os.path.expanduser("~"), "Desktop")
@@ -195,26 +196,28 @@ async def rpc_tracking_export(params: dict) -> dict:
 
     try:
         async with async_playwright() as p:
-            logger.info("[tracking] 正在启动浏览器...")
+            browser = None
+            context = None
+            logger.info("[tracking] 正在启动浏览器... browser_mode=%s foreground=%s", params.get("browser_mode", "foreground"), foreground)
             step_t0 = time.perf_counter()
-            browser = await launch_browser(
+            browser, context = await open_isolated_task_context(
                 p,
                 channel=BROWSER_CHANNEL,
-                foreground=params.get("browser_mode") != "hidden",
+                state_file=state_file,
+                foreground=foreground,
+                no_viewport=True,
             )
             logger.info(f"[tracking][perf] browser_ready elapsed={time.perf_counter() - step_t0:.2f}s")
-            logger.info("[tracking] 正在创建隔离上下文...")
-            step_t0 = time.perf_counter()
-            context = await browser.new_isolated_context(
-                storage_state=state_file, no_viewport=True
-            )
-            logger.info(f"[tracking][perf] isolated_context elapsed={time.perf_counter() - step_t0:.2f}s")
             try:
                 logger.info("[tracking] 正在打开抖店首页...")
                 page = await context.new_page()
+                if foreground:
+                    await force_page_foreground(page, "tracking initial")
                 step_t0 = time.perf_counter()
                 await page.goto(HOMEPAGE_URL, wait_until="domcontentloaded")
                 await asyncio.sleep(3)
+                if foreground:
+                    await force_page_foreground(page, "tracking homepage")
                 logger.info(f"[tracking][perf] homepage_loaded elapsed={time.perf_counter() - step_t0:.2f}s")
 
                 step_t0 = time.perf_counter()
@@ -222,6 +225,10 @@ async def rpc_tracking_export(params: dict) -> dict:
                 await order_link.wait_for(state="visible", timeout=15000)
                 await order_link.click()
                 await asyncio.sleep(3)
+                if foreground:
+                    await force_page_foreground(page, "tracking order page")
+                if page.is_closed():
+                    raise RuntimeError("抖店订单页面在筛选前被关闭")
                 logger.info(f"[tracking][perf] order_page_opened elapsed={time.perf_counter() - step_t0:.2f}s")
 
                 step_t0 = time.perf_counter()
@@ -250,7 +257,16 @@ async def rpc_tracking_export(params: dict) -> dict:
                     else:
                         break
             finally:
-                await context.close()
+                if context is not None:
+                    try:
+                        await context.close()
+                    except Exception as close_err:
+                        logger.warning(f"[tracking] 关闭上下文失败（已忽略）: {close_err}")
+                if browser is not None:
+                    try:
+                        await browser.close()
+                    except Exception as close_err:
+                        logger.debug(f"[tracking] 关闭浏览器失败（已忽略）: {close_err}")
     except Exception as e:
         logger.exception(f"[tracking] 执行失败: {e}")
         logger.info(f"[tracking][perf] total elapsed={time.perf_counter() - rpc_t0:.2f}s")

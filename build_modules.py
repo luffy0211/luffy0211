@@ -26,7 +26,7 @@ HOT_RELOAD_FILES = [
     "config.py",
     "agent_rpc/__init__.py", "agent_rpc/rpc_schemas.py", "agent_rpc/rpc_crawl_url.py",
     "agent_rpc/rpc_3e3e_selection.py", "agent_rpc/rpc_upload_batch.py",
-    "agent_rpc/rpc_login.py", "agent_rpc/rpc_get_login_status.py",
+    "agent_rpc/rpc_login.py", "agent_rpc/rpc_get_login_status.py", "agent_rpc/task_browser.py",
     "agent_rpc/rpc_tracking_export.py", "agent_rpc/rpc_after_sale_query.py",
     "agent_rpc/rpc_logout.py", "agent_rpc/rpc_publish_note.py",
     "agent_rpc/rpc_doudian_monitor.py", "agent_rpc/rpc_generate_note.py",
