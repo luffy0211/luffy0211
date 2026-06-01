@@ -18,21 +18,26 @@ async def rpc_shipinhao_monitor(params: dict) -> dict:
         return {"ok": False, "error": f"视频号未登录: {state_file}"}
 
     from playwright.async_api import async_playwright
-    from utils.browser import launch_browser
+    try:
+        from agent_rpc.task_browser import force_page_foreground, open_isolated_task_context
+    except Exception:
+        from jvlang.agent_rpc.task_browser import force_page_foreground, open_isolated_task_context
 
     products = []
     async with async_playwright() as p:
-        browser = await launch_browser(
-            p,
-            channel="msedge",
-            foreground=params.get("browser_mode") != "hidden",
+        foreground = params.get("browser_mode") != "hidden"
+        browser, context = await open_isolated_task_context(
+            p, channel="msedge", state_file=state_file, foreground=foreground, no_viewport=True
         )
-        context = await browser.new_context(storage_state=state_file, no_viewport=True)
         page = await context.new_page()
+        if foreground:
+            await force_page_foreground(page, "shipinhao monitor initial")
 
         try:
             await page.goto(SHIPINHAO_LIST_URL, wait_until="domcontentloaded", timeout=30000)
             await page.wait_for_timeout(5000)
+            if foreground:
+                await force_page_foreground(page, "shipinhao monitor list")
 
             page_num = 1
             while True:
@@ -118,7 +123,14 @@ async def rpc_shipinhao_monitor(params: dict) -> dict:
         except Exception as e:
             logger.error(f"视频号监控抓取异常: {e}")
         finally:
-            await browser.close()
+            try:
+                await context.close()
+            except Exception:
+                pass
+            try:
+                await browser.close()
+            except Exception:
+                pass
 
     logger.info(f"视频号监控完成: {len(products)} 件商品")
     return {"ok": True, "products": products, "account_name": account_name}

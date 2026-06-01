@@ -80,6 +80,10 @@ async def rpc_xhs_monitor(params: dict) -> dict:
 
     from playwright.async_api import async_playwright
     try:
+        from agent_rpc.task_browser import force_page_foreground
+    except Exception:
+        from jvlang.agent_rpc.task_browser import force_page_foreground
+    try:
         from utils.browser import BROWSER_ARGS_SAFE
     except Exception:
         BROWSER_ARGS_SAFE = [
@@ -112,11 +116,19 @@ async def rpc_xhs_monitor(params: dict) -> dict:
                     await page.evaluate("() => window.moveTo(-32000, -32000)")
                 except Exception:
                     pass
+            else:
+                await force_page_foreground(page, "xhs monitor initial")
 
             try:
                 await page.goto(XHS_SHELF_URL, wait_until="domcontentloaded", timeout=30000)
                 await page.wait_for_timeout(3000)
+                if not background:
+                    await force_page_foreground(page, "xhs monitor shelf")
                 if await _looks_logged_out(page):
+                    try:
+                        await context.close()
+                    except Exception:
+                        pass
                     await browser.close()
                     if not auto_login or attempt > 0:
                         return {"ok": False, "error": f"小红书登录态已失效: {state_file}"}
@@ -184,6 +196,10 @@ async def rpc_xhs_monitor(params: dict) -> dict:
                 logger.error(f"小红书监控抓取异常: {e}")
                 break
             finally:
+                try:
+                    await context.close()
+                except Exception:
+                    pass
                 try:
                     await browser.close()
                 except Exception:

@@ -9,9 +9,11 @@ from playwright.async_api import async_playwright, Page
 try:
     from jvlang.utils.logger import setup_logger
     import jvlang.config as config
+    from jvlang.agent_rpc.task_browser import force_page_foreground
 except ImportError:
     from utils.logger import setup_logger
     import config
+    from agent_rpc.task_browser import force_page_foreground
 
 logger = setup_logger("doudian_crawler")
 
@@ -39,6 +41,8 @@ class DoudianProductCrawler:
         browser_args = ["--start-maximized"]
         if not self.foreground:
             browser_args.append("--window-position=-32000,-32000")
+        else:
+            browser_args.append("--window-position=0,0")
         browser = await playwright.chromium.launch(
             headless=False,
             channel=config.BROWSER_CHANNEL,
@@ -62,12 +66,16 @@ class DoudianProductCrawler:
                 await self._page.evaluate("() => window.moveTo(-32000, -32000)")
             except Exception:
                 pass
+        else:
+            await force_page_foreground(self._page, "doudian product monitor initial")
         products = []
 
         try:
             logger.info("正在打开抖店商品列表...")
             await self._page.goto(PRODUCT_LIST_URL, wait_until="domcontentloaded", timeout=30000)
             await self._page.wait_for_timeout(3000)
+            if self.foreground:
+                await force_page_foreground(self._page, "doudian product monitor list")
 
             await self._dismiss_popups()
             await self._switch_page_size(target="10")

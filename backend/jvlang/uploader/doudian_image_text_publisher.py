@@ -10,11 +10,11 @@ from datetime import datetime
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 try:
-    from jvlang.utils.browser import launch_browser, create_context
+    from jvlang.utils.browser import create_context, force_page_foreground, launch_browser
     from jvlang.utils.logger import setup_logger
     from jvlang.config import BROWSER_CHANNEL
 except ImportError:
-    from utils.browser import launch_browser, create_context
+    from utils.browser import create_context, force_page_foreground, launch_browser
     from utils.logger import setup_logger
     BROWSER_CHANNEL = "msedge"
 
@@ -114,6 +114,7 @@ async def _find_in_drawer(page: Page, selector: str, timeout=5000):
 async def publish_image_text(
     title: str, content: str, images: list[str],
     state_file: str = None, product_keyword: str = "", dry_run: bool = False,
+    browser_mode: str = "foreground",
 ) -> dict:
     state = state_file or DEFAULT_STATE
     if not os.path.exists(state):
@@ -126,9 +127,12 @@ async def publish_image_text(
     logger.info(f"[抖店] {title[:20]}... {len(images)}图")
 
     async with async_playwright() as p:
-        browser = await launch_browser(p, channel=BROWSER_CHANNEL)
+        foreground = browser_mode != "hidden"
+        browser = await launch_browser(p, channel=BROWSER_CHANNEL, foreground=foreground)
         ctx = await create_context(browser, state_file=state, no_viewport=True)
         page = await ctx.new_page()
+        if foreground:
+            await force_page_foreground(page, "doudian image_text initial")
 
         try:
             # 1. 导航首页 → 点「图文运营」进入内容管理

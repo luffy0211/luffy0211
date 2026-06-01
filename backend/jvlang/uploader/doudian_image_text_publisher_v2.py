@@ -29,10 +29,10 @@ from datetime import datetime
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 try:
-    from jvlang.utils.browser import launch_browser, create_context
+    from jvlang.utils.browser import create_context, force_page_foreground, launch_browser
     from jvlang.utils.logger import setup_logger
 except ImportError:
-    from utils.browser import launch_browser, create_context
+    from utils.browser import create_context, force_page_foreground, launch_browser
     from utils.logger import setup_logger
 
 from playwright.async_api import async_playwright, Page
@@ -338,6 +338,7 @@ async def publish(
     state_file: str = None,
     product_keyword: str = "",
     dry_run: bool = False,
+    browser_mode: str = "foreground",
 ) -> dict:
     """发布图文到抖店。
 
@@ -355,9 +356,12 @@ async def publish(
     logger.info(f"[抖店v2] 开始发布: {title[:20]}... ({len(images)}图)")
 
     async with async_playwright() as p:
-        browser = await launch_browser(p, channel="msedge")
+        foreground = browser_mode != "hidden"
+        browser = await launch_browser(p, channel="msedge", foreground=foreground)
         ctx = await create_context(browser, state_file=state, no_viewport=True)
         page = await ctx.new_page()
+        if foreground:
+            await force_page_foreground(page, "doudian image_text v2 initial")
 
         try:
             # 1. 导航 → 进入内容管理

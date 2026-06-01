@@ -13,68 +13,108 @@ import tempfile
 from datetime import datetime
 
 from playwright.async_api import async_playwright
-from jvlang.utils.browser import launch_browser, create_context
 from jvlang.utils.logger import setup_logger
 from jvlang.config import (
     DOUDIAN_STATE_FILE, PINDUODUO_STATE_FILE,
     BROWSER_CHANNEL,
 )
+try:
+    from jvlang.agent_rpc.task_browser import force_page_foreground, open_isolated_task_context
+except Exception:
+    from agent_rpc.task_browser import force_page_foreground, open_isolated_task_context
 
 logger = setup_logger("content_publisher")
 
 
-async def publish_doudian_content(product_id: int, content_type: str = "image_text") -> dict:
+async def _close_browser_context(context, browser):
+    try:
+        await context.close()
+    except Exception:
+        pass
+    try:
+        await browser.close()
+    except Exception:
+        pass
+
+
+async def publish_doudian_content(
+    product_id: int,
+    content_type: str = "image_text",
+    browser_mode: str = "foreground",
+) -> dict:
     if not os.path.exists(DOUDIAN_STATE_FILE):
         return {"success": False, "error": "抖店未登录"}
 
     logger.info(f"抖店发布 {content_type} product_id={product_id}")
 
     async with async_playwright() as p:
-        browser = await launch_browser(p, channel=BROWSER_CHANNEL)
-        context = await create_context(browser, state_file=DOUDIAN_STATE_FILE, no_viewport=True)
+        foreground = browser_mode != "hidden"
+        browser, context = await open_isolated_task_context(
+            p,
+            channel=BROWSER_CHANNEL,
+            state_file=DOUDIAN_STATE_FILE,
+            foreground=foreground,
+            no_viewport=True,
+        )
         page = await context.new_page()
+        if foreground:
+            await force_page_foreground(page, "doudian content initial")
 
         try:
             if content_type == "image_text":
-                await _publish_doudian_image_text(page, product_id)
+                await _publish_doudian_image_text(page, product_id, foreground=foreground)
             elif content_type == "video":
-                await _publish_doudian_video(page, product_id)
+                await _publish_doudian_video(page, product_id, foreground=foreground)
 
-            await browser.close()
+            await _close_browser_context(context, browser)
             logger.info(f"抖店发布成功: product_id={product_id}")
             return {"success": True, "platform": "doudian", "product_id": product_id, "content_type": content_type}
         except Exception as e:
             logger.error(f"抖店发布失败: {e}")
-            await browser.close()
+            await _close_browser_context(context, browser)
             return {"success": False, "error": str(e)}
 
 
-async def publish_pinduoduo_content(product_id: int, content_type: str = "image_text") -> dict:
+async def publish_pinduoduo_content(
+    product_id: int,
+    content_type: str = "image_text",
+    browser_mode: str = "foreground",
+) -> dict:
     if not os.path.exists(PINDUODUO_STATE_FILE):
         return {"success": False, "error": "拼多多未登录"}
 
     logger.info(f"拼多多发布 {content_type} product_id={product_id}")
 
     async with async_playwright() as p:
-        browser = await launch_browser(p, channel=BROWSER_CHANNEL)
-        context = await create_context(browser, state_file=PINDUODUO_STATE_FILE, no_viewport=True)
+        foreground = browser_mode != "hidden"
+        browser, context = await open_isolated_task_context(
+            p,
+            channel=BROWSER_CHANNEL,
+            state_file=PINDUODUO_STATE_FILE,
+            foreground=foreground,
+            no_viewport=True,
+        )
         page = await context.new_page()
+        if foreground:
+            await force_page_foreground(page, "pinduoduo content initial")
 
         try:
-            await _publish_pdd_image_text(page, product_id)
-            await browser.close()
+            await _publish_pdd_image_text(page, product_id, foreground=foreground)
+            await _close_browser_context(context, browser)
             logger.info(f"拼多多发布成功: product_id={product_id}")
             return {"success": True, "platform": "pinduoduo", "product_id": product_id, "content_type": content_type}
         except Exception as e:
             logger.error(f"拼多多发布失败: {e}")
-            await browser.close()
+            await _close_browser_context(context, browser)
             return {"success": False, "error": str(e)}
 
 
-async def _publish_doudian_image_text(page, product_id: int):
+async def _publish_doudian_image_text(page, product_id: int, foreground: bool = False):
     content_url = "https://fxg.jinritemai.com/ffa/content/manage"
     await page.goto(content_url, wait_until="domcontentloaded")
     await asyncio.sleep(3)
+    if foreground:
+        await force_page_foreground(page, "doudian content image_text")
 
     create_btn = page.locator('xpath=//button[contains(text(), "发布图文") or contains(text(), "新建内容")]').first
     if await create_btn.is_visible(timeout=5000):
@@ -84,10 +124,12 @@ async def _publish_doudian_image_text(page, product_id: int):
     logger.info(f"抖店图文发布流程完成: product_id={product_id}")
 
 
-async def _publish_doudian_video(page, product_id: int):
+async def _publish_doudian_video(page, product_id: int, foreground: bool = False):
     content_url = "https://fxg.jinritemai.com/ffa/content/manage"
     await page.goto(content_url, wait_until="domcontentloaded")
     await asyncio.sleep(3)
+    if foreground:
+        await force_page_foreground(page, "doudian content video")
 
     create_btn = page.locator('xpath=//button[contains(text(), "发布视频") or contains(text(), "上传视频")]').first
     if await create_btn.is_visible(timeout=5000):
@@ -97,10 +139,12 @@ async def _publish_doudian_video(page, product_id: int):
     logger.info(f"抖店视频发布流程完成: product_id={product_id}")
 
 
-async def _publish_pdd_image_text(page, product_id: int):
+async def _publish_pdd_image_text(page, product_id: int, foreground: bool = False):
     content_url = "https://mms.pinduoduo.com/content/manage"
     await page.goto(content_url, wait_until="domcontentloaded")
     await asyncio.sleep(3)
+    if foreground:
+        await force_page_foreground(page, "pinduoduo content image_text")
 
     create_btn = page.locator('xpath=//button[contains(text(), "发布") or contains(text(), "新建")]').first
     if await create_btn.is_visible(timeout=5000):

@@ -7,11 +7,10 @@ import os
 
 
 from playwright.async_api import async_playwright
-from jvlang.utils.browser import launch_browser, create_context
 from jvlang.utils.image import download_images_batch, sanitize_filename, download_image
 from jvlang.config import (
     TAOBAO_STATE_FILE, E3E3_STATE_FILE,
-    BROWSER_CHANNEL, BROWSER_ARGS,
+    BROWSER_CHANNEL,
     IMAGE_ROOT, TMALL_SELECTORS, PARAM_FIELDS,
     DOWNLOAD_HEADERS, MAX_CONCURRENT_DOWNLOADS,
 )
@@ -19,6 +18,11 @@ from jvlang.crawler.tmall_crawler import extract_params
 
 import logging
 logger = logging.getLogger("crawler_service")
+
+try:
+    from agent_rpc.task_browser import force_page_foreground, open_isolated_task_context
+except Exception:
+    from jvlang.agent_rpc.task_browser import force_page_foreground, open_isolated_task_context
 
 
 def detect_source(url: str) -> str:
@@ -48,20 +52,20 @@ async def crawl_single_url(url: str, source: str = "", browser_mode: str = "fore
 async def crawl_tmall_url(url: str, source: str = "tmall", browser_mode: str = "foreground") -> dict:
     """采集天猫/淘宝商品"""
     async with async_playwright() as p:
-        browser = await launch_browser(
-            p,
-            channel=BROWSER_CHANNEL,
-            args=BROWSER_ARGS,
-            foreground=browser_mode != "hidden",
-        )
-
+        foreground = browser_mode != "hidden"
         state_file = TAOBAO_STATE_FILE if source in ("tmall", "taobao") else None
-        context = await create_context(browser, state_file=state_file, no_viewport=True)
+        browser, context = await open_isolated_task_context(
+            p, channel=BROWSER_CHANNEL, state_file=state_file, foreground=foreground, no_viewport=True
+        )
         page = await context.new_page()
+        if foreground:
+            await force_page_foreground(page, f"{source} crawl initial")
 
         try:
             await page.goto(url, wait_until="domcontentloaded", timeout=30000)
             await asyncio.sleep(random.uniform(2, 4))
+            if foreground:
+                await force_page_foreground(page, f"{source} crawl page")
 
             title_selector = TMALL_SELECTORS["title"]
             try:
@@ -106,7 +110,14 @@ async def crawl_tmall_url(url: str, source: str = "tmall", browser_mode: str = "
                 "sku_images": image_paths.get("sku", ""),
             }
         finally:
-            await browser.close()
+            try:
+                await context.close()
+            except Exception:
+                pass
+            try:
+                await browser.close()
+            except Exception:
+                pass
 
 
 async def crawl_3e3e_url(url: str, browser_mode: str = "foreground") -> dict:
@@ -116,21 +127,20 @@ async def crawl_3e3e_url(url: str, browser_mode: str = "foreground") -> dict:
         raise RuntimeError("3e3e 未登录，请先在平台管理中完成 3e3e 登录")
 
     async with async_playwright() as p:
-        browser = await launch_browser(
-            p,
-            channel=BROWSER_CHANNEL,
-            args=BROWSER_ARGS,
-            headless=False,
-            foreground=browser_mode != "hidden",
+        foreground = browser_mode != "hidden"
+        browser, context = await open_isolated_task_context(
+            p, channel=BROWSER_CHANNEL, state_file=state_file, foreground=foreground, no_viewport=True
         )
-
-        context = await create_context(browser, state_file=state_file, no_viewport=True)
         page = await context.new_page()
+        if foreground:
+            await force_page_foreground(page, "3e3e crawl initial")
 
         try:
             await page.goto(url, timeout=60000)
             await page.wait_for_load_state("networkidle")
             await asyncio.sleep(random.uniform(1, 3))
+            if foreground:
+                await force_page_foreground(page, "3e3e crawl page")
 
             # 等待商品标题出现
             try:
@@ -261,4 +271,11 @@ async def crawl_3e3e_url(url: str, browser_mode: str = "foreground") -> dict:
                 "sku_images": "; ".join(success_sku),
             }
         finally:
-            await browser.close()
+            try:
+                await context.close()
+            except Exception:
+                pass
+            try:
+                await browser.close()
+            except Exception:
+                pass

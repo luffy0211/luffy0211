@@ -14,11 +14,11 @@ from datetime import datetime
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 try:
-    from jvlang.utils.browser import launch_browser, create_context
+    from jvlang.utils.browser import create_context, force_page_foreground, launch_browser
     from jvlang.utils.logger import setup_logger
     from jvlang.config import BROWSER_CHANNEL
 except ImportError:
-    from utils.browser import launch_browser, create_context
+    from utils.browser import create_context, force_page_foreground, launch_browser
     from utils.logger import setup_logger
     BROWSER_CHANNEL = "msedge"
 
@@ -119,6 +119,7 @@ async def publish_image_text(
     state_file: str = None,
     product_keyword: str = None,
     dry_run: bool = False,
+    browser_mode: str = "foreground",
 ) -> dict:
     state = state_file or DEFAULT_STATE
     if not os.path.exists(state):
@@ -131,14 +132,19 @@ async def publish_image_text(
     logger.info(f"[千牛发布] 标题={title[:20]}... 图片={len(images)}张")
 
     async with async_playwright() as p:
-        browser = await launch_browser(p, channel=BROWSER_CHANNEL)
+        foreground = browser_mode != "hidden"
+        browser = await launch_browser(p, channel=BROWSER_CHANNEL, foreground=foreground)
         context = await create_context(browser, state_file=state, no_viewport=True)
         page = await context.new_page()
+        if foreground:
+            await force_page_foreground(page, "qianniu image_text initial")
 
         try:
             # ====== 1. 导航 ======
             logger.info("[千牛] 1/7 导航到内容中心")
             await page.goto(CONTENT_CENTER_URL, wait_until="domcontentloaded", timeout=30000)
+            if foreground:
+                await force_page_foreground(page, "qianniu image_text content")
             await asyncio.sleep(3)
             await _dismiss_popups(page)
             await _handle_baxia(page)

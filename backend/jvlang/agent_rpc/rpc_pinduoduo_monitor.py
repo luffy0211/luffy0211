@@ -18,17 +18,20 @@ async def rpc_pinduoduo_monitor(params: dict) -> dict:
         return {"ok": False, "error": f"拼多多未登录: {state_file}"}
 
     from playwright.async_api import async_playwright
-    from utils.browser import launch_browser
+    try:
+        from agent_rpc.task_browser import force_page_foreground, open_isolated_task_context
+    except Exception:
+        from jvlang.agent_rpc.task_browser import force_page_foreground, open_isolated_task_context
 
     products = []
     async with async_playwright() as p:
-        browser = await launch_browser(
-            p,
-            channel="msedge",
-            foreground=params.get("browser_mode") != "hidden",
+        foreground = params.get("browser_mode") != "hidden"
+        browser, context = await open_isolated_task_context(
+            p, channel="msedge", state_file=state_file, foreground=foreground, no_viewport=True
         )
-        context = await browser.new_context(storage_state=state_file, no_viewport=True)
         page = await context.new_page()
+        if foreground:
+            await force_page_foreground(page, "pinduoduo monitor initial")
 
         try:
             page_num = 1
@@ -36,6 +39,8 @@ async def rpc_pinduoduo_monitor(params: dict) -> dict:
                 url = f"{PDD_LIST_URL}?page={page_num}"
                 await page.goto(url, wait_until="domcontentloaded", timeout=30000)
                 await page.wait_for_timeout(3000)
+                if foreground:
+                    await force_page_foreground(page, f"pinduoduo monitor page {page_num}")
 
                 # 等表格行加载
                 try:
@@ -99,7 +104,14 @@ async def rpc_pinduoduo_monitor(params: dict) -> dict:
         except Exception as e:
             logger.error(f"拼多多监控抓取异常: {e}")
         finally:
-            await browser.close()
+            try:
+                await context.close()
+            except Exception:
+                pass
+            try:
+                await browser.close()
+            except Exception:
+                pass
 
     logger.info(f"拼多多监控完成: {len(products)} 件商品")
     return {"ok": True, "products": products, "account_name": account_name}

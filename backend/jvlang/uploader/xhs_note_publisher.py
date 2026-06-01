@@ -24,10 +24,20 @@ from playwright.async_api import Page, async_playwright
 
 # 双路径 import：源码下走 jvlang.* 命名空间，agent 打包后走扁平结构
 try:
-    from jvlang.utils.browser import launch_browser, create_context
+    from jvlang.utils.browser import (
+        BROWSER_ARGS_SAFE,
+        create_context,
+        force_page_foreground,
+        launch_browser,
+    )
     from jvlang.utils.logger import setup_logger
 except ImportError:
-    from utils.browser import launch_browser, create_context
+    from utils.browser import (
+        BROWSER_ARGS_SAFE,
+        create_context,
+        force_page_foreground,
+        launch_browser,
+    )
     from utils.logger import setup_logger
 
 logger = setup_logger("xhs_note_publisher")
@@ -37,6 +47,15 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 DEFAULT_STATE = os.path.join(ROOT, "jvlang", "state", "xhs_note_state.json")
 # 截图含登录会话，必须放在 results 之外，且加入 .gitignore
 DEBUG_DIR = os.path.join(ROOT, "data", "debug_screenshots")
+
+
+def _browser_args_for_mode(browser_mode: str) -> list[str]:
+    args = list(BROWSER_ARGS_SAFE)
+    if browser_mode == "hidden":
+        args.append("--window-position=-32000,-32000")
+    else:
+        args = ["--window-position=0,0", "--window-size=1920,1040", *args]
+    return list(dict.fromkeys(args))
 
 
 def _state_candidates(state_file: str | None = None) -> list[str]:
@@ -257,6 +276,7 @@ async def publish_note(
     dry_run: bool = False,
     use_stealth: bool = True,
     review_seconds: int = 0,
+    browser_mode: str = "foreground",
 ) -> dict:
     """发布一篇小红书笔记（CloakBrowser 反检测 Chromium）。
 
@@ -286,6 +306,8 @@ async def publish_note(
 
     logger.info("[Publisher] 启动浏览器 (CloakBrowser 反检测)...")
 
+    foreground = browser_mode != "hidden"
+
     async with async_playwright() as p:
         browser = await launch_browser(
             p,
@@ -293,11 +315,14 @@ async def publish_note(
             stealth_timezone="Asia/Shanghai",
             stealth_locale="zh-CN",
             stealth_human_preset="careful",
+            args=_browser_args_for_mode(browser_mode),
         )
         context = await create_context(
             browser, state_file=state, no_viewport=False, browser_type="edge"
         )
         page = await context.new_page()
+        if foreground:
+            await force_page_foreground(page, "xhs note publish initial")
 
         try:
             # 0. 暖机浏览
@@ -306,6 +331,8 @@ async def publish_note(
             # 1. 导航到发布页
             logger.info("[Publisher] 导航到发布页...")
             await page.goto(PUBLISH_URL, wait_until="domcontentloaded", timeout=45000)
+            if foreground:
+                await force_page_foreground(page, "xhs note publish page")
             try:
                 await page.wait_for_load_state("load", timeout=10000)
             except Exception:

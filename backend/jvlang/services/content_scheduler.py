@@ -241,9 +241,11 @@ class ContentScheduler:
         platform: str,
         content_type: str,
         content_id: int | None = None,
+        browser_mode: str = "foreground",
     ):
         from jvlang.services.notify_service import notify_error
 
+        browser_mode = "hidden" if browser_mode == "hidden" else "foreground"
         logger.info(f"[{platform}] publish {content_type} product={product_id}")
         if not _content_type_supported(platform, content_type):
             result = {
@@ -263,10 +265,10 @@ class ContentScheduler:
                 result = await publish_note({"product_id": product_id, "content_type": content_type})
             elif platform == "doudian":
                 from jvlang.services.content_publisher import publish_doudian_content
-                result = await publish_doudian_content(product_id, content_type)
+                result = await publish_doudian_content(product_id, content_type, browser_mode=browser_mode)
             elif platform == "pinduoduo":
                 from jvlang.services.content_publisher import publish_pinduoduo_content
-                result = await publish_pinduoduo_content(product_id, content_type)
+                result = await publish_pinduoduo_content(product_id, content_type, browser_mode=browser_mode)
             elif platform == "qianniu":
                 from jvlang.uploader.qianniu_image_text_publisher import publish_image_text
                 result = await publish_image_text(product_id)
@@ -302,7 +304,7 @@ class ContentScheduler:
             scheduler.add_job(
                 self.publish_at_time,
                 trigger=DateTrigger(run_date=plan["scheduled_at"]),
-                args=[product_id, platform, content_type, content_id],
+                args=[product_id, platform, content_type, content_id, plan.get("browser_mode", "foreground")],
                 id=job_id,
                 replace_existing=True,
             )

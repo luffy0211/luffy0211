@@ -212,6 +212,7 @@ async def rpc_publish_note(params: dict) -> dict:
             dry_run=dry_run,
             use_stealth=use_stealth,
             review_seconds=review_seconds,
+            browser_mode="hidden" if params.get("browser_mode") == "hidden" else "foreground",
         )
         return result
     except Exception as e:

@@ -92,7 +92,10 @@ async def rpc_3e3e_selection(params: dict) -> dict:
         download_video_http, START_URL,
     )
     from config import E3E3_STATE_FILE, IMAGE_ROOT, BROWSER_CHANNEL
-    from utils.browser import launch_browser, create_context
+    try:
+        from agent_rpc.task_browser import force_page_foreground, open_isolated_task_context
+    except Exception:
+        from jvlang.agent_rpc.task_browser import force_page_foreground, open_isolated_task_context
     from playwright.async_api import async_playwright
     import aiohttp
 
@@ -103,6 +106,7 @@ async def rpc_3e3e_selection(params: dict) -> dict:
     _cleanup_old_3e3e_dirs(IMAGE_ROOT)
 
     max_items = params.get("max_items", 0)
+    foreground = params.get("browser_mode") != "hidden"
     logger.info(f"[3e3e-selection] 开始采集（上限 {max_items} 件）...")
 
     # ── 第一步：HTTP 遍历列表（同事 fetch_all_links，放线程池避免阻塞事件循环）──
@@ -167,6 +171,8 @@ async def rpc_3e3e_selection(params: dict) -> dict:
     async def worker(worker_id: int, context):
         nonlocal done_count
         page = await context.new_page()
+        if foreground:
+            await force_page_foreground(page, f"3e3e-selection worker {worker_id}")
         try:
             while True:
                 try:
@@ -178,6 +184,8 @@ async def rpc_3e3e_selection(params: dict) -> dict:
                     queue.task_done()
                     continue
                 logger.info(f"[3e3e-selection] w{worker_id} [{idx+1}/{total}] {item.get('title', url)[:40]}")
+                if foreground:
+                    await force_page_foreground(page, f"3e3e-selection worker {worker_id} item {idx+1}")
                 try:
                     detail = await fetch_detail_playwright(page, url, item)
                 except Exception as e:
@@ -282,14 +290,20 @@ async def rpc_3e3e_selection(params: dict) -> dict:
             await page.close()
 
     async with async_playwright() as p:
-        browser = await launch_browser(
-            p,
-            channel=BROWSER_CHANNEL,
-            foreground=params.get("browser_mode") != "hidden",
+        browser, context = await open_isolated_task_context(
+            p, channel=BROWSER_CHANNEL, state_file=E3E3_STATE_FILE, foreground=foreground, no_viewport=True
         )
-        context = await create_context(browser, state_file=E3E3_STATE_FILE, no_viewport=True)
-        await asyncio.gather(*[worker(i + 1, context) for i in range(WORKERS)])
-        await browser.close()
+        try:
+            await asyncio.gather(*[worker(i + 1, context) for i in range(WORKERS)])
+        finally:
+            try:
+                await context.close()
+            except Exception:
+                pass
+            try:
+                await browser.close()
+            except Exception:
+                pass
 
     # ── 第三步：汇总结果（已在 worker 中预筛选，只处理通过项）──
     def _attr_val(attrs_list, key):
