@@ -50,6 +50,8 @@ async def _content_title_map(db: AsyncSession, user_id: int) -> dict[str, Any]:
                 Product.user_id == user_id,
                 ImageTextContent.platform.in_(XHS_CONTENT_CODES),
                 ImageTextContent.title != "",
+                ImageTextContent.status == "published",
+                ImageTextContent.published_at.is_not(None),
             )
             .order_by(ImageTextContent.created_at.desc())
         )
@@ -78,7 +80,10 @@ async def list_xhs_note_metrics(
         XhsNoteMetric.published_at.desc(),
         XhsNoteMetric.id.desc(),
     )
-    rows = (await db.execute(query.limit(max(limit, 1)).offset(max(offset, 0)))).scalars().all()
+    if matched_only:
+        rows = (await db.execute(query.limit(500))).scalars().all()
+    else:
+        rows = (await db.execute(query.limit(max(limit, 1)).offset(max(offset, 0)))).scalars().all()
 
     items = []
     for row in rows:
@@ -114,7 +119,11 @@ async def list_xhs_note_metrics(
             }
         )
 
-    total = (await db.execute(select(func.count(XhsNoteMetric.id)))).scalar() or 0
+    if matched_only:
+        total = len(items)
+        items = items[max(offset, 0):max(offset, 0) + max(limit, 1)]
+    else:
+        total = (await db.execute(select(func.count(XhsNoteMetric.id)))).scalar() or 0
     return {"items": items, "total": int(total), "limit": limit, "offset": offset}
 
 

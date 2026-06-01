@@ -57,7 +57,8 @@ async def test_list_xhs_note_metrics_enriches_matched_content(db_session, auth_h
     product = Product(user_id=user.id, title="Metric Product", sale_title="Sale Title", status="listed")
     db_session.add(product)
     await db_session.flush()
-    content = ImageTextContent(product_id=product.id, platform="xhs", title="Metric Note", status="published")
+    content = ImageTextContent(product_id=product.id, platform="xhs", title="Metric Note", status="published", published_at=datetime.now())
+    failed_content = ImageTextContent(product_id=product.id, platform="xhs", title="Failed Metric Note", status="failed")
     metric = XhsNoteMetric(
         note_key="metric-list-key",
         title="Metric Note",
@@ -65,12 +66,30 @@ async def test_list_xhs_note_metrics_enriches_matched_content(db_session, auth_h
         creator_views=7,
         likes=1,
     )
-    db_session.add_all([content, metric])
+    failed_metric = XhsNoteMetric(
+        note_key="failed-metric-key",
+        title="Failed Metric Note",
+        published_at="2026-06-01 13:00",
+        creator_views=9,
+    )
+    unmatched_metric = XhsNoteMetric(
+        note_key="unmatched-metric-key",
+        title="Unmatched Note",
+        published_at="2026-06-01 14:00",
+        creator_views=11,
+    )
+    db_session.add_all([content, failed_content, metric, failed_metric, unmatched_metric])
     await db_session.commit()
 
     result = await list_xhs_note_metrics(db_session, user_id=user.id)
 
-    assert result["total"] == 1
-    assert result["items"][0]["matched"] is True
-    assert result["items"][0]["content_id"] == content.id
-    assert result["items"][0]["product_title"] == "Sale Title"
+    assert result["total"] == 3
+    matched = [item for item in result["items"] if item["matched"]]
+    assert len(matched) == 1
+    assert matched[0]["content_id"] == content.id
+    assert matched[0]["product_title"] == "Sale Title"
+
+    matched_only = await list_xhs_note_metrics(db_session, user_id=user.id, matched_only=True)
+    assert matched_only["total"] == 1
+    assert len(matched_only["items"]) == 1
+    assert matched_only["items"][0]["title"] == "Metric Note"

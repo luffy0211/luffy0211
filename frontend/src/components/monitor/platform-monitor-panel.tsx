@@ -416,10 +416,12 @@ function ProductTable({
                 <td className="px-3 py-3 text-right text-slate-700">{fmtNumber(row.content_count)}</td>
                 <td className="px-3 py-3 text-right">
                   <span className="font-medium text-slate-900">{fmtNumber(row.sales_7d)}</span>
-                  <span className={cn("ml-2 text-xs", changeClass(row.sales_delta_7d))}>
-                    {row.sales_delta_7d > 0 ? "+" : ""}
-                    {fmtNumber(row.sales_delta_7d)}
-                  </span>
+                  {row.sales_delta_7d !== 0 ? (
+                    <span className={cn("ml-2 text-xs", changeClass(row.sales_delta_7d))}>
+                      {row.sales_delta_7d > 0 ? "+" : ""}
+                      {fmtNumber(row.sales_delta_7d)}
+                    </span>
+                  ) : null}
                 </td>
                 <td className="px-3 py-3 text-right text-slate-700">{fmtNumber(row.sales_30d)}</td>
                 <td className="px-3 py-3 text-right text-slate-700">{fmtNumber(row.views)}</td>
@@ -615,7 +617,7 @@ export function PlatformMonitorPanel() {
   const xhsOverview = usePlatformOverview({ platform: PRIMARY_PLATFORM, days });
   const products = usePlatformProducts(xhsParams);
   const contents = usePlatformContents(xhsParams);
-  const noteMetrics = useXhsNoteMetrics({ limit: 50 });
+  const noteMetrics = useXhsNoteMetrics({ limit: 50, matched_only: true });
   const debug = useXhsMonitorDebug();
   const triggerSales = useTriggerXhsSalesSnapshot();
   const triggerContent = useTriggerXhsContentSnapshot();

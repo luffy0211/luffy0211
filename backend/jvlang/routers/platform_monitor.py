@@ -89,6 +89,25 @@ def _in_filter(column, codes: list[str]):
     return [column.in_(codes)] if codes else []
 
 
+def _published_content_filters() -> list[Any]:
+    return [
+        ImageTextContent.status == "published",
+        ImageTextContent.published_at.is_not(None),
+    ]
+
+
+def _active_listing_filter(user_id: int, platform: str):
+    ignore_codes = _platform_codes(platform, "sales")
+    conditions = [
+        ProductListingMonitorIgnore.user_id == user_id,
+        ProductListingMonitorIgnore.product_listing_id == ProductListing.id,
+    ]
+    if ignore_codes:
+        conditions.append(ProductListingMonitorIgnore.platform.in_(ignore_codes))
+    ignored_exists = select(ProductListingMonitorIgnore.id).where(*conditions).exists()
+    return ~ignored_exists
+
+
 def _date_range(days: int) -> tuple[list[str], str, datetime]:
     today = datetime.now().date()
     start = today - timedelta(days=max(days, 1) - 1)
@@ -224,6 +243,7 @@ async def platform_overview(
                 Product.user_id == user.id,
                 ImageTextContent.published_at.is_not(None),
                 ImageTextContent.published_at >= cutoff_dt,
+                *_published_content_filters(),
                 *image_text_platform_filter,
             )
             .group_by(func.date(ImageTextContent.published_at), ImageTextContent.platform)
@@ -242,6 +262,7 @@ async def platform_overview(
             .join(Product, ProductListing.product_id == Product.id)
             .join(ShopAccount, ProductListing.shop_account_id == ShopAccount.id)
             .where(Product.user_id == user.id, ShopAccount.user_id == user.id, *listing_platform_filter)
+            .where(_active_listing_filter(user.id, platform))
             .group_by(ShopAccount.platform_code)
         )
     ).all()
@@ -426,6 +447,7 @@ async def platform_products(
             .where(
                 Product.user_id == user.id,
                 ImageTextContent.created_at >= cutoff_dt,
+                *_published_content_filters(),
                 *content_filter,
             )
             .group_by(ImageTextContent.product_id, ImageTextContent.platform)
@@ -689,6 +711,7 @@ async def platform_contents(
             select(ImageTextContent, Product)
             .join(Product, ImageTextContent.product_id == Product.id)
             .where(Product.user_id == user.id, ImageTextContent.created_at >= cutoff_dt, *filters)
+            .where(*_published_content_filters())
             .order_by(ImageTextContent.created_at.desc())
             .limit(limit)
         )
@@ -800,7 +823,7 @@ async def xhs_monitor_debug(
         await db.execute(
             select(func.count(ImageTextContent.id))
             .join(Product, ImageTextContent.product_id == Product.id)
-            .where(Product.user_id == user.id, ImageTextContent.platform.in_(XHS_CONTENT_PLATFORMS))
+            .where(Product.user_id == user.id, ImageTextContent.platform.in_(XHS_CONTENT_PLATFORMS), *_published_content_filters())
         )
     ).scalar() or 0
     content_with_remote_id = (
@@ -811,6 +834,7 @@ async def xhs_monitor_debug(
                 Product.user_id == user.id,
                 ImageTextContent.platform.in_(XHS_CONTENT_PLATFORMS),
                 ImageTextContent.platform_content_id != "",
+                *_published_content_filters(),
             )
         )
     ).scalar() or 0
@@ -822,6 +846,7 @@ async def xhs_monitor_debug(
                 Product.user_id == user.id,
                 ImageTextContent.platform.in_(XHS_CONTENT_PLATFORMS),
                 ImageTextContent.title != "",
+                *_published_content_filters(),
             )
         )
     ).scalar() or 0

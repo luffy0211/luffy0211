@@ -41,7 +41,15 @@ async def test_platform_monitor_overview_aggregates_existing_tables(async_client
         status="published",
         published_at=today,
     )
-    db_session.add(content)
+    failed_content = ImageTextContent(
+        product_id=product.id,
+        shop_account_id=account.id,
+        platform="xhs_note",
+        title="Failed Note",
+        status="failed",
+        published_at=None,
+    )
+    db_session.add_all([content, failed_content])
     await db_session.flush()
     db_session.add_all(
         [
@@ -101,6 +109,7 @@ async def test_platform_monitor_overview_aggregates_existing_tables(async_client
     debug_data = debug.json()
     assert debug_data["sales"]["snapshots"] == 2
     assert debug_data["notes"]["contents"] == 1
+    assert debug_data["notes"]["contents_with_match_key"] == 1
 
 
 @pytest.mark.asyncio
@@ -207,6 +216,10 @@ async def test_platform_products_can_ignore_and_restore_missing_listing(async_cl
     assert hidden.status_code == 200
     assert hidden.json()["items"] == []
 
+    overview_hidden = await async_client.get("/api/jvlang/platform-monitor/overview?platform=xhs", headers=auth_headers)
+    assert overview_hidden.status_code == 200
+    assert overview_hidden.json()["totals"]["listing_count"] == 0
+
     shown = await async_client.get(
         "/api/jvlang/platform-monitor/products?platform=xhs&include_ignored=true",
         headers=auth_headers,
@@ -228,3 +241,7 @@ async def test_platform_products_can_ignore_and_restore_missing_listing(async_cl
     visible = await async_client.get("/api/jvlang/platform-monitor/products?platform=xhs", headers=auth_headers)
     assert visible.status_code == 200
     assert visible.json()["items"][0]["product_id"] == product.id
+
+    overview_visible = await async_client.get("/api/jvlang/platform-monitor/overview?platform=xhs", headers=auth_headers)
+    assert overview_visible.status_code == 200
+    assert overview_visible.json()["totals"]["listing_count"] == 1
