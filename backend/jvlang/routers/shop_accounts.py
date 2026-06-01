@@ -114,6 +114,7 @@ async def list_accounts(
         if verify_live:
             rpc_params["verify"] = True
             rpc_params["platforms"] = ["xhs", "xhs_note"]
+            rpc_params["verify_platforms"] = False
         result_rpc = await agent_registry.call(
             conn.agent_id,
             "get_login_status",
@@ -194,13 +195,14 @@ async def list_accounts(
             key = f"{code}_{name}"
             if key in db_keys:
                 continue
+            legacy_active = bool(login_status.get(key, False if verify_live else True))
             out.append(ShopAccountOut(
                 id=0,
                 platform_code=canonical_shop_platform(code),
                 account_name=name,
-                login_active=login_status.get(key, True),
+                login_active=legacy_active,
                 login_status="legacy_state",
-                login_capabilities={default_capability(code): login_status.get(key, True)},
+                login_capabilities={default_capability(code): legacy_active},
                 created_at=now,
             ))
 

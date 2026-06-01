@@ -205,6 +205,8 @@ function PlatformCard({
   const cfg = PLATFORM_CONFIG[code];
   const Icon = cfg.icon;
   const activeCount = accounts.filter((a) => a.login_active).length;
+  const hasLegacyPlatformLogin = accounts.length === 0 && platformLoginActive;
+  const hasAnyLogin = activeCount > 0 || hasLegacyPlatformLogin;
 
   const triggerLogin = useTriggerLogin();
   const triggerLogout = useTriggerLogout();
@@ -287,10 +289,10 @@ function PlatformCard({
             <h3 className="text-sm font-semibold text-slate-800 truncate">{cfg.name}</h3>
             <div className="flex items-center gap-2 text-xs text-slate-400">
               <span>{accounts.length} 个店铺</span>
-              {(activeCount > 0 || platformLoginActive) ? (
+              {hasAnyLogin ? (
                 <span className="flex items-center gap-1 text-success">
                   <span className="h-1.5 w-1.5 rounded-full bg-green-500" />
-                  {activeCount > 0 ? `${activeCount} 已登录` : "已登录"}
+                  {activeCount > 0 ? `${activeCount} 已登录` : "旧登录态"}
                 </span>
               ) : accounts.length > 0 ? (
                 <span className="flex items-center gap-1 text-slate-400">
@@ -304,7 +306,7 @@ function PlatformCard({
         <div className="flex items-center gap-1 shrink-0">
           {isPlatformActing ? (
             <Loader2 className="h-4 w-4 animate-spin text-slate-400" />
-          ) : activeCount > 0 || (accounts.length === 0 && platformLoginActive) ? (
+          ) : hasAnyLogin ? (
             <Button
               size="sm"
               variant="ghost"

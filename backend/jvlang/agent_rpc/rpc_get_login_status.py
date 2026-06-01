@@ -116,6 +116,8 @@ async def rpc_get_login_status(params: dict) -> dict:
 
     target_platforms = params.get("platforms", list(state_map.keys()))
     do_verify = params.get("verify", False)
+    verify_platforms = params.get("verify_platforms", True)
+    verify_accounts = params.get("verify_accounts", True)
 
     result = {}
     discovered: dict[str, list[str]] = {}
@@ -134,7 +136,7 @@ async def rpc_get_login_status(params: dict) -> dict:
                     discovered.setdefault(code, []).append(name)
                     file_exists = True
 
-        if do_verify and file_exists:
+        if do_verify and verify_platforms and file_exists:
             url = _VERIFY_URLS.get(code)
             if url:
                 verified = await _browser_verify(code, url, path)
@@ -148,10 +150,14 @@ async def rpc_get_login_status(params: dict) -> dict:
     account_names = params.get("account_names", {})
     if isinstance(account_names, dict):
         for platform_code, names in account_names.items():
+            seen_names: set[str] = set()
             for name in names:
+                if name in seen_names:
+                    continue
+                seen_names.add(name)
                 path = get_state_file(platform_code, name)
                 file_exists = os.path.exists(path)
-                if do_verify and file_exists and _VERIFY_URLS.get(platform_code):
+                if do_verify and verify_accounts and file_exists and _VERIFY_URLS.get(platform_code):
                     result[f"{platform_code}_{name}"] = await _browser_verify(
                         platform_code,
                         _VERIFY_URLS[platform_code],
