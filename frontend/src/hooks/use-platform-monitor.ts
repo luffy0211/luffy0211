@@ -4,6 +4,8 @@ import {
   getPlatformOverview,
   getPlatformProducts,
   getXhsMonitorDebug,
+  ignoreXhsSalesListing,
+  restoreXhsSalesListing,
   triggerXhsContentSnapshot,
   triggerXhsSalesSnapshot,
   type PlatformMonitorParams,
@@ -53,6 +55,22 @@ export function useTriggerXhsContentSnapshot() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: () => triggerXhsContentSnapshot(),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["platform-monitor"] }),
+  });
+}
+
+export function useIgnoreXhsSalesListing() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (productId: number) => ignoreXhsSalesListing(productId),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["platform-monitor"] }),
+  });
+}
+
+export function useRestoreXhsSalesListing() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (productId: number) => restoreXhsSalesListing(productId),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["platform-monitor"] }),
   });
 }

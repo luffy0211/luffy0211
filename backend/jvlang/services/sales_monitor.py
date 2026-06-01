@@ -154,7 +154,7 @@ async def take_snapshot_for_platform(
     user_id: int | None = None,
 ) -> dict | None:
     """拉取单平台销量快照，返回 {products_count, snapshots_count} 或 None"""
-    from jvlang.models import Product, ProductListing, ShopAccount
+    from jvlang.models import Product, ProductListing, ProductListingMonitorIgnore, ShopAccount
 
     if platform not in ("doudian", "xhs", "qianniu", "shipinhao", "pinduoduo"):
         return None
@@ -188,6 +188,18 @@ async def take_snapshot_for_platform(
         listing_query = listing_query.where(Product.user_id == user_id)
     result = await db.execute(listing_query)
     all_listings = result.scalars().all()
+    ignored_listing_ids: set[int] = set()
+    if all_listings:
+        ignored_rows = (
+            await db.execute(
+                select(ProductListingMonitorIgnore.product_listing_id).where(
+                    ProductListingMonitorIgnore.product_listing_id.in_([listing.id for listing in all_listings]),
+                    ProductListingMonitorIgnore.platform == platform,
+                )
+            )
+        ).scalars().all()
+        ignored_listing_ids = set(ignored_rows)
+        all_listings = [listing for listing in all_listings if listing.id not in ignored_listing_ids]
     if not all_listings:
         logger.info(f"没有{_PLATFORM_LABEL.get(platform, platform)} ProductListing 记录，跳过")
         return {
@@ -195,6 +207,7 @@ async def take_snapshot_for_platform(
             "snapshots_count": 0,
             "accounts_count": len(accounts),
             "listings_count": 0,
+            "ignored_listings_count": len(ignored_listing_ids),
             "skipped_reason": "no_listings",
         }
 
@@ -218,6 +231,7 @@ async def take_snapshot_for_platform(
         "snapshots_count": total_snapshots,
         "accounts_count": len(accounts),
         "listings_count": len(all_listings),
+        "ignored_listings_count": len(ignored_listing_ids),
         "unmatched_listings_count": max(0, len(all_listings) - total_snapshots),
     }
     if total_checked == 0:

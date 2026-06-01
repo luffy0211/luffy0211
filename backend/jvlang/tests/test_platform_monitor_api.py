@@ -7,6 +7,7 @@ from jvlang.models import (
     ImageTextContent,
     Product,
     ProductListing,
+    ProductListingMonitorIgnore,
     SalesSnapshot,
     ShopAccount,
     User,
@@ -180,3 +181,50 @@ async def test_platform_products_marks_listing_missing_from_latest_sales_snapsho
     assert rows[matched.id]["sales_status_label"] == "已同步"
     assert rows[missing.id]["sales_status"] == "not_in_latest_snapshot"
     assert rows[missing.id]["sales_status_label"] == "当前采集未出现"
+
+
+@pytest.mark.asyncio
+async def test_platform_products_can_ignore_and_restore_missing_listing(async_client, auth_headers, db_session):
+    user = await _current_user(db_session)
+    account = ShopAccount(user_id=user.id, platform_code="xhs", account_name="xhsn")
+    product = Product(user_id=user.id, title="Ignored Product", price="29.9", status="listed")
+    db_session.add_all([account, product])
+    await db_session.commit()
+    await db_session.refresh(account)
+    await db_session.refresh(product)
+    db_session.add(ProductListing(product_id=product.id, shop_account_id=account.id, sale_title="Ignored Product"))
+    await db_session.commit()
+
+    ignore = await async_client.post(
+        f"/api/jvlang/platform-monitor/products/{product.id}/sales-ignore",
+        headers=auth_headers,
+        json={"platform": "xhs"},
+    )
+    assert ignore.status_code == 200
+    assert ignore.json()["ignored_count"] == 1
+
+    hidden = await async_client.get("/api/jvlang/platform-monitor/products?platform=xhs", headers=auth_headers)
+    assert hidden.status_code == 200
+    assert hidden.json()["items"] == []
+
+    shown = await async_client.get(
+        "/api/jvlang/platform-monitor/products?platform=xhs&include_ignored=true",
+        headers=auth_headers,
+    )
+    assert shown.status_code == 200
+    row = shown.json()["items"][0]
+    assert row["product_id"] == product.id
+    assert row["listing_count"] == 0
+    assert row["ignored_listing_count"] == 1
+    assert row["sales_status"] == "ignored"
+
+    restored = await async_client.delete(
+        f"/api/jvlang/platform-monitor/products/{product.id}/sales-ignore?platform=xhs",
+        headers=auth_headers,
+    )
+    assert restored.status_code == 200
+    assert restored.json()["restored_count"] == 1
+
+    visible = await async_client.get("/api/jvlang/platform-monitor/products?platform=xhs", headers=auth_headers)
+    assert visible.status_code == 200
+    assert visible.json()["items"][0]["product_id"] == product.id

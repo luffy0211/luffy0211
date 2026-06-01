@@ -303,6 +303,23 @@ class ProductListing(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
 
 
+class ProductListingMonitorIgnore(Base):
+    """Per-platform monitor ignore for listings confirmed absent/downstream delisted."""
+    __tablename__ = "product_listing_monitor_ignores"
+    __table_args__ = (
+        UniqueConstraint("product_listing_id", name="uq_monitor_ignore_listing"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("jvlang_users.id"), index=True)
+    product_id: Mapped[int] = mapped_column(ForeignKey("products.id"), index=True)
+    product_listing_id: Mapped[int] = mapped_column(ForeignKey("product_listings.id"), index=True)
+    shop_account_id: Mapped[int] = mapped_column(ForeignKey("shop_accounts.id"), index=True)
+    platform: Mapped[str] = mapped_column(String(50), default="", index=True)
+    reason: Mapped[str] = mapped_column(String(100), default="confirmed_missing")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+
+
 class ImageTextContent(Base):
     """AI 生成的图文内容 + 跨平台发布记录"""
     __tablename__ = "image_text_contents"

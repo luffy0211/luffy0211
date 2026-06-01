@@ -56,8 +56,9 @@ export interface PlatformProductRow {
   latest_published_at: string | null;
   latest_sales_date: string | null;
   latest_content_date: string | null;
-  sales_status: "synced" | "stale_snapshot" | "not_in_latest_snapshot" | "pending_snapshot" | "delisted" | "not_listed";
+  sales_status: "synced" | "stale_snapshot" | "not_in_latest_snapshot" | "pending_snapshot" | "delisted" | "not_listed" | "ignored";
   sales_status_label: string;
+  ignored_listing_count: number;
   sales_7d: number;
   sales_30d: number;
   sales_delta_7d: number;
@@ -72,6 +73,7 @@ export interface PlatformProductsResponse {
   total: number;
   days: number;
   platform: string;
+  include_ignored: boolean;
 }
 
 export interface PlatformContentRow {
@@ -110,6 +112,8 @@ export interface XhsMonitorDebugResponse {
     snapshots: number;
     today_snapshots: number;
     latest_snapshot_date: string | null;
+    total_listings?: number;
+    ignored_listings?: number;
     ready: boolean;
   };
   notes: {
@@ -132,6 +136,7 @@ export interface XhsSnapshotTriggerResponse {
     snapshots_count?: number;
     accounts_count?: number;
     listings_count?: number;
+    ignored_listings_count?: number;
     unmatched_listings_count?: number;
     skipped_reason?: string;
     total_snapshots?: number;
@@ -139,4 +144,12 @@ export interface XhsSnapshotTriggerResponse {
     errors?: Array<Record<string, unknown>>;
     unsupported?: Array<Record<string, unknown>>;
   };
+}
+
+export interface XhsSalesIgnoreResponse {
+  ok: boolean;
+  product_id: number;
+  platform: string;
+  ignored_count?: number;
+  restored_count?: number;
 }

@@ -2,7 +2,7 @@
 import pytest
 from datetime import datetime, timedelta
 from sqlalchemy import select, func
-from jvlang.models import Product, ProductListing, SalesSnapshot, ShopAccount, User, ImageTextContent, ContentSnapshot
+from jvlang.models import Product, ProductListing, ProductListingMonitorIgnore, SalesSnapshot, ShopAccount, User, ImageTextContent, ContentSnapshot
 
 
 async def _add_listed_product(db_session, title="Test Product", created_days_ago=0, user_id=None):
@@ -222,14 +222,13 @@ class TestSalesMonitor:
         account = ShopAccount(user_id=user.id, platform_code="xhs_note", account_name="xhsn")
         db_session.add_all([product, account])
         await db_session.flush()
-        db_session.add(
-            ProductListing(
-                product_id=product.id,
-                shop_account_id=account.id,
-                sale_title="XHS Matched Product",
-                sale_price="39.9",
-            )
+        listing = ProductListing(
+            product_id=product.id,
+            shop_account_id=account.id,
+            sale_title="XHS Matched Product",
+            sale_price="39.9",
         )
+        db_session.add(listing)
         await db_session.commit()
 
         calls = []
@@ -256,6 +255,22 @@ class TestSalesMonitor:
         assert saved.platform == "xhs"
         assert saved.sales_30d == 12
         assert saved.stock == 8
+
+        db_session.add(
+            ProductListingMonitorIgnore(
+                user_id=user.id,
+                product_id=product.id,
+                product_listing_id=listing.id,
+                shop_account_id=account.id,
+                platform="xhs",
+            )
+        )
+        await db_session.commit()
+
+        ignored_snapshot = await sales_monitor.take_snapshot_for_platform(db_session, "xhs", user_id=user.id)
+        assert ignored_snapshot["listings_count"] == 0
+        assert ignored_snapshot["ignored_listings_count"] == 1
+        assert ignored_snapshot["skipped_reason"] == "no_listings"
 
 
 class TestHotProductService:

@@ -4,6 +4,7 @@ import type {
   PlatformOverviewResponse,
   PlatformProductsResponse,
   XhsMonitorDebugResponse,
+  XhsSalesIgnoreResponse,
   XhsSnapshotTriggerResponse,
 } from "@/lib/types";
 
@@ -11,6 +12,7 @@ export interface PlatformMonitorParams {
   platform?: string;
   days?: number;
   limit?: number;
+  include_ignored?: boolean;
 }
 
 export const getPlatformOverview = (params?: PlatformMonitorParams) =>
@@ -38,3 +40,12 @@ export const triggerXhsSalesSnapshot = (browserMode: "hidden" | "foreground" = "
 
 export const triggerXhsContentSnapshot = () =>
   api.post<XhsSnapshotTriggerResponse>("/platform-monitor/debug/xhs/content-snapshot");
+
+export const ignoreXhsSalesListing = (productId: number) =>
+  api.post<XhsSalesIgnoreResponse>(`/platform-monitor/products/${productId}/sales-ignore`, {
+    platform: "xhs",
+    reason: "confirmed_missing",
+  });
+
+export const restoreXhsSalesListing = (productId: number) =>
+  api.del<XhsSalesIgnoreResponse>(`/platform-monitor/products/${productId}/sales-ignore?platform=xhs`);

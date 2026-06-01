@@ -99,6 +99,7 @@ async def _add_indexes():
         "CREATE INDEX IF NOT EXISTS ix_image_text_contents_platform ON image_text_contents(platform)",
         "CREATE INDEX IF NOT EXISTS ix_image_text_contents_status ON image_text_contents(status)",
         "CREATE INDEX IF NOT EXISTS ix_image_text_contents_published_at ON image_text_contents(published_at)",
+        "CREATE INDEX IF NOT EXISTS ix_monitor_ignores_user_platform ON product_listing_monitor_ignores(user_id, platform)",
         "CREATE INDEX IF NOT EXISTS ix_login_states_user_shop ON login_states(user_id, shop_account_id)",
         "CREATE INDEX IF NOT EXISTS ix_login_states_agent ON login_states(agent_id)",
         "CREATE INDEX IF NOT EXISTS ix_login_sessions_user_shop ON login_sessions(user_id, shop_account_id)",
@@ -173,7 +174,7 @@ async def _normalize_xhs_note_shop_accounts():
 
 
 async def init_db():
-    from jvlang.models import Product, Task, TaskItem, Platform, DevicePair, User, ShopAccount, LoginState, LoginSession, SelectionTask, BatchImageTask, SeedanceTask, PendingRegistration, SchemaVersion  # noqa: F401
+    from jvlang.models import Product, Task, TaskItem, Platform, DevicePair, User, ShopAccount, LoginState, LoginSession, SelectionTask, BatchImageTask, SeedanceTask, PendingRegistration, SchemaVersion, ProductListingMonitorIgnore  # noqa: F401
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
 

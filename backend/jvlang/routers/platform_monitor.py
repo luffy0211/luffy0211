@@ -10,9 +10,9 @@ from collections import defaultdict
 from datetime import datetime, timedelta
 from typing import Any
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
-from sqlalchemy import distinct, func, select
+from sqlalchemy import delete, distinct, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from jvlang.database import get_db
@@ -21,6 +21,7 @@ from jvlang.models import (
     ImageTextContent,
     Product,
     ProductListing,
+    ProductListingMonitorIgnore,
     SalesSnapshot,
     ShopAccount,
     User,
@@ -60,6 +61,11 @@ XHS_SHOP_PLATFORMS = ["xhs", "xhs_note", "xiaohongshu"]
 
 class TriggerSnapshotBody(BaseModel):
     browser_mode: str = "hidden"
+
+
+class IgnoreSalesBody(BaseModel):
+    platform: str = "xhs"
+    reason: str = "confirmed_missing"
 
 
 def _canonical_platform(platform: str) -> str:
@@ -131,9 +137,12 @@ def _action_hint(sales_7d: int, sales_delta_7d: int, views: int, content_count: 
 def _sales_status(
     product_status: str | None,
     listing_count: int,
+    ignored_listing_count: int,
     latest_sales_date: str | None,
     latest_platform_sales_date: str | None,
 ) -> tuple[str, str]:
+    if ignored_listing_count > 0 and listing_count == 0:
+        return "ignored", "已忽略"
     if product_status == "delisted":
         return "delisted", "已下架"
     if latest_sales_date and latest_sales_date == latest_platform_sales_date:
@@ -387,6 +396,7 @@ async def platform_products(
     platform: str = Query("", description="平台筛选"),
     days: int = Query(14, ge=7, le=60),
     limit: int = Query(50, ge=1, le=200),
+    include_ignored: bool = Query(False, description="是否包含已确认下架/忽略的上架记录"),
 ):
     _, cutoff, cutoff_dt = _date_range(days)
     platform = _canonical_platform(platform)
@@ -431,25 +441,40 @@ async def platform_products(
         )
     ).scalars().all()
 
-    listing_rows = (
+    listing_records = (
         await db.execute(
             select(
+                ProductListing.id,
                 ProductListing.product_id,
+                ProductListing.shop_account_id,
                 ShopAccount.platform_code,
-                func.count(ProductListing.id).label("listing_count"),
-                func.max(ProductListing.listed_at).label("latest_listed_at"),
             )
             .join(Product, ProductListing.product_id == Product.id)
             .join(ShopAccount, ProductListing.shop_account_id == ShopAccount.id)
             .where(Product.user_id == user.id, ShopAccount.user_id == user.id, *listing_filter)
-            .group_by(ProductListing.product_id, ShopAccount.platform_code)
         )
     ).all()
+
+    listing_ids = [row.id for row in listing_records]
+    ignored_listing_ids: set[int] = set()
+    if listing_ids:
+        ignored_rows = (
+            await db.execute(
+                select(ProductListingMonitorIgnore.product_listing_id).where(
+                    ProductListingMonitorIgnore.user_id == user.id,
+                    ProductListingMonitorIgnore.product_listing_id.in_(listing_ids),
+                    ProductListingMonitorIgnore.platform.in_(_platform_codes(platform, "sales") or _platform_codes(platform, "shop")),
+                )
+            )
+        ).scalars().all()
+        ignored_listing_ids = set(ignored_rows)
 
     product_ids = {row.product_id for row in sales_rows}
     product_ids.update(row.product_id for row in content_count_rows)
     product_ids.update(row.product_id for row in snapshot_rows)
-    product_ids.update(row.product_id for row in listing_rows)
+    for row in listing_records:
+        if row.id not in ignored_listing_ids or include_ignored:
+            product_ids.add(row.product_id)
     if not product_ids:
         return {"items": [], "total": 0, "days": days, "platform": platform}
 
@@ -480,8 +505,12 @@ async def platform_products(
             latest_published_map[row.product_id] = latest
 
     listing_count_map: dict[int, int] = defaultdict(int)
-    for row in listing_rows:
-        listing_count_map[row.product_id] += int(row.listing_count or 0)
+    ignored_listing_count_map: dict[int, int] = defaultdict(int)
+    for row in listing_records:
+        if row.id in ignored_listing_ids:
+            ignored_listing_count_map[row.product_id] += 1
+        else:
+            listing_count_map[row.product_id] += 1
 
     items = []
     for product_id, product in product_map.items():
@@ -510,9 +539,13 @@ async def platform_products(
 
         content_count = content_count_map[product_id]
         listing_count = listing_count_map[product_id]
+        ignored_listing_count = ignored_listing_count_map[product_id]
+        if ignored_listing_count > 0 and listing_count == 0 and not include_ignored:
+            continue
         sales_status, sales_status_label = _sales_status(
             product.status,
             listing_count,
+            ignored_listing_count,
             latest_sales_date,
             latest_platform_sales_date,
         )
@@ -524,6 +557,7 @@ async def platform_products(
                 "source": product.source,
                 "status": product.status,
                 "listing_count": listing_count,
+                "ignored_listing_count": ignored_listing_count,
                 "content_count": content_count,
                 "latest_published_at": latest_published_map[product_id],
                 "latest_sales_date": latest_sales_date,
@@ -541,7 +575,101 @@ async def platform_products(
         )
 
     items.sort(key=lambda x: (x["sales_delta_7d"], x["sales_7d"], x["views"], x["content_count"]), reverse=True)
-    return {"items": items[:limit], "total": len(items), "days": days, "platform": platform}
+    return {"items": items[:limit], "total": len(items), "days": days, "platform": platform, "include_ignored": include_ignored}
+
+
+async def _listing_ids_for_product_platform(
+    db: AsyncSession,
+    user_id: int,
+    product_id: int,
+    platform: str,
+) -> list[ProductListing]:
+    codes = _platform_codes(_canonical_platform(platform), "shop")
+    rows = (
+        await db.execute(
+            select(ProductListing)
+            .join(Product, ProductListing.product_id == Product.id)
+            .join(ShopAccount, ProductListing.shop_account_id == ShopAccount.id)
+            .where(
+                Product.user_id == user_id,
+                Product.id == product_id,
+                ShopAccount.user_id == user_id,
+                ShopAccount.platform_code.in_(codes),
+            )
+        )
+    ).scalars().all()
+    return rows
+
+
+@router.post("/products/{product_id}/sales-ignore")
+async def ignore_product_sales_listing(
+    product_id: int,
+    body: IgnoreSalesBody = IgnoreSalesBody(),
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    platform = _canonical_platform(body.platform)
+    listings = await _listing_ids_for_product_platform(db, user.id, product_id, platform)
+    if not listings:
+        raise HTTPException(status_code=404, detail="没有找到这个平台的上架记录")
+
+    existing = (
+        await db.execute(
+            select(ProductListingMonitorIgnore.product_listing_id).where(
+                ProductListingMonitorIgnore.user_id == user.id,
+                ProductListingMonitorIgnore.product_listing_id.in_([listing.id for listing in listings]),
+                ProductListingMonitorIgnore.platform == platform,
+            )
+        )
+    ).scalars().all()
+    existing_ids = set(existing)
+    created = 0
+    for listing in listings:
+        if listing.id in existing_ids:
+            continue
+        db.add(
+            ProductListingMonitorIgnore(
+                user_id=user.id,
+                product_id=listing.product_id,
+                product_listing_id=listing.id,
+                shop_account_id=listing.shop_account_id,
+                platform=platform,
+                reason=body.reason or "confirmed_missing",
+            )
+        )
+        created += 1
+    if created:
+        await db.commit()
+    return {"ok": True, "product_id": product_id, "platform": platform, "ignored_count": created}
+
+
+@router.delete("/products/{product_id}/sales-ignore")
+async def restore_product_sales_listing(
+    product_id: int,
+    platform: str = Query("xhs"),
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    platform = _canonical_platform(platform)
+    listings = await _listing_ids_for_product_platform(db, user.id, product_id, platform)
+    if not listings:
+        raise HTTPException(status_code=404, detail="没有找到这个平台的上架记录")
+
+    listing_ids = [listing.id for listing in listings]
+    result = await db.execute(
+        delete(ProductListingMonitorIgnore).where(
+            ProductListingMonitorIgnore.user_id == user.id,
+            ProductListingMonitorIgnore.product_listing_id.in_(listing_ids),
+            ProductListingMonitorIgnore.platform == platform,
+        )
+    )
+    await db.commit()
+    return {
+        "ok": True,
+        "product_id": product_id,
+        "platform": platform,
+        "restored_count": int(result.rowcount or 0),
+    }
 
 
 @router.get("/contents")
@@ -656,6 +784,17 @@ async def xhs_monitor_debug(
             )
         )
     ).scalar() or 0
+    ignored_listings = (
+        await db.execute(
+            select(func.count(ProductListingMonitorIgnore.id))
+            .join(Product, ProductListingMonitorIgnore.product_id == Product.id)
+            .where(
+                Product.user_id == user.id,
+                ProductListingMonitorIgnore.user_id == user.id,
+                ProductListingMonitorIgnore.platform.in_(XHS_SALES_PLATFORMS),
+            )
+        )
+    ).scalar() or 0
 
     content_total = (
         await db.execute(
@@ -701,15 +840,19 @@ async def xhs_monitor_debug(
         )
     ).scalar()
 
+    active_listings = max(0, int(listings) - int(ignored_listings))
+
     return {
         "platform": "xhs",
         "sales": {
             "rpc_method": "xhs_monitor",
-            "listings": listings,
+            "listings": active_listings,
+            "total_listings": listings,
+            "ignored_listings": ignored_listings,
             "snapshots": sales_total,
             "today_snapshots": today_sales,
             "latest_snapshot_date": latest_sales,
-            "ready": listings > 0 and bool(latest_sales),
+            "ready": active_listings > 0 and bool(latest_sales),
         },
         "notes": {
             "rpc_method": "content_monitor",

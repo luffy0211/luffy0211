@@ -3,25 +3,31 @@
 import { useMemo, useState, type ComponentType } from "react";
 import {
   Activity,
+  AlertTriangle,
   BarChart3,
   Boxes,
+  CheckCircle2,
   Eye,
   FileText,
   LineChart,
   Link2,
   RefreshCw,
+  RotateCcw,
   ShoppingBag,
   Store,
   TrendingUp,
 } from "lucide-react";
 import {
+  useIgnoreXhsSalesListing,
   usePlatformContents,
   usePlatformOverview,
   usePlatformProducts,
+  useRestoreXhsSalesListing,
   useTriggerXhsContentSnapshot,
   useTriggerXhsSalesSnapshot,
   useXhsMonitorDebug,
 } from "@/hooks/use-platform-monitor";
+import { toast } from "@/lib/toast";
 import type { PlatformContentRow, PlatformDailyPoint, PlatformProductRow } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -57,6 +63,7 @@ function salesStatusClass(status: PlatformProductRow["sales_status"]): string {
   if (status === "not_in_latest_snapshot" || status === "delisted") {
     return "border-amber-200 bg-amber-50 text-amber-700";
   }
+  if (status === "ignored") return "border-slate-200 bg-slate-100 text-slate-600";
   if (status === "stale_snapshot") return "border-orange-200 bg-orange-50 text-orange-700";
   return "border-slate-200 bg-slate-50 text-slate-600";
 }
@@ -73,13 +80,13 @@ function MetricCard({
   sub: string;
 }) {
   return (
-    <div className="rounded-lg border border-slate-200 bg-white p-4">
+    <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
           <div className="text-xs text-slate-500">{label}</div>
           <div className="mt-1 text-2xl font-semibold text-slate-900">{value}</div>
         </div>
-        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-slate-100 text-slate-600">
+        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-slate-50 text-slate-600 ring-1 ring-slate-200">
           <Icon className="h-4 w-4" />
         </div>
       </div>
@@ -106,6 +113,8 @@ function XhsDebugPanel({
   debug?: {
     sales: {
       listings: number;
+      total_listings?: number;
+      ignored_listings?: number;
       snapshots: number;
       today_snapshots: number;
       latest_snapshot_date: string | null;
@@ -146,7 +155,7 @@ function XhsDebugPanel({
       : "等待笔记发布";
 
   return (
-    <div className="rounded-lg border border-slate-200 bg-white p-4">
+    <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div>
           <div className="text-sm font-semibold text-slate-900">小红书采集联调</div>
@@ -176,7 +185,7 @@ function XhsDebugPanel({
         </div>
       </div>
       <div className="mt-4 grid gap-3 md:grid-cols-2">
-        <div className="rounded-md border border-slate-200 p-3">
+        <div className="rounded-md border border-slate-200 bg-slate-50/40 p-3">
           <div className="flex items-center justify-between gap-2">
             <div className="text-sm font-medium text-slate-900">商品销量</div>
             <span className={cn("rounded-full border px-2 py-0.5 text-xs", statusTone(!!sales?.ready, salesPartial))}>
@@ -197,9 +206,15 @@ function XhsDebugPanel({
               <div className="mt-1 text-sm font-semibold text-slate-900">{fmtDate(sales?.latest_snapshot_date)}</div>
             </div>
           </div>
+          {(sales?.ignored_listings ?? 0) > 0 ? (
+            <div className="mt-3 flex items-center gap-1.5 text-xs text-slate-500">
+              <CheckCircle2 className="h-3.5 w-3.5 text-slate-400" />
+              已忽略 {fmtNumber(sales?.ignored_listings)} 个确认下架商品
+            </div>
+          ) : null}
           {salesMessage ? <div className="mt-3 text-xs text-slate-500">{salesMessage}</div> : null}
         </div>
-        <div className="rounded-md border border-slate-200 p-3">
+        <div className="rounded-md border border-slate-200 bg-slate-50/40 p-3">
           <div className="flex items-center justify-between gap-2">
             <div className="text-sm font-medium text-slate-900">笔记热度</div>
             <span className={cn("rounded-full border px-2 py-0.5 text-xs", statusTone(!!notes?.ready, notesPartial))}>
@@ -229,22 +244,20 @@ function XhsDebugPanel({
 
 function PlatformSectionGrid() {
   return (
-    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+    <div className="rounded-lg border border-slate-200 bg-white p-2 shadow-sm">
+      <div className="grid gap-2 md:grid-cols-3 xl:grid-cols-6">
       {PLATFORM_SECTIONS.map((item) => (
         <div
           key={item.code}
           className={cn(
-            "rounded-lg border bg-white p-4",
-            item.tone === "active" ? "border-brand-500 ring-2 ring-brand-100" : "border-slate-200",
+            "rounded-md border px-3 py-2.5",
+            item.tone === "active" ? "border-brand-200 bg-brand-50" : "border-transparent bg-slate-50",
           )}
         >
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <Store className={cn("h-4 w-4", item.tone === "active" ? "text-brand-600" : "text-slate-400")} />
-                <span className="font-semibold text-slate-900">{item.label}</span>
-              </div>
-              <div className="mt-2 text-sm text-slate-500">{item.summary}</div>
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex min-w-0 items-center gap-2">
+              <Store className={cn("h-4 w-4 shrink-0", item.tone === "active" ? "text-brand-600" : "text-slate-400")} />
+              <span className="truncate text-sm font-semibold text-slate-900">{item.label}</span>
             </div>
             <span
               className={cn(
@@ -257,22 +270,10 @@ function PlatformSectionGrid() {
               {item.status}
             </span>
           </div>
-          <div className="mt-4 grid grid-cols-3 gap-2 text-xs text-slate-500">
-            <div className="rounded-md bg-slate-50 px-2 py-2">
-              <div>销量</div>
-              <div className="mt-1 font-medium text-slate-700">{item.tone === "active" ? "已接入" : "占位"}</div>
-            </div>
-            <div className="rounded-md bg-slate-50 px-2 py-2">
-              <div>内容</div>
-              <div className="mt-1 font-medium text-slate-700">{item.tone === "active" ? "已接入" : "占位"}</div>
-            </div>
-            <div className="rounded-md bg-slate-50 px-2 py-2">
-              <div>承接</div>
-              <div className="mt-1 font-medium text-slate-700">{item.tone === "active" ? "已接入" : "占位"}</div>
-            </div>
-          </div>
+          <div className="mt-1 truncate text-xs text-slate-500">{item.summary}</div>
         </div>
       ))}
+      </div>
     </div>
   );
 }
@@ -336,18 +337,46 @@ function TrendPanel({ points }: { points: PlatformDailyPoint[] }) {
   );
 }
 
-function ProductTable({ rows }: { rows: PlatformProductRow[] }) {
+function ProductTable({
+  rows,
+  showIgnored,
+  onToggleShowIgnored,
+  onIgnore,
+  onRestore,
+  busyProductId,
+}: {
+  rows: PlatformProductRow[];
+  showIgnored: boolean;
+  onToggleShowIgnored: () => void;
+  onIgnore: (productId: number) => void;
+  onRestore: (productId: number) => void;
+  busyProductId?: number;
+}) {
   return (
-    <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
-      <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
+    <div className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm">
+      <div className="flex flex-col gap-3 border-b border-slate-200 px-4 py-3 lg:flex-row lg:items-center lg:justify-between">
         <div>
           <div className="text-sm font-semibold text-slate-900">小红书商品闭环</div>
-          <div className="mt-1 text-xs text-slate-500">按商品看上架、内容、销量和承接状态</div>
+          <div className="mt-1 text-xs text-slate-500">默认只看仍需监控的上架商品；确认下架后会从同步范围里移除</div>
         </div>
-        <Boxes className="h-4 w-4 text-slate-400" />
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={onToggleShowIgnored}
+            className={cn(
+              "inline-flex h-8 items-center gap-2 rounded-md border px-3 text-xs font-medium transition-colors",
+              showIgnored
+                ? "border-slate-300 bg-slate-900 text-white"
+                : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50",
+            )}
+          >
+            {showIgnored ? "隐藏已忽略" : "显示已忽略"}
+          </button>
+          <Boxes className="h-4 w-4 text-slate-400" />
+        </div>
       </div>
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[860px] text-sm">
+        <table className="w-full min-w-[980px] text-sm">
           <thead className="bg-slate-50 text-xs text-slate-500">
             <tr>
               <th className="px-4 py-2 text-left font-medium">商品</th>
@@ -358,14 +387,20 @@ function ProductTable({ rows }: { rows: PlatformProductRow[] }) {
               <th className="px-3 py-2 text-right font-medium">浏览</th>
               <th className="px-3 py-2 text-left font-medium">判断</th>
               <th className="px-4 py-2 text-left font-medium">更新</th>
+              <th className="px-4 py-2 text-right font-medium">操作</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
             {rows.map((row) => (
-              <tr key={row.product_id} className="hover:bg-slate-50">
+              <tr key={row.product_id} className={cn("hover:bg-slate-50", row.sales_status === "ignored" && "bg-slate-50/70")}>
                 <td className="max-w-[300px] px-4 py-3">
                   <div className="truncate font-medium text-slate-900">{row.title || `商品 ${row.product_id}`}</div>
-                  <div className="mt-1 text-xs text-slate-500">#{row.product_id} · {row.source || "-"}</div>
+                  <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+                    <span>#{row.product_id}</span>
+                    <span>·</span>
+                    <span>{row.source || "-"}</span>
+                    {row.ignored_listing_count > 0 ? <span className="text-slate-400">忽略 {row.ignored_listing_count}</span> : null}
+                  </div>
                 </td>
                 <td className="px-3 py-3 text-right text-slate-700">{fmtNumber(row.listing_count)}</td>
                 <td className="px-3 py-3 text-right text-slate-700">{fmtNumber(row.content_count)}</td>
@@ -394,11 +429,36 @@ function ProductTable({ rows }: { rows: PlatformProductRow[] }) {
                     <div className="mt-1 text-emerald-700">{row.sales_status_label}</div>
                   ) : null}
                 </td>
+                <td className="px-4 py-3 text-right">
+                  {row.sales_status === "not_in_latest_snapshot" ? (
+                    <button
+                      type="button"
+                      onClick={() => onIgnore(row.product_id)}
+                      disabled={busyProductId === row.product_id}
+                      className="inline-flex h-8 items-center gap-1.5 rounded-md border border-amber-200 bg-amber-50 px-2.5 text-xs font-medium text-amber-800 hover:bg-amber-100 disabled:opacity-60"
+                    >
+                      <AlertTriangle className="h-3.5 w-3.5" />
+                      确认下架
+                    </button>
+                  ) : row.sales_status === "ignored" ? (
+                    <button
+                      type="button"
+                      onClick={() => onRestore(row.product_id)}
+                      disabled={busyProductId === row.product_id}
+                      className="inline-flex h-8 items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" />
+                      恢复监控
+                    </button>
+                  ) : (
+                    <span className="text-xs text-slate-400">-</span>
+                  )}
+                </td>
               </tr>
             ))}
             {rows.length === 0 && (
               <tr>
-                <td colSpan={8} className="px-4 py-10 text-center text-sm text-slate-500">
+                <td colSpan={9} className="px-4 py-10 text-center text-sm text-slate-500">
                   暂无小红书商品监控数据
                 </td>
               </tr>
@@ -464,7 +524,12 @@ function ContentTable({ rows }: { rows: PlatformContentRow[] }) {
 
 export function PlatformMonitorPanel() {
   const [days, setDays] = useState(14);
-  const xhsParams = useMemo(() => ({ platform: PRIMARY_PLATFORM, days, limit: 50 }), [days]);
+  const [showIgnored, setShowIgnored] = useState(false);
+  const [busyProductId, setBusyProductId] = useState<number | undefined>();
+  const xhsParams = useMemo(
+    () => ({ platform: PRIMARY_PLATFORM, days, limit: 50, include_ignored: showIgnored }),
+    [days, showIgnored],
+  );
 
   const allOverview = usePlatformOverview({ days });
   const xhsOverview = usePlatformOverview({ platform: PRIMARY_PLATFORM, days });
@@ -473,6 +538,8 @@ export function PlatformMonitorPanel() {
   const debug = useXhsMonitorDebug();
   const triggerSales = useTriggerXhsSalesSnapshot();
   const triggerContent = useTriggerXhsContentSnapshot();
+  const ignoreSalesListing = useIgnoreXhsSalesListing();
+  const restoreSalesListing = useRestoreXhsSalesListing();
 
   const xhsTotals = xhsOverview.data?.totals;
   const xhsDaily = xhsOverview.data?.daily ?? [];
@@ -489,8 +556,9 @@ export function PlatformMonitorPanel() {
           const snapshotsCount = salesTriggerResult.snapshots_count ?? 0;
           const accountsCount = salesTriggerResult.accounts_count ?? 0;
           const listingsCount = salesTriggerResult.listings_count ?? 0;
+          const ignoredCount = salesTriggerResult.ignored_listings_count ?? 0;
           const unmatchedCount = salesTriggerResult.unmatched_listings_count ?? Math.max(0, listingsCount - snapshotsCount);
-          const prefix = `销量采集返回：账号 ${fmtNumber(accountsCount)} 个，上架 ${fmtNumber(listingsCount)} 个，抓取 ${fmtNumber(productsCount)} 个，匹配 ${fmtNumber(snapshotsCount)} 个，当前未出现 ${fmtNumber(unmatchedCount)} 个`;
+          const prefix = `销量采集返回：账号 ${fmtNumber(accountsCount)} 个，监控 ${fmtNumber(listingsCount)} 个，忽略 ${fmtNumber(ignoredCount)} 个，抓取 ${fmtNumber(productsCount)} 个，匹配 ${fmtNumber(snapshotsCount)} 个，当前未出现 ${fmtNumber(unmatchedCount)} 个`;
           if (salesTriggerResult.skipped_reason === "no_accounts") {
             return `${prefix}。没有可用的小红书店铺账号`;
           }
@@ -515,9 +583,34 @@ export function PlatformMonitorPanel() {
         : `笔记热度采集返回：写入 ${fmtNumber(contentTriggerResult.total_snapshots)} 条快照`
       : "";
 
+  async function handleIgnoreProduct(productId: number) {
+    setBusyProductId(productId);
+    try {
+      const result = await ignoreSalesListing.mutateAsync(productId);
+      toast.success(`已确认下架，忽略 ${fmtNumber(result.ignored_count ?? 0)} 条上架记录`);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "确认下架失败");
+    } finally {
+      setBusyProductId(undefined);
+    }
+  }
+
+  async function handleRestoreProduct(productId: number) {
+    setBusyProductId(productId);
+    try {
+      const result = await restoreSalesListing.mutateAsync(productId);
+      toast.success(`已恢复监控 ${fmtNumber(result.restored_count ?? 0)} 条上架记录`);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "恢复监控失败");
+    } finally {
+      setBusyProductId(undefined);
+    }
+  }
+
   return (
-    <div className="space-y-5 p-4 sm:p-6">
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+    <div className="space-y-5 bg-slate-50/60 p-4 sm:p-6">
+      <div className="rounded-lg border border-slate-200 bg-white px-4 py-4 shadow-sm">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div>
           <h1 className="text-xl font-semibold text-slate-900">平台经营监控</h1>
           <div className="mt-1 text-sm text-slate-500">
@@ -555,6 +648,7 @@ export function PlatformMonitorPanel() {
             刷新
           </button>
         </div>
+      </div>
       </div>
 
       {hasError && (
@@ -639,7 +733,14 @@ export function PlatformMonitorPanel() {
         </div>
       </div>
 
-      <ProductTable rows={products.data?.items ?? []} />
+      <ProductTable
+        rows={products.data?.items ?? []}
+        showIgnored={showIgnored}
+        onToggleShowIgnored={() => setShowIgnored((value) => !value)}
+        onIgnore={handleIgnoreProduct}
+        onRestore={handleRestoreProduct}
+        busyProductId={busyProductId}
+      />
       <ContentTable rows={contents.data?.items ?? []} />
 
       <div className="rounded-lg border border-slate-200 bg-white p-4">
