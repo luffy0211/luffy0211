@@ -45,6 +45,20 @@ export interface PlatformOverviewResponse {
   platforms: PlatformCard[];
 }
 
+export interface PlatformMonitorPlatformDefinition {
+  code: string;
+  label: string;
+  state: "live" | "partial" | "placeholder";
+  summary: string;
+  capabilities: string[];
+  primary: boolean;
+}
+
+export interface PlatformMonitorPlatformsResponse {
+  items: PlatformMonitorPlatformDefinition[];
+  primary_platform: string;
+}
+
 export interface PlatformProductRow {
   product_id: number;
   title: string;
@@ -156,6 +170,50 @@ export interface XhsMonitorDebugResponse {
     snapshots: number;
     latest_snapshot_date: string | null;
     ready: boolean;
+  };
+}
+
+export interface XhsReconcileCheck {
+  key: string;
+  label: string;
+  status: "ok" | "warn" | "blocker";
+  detail: string;
+  count: number | null;
+}
+
+export interface XhsReconcileResponse {
+  platform: "xhs";
+  generated_at: string;
+  summary: {
+    ok: number;
+    warn: number;
+    blocker: number;
+  };
+  checks: XhsReconcileCheck[];
+  sales: {
+    shop_accounts: number;
+    total_listings: number;
+    ignored_listings: number;
+    active_listings: number;
+    active_products: number;
+    snapshots: number;
+    today_snapshots: number;
+    latest_snapshot_date: string | null;
+    active_without_latest_snapshot: number;
+    latest_snapshot_without_active_listing: number;
+  };
+  notes: {
+    published_contents: number;
+    contents_with_title: number;
+    contents_without_title: number;
+    contents_without_active_listing: number;
+    snapshots: number;
+    latest_snapshot_date: string | null;
+    published_without_snapshot: number;
+    raw_metrics: number;
+    candidate_metrics: number;
+    matched_metrics: number;
+    match_strategy: "title";
   };
 }
 

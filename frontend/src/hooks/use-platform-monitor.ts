@@ -1,9 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   getPlatformContents,
+  getPlatformMonitorPlatforms,
   getPlatformOverview,
   getPlatformProducts,
   getXhsMonitorDebug,
+  getXhsMonitorReconcile,
   getXhsNoteMetrics,
   ignoreXhsSalesListing,
   restoreXhsSalesListing,
@@ -17,6 +19,14 @@ export function usePlatformOverview(params: PlatformMonitorParams) {
   return useQuery({
     queryKey: ["platform-monitor", "overview", params],
     queryFn: () => getPlatformOverview(params),
+    refetchInterval: 60_000,
+  });
+}
+
+export function usePlatformMonitorPlatforms() {
+  return useQuery({
+    queryKey: ["platform-monitor", "platforms"],
+    queryFn: () => getPlatformMonitorPlatforms(),
     refetchInterval: 60_000,
   });
 }
@@ -41,6 +51,14 @@ export function useXhsMonitorDebug() {
   return useQuery({
     queryKey: ["platform-monitor", "xhs-debug"],
     queryFn: () => getXhsMonitorDebug(),
+    refetchInterval: 60_000,
+  });
+}
+
+export function useXhsMonitorReconcile() {
+  return useQuery({
+    queryKey: ["platform-monitor", "xhs-reconcile"],
+    queryFn: () => getXhsMonitorReconcile(),
     refetchInterval: 60_000,
   });
 }

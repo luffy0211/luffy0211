@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import {
   useIgnoreXhsSalesListing,
+  usePlatformMonitorPlatforms,
   usePlatformContents,
   usePlatformOverview,
   usePlatformProducts,
@@ -26,23 +27,39 @@ import {
   useTriggerXhsContentSnapshot,
   useTriggerXhsSalesSnapshot,
   useXhsMonitorDebug,
+  useXhsMonitorReconcile,
   useXhsNoteMetrics,
 } from "@/hooks/use-platform-monitor";
 import { Checkbox } from "@/components/ui/checkbox";
 import { toast } from "@/lib/toast";
-import type { PlatformContentRow, PlatformDailyPoint, PlatformProductRow, XhsNoteMetricRow } from "@/lib/types";
+import type {
+  PlatformCard,
+  PlatformContentRow,
+  PlatformDailyPoint,
+  PlatformMonitorPlatformDefinition,
+  PlatformProductRow,
+  XhsNoteMetricRow,
+  XhsReconcileResponse,
+} from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 const DAY_OPTIONS = [7, 14, 30];
 const PRIMARY_PLATFORM = "xhs";
 
-const PLATFORM_SECTIONS = [
-  { code: PRIMARY_PLATFORM, label: "小红书", status: "测试中", tone: "active", summary: "销量、笔记热度、内容与商品承接" },
-  { code: "doudian", label: "抖店", status: "静态", tone: "idle", summary: "商品销量与活动表现" },
-  { code: "pinduoduo", label: "拼多多", status: "静态", tone: "idle", summary: "价格、销量与库存变化" },
-  { code: "shipinhao", label: "视频号", status: "静态", tone: "idle", summary: "短视频内容与商品转化" },
-  { code: "qianniu", label: "千牛", status: "静态", tone: "idle", summary: "店铺商品与订单表现" },
-  { code: "taobao", label: "淘宝/天猫", status: "静态", tone: "idle", summary: "货盘、流量与销售变化" },
+const FALLBACK_PLATFORM_SECTIONS: PlatformMonitorPlatformDefinition[] = [
+  {
+    code: PRIMARY_PLATFORM,
+    label: "小红书",
+    state: "live",
+    summary: "销量、笔记热度、内容与商品承接",
+    capabilities: ["shop_account", "listing", "sales_monitor", "content_publish", "content_monitor"],
+    primary: true,
+  },
+  { code: "doudian", label: "抖店", state: "partial", summary: "商品销量与活动表现", capabilities: ["shop_account", "listing", "sales_monitor"], primary: false },
+  { code: "pinduoduo", label: "拼多多", state: "placeholder", summary: "价格、销量与库存变化", capabilities: ["shop_account", "listing"], primary: false },
+  { code: "shipinhao", label: "视频号", state: "placeholder", summary: "短视频内容与商品转化", capabilities: ["shop_account", "listing", "content_publish"], primary: false },
+  { code: "qianniu", label: "千牛", state: "placeholder", summary: "店铺商品与订单表现", capabilities: ["shop_account", "listing", "sales_monitor"], primary: false },
+  { code: "taobao", label: "淘宝/天猫", state: "placeholder", summary: "货盘、流量与销售变化", capabilities: ["shop_account", "listing", "sales_monitor"], primary: false },
 ];
 
 function fmtNumber(value?: number | null): string {
@@ -252,37 +269,114 @@ function XhsDebugPanel({
   );
 }
 
-function PlatformSectionGrid() {
+function reconcileStatusClass(status: XhsReconcileResponse["checks"][number]["status"]): string {
+  if (status === "ok") return "border-emerald-200 bg-emerald-50 text-emerald-700";
+  if (status === "warn") return "border-amber-200 bg-amber-50 text-amber-700";
+  return "border-rose-200 bg-rose-50 text-rose-700";
+}
+
+function reconcileStatusText(status: XhsReconcileResponse["checks"][number]["status"]): string {
+  if (status === "ok") return "正常";
+  if (status === "warn") return "需关注";
+  return "阻断";
+}
+
+function XhsReconcilePanel({ data }: { data?: XhsReconcileResponse }) {
+  const checks = data?.checks ?? [];
+  return (
+    <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div>
+          <div className="text-sm font-semibold text-slate-900">小红书数据对账</div>
+          <div className="mt-1 text-xs text-slate-500">检查店铺、上架、销量快照、发布记录和笔记热度是否能串成同一条业务链路</div>
+        </div>
+        <div className="flex flex-wrap gap-2 text-xs">
+          <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-1 text-emerald-700">正常 {fmtNumber(data?.summary.ok)}</span>
+          <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-1 text-amber-700">关注 {fmtNumber(data?.summary.warn)}</span>
+          <span className="rounded-full border border-rose-200 bg-rose-50 px-2 py-1 text-rose-700">阻断 {fmtNumber(data?.summary.blocker)}</span>
+        </div>
+      </div>
+      <div className="mt-4 grid gap-2 md:grid-cols-3">
+        {checks.map((item) => (
+          <div key={item.key} className="rounded-md border border-slate-200 bg-slate-50/50 p-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="text-sm font-medium text-slate-900">{item.label}</div>
+              <span className={cn("shrink-0 rounded-full border px-2 py-0.5 text-xs", reconcileStatusClass(item.status))}>
+                {reconcileStatusText(item.status)}
+              </span>
+            </div>
+            <div className="mt-2 text-xs leading-5 text-slate-500">{item.detail}</div>
+          </div>
+        ))}
+        {checks.length === 0 ? (
+          <div className="rounded-md border border-slate-200 bg-slate-50 px-3 py-8 text-center text-sm text-slate-500 md:col-span-3">
+            暂无对账结果
+          </div>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+function platformStateLabel(def: PlatformMonitorPlatformDefinition, card?: PlatformCard): string {
+  if (card && (card.listing_count > 0 || card.sales_7d > 0 || card.views > 0 || card.published_count > 0)) {
+    return def.primary ? "真实数据" : "部分数据";
+  }
+  if (def.state === "live") return "待数据";
+  if (def.state === "partial") return "部分接入";
+  return "待接入";
+}
+
+function PlatformSectionGrid({
+  definitions,
+  cards,
+}: {
+  definitions: PlatformMonitorPlatformDefinition[];
+  cards: PlatformCard[];
+}) {
+  const cardMap = useMemo(() => new Map(cards.map((card) => [card.platform, card])), [cards]);
   return (
     <div className="rounded-lg border border-slate-200 bg-white p-2 shadow-sm">
       <div className="grid gap-2 md:grid-cols-3 xl:grid-cols-6">
-      {PLATFORM_SECTIONS.map((item) => (
+      {definitions.map((item) => {
+        const card = cardMap.get(item.code);
+        const hasData = !!card && (card.listing_count > 0 || card.sales_7d > 0 || card.views > 0 || card.published_count > 0);
+        const active = item.primary || hasData;
+        return (
         <div
           key={item.code}
           className={cn(
             "rounded-md border px-3 py-2.5",
-            item.tone === "active" ? "border-brand-200 bg-brand-50" : "border-transparent bg-slate-50",
+            active ? "border-brand-200 bg-brand-50" : "border-transparent bg-slate-50",
           )}
         >
           <div className="flex items-center justify-between gap-2">
             <div className="flex min-w-0 items-center gap-2">
-              <Store className={cn("h-4 w-4 shrink-0", item.tone === "active" ? "text-brand-600" : "text-slate-400")} />
+              <Store className={cn("h-4 w-4 shrink-0", active ? "text-brand-600" : "text-slate-400")} />
               <span className="truncate text-sm font-semibold text-slate-900">{item.label}</span>
             </div>
             <span
               className={cn(
                 "shrink-0 rounded-full border px-2 py-0.5 text-xs",
-                item.tone === "active"
+                active
                   ? "border-emerald-200 bg-emerald-50 text-emerald-700"
                   : "border-slate-200 bg-slate-50 text-slate-500",
               )}
             >
-              {item.status}
+              {platformStateLabel(item, card)}
             </span>
           </div>
           <div className="mt-1 truncate text-xs text-slate-500">{item.summary}</div>
+          {card ? (
+            <div className="mt-2 grid grid-cols-3 gap-1 text-[11px] text-slate-500">
+              <span>上架 {fmtNumber(card.listing_count)}</span>
+              <span>销量 {fmtNumber(card.sales_7d)}</span>
+              <span>浏览 {fmtNumber(card.views)}</span>
+            </div>
+          ) : null}
         </div>
-      ))}
+        );
+      })}
       </div>
     </div>
   );
@@ -615,10 +709,12 @@ export function PlatformMonitorPanel() {
 
   const allOverview = usePlatformOverview({ days });
   const xhsOverview = usePlatformOverview({ platform: PRIMARY_PLATFORM, days });
+  const platformDefinitions = usePlatformMonitorPlatforms();
   const products = usePlatformProducts(xhsParams);
   const contents = usePlatformContents(xhsParams);
   const noteMetrics = useXhsNoteMetrics({ limit: 50, matched_only: true });
   const debug = useXhsMonitorDebug();
+  const reconcile = useXhsMonitorReconcile();
   const triggerSales = useTriggerXhsSalesSnapshot();
   const triggerContent = useTriggerXhsContentSnapshot();
   const ignoreSalesListing = useIgnoreXhsSalesListing();
@@ -626,9 +722,26 @@ export function PlatformMonitorPanel() {
 
   const xhsTotals = xhsOverview.data?.totals;
   const xhsDaily = xhsOverview.data?.daily ?? [];
-  const isLoading = allOverview.isLoading || xhsOverview.isLoading || products.isLoading || contents.isLoading || noteMetrics.isLoading || debug.isLoading;
-  const hasError = allOverview.isError || xhsOverview.isError || products.isError || contents.isError || noteMetrics.isError || debug.isError;
-  const allPlatformCount = allOverview.data?.platforms.length ?? PLATFORM_SECTIONS.length;
+  const platformItems = platformDefinitions.data?.items ?? FALLBACK_PLATFORM_SECTIONS;
+  const isLoading =
+    allOverview.isLoading ||
+    xhsOverview.isLoading ||
+    platformDefinitions.isLoading ||
+    products.isLoading ||
+    contents.isLoading ||
+    noteMetrics.isLoading ||
+    debug.isLoading ||
+    reconcile.isLoading;
+  const hasError =
+    allOverview.isError ||
+    xhsOverview.isError ||
+    platformDefinitions.isError ||
+    products.isError ||
+    contents.isError ||
+    noteMetrics.isError ||
+    debug.isError ||
+    reconcile.isError;
+  const allPlatformCount = platformItems.length;
   const salesTriggerResult = triggerSales.data?.result;
   const contentTriggerResult = triggerContent.data?.result;
   const salesMessage = triggerSales.isError
@@ -721,10 +834,12 @@ export function PlatformMonitorPanel() {
             onClick={() => {
               allOverview.refetch();
               xhsOverview.refetch();
+              platformDefinitions.refetch();
               products.refetch();
               contents.refetch();
               noteMetrics.refetch();
               debug.refetch();
+              reconcile.refetch();
             }}
             className="inline-flex h-9 items-center gap-2 rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-700 hover:bg-slate-50"
           >
@@ -741,7 +856,7 @@ export function PlatformMonitorPanel() {
         </div>
       )}
 
-      <PlatformSectionGrid />
+      <PlatformSectionGrid definitions={platformItems} cards={allOverview.data?.platforms ?? []} />
 
       <XhsDebugPanel
         debug={debug.data}
@@ -754,6 +869,8 @@ export function PlatformMonitorPanel() {
         runInBackground={runInBackground}
         onRunInBackgroundChange={setRunInBackground}
       />
+
+      <XhsReconcilePanel data={reconcile.data} />
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
         <MetricCard
@@ -827,6 +944,7 @@ export function PlatformMonitorPanel() {
         onRestore={handleRestoreProduct}
         busyProductId={busyProductId}
       />
+      <ContentTable rows={contents.data?.items ?? []} />
       <XhsNoteMetricTable rows={noteMetrics.data?.items ?? []} />
 
       <div className="rounded-lg border border-slate-200 bg-white p-4">
@@ -835,7 +953,7 @@ export function PlatformMonitorPanel() {
           后续平台静态区
         </div>
         <div className="mt-3 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-          {PLATFORM_SECTIONS.filter((item) => item.code !== PRIMARY_PLATFORM).map((item) => (
+          {platformItems.filter((item) => item.code !== PRIMARY_PLATFORM).map((item) => (
             <div key={item.code} className="rounded-md border border-dashed border-slate-200 px-3 py-3">
               <div className="text-sm font-medium text-slate-800">{item.label}</div>
               <div className="mt-1 text-xs text-slate-500">{item.summary}</div>

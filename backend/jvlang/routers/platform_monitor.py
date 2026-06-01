@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from datetime import datetime, timedelta
+import re
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -25,6 +26,7 @@ from jvlang.models import (
     SalesSnapshot,
     ShopAccount,
     User,
+    XhsNoteMetric,
 )
 from jvlang.routers.auth import get_current_user
 
@@ -51,6 +53,57 @@ PLATFORM_ORDER = [
     "taobao",
     "tmall",
     "weixin",
+]
+
+PLATFORM_DEFINITIONS = [
+    {
+        "code": "xhs",
+        "label": "小红书",
+        "state": "live",
+        "summary": "销量、笔记热度、内容与商品承接",
+        "capabilities": ["shop_account", "listing", "sales_monitor", "content_publish", "content_monitor"],
+        "primary": True,
+    },
+    {
+        "code": "doudian",
+        "label": "抖店",
+        "state": "partial",
+        "summary": "商品销量与活动表现",
+        "capabilities": ["shop_account", "listing", "sales_monitor"],
+        "primary": False,
+    },
+    {
+        "code": "pinduoduo",
+        "label": "拼多多",
+        "state": "placeholder",
+        "summary": "价格、销量与库存变化",
+        "capabilities": ["shop_account", "listing"],
+        "primary": False,
+    },
+    {
+        "code": "shipinhao",
+        "label": "视频号",
+        "state": "placeholder",
+        "summary": "短视频内容与商品转化",
+        "capabilities": ["shop_account", "listing", "content_publish"],
+        "primary": False,
+    },
+    {
+        "code": "qianniu",
+        "label": "千牛",
+        "state": "placeholder",
+        "summary": "店铺商品与订单表现",
+        "capabilities": ["shop_account", "listing", "sales_monitor"],
+        "primary": False,
+    },
+    {
+        "code": "taobao",
+        "label": "淘宝/天猫",
+        "state": "placeholder",
+        "summary": "货盘、流量与销售变化",
+        "capabilities": ["shop_account", "listing", "sales_monitor"],
+        "primary": False,
+    },
 ]
 
 XHS_ALIASES = {"xhs", "xhs_note", "xiaohongshu"}
@@ -87,6 +140,10 @@ def _platform_codes(platform: str, kind: str) -> list[str]:
 
 def _in_filter(column, codes: list[str]):
     return [column.in_(codes)] if codes else []
+
+
+def _normalize_title(value: str | None) -> str:
+    return re.sub(r"\s+", "", (value or "").strip()).lower()
 
 
 def _published_content_filters() -> list[Any]:
@@ -153,6 +210,16 @@ def _action_hint(sales_7d: int, sales_delta_7d: int, views: int, content_count: 
     return "观察"
 
 
+def _check_status(ok: bool, warn: bool = False) -> str:
+    if ok:
+        return "ok"
+    return "warn" if warn else "blocker"
+
+
+def _check(key: str, label: str, status: str, detail: str, count: int | None = None) -> dict[str, Any]:
+    return {"key": key, "label": label, "status": status, "detail": detail, "count": count}
+
+
 def _sales_status(
     product_status: str | None,
     listing_count: int,
@@ -173,6 +240,12 @@ def _sales_status(
     if listing_count > 0:
         return "pending_snapshot", "待同步"
     return "not_listed", "未上架"
+
+
+@router.get("/platforms")
+async def platform_monitor_platforms():
+    """Return the platform monitor contract consumed by the frontend."""
+    return {"items": PLATFORM_DEFINITIONS, "primary_platform": "xhs"}
 
 
 @router.get("/overview")
@@ -888,6 +961,243 @@ async def xhs_monitor_debug(
             "snapshots": content_snapshots,
             "latest_snapshot_date": latest_content_snapshot,
             "ready": content_with_match_key > 0 and bool(latest_content_snapshot),
+        },
+    }
+
+
+@router.get("/debug/xhs/reconcile")
+async def xhs_monitor_reconcile(
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    today = datetime.now().strftime("%Y-%m-%d")
+
+    account_count = (
+        await db.execute(
+            select(func.count(ShopAccount.id)).where(
+                ShopAccount.user_id == user.id,
+                ShopAccount.platform_code.in_(XHS_SHOP_PLATFORMS),
+                ShopAccount.status == "active",
+            )
+        )
+    ).scalar() or 0
+
+    listing_rows = (
+        await db.execute(
+            select(ProductListing.id, ProductListing.product_id, ProductListing.shop_account_id)
+            .join(Product, ProductListing.product_id == Product.id)
+            .join(ShopAccount, ProductListing.shop_account_id == ShopAccount.id)
+            .where(
+                Product.user_id == user.id,
+                ShopAccount.user_id == user.id,
+                ShopAccount.platform_code.in_(XHS_SHOP_PLATFORMS),
+            )
+        )
+    ).all()
+    listing_ids = [row.id for row in listing_rows]
+    ignored_listing_ids: set[int] = set()
+    if listing_ids:
+        ignored_listing_ids = set(
+            (
+                await db.execute(
+                    select(ProductListingMonitorIgnore.product_listing_id).where(
+                        ProductListingMonitorIgnore.user_id == user.id,
+                        ProductListingMonitorIgnore.product_listing_id.in_(listing_ids),
+                        ProductListingMonitorIgnore.platform.in_(XHS_SALES_PLATFORMS),
+                    )
+                )
+            ).scalars().all()
+        )
+
+    active_listing_rows = [row for row in listing_rows if row.id not in ignored_listing_ids]
+    active_product_ids = {row.product_id for row in active_listing_rows}
+
+    latest_sales_date = (
+        await db.execute(
+            select(func.max(SalesSnapshot.snapshot_date))
+            .join(Product, SalesSnapshot.product_id == Product.id)
+            .where(Product.user_id == user.id, SalesSnapshot.platform.in_(XHS_SALES_PLATFORMS))
+        )
+    ).scalar()
+    sales_snapshot_count = (
+        await db.execute(
+            select(func.count(SalesSnapshot.id))
+            .join(Product, SalesSnapshot.product_id == Product.id)
+            .where(Product.user_id == user.id, SalesSnapshot.platform.in_(XHS_SALES_PLATFORMS))
+        )
+    ).scalar() or 0
+    today_sales_snapshot_count = (
+        await db.execute(
+            select(func.count(SalesSnapshot.id))
+            .join(Product, SalesSnapshot.product_id == Product.id)
+            .where(
+                Product.user_id == user.id,
+                SalesSnapshot.platform.in_(XHS_SALES_PLATFORMS),
+                SalesSnapshot.snapshot_date == today,
+            )
+        )
+    ).scalar() or 0
+    latest_sales_product_ids: set[int] = set()
+    if latest_sales_date:
+        latest_sales_product_ids = set(
+            (
+                await db.execute(
+                    select(SalesSnapshot.product_id)
+                    .join(Product, SalesSnapshot.product_id == Product.id)
+                    .where(
+                        Product.user_id == user.id,
+                        SalesSnapshot.platform.in_(XHS_SALES_PLATFORMS),
+                        SalesSnapshot.snapshot_date == latest_sales_date,
+                    )
+                )
+            ).scalars().all()
+        )
+
+    content_rows = (
+        await db.execute(
+            select(ImageTextContent)
+            .join(Product, ImageTextContent.product_id == Product.id)
+            .where(
+                Product.user_id == user.id,
+                ImageTextContent.platform.in_(XHS_CONTENT_PLATFORMS),
+                *_published_content_filters(),
+            )
+        )
+    ).scalars().all()
+    content_ids = [row.id for row in content_rows]
+    content_with_title = [row for row in content_rows if _normalize_title(row.title)]
+    content_titles = {_normalize_title(row.title) for row in content_with_title}
+    content_without_listing = [row for row in content_rows if row.product_id not in active_product_ids]
+
+    latest_content_snapshot = None
+    content_snapshot_count = 0
+    content_ids_with_snapshot: set[int] = set()
+    if content_ids:
+        content_snapshot_count = (
+            await db.execute(select(func.count(ContentSnapshot.id)).where(ContentSnapshot.content_id.in_(content_ids)))
+        ).scalar() or 0
+        latest_content_snapshot = (
+            await db.execute(select(func.max(ContentSnapshot.snapshot_date)).where(ContentSnapshot.content_id.in_(content_ids)))
+        ).scalar()
+        content_ids_with_snapshot = set(
+            (
+                await db.execute(select(ContentSnapshot.content_id).where(ContentSnapshot.content_id.in_(content_ids)))
+            ).scalars().all()
+        )
+
+    metric_rows = (
+        await db.execute(
+            select(XhsNoteMetric).order_by(XhsNoteMetric.scraped_at.desc(), XhsNoteMetric.id.desc()).limit(500)
+        )
+    ).scalars().all()
+    candidate_metric_rows = [row for row in metric_rows if _normalize_title(row.title) in content_titles] if content_titles else []
+    matched_metric_count = len({_normalize_title(row.title) for row in candidate_metric_rows})
+
+    active_without_latest_snapshot = active_product_ids - latest_sales_product_ids if latest_sales_date else active_product_ids
+    latest_snapshot_without_active_listing = latest_sales_product_ids - active_product_ids
+    published_without_snapshot = [row for row in content_rows if row.id not in content_ids_with_snapshot]
+    contents_without_title_count = len(content_rows) - len(content_with_title)
+
+    checks = [
+        _check(
+            "shop_accounts",
+            "店铺账号",
+            _check_status(account_count > 0),
+            f"可用小红书店铺账号 {int(account_count)} 个",
+            int(account_count),
+        ),
+        _check(
+            "active_listings",
+            "有效上架",
+            _check_status(len(active_listing_rows) > 0),
+            f"有效上架 {len(active_listing_rows)} 个，忽略 {len(ignored_listing_ids)} 个",
+            len(active_listing_rows),
+        ),
+        _check(
+            "sales_snapshot",
+            "销量快照",
+            _check_status(bool(latest_sales_date), warn=len(active_listing_rows) > 0),
+            f"最新销量快照 {latest_sales_date or '无'}，今日 {int(today_sales_snapshot_count)} 条",
+            int(sales_snapshot_count),
+        ),
+        _check(
+            "sales_match",
+            "销量匹配",
+            _check_status(len(active_without_latest_snapshot) == 0, warn=bool(latest_sales_date)),
+            f"最新快照未覆盖有效上架 {len(active_without_latest_snapshot)} 个，快照中无有效上架 {len(latest_snapshot_without_active_listing)} 个",
+            len(active_without_latest_snapshot),
+        ),
+        _check(
+            "published_contents",
+            "发布笔记",
+            _check_status(len(content_rows) > 0, warn=len(active_listing_rows) > 0),
+            f"已发布笔记 {len(content_rows)} 篇",
+            len(content_rows),
+        ),
+        _check(
+            "content_titles",
+            "标题匹配键",
+            _check_status(contents_without_title_count == 0, warn=len(content_rows) > 0),
+            f"缺少标题的已发布笔记 {contents_without_title_count} 篇",
+            contents_without_title_count,
+        ),
+        _check(
+            "content_listing_link",
+            "笔记承接商品",
+            _check_status(len(content_without_listing) == 0, warn=len(content_rows) > 0),
+            f"没有有效上架承接的已发布笔记 {len(content_without_listing)} 篇",
+            len(content_without_listing),
+        ),
+        _check(
+            "content_snapshot",
+            "笔记热度快照",
+            _check_status(len(published_without_snapshot) == 0, warn=len(content_rows) > 0),
+            f"最新热度快照 {latest_content_snapshot or '无'}，未落快照笔记 {len(published_without_snapshot)} 篇",
+            int(content_snapshot_count),
+        ),
+        _check(
+            "metric_title_match",
+            "采集标题匹配",
+            _check_status(matched_metric_count >= len(content_with_title), warn=bool(metric_rows and content_with_title)),
+            f"最近原始热度 {len(metric_rows)} 条，匹配发布标题 {matched_metric_count} 条",
+            matched_metric_count,
+        ),
+    ]
+    summary = {
+        "ok": sum(1 for item in checks if item["status"] == "ok"),
+        "warn": sum(1 for item in checks if item["status"] == "warn"),
+        "blocker": sum(1 for item in checks if item["status"] == "blocker"),
+    }
+
+    return {
+        "platform": "xhs",
+        "generated_at": datetime.now().isoformat(),
+        "summary": summary,
+        "checks": checks,
+        "sales": {
+            "shop_accounts": int(account_count),
+            "total_listings": len(listing_rows),
+            "ignored_listings": len(ignored_listing_ids),
+            "active_listings": len(active_listing_rows),
+            "active_products": len(active_product_ids),
+            "snapshots": int(sales_snapshot_count),
+            "today_snapshots": int(today_sales_snapshot_count),
+            "latest_snapshot_date": latest_sales_date,
+            "active_without_latest_snapshot": len(active_without_latest_snapshot),
+            "latest_snapshot_without_active_listing": len(latest_snapshot_without_active_listing),
+        },
+        "notes": {
+            "published_contents": len(content_rows),
+            "contents_with_title": len(content_with_title),
+            "contents_without_title": contents_without_title_count,
+            "contents_without_active_listing": len(content_without_listing),
+            "snapshots": int(content_snapshot_count),
+            "latest_snapshot_date": latest_content_snapshot,
+            "published_without_snapshot": len(published_without_snapshot),
+            "raw_metrics": len(metric_rows),
+            "candidate_metrics": len(candidate_metric_rows),
+            "matched_metrics": matched_metric_count,
+            "match_strategy": "title",
         },
     }
 

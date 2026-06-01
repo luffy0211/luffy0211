@@ -4,8 +4,10 @@ import type {
   PlatformContentsResponse,
   PlatformOverviewResponse,
   PlatformProductsResponse,
+  PlatformMonitorPlatformsResponse,
   XhsMonitorDebugResponse,
   XhsNoteMetricsResponse,
+  XhsReconcileResponse,
   XhsSalesIgnoreResponse,
   XhsSnapshotTriggerResponse,
 } from "@/lib/types";
@@ -22,6 +24,9 @@ export const getPlatformOverview = (params?: PlatformMonitorParams) =>
     `/platform-monitor/overview${toQuery(params as Record<string, unknown>)}`,
   );
 
+export const getPlatformMonitorPlatforms = () =>
+  api.get<PlatformMonitorPlatformsResponse>("/platform-monitor/platforms");
+
 export const getPlatformProducts = (params?: PlatformMonitorParams) =>
   api.get<PlatformProductsResponse>(
     `/platform-monitor/products${toQuery(params as Record<string, unknown>)}`,
@@ -34,6 +39,9 @@ export const getPlatformContents = (params?: PlatformMonitorParams) =>
 
 export const getXhsMonitorDebug = () =>
   api.get<XhsMonitorDebugResponse>("/platform-monitor/debug/xhs");
+
+export const getXhsMonitorReconcile = () =>
+  api.get<XhsReconcileResponse>("/platform-monitor/debug/xhs/reconcile");
 
 export const getXhsNoteMetrics = (params?: { limit?: number; offset?: number; matched_only?: boolean }) =>
   api.get<XhsNoteMetricsResponse>(

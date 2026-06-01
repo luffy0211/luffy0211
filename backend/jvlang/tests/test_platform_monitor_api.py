@@ -11,6 +11,7 @@ from jvlang.models import (
     SalesSnapshot,
     ShopAccount,
     User,
+    XhsNoteMetric,
 )
 
 
@@ -110,6 +111,71 @@ async def test_platform_monitor_overview_aggregates_existing_tables(async_client
     assert debug_data["sales"]["snapshots"] == 2
     assert debug_data["notes"]["contents"] == 1
     assert debug_data["notes"]["contents_with_match_key"] == 1
+
+
+@pytest.mark.asyncio
+async def test_platform_monitor_platforms_returns_contract(async_client, auth_headers):
+    response = await async_client.get("/api/jvlang/platform-monitor/platforms", headers=auth_headers)
+    assert response.status_code == 200
+    data = response.json()
+    assert data["primary_platform"] == "xhs"
+    xhs = next(item for item in data["items"] if item["code"] == "xhs")
+    assert xhs["state"] == "live"
+    assert "sales_monitor" in xhs["capabilities"]
+    assert "content_monitor" in xhs["capabilities"]
+
+
+@pytest.mark.asyncio
+async def test_xhs_reconcile_reports_listing_content_and_metric_gaps(async_client, auth_headers, db_session):
+    user = await _current_user(db_session)
+    account = ShopAccount(user_id=user.id, platform_code="xhs", account_name="xhs")
+    product = Product(user_id=user.id, title="Recon Product", price="39.9", status="listed")
+    orphan_product = Product(user_id=user.id, title="No Listing Product", price="29.9", status="listed")
+    db_session.add_all([account, product, orphan_product])
+    await db_session.commit()
+    await db_session.refresh(account)
+    await db_session.refresh(product)
+    await db_session.refresh(orphan_product)
+
+    today = datetime.now()
+    listing = ProductListing(product_id=product.id, shop_account_id=account.id, sale_title="Recon Product")
+    content = ImageTextContent(
+        product_id=product.id,
+        shop_account_id=account.id,
+        platform="xhs",
+        title="Recon Note",
+        status="published",
+        published_at=today,
+    )
+    orphan_content = ImageTextContent(
+        product_id=orphan_product.id,
+        platform="xhs",
+        title="Orphan Note",
+        status="published",
+        published_at=today,
+    )
+    metric = XhsNoteMetric(
+        note_key="recon-note",
+        title="Recon Note",
+        published_at=today.strftime("%Y-%m-%d %H:%M"),
+        creator_views=12,
+    )
+    db_session.add_all([listing, content, orphan_content, metric])
+    await db_session.commit()
+
+    response = await async_client.get("/api/jvlang/platform-monitor/debug/xhs/reconcile", headers=auth_headers)
+    assert response.status_code == 200
+    data = response.json()
+    assert data["sales"]["active_listings"] == 1
+    assert data["notes"]["published_contents"] == 2
+    assert data["notes"]["contents_without_active_listing"] == 1
+    assert data["notes"]["published_without_snapshot"] == 2
+    assert data["notes"]["candidate_metrics"] == 1
+    assert data["notes"]["matched_metrics"] == 1
+    checks = {item["key"]: item for item in data["checks"]}
+    assert checks["active_listings"]["status"] == "ok"
+    assert checks["content_listing_link"]["status"] == "warn"
+    assert checks["content_snapshot"]["status"] == "warn"
 
 
 @pytest.mark.asyncio
