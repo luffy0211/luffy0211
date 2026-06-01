@@ -2,7 +2,8 @@
 
 import { Fragment, useMemo, useState } from "react";
 import type { ReactNode } from "react";
-import { ChevronDown, ChevronRight, Copy, Check } from "lucide-react";
+import Link from "next/link";
+import { ChevronDown, ChevronRight, Copy, Check, ExternalLink } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -34,6 +35,13 @@ interface Props {
 }
 
 type JsonRecord = Record<string, unknown>;
+
+interface FailureHint {
+  title: string;
+  description: string;
+  actionHref?: string;
+  actionLabel?: string;
+}
 
 function parseJsonRecord(json: string): JsonRecord {
   try {
@@ -115,6 +123,62 @@ function errorSummary(task: Task, result: JsonRecord): string {
   const resultError = asText(result.error);
   const itemError = task.items?.find((item) => item.error_msg)?.error_msg || "";
   return resultError || itemError || "";
+}
+
+function taskFailed(task: Task, result: JsonRecord): boolean {
+  return task.status === "failed" || result.ok === false || Boolean(errorSummary(task, result));
+}
+
+function taskFailureHint(task: Task, result: JsonRecord): FailureHint | null {
+  if (!taskFailed(task, result)) return null;
+
+  const error = errorSummary(task, result);
+  const normalized = error.toLowerCase();
+
+  if (
+    normalized.includes("本地代理未连接") ||
+    normalized.includes("agent") && (normalized.includes("offline") || normalized.includes("未连接"))
+  ) {
+    return {
+      title: "Agent 未在线",
+      description: "任务没有拿到本机 Agent，请先确认当前电脑的 Agent 已连接，再重新执行任务。",
+      actionHref: "/jvlang/platforms",
+      actionLabel: "查看 Agent",
+    };
+  }
+
+  if (
+    normalized.includes("登录态") ||
+    normalized.includes("未登录") ||
+    normalized.includes("重新登录") ||
+    normalized.includes("login required") ||
+    normalized.includes("login page") ||
+    normalized.includes("passport") ||
+    normalized.includes("扫码") ||
+    normalized.includes("订单管理")
+  ) {
+    return {
+      title: "店铺登录态可能已失效",
+      description: "请到账号管理重新登录这个店铺，登录完成后再重新创建任务。",
+      actionHref: "/jvlang/accounts",
+      actionLabel: "去重新登录",
+    };
+  }
+
+  if (
+    normalized.includes("target page") ||
+    normalized.includes("browser has been closed") ||
+    normalized.includes("context or browser has been closed")
+  ) {
+    return {
+      title: "浏览器被关闭或会话中断",
+      description: "请重新执行任务；如果连续出现，先到账号管理重新登录对应店铺。",
+      actionHref: "/jvlang/accounts",
+      actionLabel: "检查登录态",
+    };
+  }
+
+  return null;
 }
 
 function ExecutionModeBadge({ mode }: { mode: "foreground" | "hidden" }) {
@@ -412,6 +476,7 @@ function TaskMetaRow({
 }) {
   const mode = browserMode(task.type, config);
   const error = errorSummary(task, result);
+  const failureHint = taskFailureHint(task, result);
   const keywords = Array.isArray(config.keywords)
     ? config.keywords.map(asText).filter(Boolean).join(" ")
     : "";
@@ -432,14 +497,57 @@ function TaskMetaRow({
           <MetaItem label="Agent">在线代理自动分配</MetaItem>
           {platforms && <MetaItem label="平台">{platforms}</MetaItem>}
           {keywords && <MetaItem label="退款姓名">{keywords}</MetaItem>}
-          {error && (
-            <div className="col-span-2 lg:col-span-5 rounded-md border border-red-100 bg-danger-bg px-3 py-2 text-danger">
-              {error}
+          {(failureHint || error) && (
+            <div className="col-span-2 lg:col-span-5">
+              <FailureHintBox hint={failureHint} error={error} />
             </div>
           )}
         </div>
       </TableCell>
     </TableRow>
+  );
+}
+
+function FailureHintBox({
+  hint,
+  error,
+}: {
+  hint: FailureHint | null;
+  error: string;
+}) {
+  return (
+    <div className="rounded-md border border-red-100 bg-danger-bg px-3 py-2 text-danger">
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+        <div className="min-w-0">
+          <div className="font-medium">
+            {hint?.title || "任务执行失败"}
+          </div>
+          {hint?.description && (
+            <div className="mt-0.5 text-[11px] leading-relaxed text-red-700">
+              {hint.description}
+            </div>
+          )}
+          {error && (
+            <div className="mt-1 max-h-16 overflow-auto break-words font-mono text-[11px] leading-relaxed text-red-600">
+              {error}
+            </div>
+          )}
+        </div>
+        {hint?.actionHref && hint.actionLabel && (
+          <Button
+            asChild
+            size="sm"
+            variant="outline"
+            className="h-7 shrink-0 border-red-200 bg-white text-red-700 hover:bg-red-50"
+          >
+            <Link href={hint.actionHref}>
+              {hint.actionLabel}
+              <ExternalLink className="h-3 w-3" />
+            </Link>
+          </Button>
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -531,6 +639,18 @@ function TaskSummary({ task }: { task: Task }) {
   }, [task.result_json]);
 
   const accountName = config.account_name || (config.account_id ? `#${config.account_id}` : null);
+  const failureHint = taskFailureHint(task, result);
+
+  if (failureHint) {
+    return (
+      <div className="text-xs leading-tight">
+        {accountName && <span className="text-slate-600">{accountName}</span>}
+        <span className="text-red-600">
+          {accountName ? " · " : ""}{failureHint.title}
+        </span>
+      </div>
+    );
+  }
 
   if (task.type === "tracking-export") {
     const count = result.tracking_numbers?.length;
