@@ -103,21 +103,28 @@ async def list_accounts(
     try:
         from jvlang.agent_registry import agent_registry
         conn = agent_registry.get_any_for_user(user.id) if user.id else agent_registry.get_any()
+        verify_live = bool(platform_code and canonical_shop_platform(platform_code) == "xhs")
         account_names_by_platform: dict[str, list[str]] = {}
         for a in accounts:
             canonical = canonical_shop_platform(a.platform_code)
             account_names_by_platform.setdefault(canonical, []).append(a.account_name)
             if canonical == "xhs":
                 account_names_by_platform.setdefault("xhs_note", []).append(a.account_name)
+        rpc_params = {"account_names": account_names_by_platform, "discover": True}
+        if verify_live:
+            rpc_params["verify"] = True
+            rpc_params["platforms"] = ["xhs", "xhs_note"]
         result_rpc = await agent_registry.call(
-            conn.agent_id, "get_login_status",
-            {"account_names": account_names_by_platform, "discover": True},
-            timeout=5.0,
+            conn.agent_id,
+            "get_login_status",
+            rpc_params,
+            timeout=45.0 if verify_live else 5.0,
         )
         if isinstance(result_rpc, dict):
             discovered = result_rpc.pop("_discovered", {})
             login_status = {k: bool(v) for k, v in result_rpc.items()}
     except Exception:
+        verify_live = False
         pass
 
     state_rows = {}
@@ -155,10 +162,11 @@ async def list_accounts(
         if canonical == "xhs":
             capabilities["content"] = bool(login_status.get(content_key, False))
 
-        for capability, state in state_rows.items():
-            state_account_id, state_capability = capability
-            if state_account_id == a.id and state.login_status == "active":
-                capabilities[state_capability] = True
+        if not verify_live:
+            for capability, state in state_rows.items():
+                state_account_id, state_capability = capability
+                if state_account_id == a.id and state.login_status == "active":
+                    capabilities[state_capability] = True
 
         latest_session = latest_sessions.get(a.id)
         last_state = state_rows.get((a.id, "listing")) or state_rows.get((a.id, "content"))

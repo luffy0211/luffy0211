@@ -30,6 +30,20 @@ async def _browser_verify(platform_code: str, url: str, state_file: str) -> bool
             current_url = page.url.lower()
             login_keywords = ["login", "passport", "signin", "auth", "qr", "scan"]
             is_login_page = any(kw in current_url for kw in login_keywords)
+            login_selectors = [
+                "text=登录",
+                "text=扫码登录",
+                "text=请输入手机号",
+                "text=手机验证码登录",
+            ]
+            if not is_login_page:
+                for selector in login_selectors:
+                    try:
+                        if await page.query_selector(selector):
+                            is_login_page = True
+                            break
+                    except Exception:
+                        pass
             await browser.close()
             return not is_login_page
     except Exception as e:
@@ -136,7 +150,15 @@ async def rpc_get_login_status(params: dict) -> dict:
         for platform_code, names in account_names.items():
             for name in names:
                 path = get_state_file(platform_code, name)
-                result[f"{platform_code}_{name}"] = os.path.exists(path)
+                file_exists = os.path.exists(path)
+                if do_verify and file_exists and _VERIFY_URLS.get(platform_code):
+                    result[f"{platform_code}_{name}"] = await _browser_verify(
+                        platform_code,
+                        _VERIFY_URLS[platform_code],
+                        path,
+                    )
+                else:
+                    result[f"{platform_code}_{name}"] = file_exists
 
     if discovered:
         result["_discovered"] = discovered
