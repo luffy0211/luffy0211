@@ -5,6 +5,7 @@ import type {
   PlatformOverviewResponse,
   PlatformProductsResponse,
   XhsMonitorDebugResponse,
+  XhsNoteMetricsResponse,
   XhsSalesIgnoreResponse,
   XhsSnapshotTriggerResponse,
 } from "@/lib/types";
@@ -33,6 +34,11 @@ export const getPlatformContents = (params?: PlatformMonitorParams) =>
 
 export const getXhsMonitorDebug = () =>
   api.get<XhsMonitorDebugResponse>("/platform-monitor/debug/xhs");
+
+export const getXhsNoteMetrics = (params?: { limit?: number; offset?: number; matched_only?: boolean }) =>
+  api.get<XhsNoteMetricsResponse>(
+    `/xhs-note-monitor/metrics${toQuery(params as Record<string, unknown>)}`,
+  );
 
 export const triggerXhsSalesSnapshot = (browserMode: BrowserMode = "foreground") =>
   api.post<XhsSnapshotTriggerResponse>("/platform-monitor/debug/xhs/sales-snapshot", {

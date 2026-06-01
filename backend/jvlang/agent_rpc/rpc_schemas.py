@@ -54,6 +54,23 @@ else:
         dry_run: bool = False
         browser_mode: str = "foreground"
 
+    # ── content_monitor ──
+
+    class ContentMonitorParams(BaseModel):
+        platform: str
+        source: str = "all"
+        content_ids: list[str] = Field(default_factory=list)
+        contents: list[dict[str, Any]] = Field(default_factory=list)
+        account_name: str = ""
+        shop_account_id: int | None = None
+        capability: str = ""
+        browser_mode: str = "foreground"
+        limit: int = Field(default=50, ge=1, le=200)
+        max_scrolls: int = Field(default=20, ge=0, le=80)
+        timeout: int = Field(default=120, ge=10, le=300)
+        scrolls: int = Field(default=3, ge=0, le=20)
+        keep_open: bool = False
+
     # ── batch_generate ──
 
     class BatchGenerateParams(BaseModel):
@@ -93,6 +110,7 @@ else:
         "upload_batch": UploadBatchParams,
         "3e3e_selection": SelectionParams,
         "publish_content": PublishContentParams,
+        "content_monitor": ContentMonitorParams,
         "batch_generate": BatchGenerateParams,
         "seedance_video": SeedanceVideoParams,
     }

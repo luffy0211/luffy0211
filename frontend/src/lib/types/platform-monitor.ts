@@ -104,6 +104,37 @@ export interface PlatformContentsResponse {
   platform: string;
 }
 
+export interface XhsNoteMetricRow {
+  id: number;
+  note_key: string;
+  title: string;
+  published_at: string;
+  ark_views: number;
+  creator_views: number;
+  views: number;
+  likes: number;
+  comments: number;
+  collects: number;
+  shares: number;
+  interactions: number;
+  status: string;
+  pay_gmv: number;
+  pay_order_count: number;
+  scraped_at: string | null;
+  updated_at: string | null;
+  content_id: number | null;
+  product_id: number | null;
+  product_title: string;
+  matched: boolean;
+}
+
+export interface XhsNoteMetricsResponse {
+  items: XhsNoteMetricRow[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
 export interface XhsMonitorDebugResponse {
   platform: "xhs";
   sales: {
@@ -139,10 +170,14 @@ export interface XhsSnapshotTriggerResponse {
     ignored_listings_count?: number;
     unmatched_listings_count?: number;
     skipped_reason?: string;
-    total_snapshots?: number;
     platforms?: Record<string, number>;
     errors?: Array<Record<string, unknown>>;
     unsupported?: Array<Record<string, unknown>>;
+    db_save?: Record<string, unknown>;
+    total_snapshots?: number;
+    matched_count?: number;
+    metrics_count?: number;
+    count?: number;
   };
 }
 

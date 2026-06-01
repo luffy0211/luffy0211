@@ -26,10 +26,11 @@ import {
   useTriggerXhsContentSnapshot,
   useTriggerXhsSalesSnapshot,
   useXhsMonitorDebug,
+  useXhsNoteMetrics,
 } from "@/hooks/use-platform-monitor";
 import { Checkbox } from "@/components/ui/checkbox";
 import { toast } from "@/lib/toast";
-import type { PlatformContentRow, PlatformDailyPoint, PlatformProductRow } from "@/lib/types";
+import type { PlatformContentRow, PlatformDailyPoint, PlatformProductRow, XhsNoteMetricRow } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 const DAY_OPTIONS = [7, 14, 30];
@@ -531,6 +532,75 @@ function ContentTable({ rows }: { rows: PlatformContentRow[] }) {
   );
 }
 
+function XhsNoteMetricTable({ rows }: { rows: XhsNoteMetricRow[] }) {
+  return (
+    <div className="overflow-hidden rounded-lg border border-slate-200 bg-white">
+      <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
+        <div>
+          <div className="text-sm font-semibold text-slate-900">小红书笔记表现</div>
+          <div className="mt-1 text-xs text-slate-500">来自千帆后台和创作者中心，按标题与发布记录匹配</div>
+        </div>
+        <FileText className="h-4 w-4 text-slate-400" />
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[980px] text-sm">
+          <thead className="bg-slate-50 text-xs text-slate-500">
+            <tr>
+              <th className="px-4 py-2 text-left font-medium">笔记</th>
+              <th className="px-3 py-2 text-right font-medium">千帆浏览</th>
+              <th className="px-3 py-2 text-right font-medium">创作者浏览</th>
+              <th className="px-3 py-2 text-right font-medium">点赞</th>
+              <th className="px-3 py-2 text-right font-medium">评论</th>
+              <th className="px-3 py-2 text-right font-medium">收藏</th>
+              <th className="px-3 py-2 text-right font-medium">分享</th>
+              <th className="px-3 py-2 text-right font-medium">支付订单</th>
+              <th className="px-3 py-2 text-left font-medium">状态</th>
+              <th className="px-4 py-2 text-left font-medium">最近抓取</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {rows.map((row) => (
+              <tr key={row.id} className="hover:bg-slate-50">
+                <td className="max-w-[320px] px-4 py-3">
+                  <div className="truncate font-medium text-slate-900">{row.title || `笔记 ${row.id}`}</div>
+                  <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+                    <span>{row.published_at || "-"}</span>
+                    {row.product_title ? (
+                      <>
+                        <span>·</span>
+                        <span className="truncate">{row.product_title}</span>
+                      </>
+                    ) : null}
+                    {!row.matched ? <span className="text-amber-700">未匹配发布记录</span> : null}
+                  </div>
+                </td>
+                <td className="px-3 py-3 text-right text-slate-700">{fmtNumber(row.ark_views)}</td>
+                <td className="px-3 py-3 text-right text-slate-700">{fmtNumber(row.creator_views)}</td>
+                <td className="px-3 py-3 text-right text-slate-700">{fmtNumber(row.likes)}</td>
+                <td className="px-3 py-3 text-right text-slate-700">{fmtNumber(row.comments)}</td>
+                <td className="px-3 py-3 text-right text-slate-700">{fmtNumber(row.collects)}</td>
+                <td className="px-3 py-3 text-right text-slate-700">{fmtNumber(row.shares)}</td>
+                <td className="px-3 py-3 text-right text-slate-700">{fmtNumber(row.pay_order_count)}</td>
+                <td className="px-3 py-3">
+                  <span className="rounded-full bg-slate-100 px-2 py-1 text-xs text-slate-700">{row.status || "-"}</span>
+                </td>
+                <td className="px-4 py-3 text-xs text-slate-500">{fmtDate(row.scraped_at || row.updated_at)}</td>
+              </tr>
+            ))}
+            {rows.length === 0 && (
+              <tr>
+                <td colSpan={10} className="px-4 py-10 text-center text-sm text-slate-500">
+                  暂无小红书笔记监控数据
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
 export function PlatformMonitorPanel() {
   const [days, setDays] = useState(14);
   const [showIgnored, setShowIgnored] = useState(false);
@@ -545,6 +615,7 @@ export function PlatformMonitorPanel() {
   const xhsOverview = usePlatformOverview({ platform: PRIMARY_PLATFORM, days });
   const products = usePlatformProducts(xhsParams);
   const contents = usePlatformContents(xhsParams);
+  const noteMetrics = useXhsNoteMetrics({ limit: 50 });
   const debug = useXhsMonitorDebug();
   const triggerSales = useTriggerXhsSalesSnapshot();
   const triggerContent = useTriggerXhsContentSnapshot();
@@ -553,8 +624,8 @@ export function PlatformMonitorPanel() {
 
   const xhsTotals = xhsOverview.data?.totals;
   const xhsDaily = xhsOverview.data?.daily ?? [];
-  const isLoading = allOverview.isLoading || xhsOverview.isLoading || products.isLoading || contents.isLoading || debug.isLoading;
-  const hasError = allOverview.isError || xhsOverview.isError || products.isError || contents.isError || debug.isError;
+  const isLoading = allOverview.isLoading || xhsOverview.isLoading || products.isLoading || contents.isLoading || noteMetrics.isLoading || debug.isLoading;
+  const hasError = allOverview.isError || xhsOverview.isError || products.isError || contents.isError || noteMetrics.isError || debug.isError;
   const allPlatformCount = allOverview.data?.platforms.length ?? PLATFORM_SECTIONS.length;
   const salesTriggerResult = triggerSales.data?.result;
   const contentTriggerResult = triggerContent.data?.result;
@@ -590,7 +661,7 @@ export function PlatformMonitorPanel() {
     : contentTriggerResult
       ? unsupportedNotes > 0
         ? `笔记热度 RPC 暂未接入：${unsupportedNotes} 个平台 unsupported`
-        : `笔记热度采集返回：写入 ${fmtNumber(contentTriggerResult.total_snapshots)} 条快照`
+        : `笔记热度采集返回：抓取 ${fmtNumber(contentTriggerResult.count ?? 0)} 篇，匹配 ${fmtNumber(contentTriggerResult.matched_count ?? 0)} 篇，写入 ${fmtNumber(contentTriggerResult.total_snapshots)} 条快照`
       : "";
 
   async function handleIgnoreProduct(productId: number) {
@@ -650,6 +721,7 @@ export function PlatformMonitorPanel() {
               xhsOverview.refetch();
               products.refetch();
               contents.refetch();
+              noteMetrics.refetch();
               debug.refetch();
             }}
             className="inline-flex h-9 items-center gap-2 rounded-md border border-slate-200 bg-white px-3 text-sm text-slate-700 hover:bg-slate-50"
@@ -753,7 +825,7 @@ export function PlatformMonitorPanel() {
         onRestore={handleRestoreProduct}
         busyProductId={busyProductId}
       />
-      <ContentTable rows={contents.data?.items ?? []} />
+      <XhsNoteMetricTable rows={noteMetrics.data?.items ?? []} />
 
       <div className="rounded-lg border border-slate-200 bg-white p-4">
         <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">

@@ -886,11 +886,12 @@ async def trigger_xhs_content_snapshot(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    from jvlang.services.content_monitor_service import take_all_content_snapshots
+    from jvlang.services.xhs_note_monitor_service import trigger_xhs_note_monitor
 
-    result = await take_all_content_snapshots(
+    result = await trigger_xhs_note_monitor(
         db,
         user_id=user.id,
+        source="all",
         browser_mode="hidden" if body.browser_mode == "hidden" else "foreground",
     )
     return {"ok": True, "platform": "xhs", "result": result}

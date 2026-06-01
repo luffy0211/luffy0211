@@ -4,6 +4,7 @@ import {
   getPlatformOverview,
   getPlatformProducts,
   getXhsMonitorDebug,
+  getXhsNoteMetrics,
   ignoreXhsSalesListing,
   restoreXhsSalesListing,
   triggerXhsContentSnapshot,
@@ -40,6 +41,14 @@ export function useXhsMonitorDebug() {
   return useQuery({
     queryKey: ["platform-monitor", "xhs-debug"],
     queryFn: () => getXhsMonitorDebug(),
+    refetchInterval: 60_000,
+  });
+}
+
+export function useXhsNoteMetrics(params: { limit?: number; offset?: number; matched_only?: boolean }) {
+  return useQuery({
+    queryKey: ["platform-monitor", "xhs-note-metrics", params],
+    queryFn: () => getXhsNoteMetrics(params),
     refetchInterval: 60_000,
   });
 }

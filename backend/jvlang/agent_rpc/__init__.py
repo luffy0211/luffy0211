@@ -16,6 +16,7 @@ try:
     from .rpc_3e3e_selection import rpc_3e3e_selection
     from .rpc_after_sale_query import rpc_after_sale_query
     from .rpc_batch_generate import rpc_batch_generate
+    from .rpc_content_monitor import rpc_content_monitor
     from .rpc_crawl_url import rpc_crawl_url
     from .rpc_doudian_monitor import rpc_doudian_monitor
     from .rpc_generate_images import rpc_generate_images
@@ -36,6 +37,7 @@ except ImportError:
     from agent_rpc.rpc_3e3e_selection import rpc_3e3e_selection
     from agent_rpc.rpc_after_sale_query import rpc_after_sale_query
     from agent_rpc.rpc_batch_generate import rpc_batch_generate
+    from agent_rpc.rpc_content_monitor import rpc_content_monitor
     from agent_rpc.rpc_crawl_url import rpc_crawl_url
     from agent_rpc.rpc_doudian_monitor import rpc_doudian_monitor
     from agent_rpc.rpc_generate_images import rpc_generate_images
@@ -73,4 +75,5 @@ RPC_METHODS = {
     "generate_images": rpc_generate_images,
     "batch_generate": rpc_batch_generate,
     "seedance_video": rpc_seedance_video,
+    "content_monitor": rpc_content_monitor,
 }

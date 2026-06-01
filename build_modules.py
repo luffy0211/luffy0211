@@ -30,6 +30,7 @@ HOT_RELOAD_FILES = [
     "agent_rpc/rpc_tracking_export.py", "agent_rpc/rpc_after_sale_query.py",
     "agent_rpc/rpc_logout.py", "agent_rpc/rpc_publish_note.py",
     "agent_rpc/rpc_publish_content.py",
+    "agent_rpc/rpc_content_monitor.py",
     "agent_rpc/rpc_doudian_monitor.py", "agent_rpc/rpc_generate_note.py",
     "agent_rpc/rpc_generate_images.py", "agent_rpc/rpc_batch_generate.py", "agent_rpc/rpc_seedance_video.py", "agent_rpc/rpc_xhs_monitor.py",
     "agent_rpc/rpc_qianniu_monitor.py",
@@ -48,10 +49,12 @@ HOT_RELOAD_FILES = [
     "login/pinduoduo_login.py",
     "services/crawler_service.py", "services/uploader_service.py",
     "services/note_copy_quality.py",
+    "services/xhs_note_metrics_store.py",
     "services/pricing.py",
     "ai/image_utils.py", "ai/note_prompts.py", "ai/video_preprocess.py", "ai/seedance_video.py",
     "utils/__init__.py", "utils/browser.py",
     "agent_scripts/txt33.py", "agent_scripts/txt33update.py",
+    "agent_scripts/xhs_note_monitor.py", "crawler/scrape_xhs_creator_notes.py",
 ]
 
 BASE_MODULES = {
