@@ -1,3 +1,5 @@
+import type { BrowserMode } from "./task";
+
 export interface NoteTaskStatus {
   task_id: string;
   status: string;
@@ -69,4 +71,5 @@ export interface NotePublishBody {
   dry_run?: boolean;
   review_seconds?: number;
   ref_image_base64?: string;
+  browser_mode?: BrowserMode;
 }

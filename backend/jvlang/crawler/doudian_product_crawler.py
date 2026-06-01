@@ -36,10 +36,13 @@ class DoudianProductCrawler:
             logger.warning(f"state_file 不存在: {self.state_file}")
 
         playwright = await async_playwright().start()
+        browser_args = ["--start-maximized"]
+        if not self.foreground:
+            browser_args.append("--window-position=-32000,-32000")
         browser = await playwright.chromium.launch(
-            headless=not self.foreground,
+            headless=False,
             channel=config.BROWSER_CHANNEL,
-            args=["--start-maximized"],
+            args=browser_args,
         )
 
         context_kwargs = {
@@ -54,6 +57,11 @@ class DoudianProductCrawler:
 
         context = await browser.new_context(**context_kwargs)
         self._page = await context.new_page()
+        if not self.foreground:
+            try:
+                await self._page.evaluate("() => window.moveTo(-32000, -32000)")
+            except Exception:
+                pass
         products = []
 
         try:

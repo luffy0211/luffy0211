@@ -60,7 +60,7 @@ XHS_SHOP_PLATFORMS = ["xhs", "xhs_note", "xiaohongshu"]
 
 
 class TriggerSnapshotBody(BaseModel):
-    browser_mode: str = "hidden"
+    browser_mode: str = "foreground"
 
 
 class IgnoreSalesBody(BaseModel):
@@ -875,17 +875,22 @@ async def trigger_xhs_sales_snapshot(
 ):
     from jvlang.services.sales_monitor import take_snapshot_for_platform
 
-    browser_mode = "foreground" if body.browser_mode == "foreground" else "hidden"
+    browser_mode = "hidden" if body.browser_mode == "hidden" else "foreground"
     result = await take_snapshot_for_platform(db, "xhs", browser_mode=browser_mode, user_id=user.id)
     return {"ok": True, "platform": "xhs", "result": result or {"products_count": 0, "snapshots_count": 0}}
 
 
 @router.post("/debug/xhs/content-snapshot")
 async def trigger_xhs_content_snapshot(
+    body: TriggerSnapshotBody = TriggerSnapshotBody(),
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     from jvlang.services.content_monitor_service import take_all_content_snapshots
 
-    result = await take_all_content_snapshots(db, user_id=user.id)
+    result = await take_all_content_snapshots(
+        db,
+        user_id=user.id,
+        browser_mode="hidden" if body.browser_mode == "hidden" else "foreground",
+    )
     return {"ok": True, "platform": "xhs", "result": result}

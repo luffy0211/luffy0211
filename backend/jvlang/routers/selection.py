@@ -25,7 +25,7 @@ _running_tasks: dict[int, asyncio.Task] = {}
 
 class CreateTaskBody(BaseModel):
     max_items: int = 0
-    browser_mode: str = "hidden"
+    browser_mode: str = "foreground"
 
 
 @router.post("/tasks", response_model=TaskOut, status_code=201)
@@ -41,7 +41,7 @@ async def create_task(
     await db.refresh(task)
 
     from jvlang.services.selection.runner import run_selection
-    browser_mode = "foreground" if body.browser_mode == "foreground" else "hidden"
+    browser_mode = "hidden" if body.browser_mode == "hidden" else "foreground"
     bg_task = asyncio.create_task(
         run_selection(task.id, max_items=body.max_items, browser_mode=browser_mode)
     )

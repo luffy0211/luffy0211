@@ -57,6 +57,7 @@ def execute_note_task_background(
     shop_account_id: int | None = None,
     shop_account_name: str = "",
     platform_product_id: str = "",
+    browser_mode: str = "foreground",
 ) -> None:
     """在后台线程中执行笔记发布 pipeline。"""
 
@@ -81,6 +82,7 @@ def execute_note_task_background(
                 shop_account_id=shop_account_id,
                 shop_account_name=shop_account_name,
                 platform_product_id=platform_product_id,
+                browser_mode=browser_mode,
             ))
         finally:
             loop.close()
@@ -104,6 +106,7 @@ async def run_note_pipeline(
     shop_account_id: int | None = None,
     shop_account_name: str = "",
     platform_product_id: str = "",
+    browser_mode: str = "foreground",
 ) -> None:
     """执行笔记发布 pipeline。
 
@@ -377,7 +380,7 @@ async def run_note_pipeline(
                     "dry_run": dry_run,
                     "pinned_comment": pinned_comment,
                     "review_seconds": review_seconds,
-                    "browser_mode": "foreground",
+                    "browser_mode": "hidden" if browser_mode == "hidden" else "foreground",
                 },
                 timeout=600.0,
             )

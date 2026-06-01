@@ -19,14 +19,14 @@ import { toast } from "@/lib/toast";
 
 export function SelectionCreateForm() {
   const [maxItems, setMaxItems] = useState("100");
-  const [foreground, setForeground] = useState(false);
+  const [runInBackground, setRunInBackground] = useState(false);
   const create = useCreateSelectionTask();
 
   async function submit() {
     try {
       await create.mutateAsync({
         max_items: Number(maxItems),
-        browser_mode: foreground ? "foreground" : "hidden",
+        browser_mode: runInBackground ? "hidden" : "foreground",
       });
       toast.success(`选品任务已创建 (上限 ${maxItems} 件)`);
     } catch (err) {
@@ -61,11 +61,11 @@ export function SelectionCreateForm() {
             {create.isPending ? "提交中…" : "开始采集"}
           </Button>
           <label className="flex h-8 items-center gap-2 text-xs text-slate-600">
-            <Checkbox checked={foreground} onCheckedChange={(c) => setForeground(!!c)} />
-            前台监控执行
+            <Checkbox checked={runInBackground} onCheckedChange={(c) => setRunInBackground(!!c)} />
+            后台执行
           </label>
-          <Badge tone={foreground ? "warning" : "muted"}>
-            {foreground ? "前台监控" : "后台执行"}
+          <Badge tone={runInBackground ? "muted" : "warning"}>
+            {runInBackground ? "后台执行" : "前台运行"}
           </Badge>
         </div>
       </CardContent>

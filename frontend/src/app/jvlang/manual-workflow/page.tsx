@@ -74,6 +74,7 @@ export default function ManualWorkflowPage() {
 
   // Step 4 state
   const [uploading, setUploading] = useState(false);
+  const [runInBackground, setRunInBackground] = useState(false);
 
   // Restore from sessionStorage
   useEffect(() => {
@@ -125,6 +126,7 @@ export default function ManualWorkflowPage() {
       const task = await createCrawlTask({
         urls: urlList,
         source: source === "auto" ? undefined : source,
+        browser_mode: runInBackground ? "hidden" : "foreground",
       });
       setCrawlTaskId(task.id);
       toast.success("采集任务已创建，等待完成…");
@@ -269,6 +271,7 @@ export default function ManualWorkflowPage() {
         platforms: allPlatforms,
         account_ids: accountIds,
         manual_prices: manualPrices,
+        browser_mode: runInBackground ? "hidden" : "foreground",
       });
       toast.success(`已创建上架任务 (${selectedIds.size} 个商品 × ${allPlatforms.length} 个平台)`);
       markComplete(4);
@@ -324,6 +327,10 @@ export default function ManualWorkflowPage() {
                   </SelectContent>
                 </Select>
               </div>
+              <label className="flex items-center gap-2 self-end pb-2 text-xs text-slate-600">
+                <Checkbox checked={runInBackground} onCheckedChange={(c) => setRunInBackground(!!c)} />
+                后台执行
+              </label>
               <div className="self-end">
                 <Button onClick={handleStartCrawl} disabled={crawling} size="sm">
                   {crawling ? (
@@ -472,6 +479,12 @@ export default function ManualWorkflowPage() {
                     </div>
                   );
                 })}
+
+              <label className="flex items-center gap-2 text-xs text-slate-600">
+                <Checkbox checked={runInBackground} onCheckedChange={(c) => setRunInBackground(!!c)} />
+                后台执行
+                <span className="text-slate-400">{runInBackground ? "浏览器将在屏幕外运行" : "默认前台全屏运行"}</span>
+              </label>
 
               <Button onClick={handleUpload} disabled={uploading} size="sm">
                 {uploading ? (

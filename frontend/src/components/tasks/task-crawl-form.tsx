@@ -23,7 +23,7 @@ export function TaskCrawlForm() {
   const [source, setSource] = useState("auto");
   const [scheduleType, setScheduleType] = useState("immediate");
   const [scheduledAt, setScheduledAt] = useState("");
-  const [foreground, setForeground] = useState(false);
+  const [runInBackground, setRunInBackground] = useState(false);
   const create = useCreateCrawlTask();
 
   async function submit(e: React.FormEvent) {
@@ -34,7 +34,7 @@ export function TaskCrawlForm() {
       await create.mutateAsync({
         urls: list,
         source: source === "auto" ? undefined : source,
-        browser_mode: foreground ? "foreground" : "hidden",
+        browser_mode: runInBackground ? "hidden" : "foreground",
         schedule_type: scheduleType,
         ...(scheduleType === "once" ? { scheduled_at: scheduledAt } : {}),
       });
@@ -101,10 +101,10 @@ export function TaskCrawlForm() {
             </div>
           )}
           <label className="flex items-center gap-2 text-xs text-slate-600">
-            <Checkbox checked={foreground} onCheckedChange={(c) => setForeground(!!c)} />
-            前台监控执行
-            <Badge tone={foreground ? "warning" : "muted"} className="ml-1">
-              {foreground ? "前台监控" : "后台执行"}
+            <Checkbox checked={runInBackground} onCheckedChange={(c) => setRunInBackground(!!c)} />
+            后台执行
+            <Badge tone={runInBackground ? "muted" : "warning"} className="ml-1">
+              {runInBackground ? "后台执行" : "前台运行"}
             </Badge>
           </label>
           <Button type="submit" size="sm" disabled={create.isPending}>

@@ -1,3 +1,5 @@
+export type BrowserMode = "foreground" | "hidden";
+
 export interface TaskItem {
   id: number;
   product_id: number | null;
@@ -37,7 +39,7 @@ export interface TaskQueryParams {
 export interface CreateCrawlTaskBody {
   urls: string[];
   source?: string;
-  browser_mode?: "hidden" | "foreground";
+  browser_mode?: BrowserMode;
   schedule_type?: string;
   scheduled_at?: string;
 }
@@ -46,7 +48,7 @@ export interface CreateUploadTaskBody {
   product_ids: number[];
   platforms: string[];
   account_ids?: Record<string, number>;
-  browser_mode?: "hidden" | "foreground";
+  browser_mode?: BrowserMode;
   workflow_source?: "hot" | "manual";
   schedule_type?: string;
   scheduled_at?: string;

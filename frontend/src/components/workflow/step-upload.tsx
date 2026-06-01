@@ -63,6 +63,7 @@ interface StepUploadProps {
 export function StepUpload({ productIds, onSuccess }: StepUploadProps) {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [selectedKeys, setSelectedKeys] = useState<Record<string, string>>({});
+  const [runInBackground, setRunInBackground] = useState(false);
 
   const { data: platforms } = usePlatforms();
   const { data: shopAccounts } = useShopAccounts();
@@ -101,7 +102,7 @@ export function StepUpload({ productIds, onSuccess }: StepUploadProps) {
         product_ids: productIds,
         platforms: [...selected],
         account_ids: Object.keys(accountIds).length > 0 ? accountIds : undefined,
-        browser_mode: "foreground",
+        browser_mode: runInBackground ? "hidden" : "foreground",
         workflow_source: "hot",
         schedule_type: "immediate",
         auto_pricing: false,
@@ -133,6 +134,12 @@ export function StepUpload({ productIds, onSuccess }: StepUploadProps) {
           {createTask.isPending ? "创建中…" : "确认上架"}
         </Button>
       </div>
+
+      <label className="flex items-center gap-2 text-xs text-slate-600">
+        <Checkbox checked={runInBackground} onCheckedChange={(c) => setRunInBackground(!!c)} />
+        后台执行
+        <span className="text-slate-400">{runInBackground ? "浏览器将在屏幕外运行" : "默认前台全屏运行"}</span>
+      </label>
 
       {/* Platform selection */}
       <div className="rounded-lg border border-border bg-card p-5">

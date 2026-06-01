@@ -8,7 +8,7 @@ async def rpc_crawl_url(params: dict) -> dict:
     """采集单个商品 URL"""
     url = params["url"]
     source = params.get("source", "")
-    browser_mode = "foreground" if params.get("browser_mode") == "foreground" else "hidden"
+    browser_mode = "hidden" if params.get("browser_mode") == "hidden" else "foreground"
     logger.info(f"[RPC] crawl_url: {url} (source={source})")
     from jvlang.services.crawler_service import crawl_single_url, detect_source
 

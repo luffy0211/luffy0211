@@ -56,7 +56,11 @@ def _normalize_title(value) -> str:
     return " ".join(str(value or "").strip().lower().split())
 
 
-async def take_all_content_snapshots(db: AsyncSession, user_id: int | None = None) -> dict:
+async def take_all_content_snapshots(
+    db: AsyncSession,
+    user_id: int | None = None,
+    browser_mode: str = "foreground",
+) -> dict:
     """全平台内容热度快照（凌晨定时触发）。
 
     Returns:
@@ -103,7 +107,12 @@ async def take_all_content_snapshots(db: AsyncSession, user_id: int | None = Non
 
             result = await agent_registry.call(
                 conn.agent_id, "content_monitor",
-                {"platform": platform, "content_ids": content_ids, "contents": content_refs},
+                {
+                    "platform": platform,
+                    "content_ids": content_ids,
+                    "contents": content_refs,
+                    "browser_mode": "hidden" if browser_mode == "hidden" else "foreground",
+                },
                 timeout=120.0,
             )
             if not isinstance(result, dict):

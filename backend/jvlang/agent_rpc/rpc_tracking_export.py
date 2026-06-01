@@ -200,7 +200,7 @@ async def rpc_tracking_export(params: dict) -> dict:
             browser = await launch_browser(
                 p,
                 channel=BROWSER_CHANNEL,
-                foreground=params.get("browser_mode") == "foreground",
+                foreground=params.get("browser_mode") != "hidden",
             )
             logger.info(f"[tracking][perf] browser_ready elapsed={time.perf_counter() - step_t0:.2f}s")
             logger.info("[tracking] 正在创建隔离上下文...")

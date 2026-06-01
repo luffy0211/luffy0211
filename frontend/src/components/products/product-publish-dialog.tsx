@@ -68,6 +68,7 @@ export function ProductPublishDialog({
   const [autoTitle, setAutoTitle] = useState(false);
   const [scheduleMode, setScheduleMode] = useState("immediate");
   const [scheduledAt, setScheduledAt] = useState("");
+  const [runInBackground, setRunInBackground] = useState(false);
 
   const togglePlatform = (code: string) => {
     setSelected((prev) => {
@@ -102,6 +103,7 @@ export function ProductPublishDialog({
         account_ids: Object.keys(accountIds).length > 0 ? accountIds : undefined,
         schedule_type: scheduleMode,
         ...(scheduleMode === "once" ? { scheduled_at: scheduledAt } : {}),
+        browser_mode: runInBackground ? "hidden" : "foreground",
         auto_pricing: autoPricing,
         auto_title: autoTitle,
       });
@@ -111,6 +113,7 @@ export function ProductPublishDialog({
       setSelectedKeys({});
       setAutoPricing(false);
       setAutoTitle(false);
+      setRunInBackground(false);
       onSuccess?.();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "创建任务失败");
@@ -238,6 +241,13 @@ export function ProductPublishDialog({
               )}
             </div>
           </div>
+          <label className="flex items-center gap-2 text-xs text-slate-600">
+            <Checkbox checked={runInBackground} onCheckedChange={(c) => setRunInBackground(!!c)} />
+            后台执行
+            <Badge tone={runInBackground ? "muted" : "warning"} className="ml-1">
+              {runInBackground ? "后台执行" : "前台运行"}
+            </Badge>
+          </label>
         </div>
 
         <DialogFooter>

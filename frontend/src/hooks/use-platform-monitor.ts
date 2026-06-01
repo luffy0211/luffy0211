@@ -10,6 +10,7 @@ import {
   triggerXhsSalesSnapshot,
   type PlatformMonitorParams,
 } from "@/lib/api/platform-monitor";
+import type { BrowserMode } from "@/lib/types";
 
 export function usePlatformOverview(params: PlatformMonitorParams) {
   return useQuery({
@@ -46,7 +47,7 @@ export function useXhsMonitorDebug() {
 export function useTriggerXhsSalesSnapshot() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: () => triggerXhsSalesSnapshot("foreground"),
+    mutationFn: (browserMode: BrowserMode = "foreground") => triggerXhsSalesSnapshot(browserMode),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["platform-monitor"] }),
   });
 }
@@ -54,7 +55,7 @@ export function useTriggerXhsSalesSnapshot() {
 export function useTriggerXhsContentSnapshot() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: () => triggerXhsContentSnapshot(),
+    mutationFn: (browserMode: BrowserMode = "foreground") => triggerXhsContentSnapshot(browserMode),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["platform-monitor"] }),
   });
 }

@@ -510,7 +510,10 @@ export interface RiskAudit {
 }
 
 export const getRiskAudit = () => req<RiskAudit>("GET", "/monitor/risk-audit");
-export const runDailyBatch = () => req<DailyBatchResult>("POST", "/monitor/daily-batch");
+export const runDailyBatch = (body?: { browser_mode?: "foreground" | "hidden" }) =>
+  req<DailyBatchResult>("POST", "/monitor/daily-batch", {
+    browser_mode: body?.browser_mode ?? "foreground",
+  });
 export const getHotProducts = () => req<HotProduct[]>("GET", "/monitor/hot-products");
 export const getDelistCandidates = () => req<DelistCandidate[]>("GET", "/monitor/delist-candidates");
 export const getMonitoredProducts = () => req<MonitoredProduct[]>("GET", "/monitor/monitored-products");

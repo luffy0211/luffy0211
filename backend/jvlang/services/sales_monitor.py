@@ -39,7 +39,7 @@ async def _fetch_products_via_agent(
     db,
     account,
     platform: str,
-    browser_mode: str = "hidden",
+    browser_mode: str = "foreground",
 ) -> list[dict]:
     """通过 Agent RPC 抓取平台商品列表"""
     from jvlang.agent_registry import agent_registry, AgentNotConnected, AgentCallError
@@ -70,8 +70,8 @@ async def _fetch_products_via_agent(
                 "account_name": account.account_name,
                 "shop_account_id": account.id,
                 "capability": "listing",
-                "browser_mode": "foreground" if browser_mode == "foreground" else "hidden",
-                "auto_login": browser_mode == "foreground",
+                "browser_mode": "hidden" if browser_mode == "hidden" else "foreground",
+                "auto_login": browser_mode != "hidden",
             },
             timeout=300.0,
         )
@@ -163,7 +163,7 @@ async def _match_and_snapshot(db, listings: list, products: list[dict], account_
 async def take_snapshot_for_platform(
     db: AsyncSession,
     platform: str,
-    browser_mode: str = "hidden",
+    browser_mode: str = "foreground",
     user_id: int | None = None,
 ) -> dict | None:
     """拉取单平台销量快照，返回 {products_count, snapshots_count} 或 None"""
@@ -256,7 +256,7 @@ async def take_snapshot_for_platform(
 
 async def take_all_snapshots(
     db: AsyncSession,
-    browser_mode: str = "hidden",
+    browser_mode: str = "foreground",
     user_id: int | None = None,
 ) -> dict:
     total_checked = 0

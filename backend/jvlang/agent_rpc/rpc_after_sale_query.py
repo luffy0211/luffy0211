@@ -23,7 +23,7 @@ async def rpc_after_sale_query(params: dict) -> dict:
         browser = await launch_browser(
             None,
             channel=BROWSER_CHANNEL,
-            foreground=params.get("browser_mode") == "foreground",
+            foreground=params.get("browser_mode") != "hidden",
         )
         logger.info(f"[after-sale][perf] browser_ready elapsed={time.perf_counter() - step_t0:.2f}s")
         step_t0 = time.perf_counter()

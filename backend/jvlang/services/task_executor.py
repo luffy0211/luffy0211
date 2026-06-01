@@ -19,9 +19,9 @@ TRACKING_EXPORT_TIMEOUT_SECONDS = 7200.0
 AFTER_SALE_QUERY_TIMEOUT_SECONDS = 3600.0
 
 
-def _browser_mode(config: dict, default: str = "hidden") -> str:
-    mode = (config.get("browser_mode") or default or "hidden").strip().lower()
-    return "foreground" if mode == "foreground" else "hidden"
+def _browser_mode(config: dict, default: str = "foreground") -> str:
+    mode = (config.get("browser_mode") or default or "foreground").strip().lower()
+    return "hidden" if mode == "hidden" else "foreground"
 
 
 async def _require_current_agent_login_state(

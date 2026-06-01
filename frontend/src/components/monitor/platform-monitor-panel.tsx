@@ -27,6 +27,7 @@ import {
   useTriggerXhsSalesSnapshot,
   useXhsMonitorDebug,
 } from "@/hooks/use-platform-monitor";
+import { Checkbox } from "@/components/ui/checkbox";
 import { toast } from "@/lib/toast";
 import type { PlatformContentRow, PlatformDailyPoint, PlatformProductRow } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -109,6 +110,8 @@ function XhsDebugPanel({
   contentBusy,
   salesMessage,
   contentMessage,
+  runInBackground,
+  onRunInBackgroundChange,
 }: {
   debug?: {
     sales: {
@@ -136,6 +139,8 @@ function XhsDebugPanel({
   contentBusy: boolean;
   salesMessage?: string;
   contentMessage?: string;
+  runInBackground: boolean;
+  onRunInBackgroundChange: (value: boolean) => void;
 }) {
   const sales = debug?.sales;
   const notes = debug?.notes;
@@ -163,7 +168,11 @@ function XhsDebugPanel({
             页面只展示已落库的数据；这里用来判断采集、匹配、落库是哪一段没通
           </div>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="flex h-8 items-center gap-2 text-xs text-slate-600">
+            <Checkbox checked={runInBackground} onCheckedChange={(c) => onRunInBackgroundChange(!!c)} />
+            后台执行
+          </label>
           <button
             type="button"
             onClick={onSales}
@@ -526,6 +535,7 @@ export function PlatformMonitorPanel() {
   const [days, setDays] = useState(14);
   const [showIgnored, setShowIgnored] = useState(false);
   const [busyProductId, setBusyProductId] = useState<number | undefined>();
+  const [runInBackground, setRunInBackground] = useState(false);
   const xhsParams = useMemo(
     () => ({ platform: PRIMARY_PLATFORM, days, limit: 50, include_ignored: showIgnored }),
     [days, showIgnored],
@@ -661,12 +671,14 @@ export function PlatformMonitorPanel() {
 
       <XhsDebugPanel
         debug={debug.data}
-        onSales={() => triggerSales.mutate()}
-        onContent={() => triggerContent.mutate()}
+        onSales={() => triggerSales.mutate(runInBackground ? "hidden" : "foreground")}
+        onContent={() => triggerContent.mutate(runInBackground ? "hidden" : "foreground")}
         salesBusy={triggerSales.isPending}
         contentBusy={triggerContent.isPending}
         salesMessage={salesMessage}
         contentMessage={contentMessage}
+        runInBackground={runInBackground}
+        onRunInBackgroundChange={setRunInBackground}
       />
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">

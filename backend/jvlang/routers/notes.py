@@ -65,6 +65,7 @@ class PublishNoteRequest(BaseModel):
     dry_run: bool = False
     review_seconds: int = 0  # 审查模式停留秒数
     ref_image_base64: str = ""  # 参考图 base64，用于 AI 生图
+    browser_mode: str = "foreground"
 
 
 class PublishNoteResponse(BaseModel):
@@ -541,6 +542,7 @@ async def create_note_publish(
         shop_account_id=shop.id,
         shop_account_name=shop.account_name,
         platform_product_id=listing.platform_product_id or "",
+        browser_mode="hidden" if body.browser_mode == "hidden" else "foreground",
     )
 
     return PublishNoteResponse(

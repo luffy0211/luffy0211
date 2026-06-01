@@ -46,7 +46,7 @@ export default function AfterSalesPage() {
   const [keywordsInput, setKeywordsInput] = useState("");
   const [presets, setPresets] = useState<string[]>(loadPresets);
   const [submitting, setSubmitting] = useState<"export" | "refund" | null>(null);
-  const [foreground, setForeground] = useState(false);
+  const [runInBackground, setRunInBackground] = useState(false);
 
   const { data: accounts } = useShopAccounts("doudian");
 
@@ -133,8 +133,8 @@ export default function AfterSalesPage() {
       await Promise.all(selected.map((a) =>
         exportTrackingApi(
           a.id !== 0
-            ? { account_id: a.id, browser_mode: foreground ? "foreground" : "hidden" }
-            : { account_name: a.name, browser_mode: foreground ? "foreground" : "hidden" },
+            ? { account_id: a.id, browser_mode: runInBackground ? "hidden" : "foreground" }
+            : { account_name: a.name, browser_mode: runInBackground ? "hidden" : "foreground" },
         )
       ));
       toast.success(`已创建 ${selected.length} 个物流导出任务`);
@@ -160,8 +160,8 @@ export default function AfterSalesPage() {
       await Promise.all(selected.map((a) =>
         afterSaleApi(
           a.id !== 0
-            ? { account_id: a.id, keywords, browser_mode: foreground ? "foreground" : "hidden" }
-            : { account_name: a.name, keywords, browser_mode: foreground ? "foreground" : "hidden" }
+            ? { account_id: a.id, keywords, browser_mode: runInBackground ? "hidden" : "foreground" }
+            : { account_name: a.name, keywords, browser_mode: runInBackground ? "hidden" : "foreground" }
         )
       ));
       toast.success(`已创建 ${selected.length} 个退款任务`);
@@ -229,10 +229,10 @@ export default function AfterSalesPage() {
       </Card>
 
       <label className="flex items-center gap-2 text-xs text-slate-600">
-        <Checkbox checked={foreground} onCheckedChange={(c) => setForeground(!!c)} />
-        前台监控执行
-        <Badge tone={foreground ? "warning" : "muted"} className="ml-1">
-          {foreground ? "前台监控" : "后台执行"}
+        <Checkbox checked={runInBackground} onCheckedChange={(c) => setRunInBackground(!!c)} />
+        后台执行
+        <Badge tone={runInBackground ? "muted" : "warning"} className="ml-1">
+          {runInBackground ? "后台执行" : "前台运行"}
         </Badge>
       </label>
 

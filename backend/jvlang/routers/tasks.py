@@ -56,7 +56,7 @@ class TaskListOut(BaseModel):
 class CrawlTaskCreate(BaseModel):
     urls: list[str] = Field(max_length=MAX_URLS_PER_CRAWL)
     source: str = Field(default="", max_length=20)
-    browser_mode: str = Field(default="hidden", max_length=20)
+    browser_mode: str = Field(default="foreground", max_length=20)
     schedule_type: str = Field(default="immediate", max_length=20)
     cron_expr: str = Field(default="", max_length=100)
     scheduled_at: Optional[datetime] = None
@@ -171,7 +171,7 @@ class TrackingExportCreate(BaseModel):
     scheduled_at: Optional[datetime] = None
     account_id: Optional[int] = None
     account_name: str = ""
-    browser_mode: str = "hidden"
+    browser_mode: str = "foreground"
 
 
 @router.post("/tracking-export", response_model=TaskOut)
@@ -196,7 +196,7 @@ async def tracking_export(
         config_json=json.dumps({
             "account_id": body.account_id,
             "account_name": account_name,
-            "browser_mode": "foreground" if body.browser_mode == "foreground" else "hidden",
+            "browser_mode": "hidden" if body.browser_mode == "hidden" else "foreground",
         }, ensure_ascii=False),
     )
     db.add(task)
@@ -226,7 +226,7 @@ class AfterSaleQueryCreate(BaseModel):
     scheduled_at: Optional[datetime] = None
     account_id: Optional[int] = None
     account_name: str = ""
-    browser_mode: str = "hidden"
+    browser_mode: str = "foreground"
 
 
 @router.post("/after-sale-query", response_model=TaskOut)
@@ -252,7 +252,7 @@ async def after_sale_query(
             "keywords": body.keywords,
             "account_id": body.account_id,
             "account_name": account_name,
-            "browser_mode": "foreground" if body.browser_mode == "foreground" else "hidden",
+            "browser_mode": "hidden" if body.browser_mode == "hidden" else "foreground",
         }, ensure_ascii=False),
     )
     db.add(task)
@@ -303,7 +303,7 @@ async def create_crawl_task(body: CrawlTaskCreate, db: AsyncSession = Depends(ge
         scheduled_at=body.scheduled_at,
         config_json=json.dumps({
             "source": body.source,
-            "browser_mode": "foreground" if body.browser_mode == "foreground" else "hidden",
+            "browser_mode": "hidden" if body.browser_mode == "hidden" else "foreground",
         }, ensure_ascii=False),
     )
     for url in body.urls:
@@ -357,7 +357,10 @@ async def create_upload_task(body: UploadTaskCreate, db: AsyncSession = Depends(
             if not is_supported_capability(account.platform_code, "listing"):
                 raise HTTPException(400, f"该平台账号不支持上架能力: {platform}")
 
-    config = {"platforms": body.platforms, "browser_mode": "foreground"}
+    config = {
+        "platforms": body.platforms,
+        "browser_mode": "hidden" if body.browser_mode == "hidden" else "foreground",
+    }
     if body.account_ids:
         config["account_ids"] = body.account_ids
     workflow_source = body.workflow_source

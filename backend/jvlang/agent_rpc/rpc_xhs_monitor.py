@@ -17,7 +17,7 @@ async def _ensure_state_file(state_file: str, account_name: str | None, params: 
     if os.path.exists(state_file):
         return True, None
 
-    if not params.get("auto_login") and params.get("browser_mode") != "foreground":
+    if not params.get("auto_login") and params.get("browser_mode") == "hidden":
         return False, f"小红书未登录: {state_file}"
 
     logger.info("小红书商家后台登录态不存在，拉起可见浏览器登录: %s", state_file)
@@ -73,7 +73,7 @@ async def rpc_xhs_monitor(params: dict) -> dict:
     account_name = params.get("account_name")
     state_file = get_state_file("xhs", account_name) if account_name else XHS_STATE_FILE
 
-    auto_login = bool(params.get("auto_login") or params.get("browser_mode") == "foreground")
+    auto_login = bool(params.get("auto_login") or params.get("browser_mode") != "hidden")
     ready, error = await _ensure_state_file(state_file, account_name, params)
     if not ready:
         return {"ok": False, "error": error}
@@ -91,10 +91,14 @@ async def rpc_xhs_monitor(params: dict) -> dict:
     products = []
     async with async_playwright() as p:
         for attempt in range(2):
+            background = params.get("browser_mode") == "hidden"
+            browser_args = list(BROWSER_ARGS_SAFE)
+            if background:
+                browser_args.append("--window-position=-32000,-32000")
             browser = await p.chromium.launch(
                 channel="msedge",
-                headless=params.get("browser_mode") != "foreground",
-                args=BROWSER_ARGS_SAFE,
+                headless=False,
+                args=browser_args,
             )
             context = await browser.new_context(
                 storage_state=state_file,
@@ -103,6 +107,11 @@ async def rpc_xhs_monitor(params: dict) -> dict:
                 timezone_id="Asia/Shanghai",
             )
             page = await context.new_page()
+            if background:
+                try:
+                    await page.evaluate("() => window.moveTo(-32000, -32000)")
+                except Exception:
+                    pass
 
             try:
                 await page.goto(XHS_SHELF_URL, wait_until="domcontentloaded", timeout=30000)

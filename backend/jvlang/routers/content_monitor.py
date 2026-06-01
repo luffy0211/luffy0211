@@ -1,5 +1,6 @@
 """内容监控 API — 图文热度统计 + 快照触发"""
 from fastapi import APIRouter, Depends, Query, HTTPException
+from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func
 from sqlalchemy.orm import joinedload
@@ -11,6 +12,10 @@ from jvlang.services.content_monitor_service import PLATFORM_LABELS, IMAGE_TEXT_
 router = APIRouter(dependencies=[Depends(get_current_user)])
 
 VALID_STATUSES = {"published", "scheduled", "failed", "dry_run", "review"}
+
+
+class SnapshotRequest(BaseModel):
+    browser_mode: str = "foreground"
 
 
 @router.get("/stats")
@@ -115,9 +120,17 @@ async def hot_contents(
 
 
 @router.post("/snapshot")
-async def trigger_snapshot(db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
+async def trigger_snapshot(
+    body: SnapshotRequest = SnapshotRequest(),
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
     from jvlang.services.content_monitor_service import take_all_content_snapshots
-    return await take_all_content_snapshots(db, user_id=user.id)
+    return await take_all_content_snapshots(
+        db,
+        user_id=user.id,
+        browser_mode="hidden" if body.browser_mode == "hidden" else "foreground",
+    )
 
 
 @router.get("/trends")

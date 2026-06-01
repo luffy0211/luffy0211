@@ -233,7 +233,7 @@ class TestSalesMonitor:
 
         calls = []
 
-        async def fake_fetch(db, account, platform, browser_mode="hidden"):
+        async def fake_fetch(db, account, platform, browser_mode="foreground"):
             calls.append((account.platform_code, account.account_name, platform, browser_mode))
             return [{"title": "XHS Matched Product", "sales_30d": 12, "stock": 8}]
 
@@ -241,7 +241,7 @@ class TestSalesMonitor:
 
         snapshot = await sales_monitor.take_snapshot_for_platform(db_session, "xhs", user_id=user.id)
 
-        assert calls == [("xhs_note", "xhsn", "xhs", "hidden")]
+        assert calls == [("xhs_note", "xhsn", "xhs", "foreground")]
         assert snapshot["accounts_count"] == 1
         assert snapshot["listings_count"] == 1
         assert snapshot["products_count"] == 1

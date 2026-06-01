@@ -1,5 +1,5 @@
 import { api, toQuery } from "./client";
-import type { SelectionTask, SelectionTaskListResponse, Product } from "@/lib/types";
+import type { BrowserMode, SelectionTask, SelectionTaskListResponse, Product } from "@/lib/types";
 
 function requirePositiveId(id: number, label: string) {
   if (!Number.isInteger(id) || id <= 0) {
@@ -9,11 +9,11 @@ function requirePositiveId(id: number, label: string) {
 
 export const createSelectionTask = (body?: {
   max_items?: number;
-  browser_mode?: "hidden" | "foreground";
+  browser_mode?: BrowserMode;
 }) =>
   api.post<SelectionTask>("/selection/tasks", {
     max_items: body?.max_items ?? 0,
-    browser_mode: body?.browser_mode ?? "hidden",
+    browser_mode: body?.browser_mode ?? "foreground",
   });
 
 export const listSelectionTasks = (params?: {

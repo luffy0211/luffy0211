@@ -809,6 +809,7 @@ function PublishStep({
 }) {
   const publish = usePublishNote();
   const [polling, setPolling] = useState(false);
+  const [runInBackground, setRunInBackground] = useState(false);
 
   const productImages = (product.main_images || "")
     .split(";")
@@ -830,6 +831,7 @@ function PublishStep({
         dry_run: dryRun,
         review_seconds: reviewMode ? 300 : 0,
         ref_image_base64: refBase64,
+        browser_mode: runInBackground ? "hidden" : "foreground",
       });
       if (!r.success) {
         toast.error(r.message || "发布失败");
@@ -930,6 +932,13 @@ function PublishStep({
               onCheckedChange={(c) => onReviewMode(!!c)}
             />
             审查模式 (review_seconds=300)
+          </label>
+          <label className="flex items-center gap-2 text-xs text-slate-600 sm:ml-3">
+            <Checkbox
+              checked={runInBackground}
+              onCheckedChange={(c) => setRunInBackground(!!c)}
+            />
+            后台执行
           </label>
         </div>
 

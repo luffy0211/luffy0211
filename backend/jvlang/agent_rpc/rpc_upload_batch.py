@@ -143,7 +143,7 @@ async def rpc_upload_batch(params: dict) -> dict:
     platform_code = params["platform"]
     items = params["items"]
     account_name = params.get("account_name", "") or None
-    foreground = params.get("browser_mode") == "foreground"
+    foreground = params.get("browser_mode") != "hidden"
     hot_workflow = params.get("workflow_source") == "hot" and platform_code == "xhs"
     logger.info(
         f"[RPC] upload_batch: platform={platform_code} account={account_name} "

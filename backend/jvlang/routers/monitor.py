@@ -10,7 +10,7 @@ router = APIRouter(dependencies=[Depends(get_current_user)])
 
 
 class DailyBatchRequest(BaseModel):
-    browser_mode: str = "hidden"
+    browser_mode: str = "foreground"
 
 
 @router.get("/risk-audit")
@@ -30,7 +30,7 @@ async def run_daily_batch(
     from jvlang.services.delist_service import batch_delist, archive_old_delisted
     from jvlang.services.dispatch_fallback import run_daily_fallback_check
 
-    browser_mode = "foreground" if body.browser_mode == "foreground" else "hidden"
+    browser_mode = "hidden" if body.browser_mode == "hidden" else "foreground"
     snapshots = await take_all_snapshots(db, browser_mode=browser_mode, user_id=user.id)
     hot_result = await scan_and_trigger(db, user_id=user.id)
     delist_candidates = await check_delist_candidates(db, user_id=user.id)

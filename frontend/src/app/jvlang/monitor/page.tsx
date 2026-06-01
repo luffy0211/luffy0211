@@ -51,7 +51,7 @@ export default function MonitorPage() {
   const runBatch = useRunDailyBatch();
   const remove = useRemoveMonitored();
   const [confirmRemoveId, setConfirmRemoveId] = useState<number | null>(null);
-  const [foreground, setForeground] = useState(false);
+  const [runInBackground, setRunInBackground] = useState(false);
 
   return (
     <div className="space-y-5">
@@ -61,7 +61,7 @@ export default function MonitorPage() {
           onClick={async () => {
             try {
               const r = await runBatch.mutateAsync({
-                browser_mode: foreground ? "foreground" : "hidden",
+                browser_mode: runInBackground ? "hidden" : "foreground",
               });
               toast.success(
                 `批量任务完成：${r.snapshots.snapshots_count} 快照，${r.hot_triggered} 爆品，${r.delisted} 下架，${r.archived} 归档`,
@@ -80,8 +80,8 @@ export default function MonitorPage() {
           执行每日批量任务
         </Button>
         <label className="flex items-center gap-2 text-xs text-slate-600">
-          <Checkbox checked={foreground} onCheckedChange={(c) => setForeground(!!c)} />
-          前台监控执行
+          <Checkbox checked={runInBackground} onCheckedChange={(c) => setRunInBackground(!!c)} />
+          后台执行
         </label>
       </div>
 

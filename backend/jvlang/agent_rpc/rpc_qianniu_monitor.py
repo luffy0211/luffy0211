@@ -25,7 +25,7 @@ async def rpc_qianniu_monitor(params: dict) -> dict:
         browser = await launch_browser(
             p,
             channel="msedge",
-            foreground=params.get("browser_mode") == "foreground",
+            foreground=params.get("browser_mode") != "hidden",
         )
         context = await browser.new_context(storage_state=state_file, no_viewport=True)
         page = await context.new_page()

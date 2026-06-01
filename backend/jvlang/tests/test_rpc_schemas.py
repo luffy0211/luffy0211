@@ -8,6 +8,7 @@ class TestRpcSchemas:
         result = validate_rpc("crawl_url", {"url": "https://example.com"})
         assert result["url"] == "https://example.com"
         assert result["source"] == ""
+        assert result["browser_mode"] == "foreground"
 
     def test_crawl_url_missing_url(self):
         with pytest.raises(Exception):
@@ -24,6 +25,11 @@ class TestRpcSchemas:
         })
         assert result["platform"] == "weixin"
         assert len(result["items"]) == 1
+        assert result["browser_mode"] == "foreground"
+
+    def test_selection_defaults_foreground(self):
+        result = validate_rpc("3e3e_selection", {})
+        assert result["browser_mode"] == "foreground"
 
     def test_batch_generate_missing_key(self):
         with pytest.raises(Exception):

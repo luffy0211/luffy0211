@@ -6,6 +6,7 @@ import {
   triggerContentSnapshot,
   getContentTrends,
 } from "@/lib/api/content-monitor";
+import type { BrowserMode } from "@/lib/types";
 
 export function useContentStats() {
   return useQuery({
@@ -32,7 +33,7 @@ export function useHotContents() {
 export function useTriggerContentSnapshot() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: () => triggerContentSnapshot(),
+    mutationFn: (browserMode: BrowserMode = "foreground") => triggerContentSnapshot(browserMode),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["content-monitor"] }),
   });
 }

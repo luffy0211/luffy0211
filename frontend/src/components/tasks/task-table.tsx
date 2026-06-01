@@ -57,7 +57,7 @@ function asText(value: unknown): string {
 function browserMode(taskType: string, config: JsonRecord): "foreground" | "hidden" {
   if (config.browser_mode === "foreground") return "foreground";
   if (config.browser_mode === "hidden") return "hidden";
-  return taskType === "upload" ? "foreground" : "hidden";
+  return "foreground";
 }
 
 function accountLabel(config: JsonRecord): string {

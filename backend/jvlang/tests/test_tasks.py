@@ -157,20 +157,32 @@ async def test_crawl_task_browser_mode_foreground(async_client, auth_headers):
 
 
 @pytest.mark.asyncio
-async def test_crawl_task_browser_mode_defaults_hidden(async_client, auth_headers):
+async def test_crawl_task_browser_mode_defaults_foreground(async_client, auth_headers):
     response = await _add_task_via_api(async_client, auth_headers, "crawl")
+    assert response.status_code == 200
+    config = json.loads(response.json()["config_json"])
+    assert config["browser_mode"] == "foreground"
+
+
+@pytest.mark.asyncio
+async def test_upload_task_respects_hidden_browser_mode(async_client, auth_headers):
+    response = await _add_task_via_api(
+        async_client,
+        auth_headers,
+        "upload",
+        browser_mode="hidden",
+    )
     assert response.status_code == 200
     config = json.loads(response.json()["config_json"])
     assert config["browser_mode"] == "hidden"
 
 
 @pytest.mark.asyncio
-async def test_upload_task_forces_foreground_browser(async_client, auth_headers):
+async def test_upload_task_defaults_foreground_browser(async_client, auth_headers):
     response = await _add_task_via_api(
         async_client,
         auth_headers,
         "upload",
-        browser_mode="hidden",
     )
     assert response.status_code == 200
     config = json.loads(response.json()["config_json"])

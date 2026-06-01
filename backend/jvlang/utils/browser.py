@@ -1083,6 +1083,8 @@ async def launch_browser(
     if foreground:
         await asyncio.sleep(0.8)
         await sess.show()
+    else:
+        await sess.hide()
     return _CompatBrowser(sess)
 
 

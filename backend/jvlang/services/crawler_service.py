@@ -35,7 +35,7 @@ def detect_source(url: str) -> str:
     return "tmall"
 
 
-async def crawl_single_url(url: str, source: str = "", browser_mode: str = "hidden") -> dict:
+async def crawl_single_url(url: str, source: str = "", browser_mode: str = "foreground") -> dict:
     """采集单个 URL，根据 source 分发到不同采集逻辑；source 为空时自动识别"""
     if not source:
         source = detect_source(url)
@@ -45,14 +45,14 @@ async def crawl_single_url(url: str, source: str = "", browser_mode: str = "hidd
         return await crawl_tmall_url(url, source, browser_mode=browser_mode)
 
 
-async def crawl_tmall_url(url: str, source: str = "tmall", browser_mode: str = "hidden") -> dict:
+async def crawl_tmall_url(url: str, source: str = "tmall", browser_mode: str = "foreground") -> dict:
     """采集天猫/淘宝商品"""
     async with async_playwright() as p:
         browser = await launch_browser(
             p,
             channel=BROWSER_CHANNEL,
             args=BROWSER_ARGS,
-            foreground=browser_mode == "foreground",
+            foreground=browser_mode != "hidden",
         )
 
         state_file = TAOBAO_STATE_FILE if source in ("tmall", "taobao") else None
@@ -109,7 +109,7 @@ async def crawl_tmall_url(url: str, source: str = "tmall", browser_mode: str = "
             await browser.close()
 
 
-async def crawl_3e3e_url(url: str, browser_mode: str = "hidden") -> dict:
+async def crawl_3e3e_url(url: str, browser_mode: str = "foreground") -> dict:
     """采集 3e3e 平台商品"""
     state_file = E3E3_STATE_FILE if os.path.exists(E3E3_STATE_FILE) else None
     if not state_file:
@@ -121,7 +121,7 @@ async def crawl_3e3e_url(url: str, browser_mode: str = "hidden") -> dict:
             channel=BROWSER_CHANNEL,
             args=BROWSER_ARGS,
             headless=False,
-            foreground=browser_mode == "foreground",
+            foreground=browser_mode != "hidden",
         )
 
         context = await create_context(browser, state_file=state_file, no_viewport=True)

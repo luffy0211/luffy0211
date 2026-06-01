@@ -1,5 +1,6 @@
 import { api, toQuery } from "./client";
 import type {
+  BrowserMode,
   PlatformContentsResponse,
   PlatformOverviewResponse,
   PlatformProductsResponse,
@@ -33,13 +34,15 @@ export const getPlatformContents = (params?: PlatformMonitorParams) =>
 export const getXhsMonitorDebug = () =>
   api.get<XhsMonitorDebugResponse>("/platform-monitor/debug/xhs");
 
-export const triggerXhsSalesSnapshot = (browserMode: "hidden" | "foreground" = "hidden") =>
+export const triggerXhsSalesSnapshot = (browserMode: BrowserMode = "foreground") =>
   api.post<XhsSnapshotTriggerResponse>("/platform-monitor/debug/xhs/sales-snapshot", {
     browser_mode: browserMode,
   });
 
-export const triggerXhsContentSnapshot = () =>
-  api.post<XhsSnapshotTriggerResponse>("/platform-monitor/debug/xhs/content-snapshot");
+export const triggerXhsContentSnapshot = (browserMode: BrowserMode = "foreground") =>
+  api.post<XhsSnapshotTriggerResponse>("/platform-monitor/debug/xhs/content-snapshot", {
+    browser_mode: browserMode,
+  });
 
 export const ignoreXhsSalesListing = (productId: number) =>
   api.post<XhsSalesIgnoreResponse>(`/platform-monitor/products/${productId}/sales-ignore`, {

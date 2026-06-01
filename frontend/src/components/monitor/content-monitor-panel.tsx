@@ -5,6 +5,7 @@ import { BarChart3, Eye, Flame, Heart, Loader2, MessageCircle, TrendingUp } from
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState, ErrorState } from "@/components/jvlang/state-views";
 import {
@@ -35,6 +36,7 @@ const STATUS_LABELS: Record<string, string> = {
 
 export function ContentMonitorPanel() {
   const [filterStatus, setFilterStatus] = useState("");
+  const [runInBackground, setRunInBackground] = useState(false);
   const { data: stats, isLoading: statsLoading, isError: statsError, error: statsErr } = useContentStats();
   const { data: contentList, isLoading: contentLoading, isError: contentError, error: contentErr } = useContentList(
     filterStatus ? { status: filterStatus } : undefined,
@@ -144,7 +146,7 @@ export function ContentMonitorPanel() {
           variant="ghost"
           onClick={async () => {
             try {
-              const r = await triggerSnapshot.mutateAsync();
+              const r = await triggerSnapshot.mutateAsync(runInBackground ? "hidden" : "foreground");
               toast.success(`快照完成: ${r.total_snapshots} 条`);
             } catch (err) {
               toast.error(err instanceof Error ? err.message : "快照失败");
@@ -160,6 +162,10 @@ export function ContentMonitorPanel() {
           )}
           手动快照
         </Button>
+        <label className="flex items-center gap-2 text-xs text-slate-600">
+          <Checkbox checked={runInBackground} onCheckedChange={(c) => setRunInBackground(!!c)} />
+          后台执行
+        </label>
       </div>
 
       {/* Hot contents alert */}
