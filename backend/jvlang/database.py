@@ -54,10 +54,18 @@ async def _ensure_columns():
         ("shop_accounts", "identity_fingerprint", "VARCHAR(200)", "DEFAULT ''"),
         ("shop_accounts", "status", "VARCHAR(20)", "DEFAULT 'active'"),
         ("shop_accounts", "updated_at", "DATETIME", ""),
+        ("xhs_note_metrics", "ark_raw_json", "TEXT", "DEFAULT '{}'"),
+        ("xhs_note_metrics", "creator_raw_json", "TEXT", "DEFAULT '{}'"),
+        ("xhs_note_metrics", "updated_at", "DATETIME", ""),
     ]
 
     async with aiosqlite.connect(DB_PATH) as db:
         for table, column, sqltype, default in targets:
+            cur = await db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name = ?", (table,))
+            table_exists = await cur.fetchone()
+            await cur.close()
+            if not table_exists:
+                continue
             cur = await db.execute(f"PRAGMA table_info({table})")
             existing = [row[1] for row in await cur.fetchall()]
             await cur.close()
@@ -103,6 +111,9 @@ async def _add_indexes():
         "CREATE INDEX IF NOT EXISTS ix_login_states_user_shop ON login_states(user_id, shop_account_id)",
         "CREATE INDEX IF NOT EXISTS ix_login_states_agent ON login_states(agent_id)",
         "CREATE INDEX IF NOT EXISTS ix_login_sessions_user_shop ON login_sessions(user_id, shop_account_id)",
+        "CREATE INDEX IF NOT EXISTS ix_xhs_note_metrics_note_key ON xhs_note_metrics(note_key)",
+        "CREATE INDEX IF NOT EXISTS ix_xhs_note_metrics_published_at ON xhs_note_metrics(published_at)",
+        "CREATE INDEX IF NOT EXISTS ix_xhs_note_metrics_scraped_at ON xhs_note_metrics(scraped_at)",
     ]
     async with engine.begin() as conn:
         for idx_sql in indexes:
@@ -174,7 +185,7 @@ async def _normalize_xhs_note_shop_accounts():
 
 
 async def init_db():
-    from jvlang.models import Product, Task, TaskItem, Platform, DevicePair, User, ShopAccount, LoginState, LoginSession, SelectionTask, BatchImageTask, SeedanceTask, PendingRegistration, SchemaVersion, ProductListingMonitorIgnore  # noqa: F401
+    from jvlang.models import Product, Task, TaskItem, Platform, DevicePair, User, ShopAccount, LoginState, LoginSession, SelectionTask, BatchImageTask, SeedanceTask, PendingRegistration, SchemaVersion, ProductListingMonitorIgnore, XhsNoteMetric  # noqa: F401
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
 

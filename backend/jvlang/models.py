@@ -363,6 +363,33 @@ class ContentSnapshot(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
 
 
+class XhsNoteMetric(Base):
+    """小红书笔记监控统一表：合并千帆后台和创作者中心抓取结果。"""
+    __tablename__ = "xhs_note_metrics"
+    __table_args__ = (
+        UniqueConstraint("note_key", name="uq_xhs_note_metric_key"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    note_key: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    title: Mapped[str] = mapped_column(String(500), default="")
+    published_at: Mapped[str] = mapped_column(String(50), default="")
+    ark_views: Mapped[int] = mapped_column(Integer, default=0)
+    creator_views: Mapped[int] = mapped_column(Integer, default=0)
+    likes: Mapped[int] = mapped_column(Integer, default=0)
+    comments: Mapped[int] = mapped_column(Integer, default=0)
+    collects: Mapped[int] = mapped_column(Integer, default=0)
+    shares: Mapped[int] = mapped_column(Integer, default=0)
+    status: Mapped[str] = mapped_column(String(50), default="")
+    pay_gmv: Mapped[int] = mapped_column(Integer, default=0)
+    pay_order_count: Mapped[int] = mapped_column(Integer, default=0)
+    ark_raw_json: Mapped[str] = mapped_column(Text, default="{}")
+    creator_raw_json: Mapped[str] = mapped_column(Text, default="{}")
+    scraped_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+
+
 class SchemaVersion(Base):
     """数据库迁移版本追踪"""
     __tablename__ = "schema_versions"
