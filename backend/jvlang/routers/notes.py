@@ -541,6 +541,7 @@ async def create_note_publish(
         ref_image_base64=body.ref_image_base64,
         shop_account_id=shop.id,
         shop_account_name=shop.account_name,
+        product_listing_id=listing.id,
         platform_product_id=listing.platform_product_id or "",
         browser_mode="hidden" if body.browser_mode == "hidden" else "foreground",
     )

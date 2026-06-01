@@ -136,6 +136,7 @@ async def _resolve_content_account(db, content, product):
         listing = listing_result.scalars().first()
         if not listing:
             raise RuntimeError("商品没有绑定该店铺的上架记录，不能发布内容")
+        content.product_listing_id = listing.id
         return account, listing
 
     result = await db.execute(
@@ -154,6 +155,7 @@ async def _resolve_content_account(db, content, product):
 
     listing, account = row
     content.shop_account_id = account.id
+    content.product_listing_id = listing.id
     await db.commit()
     return account, listing
 
@@ -176,6 +178,16 @@ async def _record_content_publish_result(content_id: int | None, result: dict) -
                 content.status = "published"
                 content.published_at = datetime.now()
                 content.platform_content_id = _extract_platform_content_id(result)
+                if (content.platform or "").strip().lower() in XHS_PLATFORM_CODES:
+                    from jvlang.services.xhs_note_contract import actual_xhs_title, xhs_title_match_key
+
+                    published_title = content.published_title or actual_xhs_title(content.title)
+                    content.title = published_title
+                    content.published_title = published_title
+                    content.title_match_key = content.title_match_key or xhs_title_match_key(
+                        published_title,
+                        already_actual=True,
+                    )
                 content.error_msg = ""
             else:
                 content.status = "failed"
@@ -372,6 +384,9 @@ class ContentScheduler:
 
             capability = _publish_capability(platform)
             account, listing = await _resolve_content_account(db, content, product)
+            content.shop_account_id = account.id
+            content.product_listing_id = listing.id
+            await db.commit()
             state = await find_login_state(
                 db,
                 user_id=product.user_id,
@@ -410,10 +425,28 @@ class ContentScheduler:
                 agent_id=conn.agent_id,
             )
 
+            title_for_agent = content.title
+            if platform in XHS_PLATFORM_CODES:
+                from jvlang.services.xhs_note_contract import ensure_unique_xhs_title
+
+                title_for_agent, title_match_key = await ensure_unique_xhs_title(
+                    db,
+                    user_id=product.user_id,
+                    shop_account_id=account.id,
+                    title=content.published_title or content.title,
+                    exclude_content_id=content.id,
+                )
+                content.title = title_for_agent
+                content.published_title = title_for_agent
+                content.title_match_key = title_match_key
+                content.shop_account_id = account.id
+                content.product_listing_id = listing.id
+                await db.commit()
+
             payload = {
                 "platform": platform,
                 "content_type": content_type,
-                "title": content.title,
+                "title": title_for_agent,
                 "content": content.body,
                 "tags": _json_list(content.tags),
                 "images": _json_list(content.image_urls),

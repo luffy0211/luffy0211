@@ -6,12 +6,17 @@ ContentSnapshot so the existing platform monitor can show note performance.
 """
 from __future__ import annotations
 
-import re
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+
+from jvlang.services.xhs_note_contract import (
+    content_title_match_key,
+    metric_title_match_key,
+    normalize_title_match_key,
+)
 
 XHS_CODES = ("xhs", "xhs_note", "xiaohongshu")
 XHS_CONTENT_CODES = ("xhs", "xhs_note")
@@ -19,7 +24,7 @@ RPC_TIMEOUT_SECONDS = 600.0
 
 
 def _normalize_title(value: str | None) -> str:
-    return re.sub(r"\s+", "", (value or "").strip()).lower()
+    return normalize_title_match_key(value)
 
 
 def _to_int(value: Any) -> int:
@@ -39,7 +44,7 @@ def _iso(value: Any) -> str | None:
     return value.isoformat() if hasattr(value, "isoformat") else str(value)
 
 
-async def _content_title_map(db: AsyncSession, user_id: int) -> dict[str, Any]:
+async def _content_title_maps(db: AsyncSession, user_id: int) -> dict[str, Any]:
     from jvlang.models import ImageTextContent, Product
 
     rows = (
@@ -49,19 +54,48 @@ async def _content_title_map(db: AsyncSession, user_id: int) -> dict[str, Any]:
             .where(
                 Product.user_id == user_id,
                 ImageTextContent.platform.in_(XHS_CONTENT_CODES),
-                ImageTextContent.title != "",
                 ImageTextContent.status == "published",
                 ImageTextContent.published_at.is_not(None),
             )
             .order_by(ImageTextContent.created_at.desc())
         )
     ).all()
-    title_map: dict[str, Any] = {}
+    by_shop: dict[tuple[int | None, str], list[Any]] = {}
+    by_title: dict[str, list[Any]] = {}
     for content, product in rows:
-        key = _normalize_title(content.title)
-        if key and key not in title_map:
-            title_map[key] = (content, product)
-    return title_map
+        key = content_title_match_key(content)
+        if not key:
+            continue
+        by_shop.setdefault((content.shop_account_id, key), []).append((content, product))
+        by_title.setdefault(key, []).append((content, product))
+    return {
+        "shop": {key: values[0] for key, values in by_shop.items() if len(values) == 1},
+        "shop_ambiguous": {key for key, values in by_shop.items() if len(values) > 1},
+        "title": {key: values[0] for key, values in by_title.items() if len(values) == 1},
+        "title_ambiguous": {key for key, values in by_title.items() if len(values) > 1},
+    }
+
+
+def _match_metric_to_content(metric, title_maps: dict[str, Any]):
+    key = metric_title_match_key(metric)
+    if not key:
+        return None, None, "unmatched", "", "missing_title_match_key"
+
+    if metric.shop_account_id:
+        shop_key = (metric.shop_account_id, key)
+        if shop_key in title_maps["shop_ambiguous"]:
+            return None, None, "ambiguous", "shop_title", "duplicate_shop_title"
+        matched = title_maps["shop"].get(shop_key)
+        if matched:
+            return matched[0], matched[1], "matched", "shop_title", ""
+        return None, None, "unmatched", "shop_title", "no_shop_title_match"
+
+    if key in title_maps["title_ambiguous"]:
+        return None, None, "ambiguous", "legacy_title", "duplicate_legacy_title"
+    matched = title_maps["title"].get(key)
+    if matched:
+        return matched[0], matched[1], "matched", "legacy_title", "legacy_metric_backfilled"
+    return None, None, "unmatched", "legacy_title", "no_legacy_title_match"
 
 
 async def list_xhs_note_metrics(
@@ -74,12 +108,13 @@ async def list_xhs_note_metrics(
 ) -> dict:
     from jvlang.models import XhsNoteMetric
 
-    title_map = await _content_title_map(db, user_id)
+    title_maps = await _content_title_maps(db, user_id)
     query = select(XhsNoteMetric).order_by(
         XhsNoteMetric.scraped_at.desc(),
         XhsNoteMetric.published_at.desc(),
         XhsNoteMetric.id.desc(),
     )
+    query = query.where(or_(XhsNoteMetric.user_id == user_id, XhsNoteMetric.user_id.is_(None)))
     if matched_only:
         rows = (await db.execute(query.limit(500))).scalars().all()
     else:
@@ -87,11 +122,9 @@ async def list_xhs_note_metrics(
 
     items = []
     for row in rows:
-        matched = title_map.get(_normalize_title(row.title))
-        if matched_only and not matched:
+        content, product, match_status, match_method, match_reason = _match_metric_to_content(row, title_maps)
+        if matched_only and not content:
             continue
-        content = matched[0] if matched else None
-        product = matched[1] if matched else None
         interactions = int((row.likes or 0) + (row.comments or 0) + (row.collects or 0) + (row.shares or 0))
         items.append(
             {
@@ -116,6 +149,9 @@ async def list_xhs_note_metrics(
                 "product_id": content.product_id if content else None,
                 "product_title": (product.sale_title or product.title) if product else "",
                 "matched": bool(content),
+                "match_status": match_status,
+                "match_method": match_method,
+                "match_reason": match_reason,
             }
         )
 
@@ -123,24 +159,33 @@ async def list_xhs_note_metrics(
         total = len(items)
         items = items[max(offset, 0):max(offset, 0) + max(limit, 1)]
     else:
-        total = (await db.execute(select(func.count(XhsNoteMetric.id)))).scalar() or 0
+        total = (
+            await db.execute(
+                select(func.count(XhsNoteMetric.id)).where(or_(XhsNoteMetric.user_id == user_id, XhsNoteMetric.user_id.is_(None)))
+            )
+        ).scalar() or 0
     return {"items": items, "total": int(total), "limit": limit, "offset": offset}
 
 
 async def sync_xhs_note_metrics_to_content_snapshots(db: AsyncSession, *, user_id: int) -> dict:
     from jvlang.models import ContentSnapshot, XhsNoteMetric
 
-    title_map = await _content_title_map(db, user_id)
-    if not title_map:
-        return {"snapshots_count": 0, "matched_count": 0, "metrics_count": 0}
+    title_maps = await _content_title_maps(db, user_id)
+    if not title_maps["shop"] and not title_maps["title"]:
+        return {"snapshots_count": 0, "matched_count": 0, "metrics_count": 0, "ambiguous_count": 0}
 
     metrics = (
         await db.execute(
-            select(XhsNoteMetric).order_by(XhsNoteMetric.scraped_at.desc(), XhsNoteMetric.id.desc()).limit(500)
+            select(XhsNoteMetric)
+            .where(or_(XhsNoteMetric.user_id == user_id, XhsNoteMetric.user_id.is_(None)))
+            .order_by(XhsNoteMetric.scraped_at.desc(), XhsNoteMetric.id.desc())
+            .limit(500)
         )
     ).scalars().all()
     today = datetime.now().strftime("%Y-%m-%d")
-    content_ids = [content.id for content, _ in title_map.values()]
+    content_ids = [content.id for content, _ in title_maps["shop"].values()]
+    content_ids.extend(content.id for content, _ in title_maps["title"].values())
+    content_ids = list(dict.fromkeys(content_ids))
     existing_by_content_id: dict[int, ContentSnapshot] = {}
     if content_ids:
         existing_rows = (
@@ -155,12 +200,27 @@ async def sync_xhs_note_metrics_to_content_snapshots(db: AsyncSession, *, user_i
 
     saved = 0
     matched = 0
+    ambiguous = 0
     seen: set[int] = set()
     for metric in metrics:
-        content_pair = title_map.get(_normalize_title(metric.title))
-        if not content_pair:
+        metric.title_match_key = metric_title_match_key(metric)
+        content, product, match_status, match_method, match_reason = _match_metric_to_content(metric, title_maps)
+        metric.match_status = match_status
+        metric.match_method = match_method
+        metric.match_reason = match_reason
+        metric.matched_at = datetime.now()
+        if match_status == "ambiguous":
+            ambiguous += 1
+        if not content:
+            metric.matched_content_id = None
+            metric.matched_product_id = None
             continue
-        content, _product = content_pair
+        if metric.user_id is None:
+            metric.user_id = user_id
+        if metric.shop_account_id is None and content.shop_account_id:
+            metric.shop_account_id = content.shop_account_id
+        metric.matched_content_id = content.id
+        metric.matched_product_id = content.product_id
         if content.id in seen:
             continue
         seen.add(content.id)
@@ -188,9 +248,8 @@ async def sync_xhs_note_metrics_to_content_snapshots(db: AsyncSession, *, user_i
         snap.engagement_rate = round(interactions / max(views, 1), 4)
         saved += 1
 
-    if saved:
-        await db.commit()
-    return {"snapshots_count": saved, "matched_count": matched, "metrics_count": len(metrics)}
+    await db.commit()
+    return {"snapshots_count": saved, "matched_count": matched, "metrics_count": len(metrics), "ambiguous_count": ambiguous}
 
 
 async def _select_xhs_account(db: AsyncSession, user_id: int):
@@ -275,9 +334,21 @@ async def trigger_xhs_note_monitor(
     db_save: dict[str, Any] = {}
     sources = result.get("sources") or {}
     if source in {"ark", "all"} and isinstance(sources.get("ark"), dict) and sources["ark"].get("ok"):
-        db_save["ark"] = await save_xhs_note_metrics("ark", sources["ark"].get("notes", []) or [])
+        db_save["ark"] = await save_xhs_note_metrics(
+            "ark",
+            sources["ark"].get("notes", []) or [],
+            user_id=user_id,
+            shop_account_id=account.id if account else None,
+            account_name=account.account_name if account else "",
+        )
     if source in {"creator", "all"} and isinstance(sources.get("creator"), dict) and sources["creator"].get("ok"):
-        db_save["creator"] = await save_xhs_note_metrics("creator", sources["creator"].get("notes", []) or [])
+        db_save["creator"] = await save_xhs_note_metrics(
+            "creator",
+            sources["creator"].get("notes", []) or [],
+            user_id=user_id,
+            shop_account_id=account.id if account else None,
+            account_name=account.account_name if account else "",
+        )
 
     snapshot_result = await sync_xhs_note_metrics_to_content_snapshots(db, user_id=user_id)
     return {
@@ -291,6 +362,7 @@ async def trigger_xhs_note_monitor(
         "snapshots_count": snapshot_result["snapshots_count"],
         "matched_count": snapshot_result["matched_count"],
         "metrics_count": snapshot_result["metrics_count"],
+        "ambiguous_count": snapshot_result.get("ambiguous_count", 0),
         "errors": result.get("errors", []) or [],
         "raw": {
             "source": result.get("source"),

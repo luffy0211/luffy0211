@@ -8,7 +8,7 @@ import asyncio
 import logging
 from datetime import datetime, timedelta
 
-from sqlalchemy import select, func
+from sqlalchemy import select, func, or_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 logger = logging.getLogger("sales_monitor")
@@ -102,52 +102,68 @@ async def _match_and_snapshot(db, listings: list, products: list[dict], account_
     today = datetime.now().strftime("%Y-%m-%d")
 
     pid_by_platform_id = {}
-    pid_by_title = {}
+    listings_by_title = {}
     for listing in listings:
         ppid = (listing.platform_product_id or "").strip()
         if ppid:
-            pid_by_platform_id[ppid] = listing.product_id
+            pid_by_platform_id[ppid] = listing
         key = (listing.sale_title or "").strip()
         if key:
-            pid_by_title[key] = listing.product_id
+            listings_by_title.setdefault(key, []).append(listing)
 
     listing_product_ids = list({listing.product_id for listing in listings})
+    listing_ids = [listing.id for listing in listings]
     existing_by_pid = {}
+    existing_by_listing_id = {}
     if listing_product_ids:
         existing_result = await db.execute(
             select(SalesSnapshot).where(
-                SalesSnapshot.product_id.in_(listing_product_ids),
+                or_(
+                    SalesSnapshot.product_listing_id.in_(listing_ids),
+                    SalesSnapshot.product_id.in_(listing_product_ids),
+                ),
                 SalesSnapshot.platform == platform,
                 SalesSnapshot.snapshot_date == today,
             )
         )
-        existing_by_pid = {snap.product_id: snap for snap in existing_result.scalars().all()}
+        existing_rows = existing_result.scalars().all()
+        existing_by_listing_id = {snap.product_listing_id: snap for snap in existing_rows if snap.product_listing_id}
+        existing_by_pid = {snap.product_id: snap for snap in existing_rows if not snap.product_listing_id}
 
     matched, matched_by_id, matched_by_title = 0, 0, 0
-    seen_pids: set[int] = set()
+    seen_listing_ids: set[int] = set()
     for dp in products:
         dp_pid = dp.get("product_id", "").strip()
         dp_title = dp.get("title", "").strip()
 
-        pid = None
+        listing = None
         if dp_pid and dp_pid in pid_by_platform_id:
-            pid = pid_by_platform_id[dp_pid]
+            listing = pid_by_platform_id[dp_pid]
             matched_by_id += 1
-        elif dp_title and dp_title in pid_by_title:
-            pid = pid_by_title[dp_title]
+        elif dp_title and dp_title in listings_by_title and len(listings_by_title[dp_title]) == 1:
+            listing = listings_by_title[dp_title][0]
             matched_by_title += 1
 
-        if pid is None:
+        if listing is None:
             continue
-        if pid in seen_pids:
+        if listing.id in seen_listing_ids:
             continue
-        seen_pids.add(pid)
+        seen_listing_ids.add(listing.id)
 
-        snap = existing_by_pid.get(pid)
+        snap = existing_by_listing_id.get(listing.id) or existing_by_pid.get(listing.product_id)
         if snap is None:
-            snap = SalesSnapshot(product_id=pid, platform=platform, snapshot_date=today)
+            snap = SalesSnapshot(
+                product_id=listing.product_id,
+                shop_account_id=listing.shop_account_id,
+                product_listing_id=listing.id,
+                platform=platform,
+                snapshot_date=today,
+            )
             db.add(snap)
-            existing_by_pid[pid] = snap
+            existing_by_listing_id[listing.id] = snap
+        snap.product_id = listing.product_id
+        snap.shop_account_id = listing.shop_account_id
+        snap.product_listing_id = listing.id
         snap.sales_7d = dp.get("sales_7d", 0) or 0
         snap.sales_30d = dp.get("sales_30d", 0) or 0
         snap.stock = dp.get("stock", 0) or 0

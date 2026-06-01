@@ -253,6 +253,8 @@ class TestSalesMonitor:
         )
         saved = snap_result.scalar_one()
         assert saved.platform == "xhs"
+        assert saved.shop_account_id == account.id
+        assert saved.product_listing_id == listing.id
         assert saved.sales_30d == 12
         assert saved.stock == 8
 

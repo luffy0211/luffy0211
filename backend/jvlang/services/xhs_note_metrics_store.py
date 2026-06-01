@@ -9,6 +9,8 @@ from typing import Any
 
 from sqlalchemy import select
 
+from jvlang.services.xhs_note_contract import normalize_title_match_key
+
 
 def _to_int(value: Any) -> int:
     if value is None:
@@ -28,7 +30,7 @@ def _to_int(value: Any) -> int:
 
 
 def _normalize_title(value: str | None) -> str:
-    return re.sub(r"\s+", "", (value or "").strip()).lower()
+    return normalize_title_match_key(value)
 
 
 def _normalize_published_at(value: str | None) -> str:
@@ -38,8 +40,20 @@ def _normalize_published_at(value: str | None) -> str:
     return re.sub(r"\s+", " ", text)
 
 
-def make_note_key(title: str | None, published_at: str | None) -> str:
-    raw = f"{_normalize_title(title)}|{_normalize_published_at(published_at)}"
+def make_note_key(
+    title: str | None,
+    published_at: str | None,
+    *,
+    user_id: int | None = None,
+    shop_account_id: int | None = None,
+    account_name: str = "",
+) -> str:
+    scope = ""
+    if user_id is not None or shop_account_id is not None or account_name:
+        scope = f"{user_id or ''}|{shop_account_id or ''}|{(account_name or '').strip()}"
+    title_key = _normalize_title(title)
+    published_key = _normalize_published_at(published_at)
+    raw = f"{title_key}|{published_key}" if not scope else f"{scope}|{title_key}|{published_key}"
     return hashlib.sha1(raw.encode("utf-8", errors="ignore")).hexdigest()
 
 
@@ -76,7 +90,14 @@ async def ensure_xhs_note_metrics_table() -> None:
         await conn.run_sync(Base.metadata.create_all)
 
 
-async def save_xhs_note_metrics(source: str, notes: list[dict[str, Any]]) -> dict[str, int]:
+async def save_xhs_note_metrics(
+    source: str,
+    notes: list[dict[str, Any]],
+    *,
+    user_id: int | None = None,
+    shop_account_id: int | None = None,
+    account_name: str = "",
+) -> dict[str, int]:
     """Upsert notes from one source into xhs_note_metrics.
 
     source: "ark" for 千帆商家后台, "creator" for 创作者中心.
@@ -101,20 +122,44 @@ async def save_xhs_note_metrics(source: str, notes: list[dict[str, Any]]) -> dic
     now = datetime.now()
     async with async_session() as db:
         for item in normalized:
-            note_key = make_note_key(item.get("title"), item.get("published_at"))
+            title_match_key = normalize_title_match_key(item.get("title"))
+            note_key = make_note_key(
+                item.get("title"),
+                item.get("published_at"),
+                user_id=user_id,
+                shop_account_id=shop_account_id,
+                account_name=account_name,
+            )
             existing = await db.execute(select(XhsNoteMetric).where(XhsNoteMetric.note_key == note_key))
             row = existing.scalars().first()
             if row is None:
-                row = XhsNoteMetric(note_key=note_key, title=item.get("title") or "", published_at=item.get("published_at") or "")
+                row = XhsNoteMetric(
+                    note_key=note_key,
+                    user_id=user_id,
+                    shop_account_id=shop_account_id,
+                    account_name=account_name or "",
+                    title=item.get("title") or "",
+                    title_match_key=title_match_key,
+                    published_at=item.get("published_at") or "",
+                )
                 db.add(row)
                 inserted += 1
             else:
                 updated += 1
 
+            if user_id is not None:
+                row.user_id = user_id
+            if shop_account_id is not None:
+                row.shop_account_id = shop_account_id
+            if account_name:
+                row.account_name = account_name
             row.title = item.get("title") or row.title
+            row.title_match_key = title_match_key or row.title_match_key
             row.published_at = item.get("published_at") or row.published_at
             row.scraped_at = now
             row.updated_at = now
+            if not row.match_status:
+                row.match_status = "unmatched"
 
             if source == "ark":
                 row.ark_views = _to_int(item.get("ark_views"))

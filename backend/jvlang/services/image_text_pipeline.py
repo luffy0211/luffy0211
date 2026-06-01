@@ -23,6 +23,43 @@ CONTENT_PER_PRODUCT = 1
 
 # 支持的图文发布平台
 IMAGE_TEXT_PLATFORMS = ["doudian", "xhs", "qianniu", "pinduoduo", "shipinhao"]
+XHS_PLATFORM_CODES = {"xhs", "xhs_note", "xiaohongshu"}
+
+
+def _platform_codes(platform: str) -> tuple[str, ...]:
+    platform = (platform or "").strip().lower()
+    return tuple(XHS_PLATFORM_CODES) if platform in XHS_PLATFORM_CODES else (platform,)
+
+
+async def _resolve_listing_for_platform(
+    db: AsyncSession,
+    *,
+    product_id: int,
+    user_id: int,
+    platform: str,
+    shop_account_id: int | None,
+) -> tuple[int | None, int | None]:
+    from jvlang.models import ProductListing, ShopAccount
+
+    platform_codes = _platform_codes(platform)
+    query = (
+        select(ProductListing, ShopAccount)
+        .join(ShopAccount, ProductListing.shop_account_id == ShopAccount.id)
+        .where(
+            ProductListing.product_id == product_id,
+            ShopAccount.user_id == user_id,
+            ShopAccount.platform_code.in_(platform_codes),
+        )
+        .order_by(ProductListing.listed_at.desc(), ProductListing.id.desc())
+    )
+    if shop_account_id:
+        query = query.where(ProductListing.shop_account_id == shop_account_id)
+
+    row = (await db.execute(query)).first()
+    if not row:
+        return shop_account_id, None
+    listing, account = row
+    return account.id, listing.id
 
 
 async def build_product_dict(product) -> dict:
@@ -148,12 +185,40 @@ async def run_image_text_pipeline(
     for plan in plans:
         platform = plan["platform"]
         account_id = shop_account_ids.get(platform)
+        product_listing_id = None
+        account_id, product_listing_id = await _resolve_listing_for_platform(
+            db,
+            product_id=product_id,
+            user_id=user_id,
+            platform=platform,
+            shop_account_id=account_id,
+        )
+        published_title = copy["title"]
+        title_match_key = ""
+        if platform in XHS_PLATFORM_CODES:
+            if not account_id or not product_listing_id:
+                raise ValueError("小红书图文必须先绑定同一店铺的上架记录")
+            from jvlang.services.xhs_note_contract import ensure_unique_xhs_title
+
+            try:
+                published_title, title_match_key = await ensure_unique_xhs_title(
+                    db,
+                    user_id=user_id,
+                    shop_account_id=account_id,
+                    title=copy["title"],
+                )
+            except ValueError as e:
+                logger.warning(f"跳过重复小红书排期标题: product={product_id}, account={account_id}, error={e}")
+                continue
 
         content = ImageTextContent(
             product_id=product_id,
             shop_account_id=account_id,
+            product_listing_id=product_listing_id,
             platform=platform,
-            title=copy["title"],
+            title=published_title if platform in XHS_PLATFORM_CODES else copy["title"],
+            published_title=published_title,
+            title_match_key=title_match_key,
             body=copy["body"],
             tags=json.dumps(copy["tags"], ensure_ascii=False),
             image_urls=json.dumps(main_images[:9], ensure_ascii=False),
@@ -168,7 +233,7 @@ async def run_image_text_pipeline(
             "content_id": content.id,
             "platform": platform,
             "scheduled_at": plan["scheduled_at"].isoformat(),
-            "title": copy["title"],
+            "title": content.title,
         })
 
     # 先注册 APScheduler 定时发布（内存操作），再提交 DB

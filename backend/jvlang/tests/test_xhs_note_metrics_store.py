@@ -16,6 +16,21 @@ def test_xhs_note_key_normalizes_title_and_publish_prefix():
     )
 
 
+def test_xhs_note_key_keeps_shop_scope_when_present():
+    assert make_note_key("Metric Note", "2026-06-01", user_id=1, shop_account_id=2) == make_note_key(
+        " MetricNote ",
+        "2026/06/01",
+        user_id=1,
+        shop_account_id=2,
+    )
+    assert make_note_key("Metric Note", "2026-06-01", user_id=1, shop_account_id=2) != make_note_key(
+        "Metric Note",
+        "2026-06-01",
+        user_id=1,
+        shop_account_id=3,
+    )
+
+
 def test_xhs_note_normalizers_map_two_sources():
     ark = normalize_ark_note(
         {
@@ -92,3 +107,5 @@ async def test_xhs_note_metrics_merge_sources_into_one_row(db_session, monkeypat
     assert rows[0].creator_views == 10
     assert rows[0].likes == 2
     assert rows[0].status == "已发布"
+    assert rows[0].match_status == "unmatched"
+    assert rows[0].title_match_key

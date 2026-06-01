@@ -44,7 +44,12 @@ async def _ensure_columns():
         ("products", "ai_features_json", "TEXT", "DEFAULT '{}'"),
         ("products", "bg_image_url", "TEXT", "DEFAULT ''"),
         ("product_listings", "platform_product_id", "VARCHAR(200)", "DEFAULT ''"),
+        ("sales_snapshots", "shop_account_id", "INTEGER", ""),
+        ("sales_snapshots", "product_listing_id", "INTEGER", ""),
+        ("image_text_contents", "product_listing_id", "INTEGER", ""),
         ("image_text_contents", "platform_content_id", "VARCHAR(200)", "DEFAULT ''"),
+        ("image_text_contents", "published_title", "VARCHAR(500)", "DEFAULT ''"),
+        ("image_text_contents", "title_match_key", "VARCHAR(500)", "DEFAULT ''"),
         ("image_text_contents", "status", "VARCHAR(20)", "DEFAULT 'pending'"),
         ("image_text_contents", "scheduled_at", "DATETIME", ""),
         ("image_text_contents", "published_at", "DATETIME", ""),
@@ -56,6 +61,16 @@ async def _ensure_columns():
         ("shop_accounts", "updated_at", "DATETIME", ""),
         ("xhs_note_metrics", "ark_raw_json", "TEXT", "DEFAULT '{}'"),
         ("xhs_note_metrics", "creator_raw_json", "TEXT", "DEFAULT '{}'"),
+        ("xhs_note_metrics", "user_id", "INTEGER", ""),
+        ("xhs_note_metrics", "shop_account_id", "INTEGER", ""),
+        ("xhs_note_metrics", "account_name", "VARCHAR(100)", "DEFAULT ''"),
+        ("xhs_note_metrics", "title_match_key", "VARCHAR(500)", "DEFAULT ''"),
+        ("xhs_note_metrics", "matched_content_id", "INTEGER", ""),
+        ("xhs_note_metrics", "matched_product_id", "INTEGER", ""),
+        ("xhs_note_metrics", "match_status", "VARCHAR(30)", "DEFAULT 'unmatched'"),
+        ("xhs_note_metrics", "match_method", "VARCHAR(50)", "DEFAULT ''"),
+        ("xhs_note_metrics", "match_reason", "VARCHAR(200)", "DEFAULT ''"),
+        ("xhs_note_metrics", "matched_at", "DATETIME", ""),
         ("xhs_note_metrics", "updated_at", "DATETIME", ""),
     ]
 
@@ -74,6 +89,153 @@ async def _ensure_columns():
             await db.execute(
                 f"ALTER TABLE {table} ADD COLUMN {column} {sqltype} {default}".strip()
             )
+        await db.commit()
+
+
+async def _ensure_sales_snapshot_contract():
+    """Rebuild legacy sales_snapshots unique key to allow per-listing rows."""
+    import aiosqlite
+
+    async def backfill_bindings(db):
+        await db.execute(
+            """
+            UPDATE sales_snapshots
+            SET shop_account_id = (
+                SELECT shop_account_id
+                FROM product_listings
+                WHERE product_listings.id = sales_snapshots.product_listing_id
+            )
+            WHERE product_listing_id IS NOT NULL
+              AND (shop_account_id IS NULL OR shop_account_id = '')
+            """
+        )
+        cur = await db.execute(
+            """
+            SELECT DISTINCT product_id, platform
+            FROM sales_snapshots
+            WHERE product_listing_id IS NULL
+            """
+        )
+        pending = await cur.fetchall()
+        await cur.close()
+        for product_id, platform in pending:
+            platform = (platform or "").strip().lower()
+            codes = ("xhs", "xhs_note", "xiaohongshu") if platform in {"xhs", "xhs_note", "xiaohongshu"} else (platform,)
+            placeholders = ",".join("?" for _ in codes)
+            cur = await db.execute(
+                f"""
+                SELECT product_listings.id, product_listings.shop_account_id
+                FROM product_listings
+                JOIN shop_accounts ON product_listings.shop_account_id = shop_accounts.id
+                WHERE product_listings.product_id = ?
+                  AND shop_accounts.platform_code IN ({placeholders})
+                ORDER BY product_listings.listed_at DESC, product_listings.id DESC
+                """,
+                (product_id, *codes),
+            )
+            matches = await cur.fetchall()
+            await cur.close()
+            if len(matches) != 1:
+                continue
+            listing_id, shop_account_id = matches[0]
+            await db.execute(
+                """
+                UPDATE sales_snapshots
+                SET product_listing_id = ?, shop_account_id = ?
+                WHERE product_id = ?
+                  AND platform = ?
+                  AND product_listing_id IS NULL
+                """,
+                (listing_id, shop_account_id, product_id, platform),
+            )
+
+    async with aiosqlite.connect(DB_PATH) as db:
+        cur = await db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name = 'sales_snapshots'")
+        table_exists = await cur.fetchone()
+        await cur.close()
+        if not table_exists:
+            return
+
+        await backfill_bindings(db)
+        await db.commit()
+
+        cur = await db.execute("PRAGMA index_list(sales_snapshots)")
+        indexes = await cur.fetchall()
+        await cur.close()
+        has_legacy_unique = False
+        for idx in indexes:
+            # row shape: seq, name, unique, origin, partial
+            if not idx[2]:
+                continue
+            idx_name = idx[1]
+            quoted_idx_name = '"' + str(idx_name).replace('"', '""') + '"'
+            cur = await db.execute(f"PRAGMA index_info({quoted_idx_name})")
+            columns = [row[2] for row in await cur.fetchall()]
+            await cur.close()
+            if columns == ["product_id", "platform", "snapshot_date"]:
+                has_legacy_unique = True
+                break
+        cur = await db.execute("PRAGMA foreign_key_list(sales_snapshots)")
+        fk_tables = {row[2] for row in await cur.fetchall()}
+        await cur.close()
+        missing_foreign_keys = not {"products", "shop_accounts", "product_listings"} <= fk_tables
+        if not has_legacy_unique and not missing_foreign_keys:
+            return
+
+        cur = await db.execute("SELECT COUNT(*) FROM sales_snapshots")
+        before_count = (await cur.fetchone())[0]
+        await cur.close()
+        try:
+            await db.execute("PRAGMA foreign_keys=OFF")
+            await db.execute("BEGIN")
+            await db.execute("DROP TABLE IF EXISTS sales_snapshots_new")
+            await db.execute(
+                """
+                CREATE TABLE sales_snapshots_new (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    product_id INTEGER NOT NULL,
+                    shop_account_id INTEGER,
+                    product_listing_id INTEGER,
+                    platform VARCHAR(50) DEFAULT '',
+                    snapshot_date VARCHAR(10) DEFAULT '',
+                    sales_7d INTEGER DEFAULT 0,
+                    sales_30d INTEGER DEFAULT 0,
+                    stock INTEGER DEFAULT 0,
+                    created_at DATETIME,
+                    FOREIGN KEY(product_id) REFERENCES products(id),
+                    FOREIGN KEY(shop_account_id) REFERENCES shop_accounts(id),
+                    FOREIGN KEY(product_listing_id) REFERENCES product_listings(id),
+                    CONSTRAINT uq_sales_listing_platform_date UNIQUE (product_listing_id, platform, snapshot_date)
+                )
+                """
+            )
+            await db.execute(
+                """
+                INSERT INTO sales_snapshots_new (
+                    id, product_id, shop_account_id, product_listing_id, platform, snapshot_date,
+                    sales_7d, sales_30d, stock, created_at
+                )
+                SELECT
+                    id, product_id, shop_account_id, product_listing_id, platform, snapshot_date,
+                    sales_7d, sales_30d, stock, created_at
+                FROM sales_snapshots
+                """
+            )
+            cur = await db.execute("SELECT COUNT(*) FROM sales_snapshots_new")
+            after_count = (await cur.fetchone())[0]
+            await cur.close()
+            if after_count != before_count:
+                raise RuntimeError("sales_snapshots migration count mismatch")
+            await db.execute("DROP TABLE sales_snapshots")
+            await db.execute("ALTER TABLE sales_snapshots_new RENAME TO sales_snapshots")
+            await db.commit()
+        except Exception:
+            await db.rollback()
+            raise
+        finally:
+            await db.execute("PRAGMA foreign_keys=ON")
+
+        await backfill_bindings(db)
         await db.commit()
 
 
@@ -107,6 +269,11 @@ async def _add_indexes():
         "CREATE INDEX IF NOT EXISTS ix_image_text_contents_platform ON image_text_contents(platform)",
         "CREATE INDEX IF NOT EXISTS ix_image_text_contents_status ON image_text_contents(status)",
         "CREATE INDEX IF NOT EXISTS ix_image_text_contents_published_at ON image_text_contents(published_at)",
+        "CREATE INDEX IF NOT EXISTS ix_image_text_contents_listing ON image_text_contents(product_listing_id)",
+        "CREATE INDEX IF NOT EXISTS ix_image_text_contents_title_match ON image_text_contents(shop_account_id, title_match_key)",
+        "CREATE INDEX IF NOT EXISTS ix_sales_snapshots_product_id ON sales_snapshots(product_id)",
+        "CREATE INDEX IF NOT EXISTS ix_sales_snapshots_listing ON sales_snapshots(product_listing_id)",
+        "CREATE INDEX IF NOT EXISTS ix_sales_snapshots_shop ON sales_snapshots(shop_account_id)",
         "CREATE INDEX IF NOT EXISTS ix_monitor_ignores_user_platform ON product_listing_monitor_ignores(user_id, platform)",
         "CREATE INDEX IF NOT EXISTS ix_login_states_user_shop ON login_states(user_id, shop_account_id)",
         "CREATE INDEX IF NOT EXISTS ix_login_states_agent ON login_states(agent_id)",
@@ -114,6 +281,9 @@ async def _add_indexes():
         "CREATE INDEX IF NOT EXISTS ix_xhs_note_metrics_note_key ON xhs_note_metrics(note_key)",
         "CREATE INDEX IF NOT EXISTS ix_xhs_note_metrics_published_at ON xhs_note_metrics(published_at)",
         "CREATE INDEX IF NOT EXISTS ix_xhs_note_metrics_scraped_at ON xhs_note_metrics(scraped_at)",
+        "CREATE INDEX IF NOT EXISTS ix_xhs_note_metrics_user_shop ON xhs_note_metrics(user_id, shop_account_id)",
+        "CREATE INDEX IF NOT EXISTS ix_xhs_note_metrics_title_match ON xhs_note_metrics(shop_account_id, title_match_key)",
+        "CREATE INDEX IF NOT EXISTS ix_xhs_note_metrics_match_status ON xhs_note_metrics(match_status)",
     ]
     async with engine.begin() as conn:
         for idx_sql in indexes:
@@ -170,14 +340,31 @@ async def _normalize_xhs_note_shop_accounts():
                             "UPDATE product_listings SET platform_product_id = ?, sale_title = COALESCE(NULLIF(?, ''), sale_title), sale_price = COALESCE(NULLIF(?, ''), sale_price) WHERE id = ?",
                             (platform_product_id, sale_title or "", sale_price or "", duplicate_id),
                         )
+                    await db.execute(
+                        "UPDATE OR IGNORE sales_snapshots SET product_listing_id = ?, shop_account_id = ? WHERE product_listing_id = ?",
+                        (duplicate_id, target_id, listing_id),
+                    )
+                    await db.execute("DELETE FROM sales_snapshots WHERE product_listing_id = ?", (listing_id,))
                     await db.execute("DELETE FROM product_listings WHERE id = ?", (listing_id,))
                 else:
                     await db.execute(
                         "UPDATE product_listings SET shop_account_id = ? WHERE id = ?",
                         (target_id, listing_id),
                     )
+                    await db.execute(
+                        "UPDATE sales_snapshots SET shop_account_id = ? WHERE product_listing_id = ? OR shop_account_id = ?",
+                        (target_id, listing_id, old_id),
+                    )
             await db.execute(
                 "UPDATE image_text_contents SET shop_account_id = ? WHERE shop_account_id = ?",
+                (target_id, old_id),
+            )
+            await db.execute(
+                "UPDATE sales_snapshots SET shop_account_id = ? WHERE shop_account_id = ?",
+                (target_id, old_id),
+            )
+            await db.execute(
+                "UPDATE xhs_note_metrics SET shop_account_id = ? WHERE shop_account_id = ?",
                 (target_id, old_id),
             )
             await db.execute("DELETE FROM shop_accounts WHERE id = ?", (old_id,))
@@ -191,9 +378,10 @@ async def init_db():
 
     await _enable_wal()
     await _ensure_columns()
+    await _normalize_xhs_note_shop_accounts()
+    await _ensure_sales_snapshot_contract()
     await _track_schema_version()
     await _add_indexes()
-    await _normalize_xhs_note_shop_accounts()
     await _migrate_db()
 
     async with async_session() as session:

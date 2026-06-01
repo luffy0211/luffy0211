@@ -140,6 +140,9 @@ export interface XhsNoteMetricRow {
   product_id: number | null;
   product_title: string;
   matched: boolean;
+  match_status?: "matched" | "unmatched" | "ambiguous";
+  match_method?: string;
+  match_reason?: string;
 }
 
 export interface XhsNoteMetricsResponse {
@@ -213,7 +216,7 @@ export interface XhsReconcileResponse {
     raw_metrics: number;
     candidate_metrics: number;
     matched_metrics: number;
-    match_strategy: "title";
+    match_strategy: "title" | "shop_title";
   };
 }
 
@@ -235,7 +238,9 @@ export interface XhsSnapshotTriggerResponse {
     total_snapshots?: number;
     matched_count?: number;
     metrics_count?: number;
+    ambiguous_count?: number;
     count?: number;
+    ok?: boolean;
   };
 }
 

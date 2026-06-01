@@ -8,12 +8,11 @@ from __future__ import annotations
 
 from collections import defaultdict
 from datetime import datetime, timedelta
-import re
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
-from sqlalchemy import delete, distinct, func, select
+from sqlalchemy import delete, distinct, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from jvlang.database import get_db
@@ -29,6 +28,7 @@ from jvlang.models import (
     XhsNoteMetric,
 )
 from jvlang.routers.auth import get_current_user
+from jvlang.services.xhs_note_contract import content_title_match_key, metric_title_match_key, normalize_title_match_key
 
 router = APIRouter(dependencies=[Depends(get_current_user)])
 
@@ -143,7 +143,7 @@ def _in_filter(column, codes: list[str]):
 
 
 def _normalize_title(value: str | None) -> str:
-    return re.sub(r"\s+", "", (value or "").strip()).lower()
+    return normalize_title_match_key(value)
 
 
 def _published_content_filters() -> list[Any]:
@@ -519,7 +519,7 @@ async def platform_products(
             .join(Product, ImageTextContent.product_id == Product.id)
             .where(
                 Product.user_id == user.id,
-                ImageTextContent.created_at >= cutoff_dt,
+                ImageTextContent.published_at >= cutoff_dt,
                 *_published_content_filters(),
                 *content_filter,
             )
@@ -581,13 +581,13 @@ async def platform_products(
     latest_sales_by_key: dict[tuple[int, str], SalesSnapshot] = {}
     first_sales_by_key: dict[tuple[int, str], SalesSnapshot] = {}
     for row in sales_rows:
-        key = (row.product_id, row.platform)
+        key = (row.product_listing_id or -row.product_id, row.platform)
         first_sales_by_key.setdefault(key, row)
         latest_sales_by_key[key] = row
 
-    latest_content_by_key: dict[tuple[int, str], ContentSnapshot] = {}
+    latest_content_by_id: dict[int, ContentSnapshot] = {}
     for row in snapshot_rows:
-        latest_content_by_key[(row.product_id, row.platform)] = row
+        latest_content_by_id[row.content_id] = row
 
     latest_platform_sales_date = max((row.snapshot_date for row in sales_rows), default=None)
 
@@ -612,7 +612,7 @@ async def platform_products(
         sales_7d = sales_30d = stock = sales_delta_7d = 0
         latest_sales_date = None
         for key, latest in latest_sales_by_key.items():
-            if key[0] != product_id:
+            if latest.product_id != product_id:
                 continue
             first = first_sales_by_key.get(key)
             sales_7d += int(latest.sales_7d or 0)
@@ -624,8 +624,8 @@ async def platform_products(
 
         views = interactions = 0
         latest_content_date = None
-        for key, latest in latest_content_by_key.items():
-            if key[0] != product_id:
+        for latest in latest_content_by_id.values():
+            if latest.product_id != product_id:
                 continue
             views += int(latest.views or 0)
             interactions += int((latest.likes or 0) + (latest.comments or 0) + (latest.collects or 0) + (latest.shares or 0))
@@ -783,9 +783,9 @@ async def platform_contents(
         await db.execute(
             select(ImageTextContent, Product)
             .join(Product, ImageTextContent.product_id == Product.id)
-            .where(Product.user_id == user.id, ImageTextContent.created_at >= cutoff_dt, *filters)
+            .where(Product.user_id == user.id, ImageTextContent.published_at >= cutoff_dt, *filters)
             .where(*_published_content_filters())
-            .order_by(ImageTextContent.created_at.desc())
+            .order_by(ImageTextContent.published_at.desc(), ImageTextContent.created_at.desc())
             .limit(limit)
         )
     ).all()
@@ -918,7 +918,7 @@ async def xhs_monitor_debug(
             .where(
                 Product.user_id == user.id,
                 ImageTextContent.platform.in_(XHS_CONTENT_PLATFORMS),
-                ImageTextContent.title != "",
+                or_(ImageTextContent.title_match_key != "", ImageTextContent.title != ""),
                 *_published_content_filters(),
             )
         )
@@ -957,7 +957,7 @@ async def xhs_monitor_debug(
             "contents": content_total,
             "contents_with_remote_id": content_with_remote_id,
             "contents_with_match_key": content_with_match_key,
-            "match_strategy": "title",
+            "match_strategy": "shop_title",
             "snapshots": content_snapshots,
             "latest_snapshot_date": latest_content_snapshot,
             "ready": content_with_match_key > 0 and bool(latest_content_snapshot),
@@ -1010,6 +1010,7 @@ async def xhs_monitor_reconcile(
         )
 
     active_listing_rows = [row for row in listing_rows if row.id not in ignored_listing_ids]
+    active_listing_ids = {row.id for row in active_listing_rows}
     active_product_ids = {row.product_id for row in active_listing_rows}
 
     latest_sales_date = (
@@ -1065,9 +1066,20 @@ async def xhs_monitor_reconcile(
         )
     ).scalars().all()
     content_ids = [row.id for row in content_rows]
-    content_with_title = [row for row in content_rows if _normalize_title(row.title)]
-    content_titles = {_normalize_title(row.title) for row in content_with_title}
-    content_without_listing = [row for row in content_rows if row.product_id not in active_product_ids]
+    content_with_title = [row for row in content_rows if content_title_match_key(row)]
+    content_titles = {content_title_match_key(row) for row in content_with_title}
+    content_without_listing = [
+        row
+        for row in content_rows
+        if (
+            row.product_listing_id is not None
+            and row.product_listing_id not in active_listing_ids
+        )
+        or (
+            row.product_listing_id is None
+            and row.product_id not in active_product_ids
+        )
+    ]
 
     latest_content_snapshot = None
     content_snapshot_count = 0
@@ -1087,11 +1099,14 @@ async def xhs_monitor_reconcile(
 
     metric_rows = (
         await db.execute(
-            select(XhsNoteMetric).order_by(XhsNoteMetric.scraped_at.desc(), XhsNoteMetric.id.desc()).limit(500)
+            select(XhsNoteMetric)
+            .where(or_(XhsNoteMetric.user_id == user.id, XhsNoteMetric.user_id.is_(None)))
+            .order_by(XhsNoteMetric.scraped_at.desc(), XhsNoteMetric.id.desc())
+            .limit(500)
         )
     ).scalars().all()
-    candidate_metric_rows = [row for row in metric_rows if _normalize_title(row.title) in content_titles] if content_titles else []
-    matched_metric_count = len({_normalize_title(row.title) for row in candidate_metric_rows})
+    candidate_metric_rows = [row for row in metric_rows if metric_title_match_key(row) in content_titles] if content_titles else []
+    matched_metric_count = len({metric_title_match_key(row) for row in candidate_metric_rows})
 
     active_without_latest_snapshot = active_product_ids - latest_sales_product_ids if latest_sales_date else active_product_ids
     latest_snapshot_without_active_listing = latest_sales_product_ids - active_product_ids
@@ -1197,7 +1212,7 @@ async def xhs_monitor_reconcile(
             "raw_metrics": len(metric_rows),
             "candidate_metrics": len(candidate_metric_rows),
             "matched_metrics": matched_metric_count,
-            "match_strategy": "title",
+            "match_strategy": "shop_title",
         },
     }
 
@@ -1229,4 +1244,4 @@ async def trigger_xhs_content_snapshot(
         source="all",
         browser_mode="hidden" if body.browser_mode == "hidden" else "foreground",
     )
-    return {"ok": True, "platform": "xhs", "result": result}
+    return {"ok": bool(result.get("ok")), "platform": "xhs", "result": result}

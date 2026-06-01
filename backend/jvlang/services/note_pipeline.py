@@ -56,6 +56,7 @@ def execute_note_task_background(
     ref_image_base64: str = "",
     shop_account_id: int | None = None,
     shop_account_name: str = "",
+    product_listing_id: int | None = None,
     platform_product_id: str = "",
     browser_mode: str = "foreground",
 ) -> None:
@@ -81,6 +82,7 @@ def execute_note_task_background(
                 ref_image_base64=ref_image_base64,
                 shop_account_id=shop_account_id,
                 shop_account_name=shop_account_name,
+                product_listing_id=product_listing_id,
                 platform_product_id=platform_product_id,
                 browser_mode=browser_mode,
             ))
@@ -105,6 +107,7 @@ async def run_note_pipeline(
     ref_image_base64: str = "",
     shop_account_id: int | None = None,
     shop_account_name: str = "",
+    product_listing_id: int | None = None,
     platform_product_id: str = "",
     browser_mode: str = "foreground",
 ) -> None:
@@ -266,6 +269,7 @@ async def run_note_pipeline(
                 tags=tags,
                 images=images,
                 shop_account_id=shop_account_id,
+                product_listing_id=product_listing_id,
                 status="failed",
                 error_msg="no images",
             )
@@ -287,6 +291,7 @@ async def run_note_pipeline(
                 tags=tags,
                 images=images,
                 shop_account_id=shop_account_id,
+                product_listing_id=product_listing_id,
                 status="failed",
                 error_msg="agent not connected",
             )
@@ -310,6 +315,7 @@ async def run_note_pipeline(
                 tags=tags,
                 images=images,
                 shop_account_id=shop_account_id,
+                product_listing_id=product_listing_id,
                 status="failed",
                 error_msg=error_msg,
             )
@@ -346,6 +352,49 @@ async def run_note_pipeline(
                     tags=tags,
                     images=images,
                     shop_account_id=shop_account_id,
+                    product_listing_id=product_listing_id,
+                    status="failed",
+                    error_msg=error_msg,
+                )
+                _update_status(task_id, 3, total_steps, f"失败: {error_msg}", "failed")
+                _save_result({
+                    "task_id": task_id,
+                    "user_id": user_id,
+                    "success": False,
+                    "error": error_msg,
+                    "title": title,
+                    "content": content,
+                    "tags": tags,
+                    "pinned_comment": pinned_comment,
+                    "published_at": datetime.now().isoformat(),
+                })
+                return
+
+        published_title = title
+        title_match_key = ""
+        if shop_account_id:
+            try:
+                from jvlang.database import async_session
+                from jvlang.services.xhs_note_contract import ensure_unique_xhs_title
+
+                async with async_session() as db:
+                    published_title, title_match_key = await ensure_unique_xhs_title(
+                        db,
+                        user_id=user_id,
+                        shop_account_id=shop_account_id,
+                        title=title,
+                    )
+            except Exception as e:
+                error_msg = str(e)[:1000]
+                await _save_content_record(
+                    user_id=user_id,
+                    product=product,
+                    title=title,
+                    body=content,
+                    tags=tags,
+                    images=images,
+                    shop_account_id=shop_account_id,
+                    product_listing_id=product_listing_id,
                     status="failed",
                     error_msg=error_msg,
                 )
@@ -368,7 +417,7 @@ async def run_note_pipeline(
                 conn.agent_id,
                 "publish_note",
                 {
-                    "title": title,
+                    "title": published_title,
                     "content": content,
                     "tags": tags,
                     "images": images,
@@ -394,7 +443,7 @@ async def run_note_pipeline(
             "task_id": task_id,
             "user_id": user_id,
             "success": bool(result.get("success", False)),
-            "title": title,
+            "title": published_title,
             "content": content,
             "tags": tags,
             "pinned_comment": pinned_comment,
@@ -412,12 +461,15 @@ async def run_note_pipeline(
                 user_id=user_id,
                 product=product,
                 title=title,
+                published_title=published_title,
+                title_match_key=title_match_key,
                 body=content,
                 tags=tags,
                 images=images,
                 url=result.get("url", ""),
                 published_at=datetime.now() if content_status == "published" else None,
                 shop_account_id=shop_account_id,
+                product_listing_id=product_listing_id,
                 status=content_status,
             )
         else:
@@ -426,10 +478,13 @@ async def run_note_pipeline(
                 user_id=user_id,
                 product=product,
                 title=title,
+                published_title=published_title,
+                title_match_key=title_match_key,
                 body=content,
                 tags=tags,
                 images=images,
                 shop_account_id=shop_account_id,
+                product_listing_id=product_listing_id,
                 status="failed",
                 error_msg=error_msg,
             )
@@ -462,6 +517,9 @@ async def _save_content_record(
     url: str = "",
     published_at=None,
     shop_account_id: int | None = None,
+    product_listing_id: int | None = None,
+    published_title: str = "",
+    title_match_key: str = "",
     status: str = "published",
     error_msg: str = "",
 ):
@@ -480,6 +538,14 @@ async def _save_content_record(
             platform_content_id = url.rsplit("/", 1)[-1][:200]
     if status != "published":
         published_at = None
+    if not published_title:
+        try:
+            from jvlang.services.xhs_note_contract import actual_xhs_title, xhs_title_match_key
+
+            published_title = actual_xhs_title(title)
+            title_match_key = title_match_key or xhs_title_match_key(published_title, already_actual=True)
+        except Exception:
+            published_title = title
 
     if not product:
         logger.warning("[Pipeline] product=None，跳过 ImageTextContent 写入")
@@ -490,8 +556,11 @@ async def _save_content_record(
             content = ImageTextContent(
                 product_id=product.id,
                 shop_account_id=shop_account_id,
+                product_listing_id=product_listing_id,
                 platform="xhs",
-                title=title,
+                title=published_title or title,
+                published_title=published_title or title,
+                title_match_key=title_match_key,
                 body=body,
                 tags=json.dumps(tags, ensure_ascii=False),
                 image_urls=json.dumps(images[:9], ensure_ascii=False),

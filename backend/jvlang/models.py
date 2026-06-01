@@ -273,11 +273,13 @@ class SeedanceTask(Base):
 class SalesSnapshot(Base):
     __tablename__ = "sales_snapshots"
     __table_args__ = (
-        UniqueConstraint("product_id", "platform", "snapshot_date", name="uq_sales_product_platform_date"),
+        UniqueConstraint("product_listing_id", "platform", "snapshot_date", name="uq_sales_listing_platform_date"),
     )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     product_id: Mapped[int] = mapped_column(ForeignKey("products.id"), index=True)
+    shop_account_id: Mapped[Optional[int]] = mapped_column(ForeignKey("shop_accounts.id"), nullable=True, index=True)
+    product_listing_id: Mapped[Optional[int]] = mapped_column(ForeignKey("product_listings.id"), nullable=True, index=True)
     platform: Mapped[str] = mapped_column(String(50), default="")
     snapshot_date: Mapped[str] = mapped_column(String(10), default="")
     sales_7d: Mapped[int] = mapped_column(Integer, default=0)
@@ -327,8 +329,11 @@ class ImageTextContent(Base):
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     product_id: Mapped[int] = mapped_column(ForeignKey("products.id"), index=True)
     shop_account_id: Mapped[Optional[int]] = mapped_column(ForeignKey("shop_accounts.id"), nullable=True, index=True)
+    product_listing_id: Mapped[Optional[int]] = mapped_column(ForeignKey("product_listings.id"), nullable=True, index=True)
     platform: Mapped[str] = mapped_column(String(20), index=True)
     title: Mapped[str] = mapped_column(String(500), default="")
+    published_title: Mapped[str] = mapped_column(String(500), default="")
+    title_match_key: Mapped[str] = mapped_column(String(500), default="", index=True)
     body: Mapped[str] = mapped_column(Text, default="")
     tags: Mapped[str] = mapped_column(Text, default="[]")
     image_urls: Mapped[str] = mapped_column(Text, default="[]")
@@ -372,7 +377,11 @@ class XhsNoteMetric(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     note_key: Mapped[str] = mapped_column(String(64), unique=True, index=True)
+    user_id: Mapped[Optional[int]] = mapped_column(ForeignKey("jvlang_users.id"), nullable=True, index=True)
+    shop_account_id: Mapped[Optional[int]] = mapped_column(ForeignKey("shop_accounts.id"), nullable=True, index=True)
+    account_name: Mapped[str] = mapped_column(String(100), default="")
     title: Mapped[str] = mapped_column(String(500), default="")
+    title_match_key: Mapped[str] = mapped_column(String(500), default="", index=True)
     published_at: Mapped[str] = mapped_column(String(50), default="")
     ark_views: Mapped[int] = mapped_column(Integer, default=0)
     creator_views: Mapped[int] = mapped_column(Integer, default=0)
@@ -385,6 +394,12 @@ class XhsNoteMetric(Base):
     pay_order_count: Mapped[int] = mapped_column(Integer, default=0)
     ark_raw_json: Mapped[str] = mapped_column(Text, default="{}")
     creator_raw_json: Mapped[str] = mapped_column(Text, default="{}")
+    matched_content_id: Mapped[Optional[int]] = mapped_column(ForeignKey("image_text_contents.id"), nullable=True, index=True)
+    matched_product_id: Mapped[Optional[int]] = mapped_column(ForeignKey("products.id"), nullable=True, index=True)
+    match_status: Mapped[str] = mapped_column(String(30), default="unmatched", index=True)
+    match_method: Mapped[str] = mapped_column(String(50), default="")
+    match_reason: Mapped[str] = mapped_column(String(200), default="")
+    matched_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
     scraped_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)

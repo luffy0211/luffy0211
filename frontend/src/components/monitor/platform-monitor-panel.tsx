@@ -771,12 +771,20 @@ export function PlatformMonitorPanel() {
         })()
       : "";
   const unsupportedNotes = contentTriggerResult?.unsupported?.length ?? 0;
+  const contentErrors = contentTriggerResult?.errors ?? [];
   const contentMessage = triggerContent.isError
     ? "笔记热度采集触发失败，请看后端日志或 Agent 状态"
     : contentTriggerResult
-      ? unsupportedNotes > 0
-        ? `笔记热度 RPC 暂未接入：${unsupportedNotes} 个平台 unsupported`
-        : `笔记热度采集返回：抓取 ${fmtNumber(contentTriggerResult.count ?? 0)} 篇，匹配 ${fmtNumber(contentTriggerResult.matched_count ?? 0)} 篇，写入 ${fmtNumber(contentTriggerResult.total_snapshots)} 条快照`
+      ? contentTriggerResult.ok === false
+        ? `笔记热度采集未成功：${
+            contentErrors
+              .map((item) => String(item.error || item.message || item.source || "unknown"))
+              .filter(Boolean)
+              .join("；") || "请看 Agent 在线、登录态和 content_monitor 日志"
+          }`
+        : unsupportedNotes > 0
+          ? `笔记热度 RPC 暂未接入：${unsupportedNotes} 个平台 unsupported`
+          : `笔记热度采集返回：抓取 ${fmtNumber(contentTriggerResult.count ?? 0)} 篇，匹配 ${fmtNumber(contentTriggerResult.matched_count ?? 0)} 篇，写入 ${fmtNumber(contentTriggerResult.total_snapshots)} 条快照`
       : "";
 
   async function handleIgnoreProduct(productId: number) {
