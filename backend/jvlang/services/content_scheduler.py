@@ -14,6 +14,7 @@ Content scheduler — 内容排期调度
   视频号: 16:00-18:00 / 20:00-22:00, 单店日上限 5 条
 """
 import logging
+import json
 import re
 from datetime import datetime, timedelta
 from collections.abc import Iterable
@@ -43,12 +44,15 @@ CONTENT_BATCH = {"image_text": 10, "video": 1}
 CROSS_PLATFORM_GAP_HOURS = 2
 SUPPORTED_PLATFORMS = set(GOLDEN_HOURS)
 PLATFORM_CONTENT_TYPES: dict[str, set[str]] = {
-    "doudian": {"image_text", "video"},
+    "doudian": {"image_text"},
     "xhs": {"image_text"},
-    "pinduoduo": {"image_text"},
+    "pinduoduo": set(),
     "qianniu": {"image_text"},
-    "shipinhao": {"image_text"},
+    "shipinhao": set(),
 }
+
+CONTENT_RPC_TIMEOUT_SECONDS = 900.0
+XHS_PLATFORM_CODES = {"xhs", "xhs_note", "xiaohongshu"}
 
 
 def _normalize_content_types(content_types: Optional[Iterable[str]]) -> set[str]:
@@ -78,6 +82,80 @@ def _extract_platform_content_id(result: dict) -> str:
     if match:
         return match.group(1)[:200]
     return url.rsplit("/", 1)[-1][:200]
+
+
+def _platform_codes(platform: str) -> tuple[str, ...]:
+    platform = (platform or "").strip().lower()
+    return tuple(XHS_PLATFORM_CODES) if platform in XHS_PLATFORM_CODES else (platform,)
+
+
+def _publish_capability(platform: str) -> str:
+    platform = (platform or "").strip().lower()
+    return "content" if platform in XHS_PLATFORM_CODES else "listing"
+
+
+def _platform_matches(expected: str, actual: str) -> bool:
+    expected_codes = set(_platform_codes(expected))
+    actual_codes = set(_platform_codes(actual))
+    return bool(expected_codes & actual_codes)
+
+
+def _json_list(value) -> list:
+    if isinstance(value, list):
+        return value
+    if not value:
+        return []
+    if isinstance(value, str):
+        try:
+            parsed = json.loads(value)
+            return parsed if isinstance(parsed, list) else []
+        except json.JSONDecodeError:
+            return [p.strip() for p in value.split(";") if p.strip()]
+    return []
+
+
+async def _resolve_content_account(db, content, product):
+    from sqlalchemy import select
+    from jvlang.models import ProductListing, ShopAccount
+
+    platform_codes = _platform_codes(content.platform)
+    account = None
+    if content.shop_account_id:
+        account = await db.get(ShopAccount, content.shop_account_id)
+        if not account or account.user_id != product.user_id:
+            raise RuntimeError("图文内容绑定的店铺不存在或不属于当前用户")
+        if (account.platform_code or "").strip().lower() not in platform_codes:
+            raise RuntimeError(f"图文内容绑定的店铺平台不匹配: {account.platform_code}/{content.platform}")
+
+        listing_result = await db.execute(
+            select(ProductListing).where(
+                ProductListing.product_id == product.id,
+                ProductListing.shop_account_id == account.id,
+            )
+        )
+        listing = listing_result.scalars().first()
+        if not listing:
+            raise RuntimeError("商品没有绑定该店铺的上架记录，不能发布内容")
+        return account, listing
+
+    result = await db.execute(
+        select(ProductListing, ShopAccount)
+        .join(ShopAccount, ProductListing.shop_account_id == ShopAccount.id)
+        .where(
+            ProductListing.product_id == product.id,
+            ShopAccount.user_id == product.user_id,
+            ShopAccount.platform_code.in_(platform_codes),
+        )
+        .order_by(ProductListing.listed_at.desc(), ProductListing.id.desc())
+    )
+    row = result.first()
+    if not row:
+        raise RuntimeError(f"商品没有 {content.platform} 上架记录，不能发布内容")
+
+    listing, account = row
+    content.shop_account_id = account.id
+    await db.commit()
+    return account, listing
 
 
 async def _record_content_publish_result(content_id: int | None, result: dict) -> None:
@@ -235,6 +313,128 @@ class ContentScheduler:
         logger.info(f"排期完成: {len(all_plans)} 条内容待发布")
         return all_plans
 
+    async def _publish_content_via_agent(
+        self,
+        content_id: int,
+        expected_product_id: int,
+        expected_platform: str,
+        content_type: str,
+        browser_mode: str,
+    ) -> dict:
+        from jvlang.agent_registry import agent_registry
+        from jvlang.database import async_session
+        from jvlang.models import ImageTextContent, Product
+        from jvlang.services.login_state_service import find_login_state, require_current_agent_login_state
+
+        async with async_session() as db:
+            content = await db.get(ImageTextContent, content_id)
+            if content is None:
+                return {"success": False, "error": f"ImageTextContent {content_id} 不存在"}
+
+            product = await db.get(Product, content.product_id)
+            if product is None:
+                return {"success": False, "error": f"商品 {content.product_id} 不存在"}
+
+            platform = (content.platform or "").strip().lower()
+            content_type = (content_type or "").strip().lower()
+            expected_platform = (expected_platform or "").strip().lower()
+            if content.product_id != expected_product_id:
+                return {
+                    "success": False,
+                    "error": (
+                        f"ImageTextContent {content_id} belongs to product "
+                        f"{content.product_id}, expected {expected_product_id}"
+                    ),
+                    "product_id": expected_product_id,
+                    "platform": expected_platform,
+                    "content_id": content_id,
+                }
+            if not _platform_matches(expected_platform, platform):
+                return {
+                    "success": False,
+                    "error": (
+                        f"ImageTextContent {content_id} belongs to platform "
+                        f"{content.platform}, expected {expected_platform}"
+                    ),
+                    "product_id": expected_product_id,
+                    "platform": expected_platform,
+                    "content_id": content_id,
+                }
+            if not _content_type_supported(platform, content_type):
+                return {
+                    "success": False,
+                    "unsupported": True,
+                    "error": f"{platform} does not support {content_type}",
+                    "product_id": product.id,
+                    "platform": platform,
+                    "content_type": content_type,
+                }
+
+            capability = _publish_capability(platform)
+            account, listing = await _resolve_content_account(db, content, product)
+            state = await find_login_state(
+                db,
+                user_id=product.user_id,
+                shop_account_id=account.id,
+                platform_code=account.platform_code,
+                capability=capability,
+            )
+            if state and state.login_status == "active" and state.agent_id:
+                try:
+                    conn = agent_registry.get(state.agent_id)
+                except Exception:
+                    return {
+                        "success": False,
+                        "error": f"Agent {state.agent_id} with login state is offline",
+                        "product_id": product.id,
+                        "platform": platform,
+                        "content_type": content_type,
+                    }
+            else:
+                try:
+                    conn = agent_registry.get_any_for_user(product.user_id)
+                except Exception:
+                    return {
+                        "success": False,
+                        "error": "No online Agent for this user",
+                        "product_id": product.id,
+                        "platform": platform,
+                        "content_type": content_type,
+                    }
+            await require_current_agent_login_state(
+                db,
+                user_id=product.user_id,
+                shop_account_id=account.id,
+                platform_code=account.platform_code,
+                capability=capability,
+                agent_id=conn.agent_id,
+            )
+
+            payload = {
+                "platform": platform,
+                "content_type": content_type,
+                "title": content.title,
+                "content": content.body,
+                "tags": _json_list(content.tags),
+                "images": _json_list(content.image_urls),
+                "account_name": account.account_name,
+                "shop_account_id": account.id,
+                "capability": capability,
+                "product_id": product.id,
+                "product_name": product.title or listing.sale_title or "",
+                "platform_product_id": listing.platform_product_id or "",
+                "product_keyword": listing.platform_product_id or listing.sale_title or product.title or "",
+                "browser_mode": browser_mode,
+            }
+
+        result = await agent_registry.call(
+            conn.agent_id,
+            "publish_content",
+            payload,
+            timeout=CONTENT_RPC_TIMEOUT_SECONDS,
+        )
+        return result or {"success": False, "error": "Agent 未返回发布结果"}
+
     async def publish_at_time(
         self,
         product_id: int,
@@ -246,7 +446,20 @@ class ContentScheduler:
         from jvlang.services.notify_service import notify_error
 
         browser_mode = "hidden" if browser_mode == "hidden" else "foreground"
+        platform = (platform or "").strip().lower()
+        content_type = (content_type or "").strip().lower()
         logger.info(f"[{platform}] publish {content_type} product={product_id}")
+        if not content_id:
+            result = {
+                "success": False,
+                "error": "缺少 ImageTextContent 记录，排期内容发布必须通过图文内容记录执行",
+                "product_id": product_id,
+                "platform": platform,
+                "content_type": content_type,
+            }
+            await _record_content_publish_result(content_id, result)
+            return result
+
         if not _content_type_supported(platform, content_type):
             result = {
                 "success": False,
@@ -260,23 +473,13 @@ class ContentScheduler:
             return result
 
         try:
-            if platform == "xhs":
-                from jvlang.uploader.xhs_note_publisher import publish_note
-                result = await publish_note({"product_id": product_id, "content_type": content_type})
-            elif platform == "doudian":
-                from jvlang.services.content_publisher import publish_doudian_content
-                result = await publish_doudian_content(product_id, content_type, browser_mode=browser_mode)
-            elif platform == "pinduoduo":
-                from jvlang.services.content_publisher import publish_pinduoduo_content
-                result = await publish_pinduoduo_content(product_id, content_type, browser_mode=browser_mode)
-            elif platform == "qianniu":
-                from jvlang.uploader.qianniu_image_text_publisher import publish_image_text
-                result = await publish_image_text(product_id)
-            elif platform == "shipinhao":
-                from jvlang.uploader.shipinhao_image_text_publisher import publish_image_text
-                result = await publish_image_text(product_id)
-            else:
-                raise ValueError(f"unsupported platform: {platform}")
+            result = await self._publish_content_via_agent(
+                content_id,
+                product_id,
+                platform,
+                content_type,
+                browser_mode,
+            )
         except Exception as e:
             logger.error(f"publish failed: {e}")
             await notify_error("content_scheduler", str(e), {"product_id": product_id, "platform": platform})
@@ -296,6 +499,9 @@ class ContentScheduler:
             content_type = plan["content_type"]
             platform = plan["platform"]
             content_id = plan.get("content_id")
+            if not content_id:
+                logger.warning(f"跳过缺少 content_id 的发布任务: {platform}/{content_type}/product={product_id}")
+                continue
             if not _content_type_supported(platform, content_type):
                 logger.warning(f"跳过不支持的发布任务: {platform}/{content_type}/product={product_id}")
                 continue

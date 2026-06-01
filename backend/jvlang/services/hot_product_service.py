@@ -58,7 +58,7 @@ async def trigger_hot_product(
             "production_qty": ESTIMATED_PRODUCTION_QTY,
             "content_plans": len(plans),
             "would_notify": True,
-            "would_register_jobs": True,
+            "would_register_jobs": False,
         }
 
     product.status = "hot"
@@ -66,7 +66,6 @@ async def trigger_hot_product(
 
     await notify_hot_product(product_id, title, total_sales, platforms)
     await notify_production(product_id, title, ESTIMATED_PRODUCTION_QTY)
-    cs.register_jobs(plans)
 
     logger.info(f"爆品流程完成: #{product_id} {title} ({total_sales}单)")
     return {

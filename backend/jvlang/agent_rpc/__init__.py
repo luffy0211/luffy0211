@@ -24,6 +24,7 @@ try:
     from .rpc_login import rpc_login
     from .rpc_logout import rpc_logout
     from .rpc_pinduoduo_monitor import rpc_pinduoduo_monitor
+    from .rpc_publish_content import rpc_publish_content
     from .rpc_publish_note import rpc_publish_note
     from .rpc_qianniu_monitor import rpc_qianniu_monitor
     from .rpc_seedance_video import rpc_seedance_video
@@ -43,6 +44,7 @@ except ImportError:
     from agent_rpc.rpc_login import rpc_login
     from agent_rpc.rpc_logout import rpc_logout
     from agent_rpc.rpc_pinduoduo_monitor import rpc_pinduoduo_monitor
+    from agent_rpc.rpc_publish_content import rpc_publish_content
     from agent_rpc.rpc_publish_note import rpc_publish_note
     from agent_rpc.rpc_qianniu_monitor import rpc_qianniu_monitor
     from agent_rpc.rpc_seedance_video import rpc_seedance_video
@@ -61,6 +63,7 @@ RPC_METHODS = {
     "after_sale_query": rpc_after_sale_query,
     "logout": rpc_logout,
     "publish_note": rpc_publish_note,
+    "publish_content": rpc_publish_content,
     "doudian_monitor": rpc_doudian_monitor,
     "xhs_monitor": rpc_xhs_monitor,
     "qianniu_monitor": rpc_qianniu_monitor,

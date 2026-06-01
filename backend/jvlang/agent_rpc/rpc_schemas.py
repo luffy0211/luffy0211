@@ -34,6 +34,26 @@ else:
         user_id: int | None = None
         browser_mode: str = "foreground"
 
+    # ── publish_content ──
+
+    class PublishContentParams(BaseModel):
+        platform: str
+        content_type: str = "image_text"
+        title: str
+        content: str = ""
+        body: str = ""
+        tags: list[str] = Field(default_factory=list)
+        images: list[str] = Field(default_factory=list)
+        account_name: str = ""
+        shop_account_id: int | None = None
+        capability: str = ""
+        product_id: str | int | None = ""
+        platform_product_id: str = ""
+        product_name: str = ""
+        product_keyword: str = ""
+        dry_run: bool = False
+        browser_mode: str = "foreground"
+
     # ── batch_generate ──
 
     class BatchGenerateParams(BaseModel):
@@ -72,6 +92,7 @@ else:
         "crawl_url": CrawlUrlParams,
         "upload_batch": UploadBatchParams,
         "3e3e_selection": SelectionParams,
+        "publish_content": PublishContentParams,
         "batch_generate": BatchGenerateParams,
         "seedance_video": SeedanceVideoParams,
     }
