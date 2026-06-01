@@ -28,6 +28,7 @@ hidden = (
         "agent_rpc.rpc_3e3e_selection",
         "agent_rpc.rpc_after_sale_query",
         "agent_rpc.rpc_crawl_url",
+        "agent_rpc.rpc_content_monitor",
         "agent_rpc.rpc_doudian_monitor",
         "agent_rpc.rpc_get_login_status",
         "agent_rpc.rpc_login",

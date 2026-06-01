@@ -1270,9 +1270,11 @@ async def launch_browser(
 
     sess = await BrowserSession.get()
     await sess.ensure_alive()
-    sess._foreground_requested = bool(foreground)
+    always_foreground = os.getenv("JVLANG_BROWSER_ALWAYS_FOREGROUND", "1") != "0"
+    should_foreground = bool(foreground or (always_foreground and not headless))
+    sess._foreground_requested = should_foreground
     logger.info(f"浏览器已启动 (channel={channel}, mode={sess.mode})")
-    if foreground:
+    if should_foreground:
         await asyncio.sleep(0.8)
         await sess.show()
     else:

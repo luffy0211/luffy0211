@@ -106,6 +106,40 @@ async def test_launch_browser_foreground_marks_session_and_shows():
 
 
 @pytest.mark.asyncio
+async def test_launch_browser_non_headless_defaults_to_foreground():
+    fake_session = MagicMock()
+    fake_session.context = MagicMock()
+    fake_session.mode = "persistent"
+    fake_session.ensure_alive = AsyncMock()
+    fake_session.show = AsyncMock()
+
+    with patch(
+        "jvlang.utils.browser.BrowserSession.get", AsyncMock(return_value=fake_session)
+    ), patch("jvlang.utils.browser.asyncio.sleep", AsyncMock()):
+        await launch_browser(None, channel="msedge", headless=False)
+
+    assert fake_session._foreground_requested is True
+    fake_session.show.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_launch_browser_headless_does_not_force_foreground():
+    fake_session = MagicMock()
+    fake_session.context = MagicMock()
+    fake_session.mode = "persistent"
+    fake_session.ensure_alive = AsyncMock()
+    fake_session.show = AsyncMock()
+
+    with patch(
+        "jvlang.utils.browser.BrowserSession.get", AsyncMock(return_value=fake_session)
+    ), patch("jvlang.utils.browser.asyncio.sleep", AsyncMock()):
+        await launch_browser(None, channel="msedge", headless=True)
+
+    assert fake_session._foreground_requested is False
+    fake_session.show.assert_not_awaited()
+
+
+@pytest.mark.asyncio
 async def test_compat_context_close_is_noop():
     """rpc handler 里 await context.close() 不能关掉真实 BrowserSession ctx。"""
     real_ctx = MagicMock()

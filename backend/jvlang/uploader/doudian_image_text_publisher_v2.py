@@ -23,6 +23,7 @@
 import asyncio
 import os
 import random
+import re
 import sys
 from datetime import datetime
 
@@ -76,6 +77,7 @@ DRAWER_FOOTER = ".auxo-drawer-footer"
 PRODUCT_SEARCH_INPUT = f'{DRAWER_FOOTER} input[placeholder*="商品"], {DRAWER_BODY} input[placeholder*="商品ID"], {DRAWER_BODY} input[placeholder*="商品"]'
 PRODUCT_CONFIRM_BTN = f'{DRAWER_FOOTER} button:has-text("确定")'
 PRODUCT_CANCEL_BTN = f'{DRAWER_FOOTER} button:has-text("取消")'
+DEFAULT_MUSIC_KEYWORD = "轻盈质感片段"
 
 
 async def _navigate(page: Page) -> bool:
@@ -220,8 +222,18 @@ async def _fill_body(page: Page, content: str):
         await page.keyboard.press("Backspace")
         await asyncio.sleep(0.2)
 
-        # 逐字输入模拟人类
-        await page.keyboard.type(content, delay=random.randint(20, 60))
+        # 逐字输入模拟人类；话题必须在输入后按 Enter 才会被页面确认。
+        for part in re.split(r"(#[^\s#]+)", content):
+            if not part:
+                continue
+            await page.keyboard.type(part, delay=random.randint(20, 60))
+            if part.startswith("#"):
+                await asyncio.sleep(0.3)
+                await page.keyboard.down("Enter")
+                await asyncio.sleep(0.05)
+                await page.keyboard.up("Enter")
+                await asyncio.sleep(0.4)
+                logger.info(f"[抖店v2] 话题已回车确认: {part}")
         logger.info(f"[抖店v2] 正文已填 ({len(content)}字)")
     except Exception as e:
         logger.warning(f"[抖店v2] 正文填写失败: {e}")
@@ -331,14 +343,210 @@ async def _set_product(page: Page, keyword: str) -> bool:
     return False
 
 
+async def _select_music(page: Page, keyword: str = DEFAULT_MUSIC_KEYWORD) -> bool:
+    """选择发布必填音乐：添加音乐 -> 更多 -> 搜索音乐 -> 选择第一个结果。"""
+    logger.info(f"[抖店v2] 选择音乐: {keyword}")
+
+    async def _scroll_drawer_bottom() -> None:
+        try:
+            await page.locator(DRAWER_BODY).evaluate("(el) => { el.scrollTop = el.scrollHeight; }")
+            await asyncio.sleep(0.5)
+        except Exception:
+            pass
+
+    async def _click_by_text(tokens: list[str], scope: str, label: str, timeout: int = 2500) -> bool:
+        selectors = []
+        for token in tokens:
+            selectors.extend([
+                f'{scope} text={token}',
+                f'{scope} button:has-text("{token}")',
+                f'{scope} [role="button"]:has-text("{token}")',
+                f'text={token}',
+            ])
+        for sel in selectors:
+            try:
+                el = page.locator(sel).first
+                await el.wait_for(state="visible", timeout=timeout)
+                await el.click()
+                await asyncio.sleep(1)
+                logger.info(f"[抖店v2] 已点击{label} via {sel}")
+                return True
+            except Exception:
+                continue
+
+        try:
+            clicked = await page.evaluate("""({tokens, scopeSelector}) => {
+                const visible = (el) => {
+                    const r = el.getBoundingClientRect();
+                    return r.width > 0 && r.height > 0;
+                };
+                const root = document.querySelector(scopeSelector) || document;
+                const nodes = Array.from(root.querySelectorAll('*'));
+                const target = nodes.find((el) => {
+                    const text = (el.innerText || el.textContent || '').trim();
+                    return visible(el) && tokens.some((token) => text.includes(token));
+                });
+                if (target) {
+                    target.click();
+                    return true;
+                }
+                return false;
+            }""", {"tokens": tokens, "scopeSelector": scope})
+            if clicked:
+                await asyncio.sleep(1)
+                logger.info(f"[抖店v2] 已点击{label}(JS兜底)")
+                return True
+        except Exception as e:
+            logger.warning(f"[抖店v2] 点击{label}异常: {e}")
+        return False
+
+    # 1. 先点击“添加音乐/选择音乐”，页面打开音乐面板后才会出现“更多”。
+    await _scroll_drawer_bottom()
+    opened_music = await _click_by_text(["添加音乐", "选择音乐", "音乐"], DRAWER_BODY, "音乐入口")
+    if not opened_music:
+        logger.warning("[抖店v2] 未找到添加音乐按钮")
+        return False
+
+    # 2. 打开更多音乐列表。抖店音乐面板中“更多”在 tabTracker 里。
+    more_opened = False
+    for sel in [
+        '.tabTracker-zKsg4h button.tab-Jvb1Op:has-text("更多")',
+        'button.tab-Jvb1Op:has-text("更多")',
+        '.tabTracker-zKsg4h button:has-text("更多")',
+    ]:
+        try:
+            el = page.locator(sel).first
+            await el.wait_for(state="visible", timeout=3000)
+            await el.click()
+            await asyncio.sleep(1)
+            logger.info(f"[抖店v2] 已点击更多音乐 via {sel}")
+            more_opened = True
+            break
+        except Exception:
+            continue
+    if not more_opened:
+        # 部分页面点添加音乐后已经直接出现搜索框，所以这里失败不立即返回。
+        await _click_by_text(["更多", "更多选项", "查看更多"], "body", "更多音乐", timeout=2000)
+
+    # 3. 搜索音乐。
+    search_filled = False
+    for sel in [
+        'input[placeholder="搜索歌名/歌手/歌词"]',
+        'input[placeholder*="歌名"]',
+        'input[placeholder*="搜索音乐"]',
+        'input[placeholder*="搜索"]',
+        '.auxo-popover input',
+        '.auxo-modal input',
+        f'{DRAWER_BODY} input',
+    ]:
+        try:
+            inputs = page.locator(sel)
+            count = await inputs.count()
+            for i in range(count):
+                el = inputs.nth(i)
+                if not await el.is_visible():
+                    continue
+                await el.click()
+                await page.keyboard.press("Control+a")
+                await page.keyboard.type(keyword)
+                await page.keyboard.press("Enter")
+                await asyncio.sleep(2)
+                logger.info(f"[抖店v2] 已搜索音乐: {keyword}")
+                search_filled = True
+                break
+            if search_filled:
+                break
+        except Exception:
+            continue
+
+    if not search_filled:
+        logger.warning("[抖店v2] 未找到音乐搜索输入框")
+        return False
+
+    async def _confirm_music_selection() -> bool:
+        for sel in [
+            '.auxo-modal button.auxo-btn-primary:has-text("确定")',
+            '.auxo-modal button:has-text("确定")',
+            'button.auxo-btn-primary:has-text("确定")',
+        ]:
+            try:
+                btn = page.locator(sel).last
+                await btn.wait_for(state="visible", timeout=3000)
+                await btn.click()
+                await asyncio.sleep(1)
+                logger.info(f"[抖店v2] 已确认音乐选择 via {sel}")
+                return True
+            except Exception:
+                continue
+        logger.warning("[抖店v2] 已点音乐结果，但未找到音乐确认按钮")
+        return False
+
+    # 4. 选择第一个搜索结果，优先点包含 keyword 的结果。
+    for sel in [
+        f'text={keyword}',
+        '[class*="music"]',
+        '[class*="Music"]',
+        '[class*="audio"]',
+        '[class*="Audio"]',
+        '[class*="song"]',
+        '[class*="Song"]',
+    ]:
+        try:
+            items = page.locator(sel)
+            count = await items.count()
+            for i in range(count):
+                item = items.nth(i)
+                if not await item.is_visible():
+                    continue
+                await item.click()
+                await asyncio.sleep(1)
+                logger.info(f"[抖店v2] 已选择音乐 via {sel}")
+                return await _confirm_music_selection()
+        except Exception:
+            continue
+
+    try:
+        clicked = await page.evaluate("""(keyword) => {
+            const visible = (el) => {
+                const r = el.getBoundingClientRect();
+                return r.width > 0 && r.height > 0;
+            };
+            const containers = Array.from(document.querySelectorAll('.auxo-popover *, .auxo-modal *, .auxo-drawer-body *'))
+                .filter((el) => visible(el));
+            let target = containers.find((el) => (el.innerText || el.textContent || '').includes(keyword));
+            if (!target) {
+                target = containers.find((el) => {
+                    const text = (el.innerText || el.textContent || '').trim();
+                    return text && text.length < 120 && !['搜索', '取消', '确定'].includes(text);
+                });
+            }
+            if (target) {
+                target.click();
+                return true;
+            }
+            return false;
+        }""", keyword)
+        if clicked:
+            await asyncio.sleep(1)
+            logger.info("[抖店v2] 已选择音乐(JS兜底)")
+            return await _confirm_music_selection()
+    except Exception as e:
+        logger.warning(f"[抖店v2] 选择音乐 JS 失败: {e}")
+
+    logger.warning("[抖店v2] 未能选择音乐")
+    return False
+
+
 async def publish(
     title: str,
     content: str,
     images: list[str],
     state_file: str = None,
     product_keyword: str = "",
+    music_keyword: str = DEFAULT_MUSIC_KEYWORD,
     dry_run: bool = False,
     browser_mode: str = "foreground",
+    keep_open: bool = False,
 ) -> dict:
     """发布图文到抖店。
 
@@ -395,17 +603,25 @@ async def publish(
             if product_keyword:
                 await _set_product(page, product_keyword)
 
-            # 8. 截图
+            # 8. 选择音乐（发布必填）
+            music_ok = await _select_music(page, music_keyword)
+            if not music_ok:
+                logger.warning("[抖店v2] 音乐未选择，发布可能被页面拦截")
+
+            # 9. 截图
             os.makedirs(DEBUG_DIR, exist_ok=True)
             ss_path = os.path.join(DEBUG_DIR, f"doudian_v2_{datetime.now().strftime('%m%d_%H%M%S')}.png")
             await page.screenshot(path=ss_path, full_page=True)
 
             if dry_run:
                 logger.info("[抖店v2] dry_run 模式, 不发布")
-                await browser.close()
+                if keep_open:
+                    logger.info("[抖店v2] keep_open=True, 保留浏览器窗口")
+                else:
+                    await browser.close()
                 return {"ok": True, "dry_run": True, "screenshot": ss_path}
 
-            # 9. 点击发布
+            # 10. 点击发布
             logger.info("[抖店v2] 点击发布...")
             try:
                 # 优先用精确选择器：drawer 内 primary 按钮
@@ -430,10 +646,13 @@ async def publish(
                     return false;
                 }""")
 
-            # 10. 等待结果
+            # 11. 等待结果
             await asyncio.sleep(3)
             logger.info("[抖店v2] 发布完成")
-            await browser.close()
+            if keep_open:
+                logger.info("[抖店v2] keep_open=True, 保留浏览器窗口")
+            else:
+                await browser.close()
             return {"ok": True, "published_at": datetime.now().isoformat()}
 
         except Exception as e:

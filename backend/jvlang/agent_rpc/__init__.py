@@ -67,6 +67,7 @@ RPC_METHODS = {
     "publish_note": rpc_publish_note,
     "publish_content": rpc_publish_content,
     "doudian_monitor": rpc_doudian_monitor,
+    "content_monitor": rpc_content_monitor,
     "xhs_monitor": rpc_xhs_monitor,
     "qianniu_monitor": rpc_qianniu_monitor,
     "shipinhao_monitor": rpc_shipinhao_monitor,
