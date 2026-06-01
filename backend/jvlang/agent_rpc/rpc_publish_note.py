@@ -4,6 +4,8 @@ import sys
 import time
 import logging
 import hashlib
+import importlib.util
+import inspect
 from urllib.parse import urlparse
 
 logger = logging.getLogger("agent.rpc_publish_note")
@@ -72,6 +74,46 @@ def _download_remote_image(url: str, target_dir: str) -> str | None:
     except Exception as e:
         logger.warning("[publish_note] 下载远程图片异常 %s: %s", url[:120], e)
         return None
+
+
+def _load_publish_note():
+    module_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    module_root_real = os.path.realpath(module_root)
+    hot_path = os.path.join(module_root, "uploader", "xhs_note_publisher.py")
+    if os.path.exists(hot_path):
+        try:
+            if module_root not in sys.path:
+                sys.path.insert(0, module_root)
+            for mod_name in ("jvlang.utils.browser", "utils.browser"):
+                mod = sys.modules.get(mod_name)
+                mod_file = os.path.realpath(getattr(mod, "__file__", "") or "") if mod else ""
+                if mod and module_root_real not in mod_file and not hasattr(mod, "force_page_foreground"):
+                    sys.modules.pop(mod_name, None)
+            spec = importlib.util.spec_from_file_location("_hot_xhs_note_publisher", hot_path)
+            if spec and spec.loader:
+                module = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(module)
+                publish_note = getattr(module, "publish_note", None)
+                if publish_note:
+                    return publish_note
+        except Exception:
+            logger.exception("[publish_note] failed to load hot uploader: %s", hot_path)
+
+    try:
+        from uploader.xhs_note_publisher import publish_note
+    except ImportError:
+        from jvlang.uploader.xhs_note_publisher import publish_note
+    return publish_note
+
+
+def _filter_kwargs(func, kwargs: dict) -> dict:
+    try:
+        sig = inspect.signature(func)
+    except (TypeError, ValueError):
+        return kwargs
+    if any(p.kind == inspect.Parameter.VAR_KEYWORD for p in sig.parameters.values()):
+        return kwargs
+    return {k: v for k, v in kwargs.items() if k in sig.parameters}
 
 
 async def rpc_publish_note(params: dict) -> dict:
@@ -183,10 +225,7 @@ async def rpc_publish_note(params: dict) -> dict:
     # ── 2) EXIF 注入已移除
 
     # ── 3) Playwright 发布
-    try:
-        from uploader.xhs_note_publisher import publish_note
-    except ImportError:
-        from jvlang.uploader.xhs_note_publisher import publish_note
+    publish_note = _load_publish_note()
 
     state_file = None
     try:
@@ -201,19 +240,20 @@ async def rpc_publish_note(params: dict) -> dict:
         }
 
     try:
-        result = await publish_note(
-            title=title,
-            content=content,
-            tags=tags,
-            images=processed,
-            state_file=state_file,
-            product_id=str(product_id) if product_id else None,
-            product_name=product_name or None,
-            dry_run=dry_run,
-            use_stealth=use_stealth,
-            review_seconds=review_seconds,
-            browser_mode="hidden" if params.get("browser_mode") == "hidden" else "foreground",
-        )
+        publish_kwargs = {
+            "title": title,
+            "content": content,
+            "tags": tags,
+            "images": processed,
+            "state_file": state_file,
+            "product_id": str(product_id) if product_id else None,
+            "product_name": product_name or None,
+            "dry_run": dry_run,
+            "use_stealth": use_stealth,
+            "review_seconds": review_seconds,
+            "browser_mode": "hidden" if params.get("browser_mode") == "hidden" else "foreground",
+        }
+        result = await publish_note(**_filter_kwargs(publish_note, publish_kwargs))
         return result
     except Exception as e:
         logger.exception("[publish_note] 发布异常")

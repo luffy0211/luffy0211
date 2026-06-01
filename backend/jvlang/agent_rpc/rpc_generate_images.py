@@ -23,6 +23,27 @@ MAX_RETRIES = 2
 RETRY_DELAY = 3
 
 
+def _strengthen_clothing_prompt(prompt: str, has_ref_image: bool) -> str:
+    """Add a last-mile product fidelity contract before image edits."""
+    guard = (
+        "NON-NEGOTIABLE PRODUCT FIDELITY: IMAGE 1 is the only source for the outfit. "
+        "The child must wear the exact garment from IMAGE 1, with the same top, bottom, "
+        "colors, stripe direction, pattern, collar, sleeves, hem, fabric texture, and fit. "
+        "Do not invent, simplify, replace, recolor, or borrow any clothing item. "
+    )
+    if has_ref_image:
+        guard += (
+            "IMAGE 3 is only a reference for background, lighting, camera angle, and pose. "
+            "Never copy clothing, shoes, hats, bags, accessories, outfit colors, logos, or "
+            "person identity from IMAGE 3. If IMAGE 3 conflicts with IMAGE 1, IMAGE 1 wins. "
+        )
+    guard += (
+        "Before final output, verify the visible outfit matches IMAGE 1. "
+        "If unsure, prioritize exact clothing reproduction over pose or scene accuracy. "
+    )
+    return f"{guard}\n\n{prompt}"
+
+
 def _call_apiyi_edit_sync(clothing_path: str, prompt: str, model_path: str | None,
                           ref_path: str | None, api_base: str, api_key: str, model: str) -> dict | None:
     """同步调用 API易 images/edits（在 thread pool 中运行）。"""
@@ -178,6 +199,10 @@ async def rpc_generate_images(params: dict) -> dict:
             logger.warning(f"[gen_images] 参考图保存失败: {e}")
 
     output_dir = os.path.dirname(clothing_path)
+    strengthened_prompts = [
+        _strengthen_clothing_prompt(str(p), bool(ref_path))
+        for p in prompts
+    ]
 
     async def gen_one(i: int, prompt: str):
         logger.info(f"[gen_images] 生图 {i+1}/{len(prompts)}: {prompt[:80]}...")
@@ -191,7 +216,7 @@ async def rpc_generate_images(params: dict) -> dict:
         logger.info(f"[gen_images] 已保存: {saved}")
         return saved
 
-    results = await asyncio.gather(*[gen_one(i, p) for i, p in enumerate(prompts)])
+    results = await asyncio.gather(*[gen_one(i, p) for i, p in enumerate(strengthened_prompts)])
     generated = [r for r in results if r is not None]
     failed = len(results) - len(generated)
 

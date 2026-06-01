@@ -11,6 +11,21 @@ XHS_REVIEW_TAB_XPATH = '//*[@id="ark-app-itemark-mount-container"]/div[2]/div/di
 XHS_REVIEW_FIRST_ID_XPATH = '//*[@id="ark-app-itemark-mount-container"]/div[2]/div/div/div[5]/div/table/tbody/tr/td[1]/div/div/div[2]/div/div/span'
 
 
+def _is_3e3e_hot_item(item: dict) -> bool:
+    """Infer hot workflow for old backend processes that do not pass workflow_source."""
+    haystack = " ".join(
+        str(item.get(key, "") or "")
+        for key in (
+            "source_url",
+            "image_path",
+            "color_image_paths",
+            "main_image_urls",
+            "sku_image_urls",
+        )
+    ).lower()
+    return "3e3e.cn" in haystack or "3e3e_" in haystack
+
+
 def _clean_xhs_platform_id(raw: str) -> str:
     text = (raw or "").strip()
     if not text:
@@ -171,10 +186,19 @@ async def rpc_upload_batch(params: dict) -> dict:
     items = params["items"]
     account_name = params.get("account_name", "") or None
     foreground = params.get("browser_mode") != "hidden"
-    hot_workflow = params.get("workflow_source") == "hot" and platform_code == "xhs"
+    workflow_source = str(params.get("workflow_source") or "").strip()
+    inferred_hot_workflow = (
+        platform_code == "xhs"
+        and not workflow_source
+        and any(_is_3e3e_hot_item(item) for item in items)
+    )
+    hot_workflow = platform_code == "xhs" and (
+        workflow_source == "hot" or inferred_hot_workflow
+    )
     logger.info(
         f"[RPC] upload_batch: platform={platform_code} account={account_name} "
-        f"count={len(items)} hot_workflow={hot_workflow}"
+        f"count={len(items)} workflow_source={workflow_source or '-'} "
+        f"hot_workflow={hot_workflow} inferred_hot={inferred_hot_workflow}"
     )
 
     config = PLATFORM_CONFIG.get(platform_code)

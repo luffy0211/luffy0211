@@ -160,8 +160,8 @@ def setup_build_dir(build_dir):
     if os.path.exists(config_src):
         shutil.copy2(config_src, os.path.join(jvlang_dir, "config.py"))
 
-    # Copy services/, ai/ into jvlang/
-    for subdir in ["services", "ai"]:
+    # Copy hot-reloaded package mirrors into jvlang/ for `from jvlang.* import ...`.
+    for subdir in ["services", "ai", "utils"]:
         src_sub = os.path.join(build_dir, subdir)
         dst_sub = os.path.join(jvlang_dir, subdir)
         if os.path.isdir(src_sub):
@@ -185,7 +185,7 @@ def setup_build_dir(build_dir):
 
     # Ensure __init__.py in jvlang subdirs (but NOT jvlang/ itself — namespace package)
     # agent_scripts 保持命名空间包（无 __init__.py），否则 import fallback 到 EXE 内置模块失效
-    for subdir in ["services", "ai"]:
+    for subdir in ["services", "ai", "utils"]:
         init = os.path.join(jvlang_dir, subdir, "__init__.py")
         os.makedirs(os.path.dirname(init), exist_ok=True)
         if not os.path.exists(init):

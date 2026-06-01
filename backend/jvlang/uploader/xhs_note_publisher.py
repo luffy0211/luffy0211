@@ -47,6 +47,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 DEFAULT_STATE = os.path.join(ROOT, "jvlang", "state", "xhs_note_state.json")
 # 截图含登录会话，必须放在 results 之外，且加入 .gitignore
 DEBUG_DIR = os.path.join(ROOT, "data", "debug_screenshots")
+PUBLISH_BUTTON_XPATH = '//*[@id="web"]/div/div/div[2]/div/div/div[1]/xhs-publish-btn//div/div/button[2]'
 
 
 def _browser_args_for_mode(browser_mode: str) -> list[str]:
@@ -265,6 +266,368 @@ async def _attach_product(page: Page, product_id: str = None, product_name: str 
     return False
 
 
+async def _find_publish_button(page: Page):
+    """Find XHS publish button, including the custom publish component."""
+    selectors = [
+        f"xpath={PUBLISH_BUTTON_XPATH}",
+        "button:has-text('发布')",
+        "[role='button']:has-text('发布')",
+    ]
+    for selector in selectors:
+        try:
+            locator = page.locator(selector).last
+            if await locator.count() > 0:
+                return locator
+        except Exception:
+            logger.debug("[Publisher] publish button selector failed: %s", selector, exc_info=True)
+
+    try:
+        handle = await page.evaluate_handle(
+            """
+            () => {
+              const exactHost = document.querySelector(
+                '#web > div > div > div:nth-child(2) > div > div > div:nth-child(1) > xhs-publish-btn'
+              );
+              const hosts = [exactHost, ...document.querySelectorAll('xhs-publish-btn')].filter(Boolean);
+              const candidates = [];
+              for (const host of hosts) {
+                for (const root of [host, host.shadowRoot].filter(Boolean)) {
+                  candidates.push(...root.querySelectorAll('button'));
+                }
+              }
+              candidates.push(...document.querySelectorAll('button'));
+              return candidates.find((btn) => {
+                const text = (btn.innerText || btn.textContent || '').trim();
+                return text === '发布' || text.includes('发布');
+              }) || null;
+            }
+            """
+        )
+        element = handle.as_element()
+        if element:
+            return element
+    except Exception:
+        logger.debug("[Publisher] JS publish button lookup failed", exc_info=True)
+
+    return None
+
+
+async def _scroll_publish_button_into_view(page: Page, reason: str = "") -> bool:
+    """Scroll the real visible publish control into view.
+
+    XHS keeps the final publish control in a custom/sticky area, so scrolling the
+    document is not enough on some layouts. This helper searches visible text
+    nodes and then scrolls their closest clickable ancestor.
+    """
+    try:
+        details = await page.evaluate(
+            """
+            () => {
+              const visible = (el) => {
+                if (!el) return false;
+                const rect = el.getBoundingClientRect();
+                const style = window.getComputedStyle(el);
+                return rect.width > 8 &&
+                  rect.height > 8 &&
+                  rect.bottom > 0 &&
+                  rect.right > 0 &&
+                  rect.top < window.innerHeight &&
+                  rect.left < window.innerWidth &&
+                  style.visibility !== 'hidden' &&
+                  style.display !== 'none' &&
+                  style.pointerEvents !== 'none';
+              };
+              const textOf = (el) => String(el.innerText || el.textContent || '').replace(/\\s+/g, '');
+              const pushCandidate = (list, el, source) => {
+                if (!el || !visible(el)) return;
+                const text = textOf(el);
+                if (text !== '发布') return;
+                const clickable = el.closest('button,[role="button"],a') || el;
+                const rect = clickable.getBoundingClientRect();
+                list.push({
+                  el: clickable,
+                  source,
+                  tag: clickable.tagName,
+                  top: rect.top,
+                  bottom: rect.bottom,
+                  width: rect.width,
+                  height: rect.height,
+                  isButton: clickable.tagName === 'BUTTON',
+                  isLower: rect.top > window.innerHeight * 0.45
+                });
+              };
+
+              const candidates = [];
+              for (const el of document.querySelectorAll('button,[role="button"],a,div,span')) {
+                pushCandidate(candidates, el, 'document');
+              }
+              for (const host of document.querySelectorAll('xhs-publish-btn')) {
+                for (const root of [host, host.shadowRoot].filter(Boolean)) {
+                  for (const el of root.querySelectorAll('button,[role="button"],a,div,span')) {
+                    pushCandidate(candidates, el, 'xhs-publish-btn');
+                  }
+                }
+              }
+              candidates.sort((a, b) => {
+                const scoreA = (a.isLower ? 1000 : 0) + (a.isButton ? 100 : 0) + a.top;
+                const scoreB = (b.isLower ? 1000 : 0) + (b.isButton ? 100 : 0) + b.top;
+                return scoreB - scoreA;
+              });
+              const best = candidates[0];
+              if (!best) {
+                return { found: false, count: 0, innerHeight: window.innerHeight };
+              }
+              best.el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+              const parent = (() => {
+                let cur = best.el.parentElement;
+                while (cur && cur !== document.body) {
+                  const style = window.getComputedStyle(cur);
+                  if (cur.scrollHeight > cur.clientHeight + 20 && /(auto|scroll|overlay)/.test(style.overflowY || '')) {
+                    return cur;
+                  }
+                  cur = cur.parentElement;
+                }
+                return document.scrollingElement || document.documentElement;
+              })();
+              if (parent) parent.scrollTop = Math.max(parent.scrollTop, parent.scrollHeight - parent.clientHeight);
+              const rect = best.el.getBoundingClientRect();
+              return {
+                found: true,
+                count: candidates.length,
+                source: best.source,
+                tag: best.tag,
+                top: Math.round(rect.top),
+                bottom: Math.round(rect.bottom),
+                width: Math.round(rect.width),
+                height: Math.round(rect.height),
+                innerHeight: window.innerHeight
+              };
+            }
+            """
+        )
+        if details and details.get("found"):
+            logger.info("[Publisher] 发布按钮已滚入视图%s: %s", f" ({reason})" if reason else "", details)
+            await asyncio.sleep(0.5)
+            return True
+        logger.warning("[Publisher] 未在当前视图找到可滚动的发布按钮%s: %s", f" ({reason})" if reason else "", details)
+    except Exception:
+        logger.debug("[Publisher] scroll publish button into view failed", exc_info=True)
+    return False
+
+
+async def _click_publish_button(page: Page) -> bool:
+    await _scroll_publish_button_into_view(page, "before click")
+
+    publish_btn = await _find_publish_button(page)
+    if publish_btn:
+        try:
+            await publish_btn.scroll_into_view_if_needed()
+            await asyncio.sleep(random.uniform(0.8, 1.2))
+            await publish_btn.click()
+            logger.info("[Publisher] 已点击发布按钮")
+            return True
+        except Exception:
+            logger.warning("[Publisher] 常规点击发布按钮失败，尝试 JS 点击", exc_info=True)
+
+    try:
+        clicked = await page.evaluate(
+            """
+            () => {
+              const visible = (el) => {
+                if (!el) return false;
+                const rect = el.getBoundingClientRect();
+                const style = window.getComputedStyle(el);
+                return rect.width > 8 &&
+                  rect.height > 8 &&
+                  rect.bottom > 0 &&
+                  rect.right > 0 &&
+                  rect.top < window.innerHeight &&
+                  rect.left < window.innerWidth &&
+                  style.visibility !== 'hidden' &&
+                  style.display !== 'none' &&
+                  style.pointerEvents !== 'none';
+              };
+              const textOf = (el) => String(el.innerText || el.textContent || '').replace(/\\s+/g, '');
+              const candidates = [];
+              const collect = (root, source) => {
+                for (const el of root.querySelectorAll('button,[role="button"],a,div,span')) {
+                  if (!visible(el) || textOf(el) !== '发布') continue;
+                  const clickable = el.closest('button,[role="button"],a') || el;
+                  const rect = clickable.getBoundingClientRect();
+                  candidates.push({
+                    el: clickable,
+                    source,
+                    tag: clickable.tagName,
+                    top: rect.top,
+                    bottom: rect.bottom,
+                    isButton: clickable.tagName === 'BUTTON',
+                    isLower: rect.top > window.innerHeight * 0.45
+                  });
+                }
+              };
+              collect(document, 'document');
+              for (const host of document.querySelectorAll('xhs-publish-btn')) {
+                for (const root of [host, host.shadowRoot].filter(Boolean)) collect(root, 'xhs-publish-btn');
+              }
+              candidates.sort((a, b) => {
+                const scoreA = (a.isLower ? 1000 : 0) + (a.isButton ? 100 : 0) + a.top;
+                const scoreB = (b.isLower ? 1000 : 0) + (b.isButton ? 100 : 0) + b.top;
+                return scoreB - scoreA;
+              });
+              const best = candidates[0];
+              if (!best) return null;
+              best.el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+              best.el.click();
+              return {
+                source: best.source,
+                tag: best.tag,
+                top: Math.round(best.top),
+                bottom: Math.round(best.bottom),
+                count: candidates.length
+              };
+            }
+            """
+        )
+        if clicked:
+            logger.info("[Publisher] 已通过 JS 点击发布按钮: %s", clicked)
+            return True
+    except Exception:
+        logger.debug("[Publisher] JS publish button click failed", exc_info=True)
+
+    if await _click_bottom_publish_button_by_position(page):
+        return True
+
+    logger.error("[Publisher] 找不到可点击的发布按钮")
+    return False
+
+
+async def _click_bottom_publish_button_by_position(page: Page) -> bool:
+    """Click the visible bottom primary publish button.
+
+    On the current XHS creator page the final publish control is rendered in a
+    bottom fixed action bar and may not expose normal DOM text. After the page is
+    at the bottom, the publish button is the red primary button near the bottom
+    center, so this uses layout/color first and then a conservative coordinate
+    fallback.
+    """
+    try:
+        target = await page.evaluate(
+            """
+            () => {
+              const visible = (el) => {
+                const rect = el.getBoundingClientRect();
+                const style = window.getComputedStyle(el);
+                return rect.width >= 50 &&
+                  rect.height >= 24 &&
+                  rect.bottom > window.innerHeight * 0.72 &&
+                  rect.top < window.innerHeight &&
+                  rect.left > 0 &&
+                  rect.right < window.innerWidth &&
+                  style.visibility !== 'hidden' &&
+                  style.display !== 'none' &&
+                  style.pointerEvents !== 'none';
+              };
+              const rgb = (value) => {
+                const match = String(value || '').match(/rgba?\\((\\d+),\\s*(\\d+),\\s*(\\d+)/i);
+                return match ? [Number(match[1]), Number(match[2]), Number(match[3])] : [0, 0, 0];
+              };
+              const isRed = (value) => {
+                const [r, g, b] = rgb(value);
+                return r >= 190 && g <= 120 && b <= 150;
+              };
+              const all = Array.from(document.querySelectorAll('button,[role="button"],a,div,span'));
+              const candidates = [];
+              for (const el of all) {
+                if (!visible(el)) continue;
+                const style = window.getComputedStyle(el);
+                if (!isRed(style.backgroundColor) && !isRed(style.color)) continue;
+                const rect = el.getBoundingClientRect();
+                if (rect.width > 280 || rect.height > 90) continue;
+                const text = String(el.innerText || el.textContent || '').replace(/\\s+/g, '');
+                const centerX = rect.left + rect.width / 2;
+                const centerY = rect.top + rect.height / 2;
+                candidates.push({
+                  x: Math.round(centerX),
+                  y: Math.round(centerY),
+                  tag: el.tagName,
+                  text,
+                  width: Math.round(rect.width),
+                  height: Math.round(rect.height),
+                  top: Math.round(rect.top),
+                  bottom: Math.round(rect.bottom),
+                  score: rect.bottom + (text.includes('发布') ? 1000 : 0) - Math.abs(centerX - window.innerWidth / 2)
+                });
+              }
+              candidates.sort((a, b) => b.score - a.score);
+              return candidates[0] || {
+                x: Math.round(window.innerWidth / 2),
+                y: Math.round(window.innerHeight - 44),
+                tag: 'coordinate-fallback',
+                text: '',
+                width: 0,
+                height: 0,
+                top: 0,
+                bottom: window.innerHeight,
+                score: 0
+              };
+            }
+            """
+        )
+        if not target:
+            return False
+        logger.info("[Publisher] 使用底部发布按钮坐标点击: %s", target)
+        await page.mouse.click(int(target["x"]), int(target["y"]))
+        await asyncio.sleep(random.uniform(0.8, 1.2))
+        return True
+    except Exception:
+        logger.debug("[Publisher] bottom publish coordinate click failed", exc_info=True)
+        return False
+
+
+async def _scroll_publish_page_to_bottom(page: Page, reason: str = ""):
+    logger.info("[Publisher] 滚动页面到底部%s", f" ({reason})" if reason else "")
+    for _ in range(3):
+        await page.evaluate(
+            """
+            () => {
+              const roots = [
+                document.scrollingElement,
+                document.documentElement,
+                document.body,
+                document.querySelector('#web'),
+                document.querySelector('.publish-form'),
+                document.querySelector('[class*="publish"]'),
+                document.querySelector('[class*="creator-content"]'),
+                document.querySelector('[class*="content-container"]'),
+                document.querySelector('main'),
+                ...document.querySelectorAll('div')
+              ].filter(Boolean);
+              const seen = new Set();
+              const scrollables = [];
+              for (const el of roots) {
+                if (seen.has(el)) continue;
+                seen.add(el);
+                const style = window.getComputedStyle(el);
+                const canScroll = el.scrollHeight > el.clientHeight + 20;
+                const allowsScroll =
+                  /(auto|scroll|overlay)/.test(style.overflowY || '') ||
+                  el === document.body ||
+                  el === document.documentElement ||
+                  el === document.scrollingElement;
+                if (canScroll && allowsScroll) scrollables.push(el);
+              }
+              scrollables
+                .sort((a, b) => (b.scrollHeight - b.clientHeight) - (a.scrollHeight - a.clientHeight))
+                .forEach((el) => { el.scrollTop = el.scrollHeight; });
+              window.scrollTo(0, Math.max(document.body.scrollHeight, document.documentElement.scrollHeight));
+            }
+            """
+        )
+        await page.mouse.wheel(0, 1800)
+        await asyncio.sleep(0.5)
+    await _scroll_publish_button_into_view(page, reason)
+
+
 async def publish_note(
     title: str,
     content: str,
@@ -410,31 +773,14 @@ async def publish_note(
             await page.screenshot(path=os.path.join(DEBUG_DIR, "debug_after_tags.png"), full_page=True)
 
             # 5.5 滚动到底部
-            logger.info("[Publisher] 滚动页面到底部...")
-            await page.evaluate("""
-                (() => {
-                const containers = [
-                    document.querySelector('.publish-form'),
-                    document.querySelector('[class*="publish"]'),
-                    document.querySelector('[class*="creator-content"]'),
-                    document.querySelector('[class*="content-container"]'),
-                    document.querySelector('main'),
-                    document.documentElement,
-                ];
-                for (const c of containers) {
-                    if (c && c.scrollHeight > c.clientHeight) {
-                        c.scrollTo(0, c.scrollHeight);
-                        return;
-                    }
-                }
-                window.scrollTo(0, document.body.scrollHeight);
-                })();
-            """)
+            await _scroll_publish_page_to_bottom(page, "after tags")
             await asyncio.sleep(random.uniform(1.5, 2.5))
 
             # 5.6 关联商品
             if product_id or product_name:
                 await _attach_product(page, product_id, product_name)
+                await _scroll_publish_page_to_bottom(page, "after product link")
+                await asyncio.sleep(random.uniform(1, 1.5))
 
             # 6. 截图备份
             screenshot_path = os.path.join(DEBUG_DIR, f"preview_{datetime.now().strftime('%Y%m%d_%H%M%S')}.png")
@@ -452,22 +798,10 @@ async def publish_note(
 
             # 7. 点击发布
             logger.info("[Publisher] 点击发布...")
-            all_btns = await page.query_selector_all("button")
-            publish_btn = None
-            for btn in all_btns:
-                text = await btn.inner_text()
-                text = text.strip()
-                if text == "发布":
-                    publish_btn = btn
-
-            if not publish_btn:
+            await _scroll_publish_page_to_bottom(page, "before publish button")
+            if not await _click_publish_button(page):
                 await browser.close()
                 return {"success": False, "error": "找不到发布按钮"}
-
-            await publish_btn.scroll_into_view_if_needed()
-            await asyncio.sleep(random.uniform(1, 1.5))
-            await publish_btn.click()
-            logger.info("[Publisher] 已点击发布按钮")
 
             # 8. 等待结果
             logger.info("[Publisher] 等待发布结果...")

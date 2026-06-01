@@ -11,6 +11,27 @@ from jvlang.agent_registry import agent_registry, AgentNotConnected
 logger = logging.getLogger("selection.runner")
 
 
+def _split_path_list(value: str | None) -> list[str]:
+    return [p.strip() for p in str(value or "").split(";") if p.strip()]
+
+
+def _product_has_complete_local_images(pdata: dict) -> tuple[bool, str]:
+    """校验 Agent 返回的本地图片落盘结果，避免空图片商品进入上架池。"""
+    main_paths = _split_path_list(pdata.get("main_images", ""))
+    if not main_paths:
+        return False, "主图本地路径为空"
+
+    image_download = pdata.get("image_download") or {}
+    main_stats = image_download.get("main") or {}
+    sku_stats = image_download.get("sku") or {}
+    if main_stats and not main_stats.get("complete", False):
+        return False, f"主图下载不完整 {main_stats.get('saved_count', 0)}/{main_stats.get('url_count', 0)}"
+    if sku_stats and not sku_stats.get("complete", True):
+        return False, f"SKU 图下载不完整 {sku_stats.get('saved_count', 0)}/{sku_stats.get('url_count', 0)}"
+
+    return True, ""
+
+
 async def run_selection(task_id: int, max_items: int = 0, browser_mode: str = "foreground"):
     """后台执行 3e3e 选品：调 agent RPC 爬取 → 入库。max_items=0 表示不限制。"""
     async with async_session() as db:
@@ -80,23 +101,65 @@ async def run_selection(task_id: int, max_items: int = 0, browser_mode: str = "f
         return
 
     products_data = result.get("products", [])
+    agent_failed_items = result.get("failed_items", []) or []
     if not products_data:
         async with async_session() as db:
             task = await db.get(SelectionTask, task_id)
-            task.status = "done"
+            if agent_failed_items or result.get("image_download_failed"):
+                task.status = "failed"
+                task.error_msg = result.get("error", "采集图片未完整下载，未写入商品")[:300]
+            else:
+                task.status = "done"
             task.progress_pct = 100
-            task.result_json = json.dumps({"product_ids": [], "total": 0}, ensure_ascii=False)
+            task.result_json = json.dumps({
+                "product_ids": [],
+                "total": 0,
+                "image_dir": result.get("image_dir", ""),
+                "failed_items": agent_failed_items[:20],
+                "image_download_failed": result.get("image_download_failed", 0),
+            }, ensure_ascii=False)
+            task.finished_at = datetime.now()
+            await db.commit()
+        return
+
+    valid_products = []
+    skipped_products = []
+    for pdata in products_data:
+        ok, reason = _product_has_complete_local_images(pdata)
+        if ok:
+            valid_products.append(pdata)
+        else:
+            skipped_products.append({
+                "title": pdata.get("title", ""),
+                "url": pdata.get("url", ""),
+                "reason": reason,
+                "image_download": pdata.get("image_download", {}),
+            })
+
+    if not valid_products:
+        async with async_session() as db:
+            task = await db.get(SelectionTask, task_id)
+            task.status = "failed"
+            task.progress_pct = 100
+            task.error_msg = "采集图片未完整下载，未写入商品"
+            task.result_json = json.dumps({
+                "product_ids": [],
+                "total": 0,
+                "image_dir": result.get("image_dir", ""),
+                "failed_items": (agent_failed_items + skipped_products)[:20],
+                "image_download_failed": result.get("image_download_failed", 0) + len(skipped_products),
+            }, ensure_ascii=False)
             task.finished_at = datetime.now()
             await db.commit()
         return
 
     product_ids = []
-    total = len(products_data)
+    total = len(valid_products)
     from jvlang.services.product_factory import build_product_from_crawl, upload_first_image_oss, upload_bg_image_oss
 
     async with async_session() as db:
         try:
-            for idx, pdata in enumerate(products_data):
+            for idx, pdata in enumerate(valid_products):
                 product = build_product_from_crawl(pdata, task.user_id, "3e3e", normalize=True)
                 db.add(product)
                 await db.flush()
@@ -148,6 +211,8 @@ async def run_selection(task_id: int, max_items: int = 0, browser_mode: str = "f
             "product_ids": product_ids,
             "total": len(product_ids),
             "image_dir": result.get("image_dir", ""),
+            "failed_items": (agent_failed_items + skipped_products)[:20],
+            "image_download_failed": result.get("image_download_failed", 0) + len(skipped_products),
         }, ensure_ascii=False)
         task.finished_at = datetime.now()
         await db.commit()

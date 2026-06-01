@@ -83,13 +83,57 @@ def _existing_sku_images(sku_dir: str) -> list[str]:
     return files
 
 
+def _dedupe_urls(urls: list[str] | None) -> list[str]:
+    """按原顺序去掉空 URL 和重复 URL。"""
+    seen = set()
+    result = []
+    for url in urls or []:
+        url = str(url or "").strip()
+        if not url or url in seen:
+            continue
+        seen.add(url)
+        result.append(url)
+    return result
+
+
+def _existing_valid_images(image_dir: str) -> list[str]:
+    """列出目录下真实存在且非空的图片文件。"""
+    if not os.path.isdir(image_dir):
+        return []
+    valid = []
+    for path in _list_existing_images(image_dir):
+        try:
+            if os.path.isfile(path) and os.path.getsize(path) > 0:
+                valid.append(path)
+        except OSError:
+            continue
+    return valid
+
+
+def _valid_saved_paths(paths: list[str] | None) -> list[str]:
+    """过滤下载返回值，避免把空文件或不存在的路径写入 Product。"""
+    result = []
+    seen = set()
+    for path in paths or []:
+        path = str(path or "").strip()
+        if not path or path in seen:
+            continue
+        try:
+            if os.path.isfile(path) and os.path.getsize(path) > 0:
+                seen.add(path)
+                result.append(path)
+        except OSError:
+            continue
+    return result
+
+
 async def rpc_3e3e_selection(params: dict) -> dict:
     """3e3e 选品 — 调用 txt33.py 同事代码"""
     import re
     from datetime import datetime
     from agent_scripts.txt33 import (
         load_cookies, get_session, fetch_all_links, fetch_detail_playwright,
-        download_video_http, START_URL,
+        download_images_http, download_video_http, START_URL,
     )
     from config import E3E3_STATE_FILE, IMAGE_ROOT, BROWSER_CHANNEL
     try:
@@ -139,34 +183,101 @@ async def rpc_3e3e_selection(params: dict) -> dict:
     HEADERS_DL = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
                   "Referer": "https://www.3e3e.cn/"}
 
-    async def download_images_async(img_urls: list[str], save_dir: str) -> list[str]:
-        """异步并发下载图片，比同步 requests 快 5-10 倍"""
+    async def download_images_async(img_urls: list[str], save_dir: str, label: str) -> tuple[list[str], dict]:
+        """异步下载图片；失败或数量不完整时回退到 requests 下载并返回校验结果。"""
+        img_urls = _dedupe_urls(img_urls)
         os.makedirs(save_dir, exist_ok=True)
-        saved = []
+        if not img_urls:
+            return [], {
+                "label": label,
+                "url_count": 0,
+                "saved_count": 0,
+                "complete": True,
+                "fallback_used": False,
+                "failures": [],
+            }
+
+        failures = []
 
         async def dl_one(session, i, url):
+            last_error = ""
+            ext = os.path.splitext(url.split("?")[0])[1].lower()
+            if ext not in IMG_EXTS:
+                ext = ".jpg"
+            fpath = os.path.join(save_dir, f"img_{i+1:02d}{ext}")
             for attempt in range(2):
                 try:
-                    ext = os.path.splitext(url.split("?")[0])[1].lower()
-                    if ext not in IMG_EXTS:
-                        ext = ".jpg"
-                    fpath = os.path.join(save_dir, f"img_{i+1:02d}{ext}")
                     async with session.get(url, timeout=aiohttp.ClientTimeout(total=15)) as resp:
                         if resp.status == 200:
+                            content = await resp.read()
+                            if not content:
+                                last_error = "empty response"
+                                continue
                             with open(fpath, "wb") as f:
-                                f.write(await resp.read())
-                            return fpath
-                except Exception:
+                                f.write(content)
+                            return {"path": fpath, "url": url, "error": ""}
+                        last_error = f"HTTP {resp.status}"
+                except Exception as e:
+                    last_error = f"{type(e).__name__}: {e}"
                     if attempt < 1:
                         await asyncio.sleep(0.5)
-            return None
+            return {"path": "", "url": url, "error": last_error or "download failed"}
 
         connector = aiohttp.TCPConnector(limit=20, force_close=True)
         async with aiohttp.ClientSession(headers=HEADERS_DL, connector=connector) as session:
             tasks = [dl_one(session, i, url) for i, url in enumerate(img_urls)]
             results = await asyncio.gather(*tasks)
-            saved = [r for r in results if r is not None]
-        return saved
+
+        saved = _valid_saved_paths([r.get("path", "") for r in results])
+        failures = [
+            {"url": r.get("url", ""), "error": r.get("error", "")}
+            for r in results
+            if not r.get("path")
+        ]
+        fallback_used = False
+
+        if len(saved) < len(img_urls):
+            logger.warning(
+                "[3e3e-selection] 图片下载不完整，启用 requests 兜底: %s saved=%s/%s dir=%s failures=%s",
+                label,
+                len(saved),
+                len(img_urls),
+                save_dir,
+                failures[:3],
+            )
+            fallback_used = True
+            fallback_paths = await asyncio.get_event_loop().run_in_executor(
+                None,
+                lambda: download_images_http(img_urls, save_dir),
+            )
+            saved = _valid_saved_paths(saved + fallback_paths + _existing_valid_images(save_dir))
+
+        stats = {
+            "label": label,
+            "url_count": len(img_urls),
+            "saved_count": len(saved),
+            "complete": len(saved) >= len(img_urls),
+            "fallback_used": fallback_used,
+            "failures": failures[:5],
+        }
+        if not stats["complete"]:
+            logger.error(
+                "[3e3e-selection] 图片下载仍不完整: %s saved=%s/%s dir=%s failures=%s",
+                label,
+                stats["saved_count"],
+                stats["url_count"],
+                save_dir,
+                stats["failures"],
+            )
+        else:
+            logger.info(
+                "[3e3e-selection] 图片下载完成: %s saved=%s/%s fallback=%s",
+                label,
+                stats["saved_count"],
+                stats["url_count"],
+                fallback_used,
+            )
+        return saved, stats
 
     async def worker(worker_id: int, context):
         nonlocal done_count
@@ -240,26 +351,48 @@ async def rpc_3e3e_selection(params: dict) -> dict:
                 safe_name = re.sub(r'[\\/*?:"<>|]', "_", product_name)[:50]
                 product_dir = os.path.join(base_dir, safe_name)
 
-                main_imgs = detail.get("all_image_urls", [])
-                sku_imgs = detail.get("sku_images", [])
+                main_imgs = _dedupe_urls(detail.get("all_image_urls", []))
+                sku_imgs = _dedupe_urls(detail.get("sku_images", []))
                 video_url = detail.get("video_url", "")
 
                 # 检查是否已有图片（中断重跑时跳过下载）
                 main_paths, sku_paths = [], []
-                existing = _list_existing_images(product_dir)
-                existing_sku = _existing_sku_images(os.path.join(product_dir, "sku"))
-                if existing and (not sku_imgs or existing_sku):
+                image_stats = {
+                    "main": {
+                        "label": "main",
+                        "url_count": len(main_imgs),
+                        "saved_count": 0,
+                        "complete": False,
+                        "fallback_used": False,
+                        "failures": [],
+                    },
+                    "sku": {
+                        "label": "sku",
+                        "url_count": len(sku_imgs),
+                        "saved_count": 0,
+                        "complete": not sku_imgs,
+                        "fallback_used": False,
+                        "failures": [],
+                    },
+                }
+                existing = _existing_valid_images(product_dir)
+                existing_sku = _existing_valid_images(os.path.join(product_dir, "sku"))
+                existing_main_complete = bool(main_imgs) and len(existing) >= len(main_imgs)
+                existing_sku_complete = (not sku_imgs) or len(existing_sku) >= len(sku_imgs)
+                if existing_main_complete and existing_sku_complete:
                     logger.info(f"[3e3e-selection] w{worker_id} 图片已存在，跳过下载: "
                                 f"{product_name[:30]} ({len(existing)} 主图)")
                     main_paths = existing
                     sku_paths = existing_sku
+                    image_stats["main"].update({"saved_count": len(main_paths), "complete": True})
+                    image_stats["sku"].update({"saved_count": len(sku_paths), "complete": True})
                 else:
                     # 异步并发下载：主图 + SKU 图 + 视频
                     dl_tasks = []
                     if main_imgs:
-                        dl_tasks.append(download_images_async(main_imgs, product_dir))
+                        dl_tasks.append(download_images_async(main_imgs, product_dir, f"{product_name[:30]} main"))
                     if sku_imgs:
-                        dl_tasks.append(download_images_async(sku_imgs, os.path.join(product_dir, "sku")))
+                        dl_tasks.append(download_images_async(sku_imgs, os.path.join(product_dir, "sku"), f"{product_name[:30]} sku"))
                     if video_url:
                         dl_tasks.append(asyncio.get_event_loop().run_in_executor(
                             None, lambda: download_video_http(video_url, os.path.join(product_dir, "video"), "video.mp4")))
@@ -269,11 +402,33 @@ async def rpc_3e3e_selection(params: dict) -> dict:
                         gathered = await asyncio.gather(*dl_tasks)
                         i = 0
                         if main_imgs:
-                            main_paths = gathered[i]
+                            main_paths, image_stats["main"] = gathered[i]
                             i += 1
                         if sku_imgs:
-                            sku_paths = gathered[i]
+                            sku_paths, image_stats["sku"] = gathered[i]
                             i += 1
+
+                image_download_failed = (
+                    not main_imgs
+                    or len(main_paths) < len(main_imgs)
+                    or (bool(sku_imgs) and len(sku_paths) < len(sku_imgs))
+                )
+                image_error = ""
+                if not main_imgs:
+                    image_error = "未采集到主图 URL"
+                elif len(main_paths) < len(main_imgs):
+                    image_error = f"主图下载不完整 {len(main_paths)}/{len(main_imgs)}"
+                elif sku_imgs and len(sku_paths) < len(sku_imgs):
+                    image_error = f"SKU 图下载不完整 {len(sku_paths)}/{len(sku_imgs)}"
+
+                if image_download_failed:
+                    logger.error(
+                        "[3e3e-selection] w%s 图片不完整，商品不入库: %s reason=%s stats=%s",
+                        worker_id,
+                        product_name[:50],
+                        image_error,
+                        image_stats,
+                    )
 
                 async with results_lock:
                     done_count += 1
@@ -282,6 +437,9 @@ async def rpc_3e3e_selection(params: dict) -> dict:
                         "main_image_urls": main_imgs,
                         "main_image_paths": main_paths,
                         "sku_image_paths": sku_paths,
+                        "image_download": image_stats,
+                        "image_download_failed": image_download_failed,
+                        "image_error": image_error,
                         "list_url": url,
                     })
                 queue.task_done()
@@ -313,6 +471,7 @@ async def rpc_3e3e_selection(params: dict) -> dict:
         return ""
 
     products = []
+    download_failures = []
     for r in raw_results:
         if r.get("skipped"):
             continue  # 已在 worker 中预筛跳过的，不处理
@@ -342,6 +501,14 @@ async def rpc_3e3e_selection(params: dict) -> dict:
 
         main_paths = r.get("main_image_paths", [])
         main_urls = r.get("main_image_urls", [])
+        if r.get("image_download_failed"):
+            download_failures.append({
+                "title": detail.get("title", ""),
+                "url": r.get("list_url", ""),
+                "reason": r.get("image_error", "图片下载不完整"),
+                "image_download": r.get("image_download", {}),
+            })
+            continue
 
         products.append({
             "title": detail.get("title", ""),
@@ -358,8 +525,29 @@ async def rpc_3e3e_selection(params: dict) -> dict:
             "main_images": ";".join(main_paths),
             "sku_images": ";".join(r.get("sku_image_paths", [])),
             "image_urls": main_urls,
+            "image_download": r.get("image_download", {}),
         })
 
-    logger.info(f"[3e3e-selection] 完成: {len(products)}/{len(raw_results)} 件（过滤 {len(raw_results)-len(products)} 件）")
+    logger.info(
+        f"[3e3e-selection] 完成: {len(products)}/{len(raw_results)} 件"
+        f"（过滤 {len(raw_results)-len(products)} 件，图片失败 {len(download_failures)} 件）"
+    )
 
-    return {"ok": True, "products": products, "image_dir": base_dir, "total": len(products)}
+    if not products and download_failures:
+        return {
+            "ok": False,
+            "error": f"图片下载失败：{len(download_failures)} 个商品没有完整本地图片",
+            "image_dir": base_dir,
+            "total": 0,
+            "failed_items": download_failures[:20],
+            "image_download_failed": len(download_failures),
+        }
+
+    return {
+        "ok": True,
+        "products": products,
+        "image_dir": base_dir,
+        "total": len(products),
+        "failed_items": download_failures[:20],
+        "image_download_failed": len(download_failures),
+    }

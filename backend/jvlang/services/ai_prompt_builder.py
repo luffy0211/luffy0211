@@ -88,6 +88,18 @@ def build_edit_prompts(gender: str = "") -> list[dict]:
         f"{quality}"
     )
 
+    ref_guard = (
+        " Use IMAGE 3 only for background, lighting, camera angle, composition, and pose. "
+        "Never copy clothing, shoes, hats, bags, accessories, outfit colors, logos, or "
+        "person identity from IMAGE 3. IMAGE 1 always wins for every visible garment detail."
+    )
+    p1 = p1.replace(
+        "same everything. Only swap the person.",
+        "similar pose and camera angle only."
+    ) + ref_guard
+    p2 += ref_guard
+    p3 += ref_guard
+
     return [
         {"label": "同姿势", "prompt": p1},
         {"label": pose_2[:25], "prompt": p2},

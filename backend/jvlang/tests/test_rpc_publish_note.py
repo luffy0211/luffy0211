@@ -40,6 +40,7 @@ async def test_rpc_publish_note_downloads_remote_images(monkeypatch, tmp_path):
     real_publisher = importlib.import_module("jvlang.uploader.xhs_note_publisher")
 
     monkeypatch.setattr(publish_note_module, "BASE_DIR", str(tmp_path))
+    monkeypatch.setattr(publish_note_module, "_load_publish_note", lambda: fake_publish_note)
     monkeypatch.setattr("requests.get", fake_get)
     monkeypatch.setattr(real_publisher, "publish_note", fake_publish_note)
     monkeypatch.setitem(sys.modules, "jvlang.ai.image_utils", image_utils)
@@ -61,3 +62,24 @@ async def test_rpc_publish_note_downloads_remote_images(monkeypatch, tmp_path):
     assert captured["stream"] is True
     assert captured["publish_kwargs"]["images"]
     assert captured["publish_kwargs"]["images"][0].startswith(str(tmp_path))
+
+
+def test_filter_kwargs_keeps_publish_note_compatible_with_old_signature():
+    async def old_publish_note(title, content, images):
+        return {"success": True}
+
+    filtered = publish_note_module._filter_kwargs(
+        old_publish_note,
+        {
+            "title": "Title",
+            "content": "Content",
+            "images": ["a.jpg"],
+            "browser_mode": "foreground",
+        },
+    )
+
+    assert filtered == {
+        "title": "Title",
+        "content": "Content",
+        "images": ["a.jpg"],
+    }

@@ -552,9 +552,10 @@ function ImageStep({
   async function onPickFile(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
+    const input = e.currentTarget;
     if (file.type && !PREVIEWABLE_REF_IMAGE_TYPES.has(file.type)) {
       toast.error("参考图仅支持 JPG、PNG、WebP");
-      e.currentTarget.value = "";
+      input.value = "";
       return;
     }
 
@@ -566,6 +567,8 @@ function ImageStep({
       setRefImageFile(null);
       if (fileRef.current) fileRef.current.value = "";
       toast.error("参考图读取失败，请重新选择");
+    } finally {
+      input.value = "";
     }
   }
 
@@ -615,38 +618,60 @@ function ImageStep({
         <div>
           <Label>参考图（可选）</Label>
           <div className="mt-1.5 flex items-start gap-3">
-            <input
-              ref={fileRef}
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              className="hidden"
-              onChange={onPickFile}
-            />
             {refImagePreview ? (
-              <div className="relative">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={refImagePreview}
-                  alt=""
-                  className="h-20 w-20 rounded-md border border-border object-cover"
-                  onError={clearRef}
-                />
+              <div className="relative h-20 w-20">
+                <label
+                  htmlFor="xhs-note-ref-image-input"
+                  className="group relative block h-20 w-20 cursor-pointer overflow-hidden rounded-md border border-border bg-secondary"
+                  aria-label="更换参考图"
+                >
+                  <input
+                    id="xhs-note-ref-image-input"
+                    name="xhs_note_ref_image"
+                    ref={fileRef}
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    className="absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0"
+                    onChange={onPickFile}
+                  />
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={refImagePreview}
+                    alt=""
+                    className="h-full w-full object-cover"
+                    onError={clearRef}
+                  />
+                  <span className="pointer-events-none absolute inset-x-0 bottom-0 bg-slate-950/70 py-0.5 text-center text-[10px] text-white opacity-0 transition-opacity group-hover:opacity-100">
+                    更换
+                  </span>
+                </label>
                 <button
+                  type="button"
                   onClick={clearRef}
-                  className="absolute -top-1.5 -right-1.5 h-4 w-4 rounded-full bg-slate-900 text-white flex items-center justify-center"
+                  aria-label="移除参考图"
+                  className="absolute -top-1.5 -right-1.5 z-20 h-4 w-4 rounded-full bg-slate-900 text-white flex items-center justify-center"
                 >
                   <XIcon className="h-2.5 w-2.5" />
                 </button>
               </div>
             ) : (
-              <button
-                type="button"
-                onClick={() => fileRef.current?.click()}
-                className="h-20 w-20 rounded-md border border-dashed border-border bg-secondary/50 hover:bg-secondary flex flex-col items-center justify-center text-slate-400 transition-colors"
+              <label
+                htmlFor="xhs-note-ref-image-input"
+                className="relative h-20 w-20 cursor-pointer rounded-md border border-dashed border-border bg-secondary/50 hover:bg-secondary flex flex-col items-center justify-center text-slate-400 transition-colors"
+                aria-label="上传参考图"
               >
-                <ImagePlus className="h-4 w-4" />
-                <span className="text-[10px] mt-0.5">上传</span>
-              </button>
+                <input
+                  id="xhs-note-ref-image-input"
+                  name="xhs_note_ref_image"
+                  ref={fileRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  className="absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0"
+                  onChange={onPickFile}
+                />
+                <ImagePlus className="pointer-events-none h-4 w-4" />
+                <span className="pointer-events-none mt-0.5 text-[10px]">上传</span>
+              </label>
             )}
             <p className="min-w-0 flex-1 text-[11px] text-slate-400 leading-relaxed">
               上传一张白底产品图作为参考。AI 会用产品图 + 模特生成展示场景。

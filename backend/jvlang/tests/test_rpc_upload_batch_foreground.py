@@ -2,7 +2,11 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from jvlang.agent_rpc.rpc_upload_batch import _force_foreground_page, _open_upload_browser
+from jvlang.agent_rpc.rpc_upload_batch import (
+    _force_foreground_page,
+    _is_3e3e_hot_item,
+    _open_upload_browser,
+)
 
 
 @pytest.mark.asyncio
@@ -110,3 +114,17 @@ async def test_open_upload_browser_background_uses_shared_helpers():
         state_file="xhs_state.json",
         no_viewport=True,
     )
+
+
+def test_is_3e3e_hot_item_detects_source_url_and_local_folder():
+    assert _is_3e3e_hot_item({"source_url": "https://www.3e3e.cn/product/1"})
+    assert _is_3e3e_hot_item({
+        "image_path": r"C:\Users\Administrator\Desktop\童装\3e3e_20260601\abc"
+    })
+
+
+def test_is_3e3e_hot_item_ignores_non_3e3e_items():
+    assert not _is_3e3e_hot_item({
+        "source_url": "https://item.taobao.com/item.htm?id=1",
+        "image_path": r"C:\tmp\taobao\abc",
+    })
