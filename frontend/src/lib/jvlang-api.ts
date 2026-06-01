@@ -270,6 +270,8 @@ export interface ShopAccount {
   login_active: boolean;
   login_status?: string;
   login_capabilities?: Record<string, boolean>;
+  supported_capabilities?: string[];
+  capability_labels?: Record<string, string>;
   last_error?: string;
   last_login: string | null;
   created_at: string;

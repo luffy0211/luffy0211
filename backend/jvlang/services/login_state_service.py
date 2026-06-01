@@ -16,12 +16,55 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 SHOP_CAPABILITIES = {"listing", "after_sale", "content"}
 COLLECTOR_CAPABILITY = "collect"
+ALL_CAPABILITIES = SHOP_CAPABILITIES | {COLLECTOR_CAPABILITY}
 XHS_ALIASES = {"xhs", "xhs_note", "xiaohongshu"}
+
+CAPABILITY_LABELS = {
+    "listing": "上架",
+    "after_sale": "售后",
+    "content": "内容",
+    "collect": "采集",
+}
+
+PLATFORM_CAPABILITIES = {
+    # xhs_note is intentionally not a shop platform. It is the content state
+    # surface for an xhs ShopAccount.
+    "xhs": ("listing", "content"),
+    "doudian": ("after_sale", "listing"),
+    "shipinhao": ("listing",),
+    "qianniu": ("listing",),
+    "pinduoduo": ("listing",),
+    "weixin": ("listing",),
+    # Collector platforms keep their state separate from shop operations.
+    "taobao": ("collect",),
+    "3e3e": ("collect",),
+}
 
 
 def canonical_shop_platform(platform_code: str) -> str:
     """Return the business shop platform. xhs_note is a capability, not a shop."""
     return "xhs" if platform_code in XHS_ALIASES else platform_code
+
+
+def supported_capabilities(platform_code: str) -> tuple[str, ...]:
+    canonical = canonical_shop_platform(platform_code)
+    return PLATFORM_CAPABILITIES.get(canonical, ("listing",))
+
+
+def capability_label(capability: str) -> str:
+    return CAPABILITY_LABELS.get(capability, capability)
+
+
+def capability_labels(platform_code: str) -> dict[str, str]:
+    return {cap: capability_label(cap) for cap in supported_capabilities(platform_code)}
+
+
+def is_supported_capability(platform_code: str, capability: str) -> bool:
+    return capability in supported_capabilities(platform_code)
+
+
+def scope_for_capability(capability: str) -> str:
+    return "collector" if capability == COLLECTOR_CAPABILITY else "shop"
 
 
 def state_platform_for_capability(platform_code: str, capability: str) -> str:
@@ -39,7 +82,8 @@ def default_capability(platform_code: str, task_kind: str = "") -> str:
         return "after_sale"
     if task_kind == "content":
         return "content"
-    return "listing"
+    capabilities = supported_capabilities(platform_code)
+    return capabilities[0] if capabilities else "listing"
 
 
 def state_key(platform_code: str, account_name: str | None, capability: str) -> str:

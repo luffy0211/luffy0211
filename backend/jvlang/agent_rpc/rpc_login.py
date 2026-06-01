@@ -7,6 +7,8 @@ async def rpc_login(params: dict) -> dict:
     """启动平台登录（需要用户手动扫码）"""
     platform_code = params.get("platform", "")
     account_name = params.get("account_name", "") or None
+    capability = params.get("capability", "") or ""
+    scope = params.get("scope", "") or ("shop" if account_name else "collector")
     logger.info(f"[RPC] login: platform={platform_code} account={account_name}")
 
     login_map = {
@@ -47,6 +49,7 @@ async def rpc_login(params: dict) -> dict:
         "account_name": account_name or "",
         "state_key": state_key,
         "state_path": state_path,
-        "scope": "shop" if account_name else "collector",
+        "scope": scope,
+        "capability": capability,
         "identity": identity,
     }

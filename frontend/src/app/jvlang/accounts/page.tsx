@@ -212,7 +212,7 @@ function PlatformCard({
   const activeCount = accounts.filter((a) => a.login_active).length;
   const hasLegacyPlatformLogin = !accountLoading && accounts.length === 0 && platformLoginActive;
   const hasAnyLogin = activeCount > 0 || hasLegacyPlatformLogin;
-  const requiresAccountLogin = code === "xhs" && accounts.length > 0 && activeCount === 0;
+  const requiresAccountLogin = accounts.length > 0 && activeCount === 0;
 
   const triggerLogin = useTriggerLogin();
   const triggerLogout = useTriggerLogout();
@@ -444,14 +444,32 @@ function ShopAccountRow({
   }
 
   const isVirtual = account.id === 0;
-  const isXhs = account.platform_code === "xhs" || platformCode === "xhs";
   const capabilities = account.login_capabilities ?? {};
-  const listingActive = isXhs ? Boolean(capabilities.listing) : account.login_active;
-  const contentActive = isXhs ? Boolean(capabilities.content) : false;
+  const capabilityList = account.supported_capabilities?.length
+    ? account.supported_capabilities
+    : ["listing"];
+  const capabilityLabels = account.capability_labels ?? {};
+  const activeCapabilities = capabilityList.filter((cap) => Boolean(capabilities[cap]));
+  const capabilitySummary = capabilityList
+    .map((cap) => `${capabilityLabels[cap] ?? cap}${capabilities[cap] ? "已登录" : "未登录"}`)
+    .join(" · ");
+  const loginStatusLabel: Record<string, string> = {
+    starting: "启动登录中",
+    waiting_scan: "等待扫码",
+    verifying: "验证店铺中",
+    saving: "保存登录态",
+    duplicate: "重复店铺",
+    mismatch: "店铺错配",
+    failed: "登录失败",
+    legacy_state: "旧登录态",
+  };
+  const visibleStatus = account.login_status ? loginStatusLabel[account.login_status] : "";
+  const statusInProgress = ["starting", "waiting_scan", "verifying", "saving"].includes(account.login_status ?? "");
   const isActing =
     (login.isPending && login.variables?.id === account.id) ||
     (logout.isPending && logout.variables === account.id) ||
-    polling;
+    polling ||
+    statusInProgress;
 
   return (
     <div
@@ -472,9 +490,13 @@ function ShopAccountRow({
         <div className="text-[11px]">
           {isActing ? (
             <span className="text-slate-400">处理中…</span>
-          ) : isXhs ? (
-            <span className={cn((listingActive || contentActive) ? "text-success font-medium" : "text-slate-400")}>
-              上架{listingActive ? "已登录" : "未登录"} · 笔记{contentActive ? "已登录" : "未登录"}
+          ) : visibleStatus && !account.login_active ? (
+            <span className={cn(account.login_status === "failed" ? "text-danger" : "text-slate-400")}>
+              {visibleStatus}{account.last_error ? `：${account.last_error}` : ""}
+            </span>
+          ) : capabilityList.length > 1 ? (
+            <span className={cn(activeCapabilities.length > 0 ? "text-success font-medium" : "text-slate-400")}>
+              {capabilitySummary}
             </span>
           ) : account.login_active ? (
             <span className="text-success font-medium">已登录</span>
@@ -504,39 +526,31 @@ function ShopAccountRow({
           </Button>
         ) : isActing ? (
           <Loader2 className="h-4 w-4 animate-spin text-slate-400" />
-        ) : isXhs ? (
-          <>
-            <Button
-              size="sm"
-              variant={listingActive ? "outline" : "default"}
-              onClick={() => handleLogin("listing")}
-              disabled={!agentOnline}
-            >
-              上架
-            </Button>
-            <Button
-              size="sm"
-              variant={contentActive ? "outline" : "default"}
-              onClick={() => handleLogin("content")}
-              disabled={!agentOnline}
-            >
-              笔记
-            </Button>
-          </>
-        ) : account.login_active ? (
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={handleLogout}
-            className="text-xs text-danger hover:text-danger hover:bg-danger-bg"
-            disabled={!agentOnline}
-          >
-            退出
-          </Button>
         ) : (
-          <Button size="sm" onClick={() => handleLogin()} disabled={!agentOnline}>
-            登录
-          </Button>
+          <>
+            {capabilityList.map((capabilityName) => (
+              <Button
+                key={capabilityName}
+                size="sm"
+                variant={capabilities[capabilityName] ? "outline" : "default"}
+                onClick={() => handleLogin(capabilityName)}
+                disabled={!agentOnline}
+              >
+                {capabilityLabels[capabilityName] ?? capabilityName}
+              </Button>
+            ))}
+            {account.login_active && (
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={handleLogout}
+                className="text-xs text-danger hover:text-danger hover:bg-danger-bg"
+                disabled={!agentOnline}
+              >
+                退出
+              </Button>
+            )}
+          </>
         )}
         {!isVirtual && (
           <Button

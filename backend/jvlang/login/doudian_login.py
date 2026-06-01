@@ -16,6 +16,49 @@ logging.basicConfig(
 logger = logging.getLogger("doudian_login")
 
 
+async def _extract_shop_identity(page, account_name=None):
+    """Best-effort shop identity extraction after DouDian login."""
+    identity = {
+        "platform": "doudian",
+        "external_shop_id": "",
+        "external_shop_name": "",
+        "fingerprint": "",
+    }
+    try:
+        data = await page.evaluate(
+            """() => {
+                const selectors = [
+                    '[class*="shop-name"]',
+                    '[class*="shopName"]',
+                    '[class*="seller-name"]',
+                    '[class*="sellerName"]',
+                    '[class*="user-name"]',
+                    '[class*="userName"]',
+                    '[class*="merchant"]'
+                ];
+                for (const selector of selectors) {
+                    const el = document.querySelector(selector);
+                    const text = (el && el.textContent || '').trim();
+                    if (text && text.length <= 80) {
+                        return { shop_name: text };
+                    }
+                }
+                const body = document.body ? document.body.innerText : '';
+                const match = body.match(/店铺名称\\s*[:：]?\\s*([^\\n\\r]{2,40})/);
+                return { shop_name: match ? match[1].trim() : '' };
+            }"""
+        )
+        shop_name = (data or {}).get("shop_name") or ""
+        if shop_name:
+            identity["external_shop_name"] = shop_name
+            identity["fingerprint"] = f"doudian:name:{shop_name}"
+        elif account_name:
+            identity["fingerprint"] = f"doudian:account:{account_name}"
+    except Exception as e:
+        logger.warning(f"extract shop identity failed: {e}")
+    return identity
+
+
 async def login_and_save_state(account_name=None):
     """抖店商家后台扫码登录并保存状态"""
     state_file = config.get_state_file("doudian", account_name)
@@ -60,8 +103,10 @@ async def login_and_save_state(account_name=None):
             except Exception:
                 await asyncio.sleep(1)
 
+        identity = {}
         if login_ok:
             await asyncio.sleep(3)
+            identity = await _extract_shop_identity(page, account_name)
             try:
                 await context.storage_state(path=state_file)
                 logger.info(f"✓ 登录状态已保存到: {state_file}")
@@ -72,6 +117,7 @@ async def login_and_save_state(account_name=None):
         
         await asyncio.sleep(3)
         await browser.close()
+        return {"state_file": state_file, "identity": identity}
 
 
 async def login_interactive(page, context, state_file: str):

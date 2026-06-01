@@ -24,6 +24,33 @@ def _browser_mode(config: dict, default: str = "hidden") -> str:
     return "foreground" if mode == "foreground" else "hidden"
 
 
+async def _require_current_agent_login_state(
+    db,
+    *,
+    user_id: int | None,
+    shop_account_id: int | None,
+    platform_code: str,
+    capability: str,
+    agent_id: str,
+):
+    if not user_id or not shop_account_id:
+        return
+    from jvlang.services.login_state_service import find_login_state
+
+    state = await find_login_state(
+        db,
+        user_id=user_id,
+        platform_code=platform_code,
+        capability=capability,
+        shop_account_id=shop_account_id,
+        agent_id=agent_id,
+    )
+    if not state or state.login_status != "active":
+        raise RuntimeError(
+            f"店铺登录态未绑定到当前 Agent，请在账号管理重新登录 {platform_code}/{capability}"
+        )
+
+
 def execute_task_background(task_id: int):
     def _target():
         if sys.platform.startswith("win"):
@@ -294,6 +321,14 @@ async def _run_tracking_export(db, task):
 
     try:
         conn = agent_registry.get_any_for_user(task.user_id) if task.user_id else agent_registry.get_any()
+        await _require_current_agent_login_state(
+            db,
+            user_id=task.user_id,
+            shop_account_id=shop_account_id,
+            platform_code="doudian",
+            capability="after_sale",
+            agent_id=conn.agent_id,
+        )
         params = {"browser_mode": browser_mode}
         if account_name:
             params["account_name"] = account_name
@@ -346,6 +381,14 @@ async def _run_after_sale_query(db, task):
 
     try:
         conn = agent_registry.get_any_for_user(task.user_id) if task.user_id else agent_registry.get_any()
+        await _require_current_agent_login_state(
+            db,
+            user_id=task.user_id,
+            shop_account_id=shop_account_id,
+            platform_code="doudian",
+            capability="after_sale",
+            agent_id=conn.agent_id,
+        )
         params = {"keywords": keywords, "browser_mode": browser_mode}
         if account_name:
             params["account_name"] = account_name

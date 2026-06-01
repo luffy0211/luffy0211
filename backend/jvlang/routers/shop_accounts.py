@@ -8,11 +8,16 @@ from jvlang.database import async_session, get_db
 from jvlang.models import LoginSession, LoginState, ShopAccount, User
 from jvlang.routers.auth import get_current_user
 from jvlang.services.login_state_service import (
+    ALL_CAPABILITIES,
+    capability_labels,
     canonical_shop_platform,
     create_login_session,
     default_capability,
+    is_supported_capability,
+    scope_for_capability,
     state_key,
     state_platform_for_capability,
+    supported_capabilities,
     update_login_session,
     upsert_login_state,
 )
@@ -30,7 +35,9 @@ class ShopAccountOut(BaseModel):
     status: str = "active"
     login_active: bool = False
     login_status: str = "unknown"
-    login_capabilities: dict[str, bool] = {}
+    login_capabilities: dict[str, bool] = Field(default_factory=dict)
+    supported_capabilities: list[str] = Field(default_factory=list)
+    capability_labels: dict[str, str] = Field(default_factory=dict)
     last_error: str = ""
     last_login: Optional[datetime] = None
     created_at: datetime
@@ -69,6 +76,8 @@ def _account_out(
         login_active=login_active,
         login_status=login_status,
         login_capabilities=login_capabilities or {},
+        supported_capabilities=list(supported_capabilities(account.platform_code)),
+        capability_labels=capability_labels(account.platform_code),
         last_login=last_login,
         last_error=last_error,
         created_at=account.created_at,
@@ -106,10 +115,9 @@ async def list_accounts(
         verify_live = bool(platform_code and canonical_shop_platform(platform_code) == "xhs")
         account_names_by_platform: dict[str, list[str]] = {}
         for a in accounts:
-            canonical = canonical_shop_platform(a.platform_code)
-            account_names_by_platform.setdefault(canonical, []).append(a.account_name)
-            if canonical == "xhs":
-                account_names_by_platform.setdefault("xhs_note", []).append(a.account_name)
+            for capability in supported_capabilities(a.platform_code):
+                state_platform = state_platform_for_capability(a.platform_code, capability)
+                account_names_by_platform.setdefault(state_platform, []).append(a.account_name)
         rpc_params = {"account_names": account_names_by_platform, "discover": True}
         if verify_live:
             rpc_params["verify"] = True
@@ -154,14 +162,11 @@ async def list_accounts(
     # DB 中的账号
     for a in accounts:
         canonical = canonical_shop_platform(a.platform_code)
-        listing_state_platform = state_platform_for_capability(canonical, "listing")
-        listing_key = f"{listing_state_platform}_{a.account_name}"
-        content_key = f"xhs_note_{a.account_name}" if canonical == "xhs" else ""
-        capabilities = {
-            "listing": bool(login_status.get(listing_key, False)),
-        }
-        if canonical == "xhs":
-            capabilities["content"] = bool(login_status.get(content_key, False))
+        capabilities = {}
+        for capability in supported_capabilities(canonical):
+            state_platform = state_platform_for_capability(canonical, capability)
+            state_key_name = f"{state_platform}_{a.account_name}"
+            capabilities[capability] = bool(login_status.get(state_key_name, False))
 
         if not verify_live:
             for capability, state in state_rows.items():
@@ -205,6 +210,8 @@ async def list_accounts(
                 login_active=legacy_active,
                 login_status="legacy_state",
                 login_capabilities={default_capability(code): legacy_active},
+                supported_capabilities=list(supported_capabilities(code)),
+                capability_labels=capability_labels(code),
                 created_at=now,
             ))
 
@@ -257,17 +264,38 @@ async def delete_account(
     try:
         from jvlang.agent_registry import agent_registry, AgentNotConnected
         conn = agent_registry.get_any_for_user(user.id) if user.id else agent_registry.get_any()
-        await agent_registry.call(
-            conn.agent_id, "logout",
-            {"platform": account.platform_code, "account_name": account.account_name},
-            timeout=5.0,
-        )
+        for capability in supported_capabilities(account.platform_code):
+            await agent_registry.call(
+                conn.agent_id,
+                "logout",
+                {
+                    "platform": state_platform_for_capability(account.platform_code, capability),
+                    "account_name": account.account_name,
+                },
+                timeout=5.0,
+            )
         state_cleaned = True
     except AgentNotConnected:
         pass  # agent 不在线，state 文件之后手动清理
     except Exception:
         pass  # 其他错误也不阻塞删除
 
+    states = await db.execute(
+        select(LoginState).where(
+            LoginState.user_id == user.id,
+            LoginState.shop_account_id == account.id,
+        )
+    )
+    for row in states.scalars().all():
+        await db.delete(row)
+    sessions = await db.execute(
+        select(LoginSession).where(
+            LoginSession.user_id == user.id,
+            LoginSession.shop_account_id == account.id,
+        )
+    )
+    for row in sessions.scalars().all():
+        await db.delete(row)
     await db.delete(account)
     await db.commit()
     return {"message": "已删除" + ("" if state_cleaned else "，agent 离线，登录态文件需在 agent 电脑上手动清理")}
@@ -306,15 +334,16 @@ async def login_account(
     if not account or account.user_id != user.id:
         raise HTTPException(404, "账号不存在")
 
+    capability = (capability or default_capability(account.platform_code)).strip()
+    if capability not in ALL_CAPABILITIES:
+        raise HTTPException(400, "不支持的登录能力")
+    if not is_supported_capability(account.platform_code, capability):
+        raise HTTPException(400, "该平台不支持此登录能力")
+    login_platform = state_platform_for_capability(account.platform_code, capability)
+    scope = scope_for_capability(capability)
     from jvlang.agent_registry import agent_registry
 
     conn = agent_registry.get_any_for_user(user.id) if user.id else agent_registry.get_any()
-    capability = (capability or default_capability(account.platform_code)).strip()
-    if capability not in {"listing", "after_sale", "content"}:
-        raise HTTPException(400, "不支持的登录能力")
-    if capability == "content" and canonical_shop_platform(account.platform_code) != "xhs":
-        raise HTTPException(400, "只有小红书店铺支持笔记发布登录能力")
-    login_platform = state_platform_for_capability(account.platform_code, capability)
     account_id_value = account.id
     account_name_value = account.account_name
     platform_code_value = account.platform_code
@@ -326,7 +355,7 @@ async def login_account(
         shop_account_id=account_id_value,
         platform_code=platform_code_value,
         capability=capability,
-        scope="shop",
+        scope=scope,
         agent_id=agent_id_value,
         status="starting",
         message="登录已启动",
@@ -338,7 +367,13 @@ async def login_account(
         try:
             result = await agent_registry.call(
                 agent_id_value, "login",
-                {"platform": login_platform, "account_name": account_name_value},
+                {
+                    "platform": login_platform,
+                    "account_name": account_name_value,
+                    "shop_account_id": account_id_value,
+                    "capability": capability,
+                    "scope": scope,
+                },
                 timeout=180.0,
             )
             if not result or not result.get("ok", False):
@@ -351,6 +386,12 @@ async def login_account(
                     )
                 return
             async with async_session() as bg_db:
+                await update_login_session(
+                    bg_db,
+                    session.id,
+                    status="verifying",
+                    message="正在校验店铺身份",
+                )
                 identity = result.get("identity") or {}
                 external_shop_id = str(identity.get("external_shop_id") or identity.get("shop_id") or "").strip()
                 external_shop_name = str(identity.get("external_shop_name") or identity.get("shop_name") or "").strip()
@@ -384,13 +425,20 @@ async def login_account(
                     if fingerprint:
                         fresh_account.identity_fingerprint = fingerprint
                     fresh_account.updated_at = datetime.now()
+                await update_login_session(
+                    bg_db,
+                    session.id,
+                    status="saving",
+                    message="正在保存登录态",
+                    identity=identity,
+                )
                 await upsert_login_state(
                     bg_db,
                     user_id=user_id_value,
                     shop_account_id=account_id_value,
                     platform_code=platform_code_value,
                     capability=capability,
-                    scope="shop",
+                    scope=scope,
                     agent_id=agent_id_value,
                     state_key_value=result.get("state_key") or state_key(platform_code_value, account_name_value, capability),
                     state_path_hint=result.get("state_path", ""),
@@ -433,14 +481,31 @@ async def logout_account(
 
     try:
         conn = agent_registry.get_any_for_user(user.id) if user.id else agent_registry.get_any()
-        await agent_registry.call(
-            conn.agent_id, "logout",
-            {"platform": account.platform_code, "account_name": account.account_name},
-            timeout=5.0,
-        )
+        for capability in supported_capabilities(account.platform_code):
+            await agent_registry.call(
+                conn.agent_id,
+                "logout",
+                {
+                    "platform": state_platform_for_capability(account.platform_code, capability),
+                    "account_name": account.account_name,
+                },
+                timeout=5.0,
+            )
     except AgentNotConnected:
         pass  # agent 不在线，state 文件保留，之后手动清理
     except Exception:
         pass
+
+    states = await db.execute(
+        select(LoginState).where(
+            LoginState.user_id == user.id,
+            LoginState.shop_account_id == account.id,
+        )
+    )
+    now = datetime.now()
+    for row in states.scalars().all():
+        row.login_status = "logged_out"
+        row.updated_at = now
+    await db.commit()
 
     return {"message": "已退出登录"}
