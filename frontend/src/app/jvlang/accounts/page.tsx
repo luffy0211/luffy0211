@@ -83,8 +83,10 @@ export default function AccountsPage() {
   });
 
   const accountsMap: Record<string, ShopAccount[]> = {};
+  const accountLoadingMap: Record<string, boolean> = {};
   PLATFORM_CODES.forEach((code, i) => {
     accountsMap[code] = accountQueries[i].data ?? [];
+    accountLoadingMap[code] = accountQueries[i].isLoading || accountQueries[i].isFetching;
   });
 
   const accountsLoading = accountQueries.some((q) => q.isLoading);
@@ -171,6 +173,7 @@ export default function AccountsPage() {
               key={platform.code}
               code={platform.code}
               accounts={accountsMap[platform.code] ?? []}
+              accountLoading={accountLoadingMap[platform.code] ?? false}
               platformLoginActive={platform.login_active}
               expanded={expanded.has(platform.code)}
               onToggle={() => toggleExpand(platform.code)}
@@ -190,6 +193,7 @@ export default function AccountsPage() {
 function PlatformCard({
   code,
   accounts,
+  accountLoading,
   platformLoginActive,
   expanded,
   onToggle,
@@ -197,6 +201,7 @@ function PlatformCard({
 }: {
   code: string;
   accounts: ShopAccount[];
+  accountLoading: boolean;
   platformLoginActive: boolean;
   expanded: boolean;
   onToggle: () => void;
@@ -205,8 +210,9 @@ function PlatformCard({
   const cfg = PLATFORM_CONFIG[code];
   const Icon = cfg.icon;
   const activeCount = accounts.filter((a) => a.login_active).length;
-  const hasLegacyPlatformLogin = accounts.length === 0 && platformLoginActive;
+  const hasLegacyPlatformLogin = !accountLoading && accounts.length === 0 && platformLoginActive;
   const hasAnyLogin = activeCount > 0 || hasLegacyPlatformLogin;
+  const requiresAccountLogin = code === "xhs" && accounts.length > 0 && activeCount === 0;
 
   const triggerLogin = useTriggerLogin();
   const triggerLogout = useTriggerLogout();
@@ -289,7 +295,12 @@ function PlatformCard({
             <h3 className="text-sm font-semibold text-slate-800 truncate">{cfg.name}</h3>
             <div className="flex items-center gap-2 text-xs text-slate-400">
               <span>{accounts.length} 个店铺</span>
-              {hasAnyLogin ? (
+              {accountLoading && accounts.length === 0 ? (
+                <span className="flex items-center gap-1 text-slate-400">
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                  校验中
+                </span>
+              ) : hasAnyLogin ? (
                 <span className="flex items-center gap-1 text-success">
                   <span className="h-1.5 w-1.5 rounded-full bg-green-500" />
                   {activeCount > 0 ? `${activeCount} 已登录` : "旧登录态"}
@@ -306,6 +317,8 @@ function PlatformCard({
         <div className="flex items-center gap-1 shrink-0">
           {isPlatformActing ? (
             <Loader2 className="h-4 w-4 animate-spin text-slate-400" />
+          ) : accountLoading && accounts.length === 0 ? (
+            <Loader2 className="h-4 w-4 animate-spin text-slate-400" />
           ) : hasAnyLogin ? (
             <Button
               size="sm"
@@ -315,6 +328,8 @@ function PlatformCard({
             >
               全部退出
             </Button>
+          ) : requiresAccountLogin ? (
+            <span className="text-xs text-slate-400 mr-1">选择店铺登录</span>
           ) : accounts.length === 0 ? (
             <span className="text-xs text-slate-400 mr-1">请先添加店铺</span>
           ) : (
