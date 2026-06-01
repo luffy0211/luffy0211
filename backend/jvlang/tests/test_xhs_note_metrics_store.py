@@ -109,3 +109,55 @@ async def test_xhs_note_metrics_merge_sources_into_one_row(db_session, monkeypat
     assert rows[0].status == "已发布"
     assert rows[0].match_status == "unmatched"
     assert rows[0].title_match_key
+
+
+@pytest.mark.asyncio
+async def test_xhs_note_metrics_upgrades_legacy_key_to_shop_scope(db_session, monkeypatch):
+    from jvlang import database
+    from jvlang.services import xhs_note_metrics_store
+
+    class SessionContext:
+        async def __aenter__(self):
+            return db_session
+
+        async def __aexit__(self, exc_type, exc, tb):
+            return None
+
+    async def noop_ensure_table():
+        return None
+
+    monkeypatch.setattr(database, "async_session", lambda: SessionContext())
+    monkeypatch.setattr(xhs_note_metrics_store, "ensure_xhs_note_metrics_table", noop_ensure_table)
+
+    legacy_key = make_note_key("Metric Note", "2026-06-01 18:06")
+    scoped_key = make_note_key("Metric Note", "2026-06-01 18:06", user_id=1, shop_account_id=2, account_name="xhsn")
+    db_session.add(
+        XhsNoteMetric(
+            note_key=legacy_key,
+            title="Metric Note",
+            published_at="2026-06-01 18:06",
+            ark_views=4,
+            status="已发布",
+        )
+    )
+    await db_session.commit()
+
+    result = await save_xhs_note_metrics(
+        "creator",
+        [{"title": "Metric Note", "published_at": "2026-06-01 18:06", "views": 9, "likes": 2}],
+        user_id=1,
+        shop_account_id=2,
+        account_name="xhsn",
+    )
+
+    rows = (await db_session.execute(select(XhsNoteMetric))).scalars().all()
+    assert result["inserted"] == 0
+    assert result["updated"] == 1
+    assert len(rows) == 1
+    assert rows[0].note_key == scoped_key
+    assert rows[0].user_id == 1
+    assert rows[0].shop_account_id == 2
+    assert rows[0].account_name == "xhsn"
+    assert rows[0].ark_views == 4
+    assert rows[0].creator_views == 9
+    assert rows[0].likes == 2

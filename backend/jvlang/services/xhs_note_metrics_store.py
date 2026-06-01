@@ -57,6 +57,50 @@ def make_note_key(
     return hashlib.sha1(raw.encode("utf-8", errors="ignore")).hexdigest()
 
 
+def _merge_metric_row(target, source) -> None:
+    """Move legacy unscoped values onto the scoped row before deleting it."""
+    numeric_fields = [
+        "ark_views",
+        "creator_views",
+        "likes",
+        "comments",
+        "collects",
+        "shares",
+        "pay_gmv",
+        "pay_order_count",
+    ]
+    text_fields = [
+        "title",
+        "title_match_key",
+        "published_at",
+        "status",
+        "ark_raw_json",
+        "creator_raw_json",
+        "match_status",
+        "match_method",
+        "match_reason",
+    ]
+    nullable_fields = [
+        "user_id",
+        "shop_account_id",
+        "matched_content_id",
+        "matched_product_id",
+        "matched_at",
+        "scraped_at",
+        "created_at",
+        "updated_at",
+    ]
+    for field in numeric_fields:
+        if not getattr(target, field, 0) and getattr(source, field, 0):
+            setattr(target, field, getattr(source, field))
+    for field in text_fields:
+        if not (getattr(target, field, "") or "").strip() and (getattr(source, field, "") or "").strip():
+            setattr(target, field, getattr(source, field))
+    for field in nullable_fields:
+        if getattr(target, field, None) is None and getattr(source, field, None) is not None:
+            setattr(target, field, getattr(source, field))
+
+
 def normalize_ark_note(note: dict[str, Any]) -> dict[str, Any]:
     return {
         "title": note.get("title") or "",
@@ -123,6 +167,7 @@ async def save_xhs_note_metrics(
     async with async_session() as db:
         for item in normalized:
             title_match_key = normalize_title_match_key(item.get("title"))
+            legacy_note_key = make_note_key(item.get("title"), item.get("published_at"))
             note_key = make_note_key(
                 item.get("title"),
                 item.get("published_at"),
@@ -132,20 +177,33 @@ async def save_xhs_note_metrics(
             )
             existing = await db.execute(select(XhsNoteMetric).where(XhsNoteMetric.note_key == note_key))
             row = existing.scalars().first()
+            legacy_row = None
+            has_scope = user_id is not None or shop_account_id is not None or bool(account_name)
+            if has_scope and legacy_note_key != note_key:
+                legacy = await db.execute(select(XhsNoteMetric).where(XhsNoteMetric.note_key == legacy_note_key))
+                legacy_row = legacy.scalars().first()
             if row is None:
-                row = XhsNoteMetric(
-                    note_key=note_key,
-                    user_id=user_id,
-                    shop_account_id=shop_account_id,
-                    account_name=account_name or "",
-                    title=item.get("title") or "",
-                    title_match_key=title_match_key,
-                    published_at=item.get("published_at") or "",
-                )
-                db.add(row)
-                inserted += 1
+                if legacy_row is not None:
+                    row = legacy_row
+                    row.note_key = note_key
+                    updated += 1
+                else:
+                    row = XhsNoteMetric(
+                        note_key=note_key,
+                        user_id=user_id,
+                        shop_account_id=shop_account_id,
+                        account_name=account_name or "",
+                        title=item.get("title") or "",
+                        title_match_key=title_match_key,
+                        published_at=item.get("published_at") or "",
+                    )
+                    db.add(row)
+                    inserted += 1
             else:
                 updated += 1
+                if legacy_row is not None and legacy_row.id != row.id:
+                    _merge_metric_row(row, legacy_row)
+                    await db.delete(legacy_row)
 
             if user_id is not None:
                 row.user_id = user_id
