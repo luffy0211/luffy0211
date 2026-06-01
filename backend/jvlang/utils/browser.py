@@ -845,6 +845,29 @@ class _CompatBrowser:
         互不污染。调用方负责 finally 中 await context.close()。
         """
         await self._session.ensure_alive()
+        kwargs.setdefault("locale", "zh-CN")
+        kwargs.setdefault("timezone_id", "Asia/Shanghai")
+        kwargs.setdefault("user_agent", DEFAULT_USER_AGENT)
+
+        if getattr(self._session, "_foreground_requested", False) is True:
+            if self._session._pw is None:
+                raise RuntimeError("Playwright driver unavailable for foreground isolated context")
+            browser_args = [
+                "--window-position=0,0",
+                "--window-size=1920,1040",
+                "--start-maximized",
+                "--disable-features=CalculateNativeWinOcclusion",
+                *BROWSER_ARGS_SAFE,
+            ]
+            tmp_browser = await self._session._pw.chromium.launch(
+                channel=self._session._channel,
+                headless=False,
+                args=browser_args,
+            )
+            iso_ctx = await tmp_browser.new_context(
+                storage_state=storage_state, **kwargs
+            )
+            return _IsolatedContext(iso_ctx, self._session, owned_browser=tmp_browser)
         ctx = self._session.context
         if ctx is None:
             raise RuntimeError("BrowserSession context 不可用")
@@ -864,12 +887,7 @@ class _CompatBrowser:
                 iso_ctx = await tmp_browser.new_context(
                     storage_state=storage_state, **kwargs
                 )
-                _close = iso_ctx.close
-                async def _close_both():
-                    await _close()
-                    await tmp_browser.close()
-                iso_ctx.close = _close_both
-                return _IsolatedContext(iso_ctx, self._session)
+                return _IsolatedContext(iso_ctx, self._session, owned_browser=tmp_browser)
             else:
                 raise RuntimeError("无法获取底层 browser 用于创建隔离 context")
         kwargs.setdefault("locale", "zh-CN")
@@ -984,11 +1002,12 @@ class _CompatContext:
 class _IsolatedContext:
     """BrowserContext wrapper that keeps isolated task pages in the requested screen mode."""
 
-    __slots__ = ("_context", "_session")
+    __slots__ = ("_context", "_session", "_owned_browser")
 
-    def __init__(self, context: BrowserContext, session: "BrowserSession"):
+    def __init__(self, context: BrowserContext, session: "BrowserSession", owned_browser=None):
         self._context = context
         self._session = session
+        self._owned_browser = owned_browser
 
     async def new_page(self):
         page = await self._context.new_page()
@@ -1003,7 +1022,18 @@ class _IsolatedContext:
         return page
 
     async def close(self):
-        return await self._context.close()
+        context_error = None
+        try:
+            await self._context.close()
+        except Exception as e:
+            context_error = e
+        if self._owned_browser is not None:
+            try:
+                await self._owned_browser.close()
+            except Exception:
+                pass
+        if context_error is not None:
+            raise context_error
 
     def __getattr__(self, name):
         return getattr(self._context, name)

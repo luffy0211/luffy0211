@@ -204,6 +204,31 @@ async def test_isolated_context_new_page_brings_foreground_page_on_screen():
 
 
 @pytest.mark.asyncio
+async def test_new_isolated_context_foreground_uses_dedicated_browser():
+    real_ctx = MagicMock()
+    owned_browser = MagicMock()
+    owned_browser.new_context = AsyncMock(return_value=real_ctx)
+    fake_pw = MagicMock()
+    fake_pw.chromium.launch = AsyncMock(return_value=owned_browser)
+    fake_session = MagicMock()
+    fake_session.context = MagicMock()
+    fake_session.ensure_alive = AsyncMock()
+    fake_session._foreground_requested = True
+    fake_session._pw = fake_pw
+    fake_session._channel = "msedge"
+
+    browser = _CompatBrowser(fake_session)
+    context = await browser.new_isolated_context(storage_state="state.json", no_viewport=True)
+
+    assert isinstance(context, _IsolatedContext)
+    fake_pw.chromium.launch.assert_awaited_once()
+    launch_kwargs = fake_pw.chromium.launch.await_args.kwargs
+    assert launch_kwargs["headless"] is False
+    assert "--window-position=0,0" in launch_kwargs["args"]
+    owned_browser.new_context.assert_awaited_once()
+
+
+@pytest.mark.asyncio
 async def test_isolated_context_new_page_hides_background_page():
     page = MagicMock()
     page.evaluate = AsyncMock()
