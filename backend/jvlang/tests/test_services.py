@@ -459,3 +459,102 @@ class TestTaskLoginStateGuard:
                 capability="after_sale",
                 agent_id="agent-b",
             )
+
+    @pytest.mark.asyncio
+    async def test_login_state_accepts_matching_agent(self, db_session):
+        from jvlang.models import LoginState
+        from jvlang.services.login_state_service import require_current_agent_login_state
+
+        db_session.add(LoginState(
+            user_id=1,
+            shop_account_id=999,
+            platform_code="xhs",
+            capability="content",
+            scope="shop",
+            agent_id="agent-a",
+            state_key="xhs_note:shop",
+            login_status="active",
+        ))
+        await db_session.commit()
+
+        state = await require_current_agent_login_state(
+            db_session,
+            user_id=1,
+            shop_account_id=999,
+            platform_code="xhs_note",
+            capability="content",
+            agent_id="agent-a",
+        )
+
+        assert state is not None
+        assert state.capability == "content"
+
+    @pytest.mark.asyncio
+    async def test_login_state_rejects_inactive_state(self, db_session):
+        from jvlang.models import LoginState
+        from jvlang.services.login_state_service import require_current_agent_login_state
+
+        db_session.add(LoginState(
+            user_id=1,
+            shop_account_id=999,
+            platform_code="shipinhao",
+            capability="listing",
+            scope="shop",
+            agent_id="agent-a",
+            state_key="shipinhao:shop",
+            login_status="logged_out",
+        ))
+        await db_session.commit()
+
+        with pytest.raises(RuntimeError):
+            await require_current_agent_login_state(
+                db_session,
+                user_id=1,
+                shop_account_id=999,
+                platform_code="shipinhao",
+                capability="listing",
+                agent_id="agent-a",
+            )
+
+    @pytest.mark.asyncio
+    async def test_sales_monitor_rejects_other_agent_state(self, db_session, monkeypatch):
+        from jvlang.agent_registry import agent_registry
+        from jvlang.models import LoginState, ShopAccount, User
+        from jvlang.services.sales_monitor import _fetch_products_via_agent
+
+        user = User(username="salesuser", email="sales@example.com", password_hash="x")
+        db_session.add(user)
+        await db_session.commit()
+        await db_session.refresh(user)
+        account = ShopAccount(user_id=user.id, platform_code="xhs", account_name="xhs-shop")
+        db_session.add(account)
+        await db_session.commit()
+        await db_session.refresh(account)
+        db_session.add(LoginState(
+            user_id=user.id,
+            shop_account_id=account.id,
+            platform_code="xhs",
+            capability="listing",
+            scope="shop",
+            agent_id="agent-a",
+            state_key="xhs:xhs-shop",
+            login_status="active",
+        ))
+        await db_session.commit()
+
+        class Conn:
+            agent_id = "agent-b"
+
+        called = {"rpc": False}
+        monkeypatch.setattr(agent_registry, "get_any_for_user", lambda user_id: Conn())
+
+        async def fake_call(*args, **kwargs):
+            called["rpc"] = True
+            return {"ok": True, "products": []}
+
+        monkeypatch.setattr(agent_registry, "call", fake_call)
+
+        products = await _fetch_products_via_agent(db_session, account, "xhs")
+
+        assert products == []
+        assert called["rpc"] is False

@@ -1,13 +1,15 @@
 "use client";
 
 import { useState } from "react";
-import { Activity, ChevronDown, ChevronRight } from "lucide-react";
+import Link from "next/link";
+import { Activity, ChevronDown, ChevronRight, ExternalLink } from "lucide-react";
 import { useRecentActivities } from "@/hooks/use-dashboard";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState, ErrorState } from "@/components/jvlang/state-views";
 import { TaskTypeBadge, TaskStatusBadge } from "@/components/tasks/task-status-badge";
 import { formatRelativeTime } from "@/lib/format";
+import { classifyFailureMessage } from "@/lib/task-failure";
 
 export function RecentActivities() {
   const { data, isLoading, isError, error } = useRecentActivities();
@@ -35,7 +37,9 @@ export function RecentActivities() {
           <ul className="divide-y divide-border -mx-1">
             {data.map((a) => {
               const isExpanded = expanded === a.id;
-              const hasErrors = (a.errors || []).length > 0;
+              const errors = a.errors || [];
+              const failureHint = classifyFailureMessage(errors.join("\n"));
+              const hasErrors = errors.length > 0;
               return (
                 <li key={a.id} className="px-1 py-2.5">
                   <div
@@ -56,17 +60,43 @@ export function RecentActivities() {
                         {a.status === "failed" && "执行失败"}
                         {a.status === "cancelled" && "已取消"}
                       </span>
+                      {failureHint && (
+                        <span className="min-w-0 truncate text-xs text-danger">
+                          {failureHint.title}
+                        </span>
+                      )}
                       <TaskStatusBadge status={a.status} />
                       {hasErrors && (
                         <span className="ml-auto inline-flex items-center gap-1 text-xs text-danger">
-                          {(a.errors || []).length} 错误
+                          {errors.length} 错误
                           {isExpanded ? <ChevronDown className="h-3 w-3" /> : <ChevronRight className="h-3 w-3" />}
                         </span>
                       )}
                     </div>
                     {hasErrors && isExpanded && (
-                      <div className="mt-2 ml-22 space-y-1">
-                        {(a.errors || []).map((err, i) => (
+                      <div className="mt-2 ml-[88px] space-y-1">
+                        {failureHint && (
+                          <div className="rounded border border-red-100 bg-danger-bg px-2 py-1.5 text-xs text-danger">
+                            <div className="flex flex-col gap-1 sm:flex-row sm:items-start sm:justify-between">
+                              <div>
+                                <div className="font-medium">{failureHint.title}</div>
+                                <div className="mt-0.5 text-[11px] leading-relaxed text-red-700">
+                                  {failureHint.description}
+                                </div>
+                              </div>
+                              {failureHint.actionHref && failureHint.actionLabel && (
+                                <Link
+                                  href={failureHint.actionHref}
+                                  className="inline-flex h-6 shrink-0 items-center gap-1 rounded border border-red-200 bg-white px-2 text-[11px] font-medium text-red-700 hover:bg-red-50"
+                                >
+                                  {failureHint.actionLabel}
+                                  <ExternalLink className="h-3 w-3" />
+                                </Link>
+                              )}
+                            </div>
+                          </div>
+                        )}
+                        {errors.map((err, i) => (
                           <div
                             key={i}
                             className="text-xs text-danger bg-danger-bg border border-red-100 rounded px-2 py-1"

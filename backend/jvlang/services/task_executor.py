@@ -33,29 +33,16 @@ async def _require_current_agent_login_state(
     capability: str,
     agent_id: str,
 ):
-    if not user_id or not shop_account_id:
-        return
-    from sqlalchemy import select
-    from jvlang.models import LoginState
-    from jvlang.services.login_state_service import canonical_shop_platform
+    from jvlang.services.login_state_service import require_current_agent_login_state
 
-    result = await db.execute(
-        select(LoginState).where(
-            LoginState.user_id == user_id,
-            LoginState.platform_code == canonical_shop_platform(platform_code),
-            LoginState.capability == capability,
-            LoginState.shop_account_id == shop_account_id,
-        ).order_by(LoginState.updated_at.desc())
+    return await require_current_agent_login_state(
+        db,
+        user_id=user_id,
+        shop_account_id=shop_account_id,
+        platform_code=platform_code,
+        capability=capability,
+        agent_id=agent_id,
     )
-    state = result.scalar_one_or_none()
-    if state is None:
-        # Legacy shop accounts may only have an Agent-side state file. Keep them
-        # working until the next explicit login creates capability metadata.
-        return
-    if state.login_status != "active" or (state.agent_id and state.agent_id != agent_id):
-        raise RuntimeError(
-            f"店铺登录态未绑定到当前 Agent，请在账号管理重新登录 {platform_code}/{capability}"
-        )
 
 
 def execute_task_background(task_id: int):
@@ -243,6 +230,14 @@ async def _run_upload(db, task):
             if platform in account_names:
                 rpc_params["account_name"] = account_names[platform]
             if platform in account_meta:
+                await _require_current_agent_login_state(
+                    db,
+                    user_id=task.user_id,
+                    shop_account_id=account_meta[platform]["shop_account_id"],
+                    platform_code=platform,
+                    capability=account_meta[platform]["capability"],
+                    agent_id=conn.agent_id,
+                )
                 rpc_params.update(account_meta[platform])
             result = await agent_registry.call(
                 conn.agent_id, "upload_batch", rpc_params,

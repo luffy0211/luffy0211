@@ -319,6 +319,47 @@ async def run_note_pipeline(
             })
             return
 
+        if shop_account_id:
+            try:
+                from jvlang.database import async_session
+                from jvlang.services.login_state_service import require_current_agent_login_state
+
+                async with async_session() as db:
+                    await require_current_agent_login_state(
+                        db,
+                        user_id=user_id,
+                        shop_account_id=shop_account_id,
+                        platform_code="xhs",
+                        capability="content",
+                        agent_id=conn.agent_id,
+                    )
+            except Exception as e:
+                error_msg = str(e)[:1000]
+                await _save_content_record(
+                    user_id=user_id,
+                    product=product,
+                    title=title,
+                    body=content,
+                    tags=tags,
+                    images=images,
+                    shop_account_id=shop_account_id,
+                    status="failed",
+                    error_msg=error_msg,
+                )
+                _update_status(task_id, 3, total_steps, f"失败: {error_msg}", "failed")
+                _save_result({
+                    "task_id": task_id,
+                    "user_id": user_id,
+                    "success": False,
+                    "error": error_msg,
+                    "title": title,
+                    "content": content,
+                    "tags": tags,
+                    "pinned_comment": pinned_comment,
+                    "published_at": datetime.now().isoformat(),
+                })
+                return
+
         try:
             result = await agent_registry.call(
                 conn.agent_id,

@@ -344,3 +344,64 @@ async def test_create_upload_task_other_user_product(async_client, auth_headers,
         async_client, auth_headers, "upload", product_ids=[product.id]
     )
     assert response.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_create_upload_task_rejects_other_user_account_id(async_client, auth_headers, db_session):
+    from sqlalchemy import select
+    from jvlang.models import User as U, Product, ShopAccount
+    from jvlang.routers.auth import _hash_password as hp
+
+    current = (await db_session.execute(select(U).where(U.username == "testuser"))).scalars().first()
+    product = Product(user_id=current.id, title="Own Product", price="1.00", status="pending")
+    other = U(
+        username="otheraccountuser",
+        email="otheraccount@example.com",
+        password_hash=hp("testpass123"),
+        email_verified=True,
+        role="user",
+        is_active=True,
+    )
+    db_session.add_all([product, other])
+    await db_session.commit()
+    await db_session.refresh(product)
+    await db_session.refresh(other)
+
+    account = ShopAccount(user_id=other.id, platform_code="doudian", account_name="other-shop")
+    db_session.add(account)
+    await db_session.commit()
+    await db_session.refresh(account)
+
+    response = await _add_task_via_api(
+        async_client,
+        auth_headers,
+        "upload",
+        product_ids=[product.id],
+        platforms=["doudian"],
+        account_ids={"doudian": account.id},
+    )
+    assert response.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_create_upload_task_rejects_account_platform_mismatch(async_client, auth_headers, db_session):
+    from sqlalchemy import select
+    from jvlang.models import User as U, Product, ShopAccount
+
+    current = (await db_session.execute(select(U).where(U.username == "testuser"))).scalars().first()
+    product = Product(user_id=current.id, title="Own Product", price="1.00", status="pending")
+    account = ShopAccount(user_id=current.id, platform_code="doudian", account_name="own-shop")
+    db_session.add_all([product, account])
+    await db_session.commit()
+    await db_session.refresh(product)
+    await db_session.refresh(account)
+
+    response = await _add_task_via_api(
+        async_client,
+        auth_headers,
+        "upload",
+        product_ids=[product.id],
+        platforms=["xhs"],
+        account_ids={"xhs": account.id},
+    )
+    assert response.status_code == 400

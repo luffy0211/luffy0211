@@ -1,3 +1,4 @@
+import json
 from datetime import datetime, time
 from typing import Optional
 from fastapi import APIRouter, Depends
@@ -95,11 +96,18 @@ async def get_recent_activities(db: AsyncSession = Depends(get_db), user: User =
         total = len(t.items)
         success = sum(1 for i in t.items if i.status == "success")
         failed = sum(1 for i in t.items if i.status == "failed")
+        task_error = ""
+        try:
+            task_error = str((json.loads(t.result_json or "{}") or {}).get("error") or "").strip()
+        except Exception:
+            task_error = ""
         errors = [
             f"{i.url or ('商品#' + str(i.product_id))}{(' → ' + i.platform) if i.platform else ''}: {i.error_msg}"
             for i in t.items
             if i.status == "failed" and i.error_msg
         ]
+        if task_error:
+            errors.insert(0, task_error)
         out.append(RecentTaskOut(
             id=t.id,
             type=t.type,

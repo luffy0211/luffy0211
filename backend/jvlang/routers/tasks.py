@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 from jvlang.database import get_db
 from jvlang.models import Task, TaskItem, Product, User, ShopAccount
 from jvlang.routers.auth import get_current_user
+from jvlang.services.login_state_service import canonical_shop_platform, is_supported_capability
 
 router = APIRouter(dependencies=[Depends(get_current_user)])
 
@@ -341,6 +342,20 @@ async def create_upload_task(body: UploadTaskCreate, db: AsyncSession = Depends(
         missing = set(body.product_ids) - owned_ids
         if missing:
             raise HTTPException(403, f"商品不存在或无权操作: {missing}")
+
+    if body.account_ids:
+        platform_set = {canonical_shop_platform(p) for p in body.platforms}
+        for platform, account_id in body.account_ids.items():
+            canonical_platform = canonical_shop_platform(platform)
+            if canonical_platform not in platform_set:
+                raise HTTPException(400, f"账号平台不在本次上架平台中: {platform}")
+            account = await db.get(ShopAccount, account_id)
+            if not account or account.user_id != user.id:
+                raise HTTPException(403, f"店铺账号不存在或无权操作: {account_id}")
+            if canonical_shop_platform(account.platform_code) != canonical_platform:
+                raise HTTPException(400, f"店铺账号与平台不匹配: {platform}")
+            if not is_supported_capability(account.platform_code, "listing"):
+                raise HTTPException(400, f"该平台账号不支持上架能力: {platform}")
 
     config = {"platforms": body.platforms, "browser_mode": "foreground"}
     if body.account_ids:

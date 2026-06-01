@@ -54,6 +54,16 @@ async def _fetch_products_via_agent(
         return []
 
     try:
+        from jvlang.services.login_state_service import require_current_agent_login_state
+
+        await require_current_agent_login_state(
+            db,
+            user_id=account.user_id,
+            shop_account_id=account.id,
+            platform_code=account.platform_code,
+            capability="listing",
+            agent_id=conn.agent_id,
+        )
         result = await agent_registry.call(
             conn.agent_id, rpc_method,
             {
@@ -67,6 +77,9 @@ async def _fetch_products_via_agent(
         )
     except AgentCallError as e:
         logger.error(f"Agent RPC {rpc_method} 失败: {e}")
+        return []
+    except RuntimeError as e:
+        logger.warning(f"{label} [{account.account_name}] 登录态不可用: {e}")
         return []
 
     if not result.get("ok"):

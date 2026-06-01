@@ -119,6 +119,44 @@ async def find_login_state(
     return result.scalar_one_or_none()
 
 
+async def require_current_agent_login_state(
+    db: AsyncSession,
+    *,
+    user_id: int | None,
+    shop_account_id: int | None,
+    platform_code: str,
+    capability: str,
+    agent_id: str,
+    allow_legacy: bool = True,
+):
+    """Require a shop capability state to belong to the selected Agent.
+
+    Missing metadata is allowed during the legacy-state migration window so old
+    Agent-side state files keep working until the next explicit shop login.
+    """
+    if not user_id or not shop_account_id:
+        return None
+
+    state = await find_login_state(
+        db,
+        user_id=user_id,
+        platform_code=platform_code,
+        capability=capability,
+        shop_account_id=shop_account_id,
+    )
+    if state is None:
+        if allow_legacy:
+            return None
+        raise RuntimeError(
+            f"店铺登录态缺少能力元数据，请在账号管理重新登录 {platform_code}/{capability}"
+        )
+    if state.login_status != "active" or (state.agent_id and state.agent_id != agent_id):
+        raise RuntimeError(
+            f"店铺登录态未绑定到当前 Agent，请在账号管理重新登录 {platform_code}/{capability}"
+        )
+    return state
+
+
 async def upsert_login_state(
     db: AsyncSession,
     *,

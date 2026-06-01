@@ -1,4 +1,5 @@
 """Dashboard API 测试"""
+import json
 import pytest
 from datetime import datetime, timedelta
 from sqlalchemy import select
@@ -107,6 +108,21 @@ async def test_recent_activities_with_tasks(async_client, auth_headers, db_sessi
     assert data[0]["success_items"] == 1
     assert data[0]["failed_items"] == 1
     assert len(data[0]["errors"]) == 1
+
+
+@pytest.mark.asyncio
+async def test_recent_activities_includes_task_result_error(async_client, auth_headers, db_session):
+    await _add_user_task(
+        db_session,
+        type="tracking-export",
+        status="failed",
+        result_json=json.dumps({"error": "本地代理未连接"}, ensure_ascii=False),
+    )
+
+    r = await async_client.get("/api/jvlang/dashboard/recent-activities", headers=auth_headers)
+    assert r.status_code == 200
+    data = r.json()
+    assert data[0]["errors"] == ["本地代理未连接"]
 
 
 @pytest.mark.asyncio
