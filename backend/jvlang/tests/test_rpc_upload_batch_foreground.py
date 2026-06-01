@@ -7,7 +7,11 @@ from jvlang.agent_rpc.rpc_upload_batch import _force_foreground_page, _open_uplo
 
 @pytest.mark.asyncio
 async def test_force_foreground_page_moves_and_focuses_page():
+    client = MagicMock()
+    client.send = AsyncMock(side_effect=[{"windowId": 7}, None])
+    client.detach = AsyncMock()
     page = MagicMock()
+    page.context.new_cdp_session = AsyncMock(return_value=client)
     page.evaluate = AsyncMock()
     page.bring_to_front = AsyncMock()
     page.wait_for_timeout = AsyncMock()
@@ -18,6 +22,20 @@ async def test_force_foreground_page_moves_and_focuses_page():
     assert "window.moveTo(0, 0)" in script
     assert "window.resizeTo" in script
     assert "window.focus()" in script
+    client.send.assert_any_await("Browser.getWindowForTarget")
+    client.send.assert_any_await(
+        "Browser.setWindowBounds",
+        {
+            "windowId": 7,
+            "bounds": {
+                "windowState": "normal",
+                "left": 0,
+                "top": 0,
+                "width": 1920,
+                "height": 1040,
+            },
+        },
+    )
     page.bring_to_front.assert_awaited_once()
     page.wait_for_timeout.assert_awaited_once_with(200)
 

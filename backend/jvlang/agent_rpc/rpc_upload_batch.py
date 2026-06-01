@@ -24,6 +24,33 @@ def _clean_xhs_platform_id(raw: str) -> str:
 
 async def _force_foreground_page(page, reason: str = ""):
     """Best-effort foreground fallback for hot-reloaded RPC modules."""
+    client = None
+    try:
+        client = await page.context.new_cdp_session(page)
+        info = await client.send("Browser.getWindowForTarget")
+        window_id = info.get("windowId")
+        if window_id is not None:
+            await client.send(
+                "Browser.setWindowBounds",
+                {
+                    "windowId": window_id,
+                    "bounds": {
+                        "windowState": "normal",
+                        "left": 0,
+                        "top": 0,
+                        "width": 1920,
+                        "height": 1040,
+                    },
+                },
+            )
+    except Exception as e:
+        logger.debug("[RPC] foreground CDP window move skipped (%s): %s", reason, e)
+    finally:
+        if client is not None:
+            try:
+                await client.detach()
+            except Exception:
+                pass
     try:
         await page.evaluate(
             """() => {

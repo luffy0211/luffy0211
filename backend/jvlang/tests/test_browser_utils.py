@@ -13,6 +13,7 @@ from jvlang.utils.browser import (
     DEFAULT_USER_AGENT,
     _CompatBrowser,
     _CompatContext,
+    _IsolatedContext,
     _pick_free_port,
 )
 
@@ -152,6 +153,74 @@ async def test_compat_context_new_page_brings_foreground_page_on_screen():
 
     assert result is page
     fake_session._show_page.assert_awaited_once_with(page)
+
+
+@pytest.mark.asyncio
+async def test_browser_session_show_page_moves_exact_cdp_window():
+    session = BrowserSession()
+    session._user_data_dir = "profile"
+    client = MagicMock()
+    client.send = AsyncMock(side_effect=[{"windowId": 99}, None])
+    client.detach = AsyncMock()
+    page = MagicMock()
+    page.context.new_cdp_session = AsyncMock(return_value=client)
+    page.evaluate = AsyncMock()
+    page.bring_to_front = AsyncMock()
+
+    with patch("jvlang.utils.browser._bring_browser_to_foreground"):
+        await session._show_page(page)
+
+    client.send.assert_any_await("Browser.getWindowForTarget")
+    client.send.assert_any_await(
+        "Browser.setWindowBounds",
+        {
+            "windowId": 99,
+            "bounds": {
+                "windowState": "normal",
+                "left": 0,
+                "top": 0,
+                "width": 1920,
+                "height": 1040,
+            },
+        },
+    )
+    page.bring_to_front.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_isolated_context_new_page_brings_foreground_page_on_screen():
+    page = MagicMock()
+    real_ctx = MagicMock()
+    real_ctx.new_page = AsyncMock(return_value=page)
+    fake_session = MagicMock()
+    fake_session._foreground_requested = True
+    fake_session._show_page = AsyncMock()
+
+    proxy = _IsolatedContext(real_ctx, fake_session)
+    result = await proxy.new_page()
+
+    assert result is page
+    fake_session._show_page.assert_awaited_once_with(page)
+
+
+@pytest.mark.asyncio
+async def test_isolated_context_new_page_hides_background_page():
+    page = MagicMock()
+    page.evaluate = AsyncMock()
+    real_ctx = MagicMock()
+    real_ctx.new_page = AsyncMock(return_value=page)
+    fake_session = MagicMock()
+    fake_session._foreground_requested = False
+    fake_session._set_page_window_bounds = AsyncMock()
+
+    proxy = _IsolatedContext(real_ctx, fake_session)
+    result = await proxy.new_page()
+
+    assert result is page
+    fake_session._set_page_window_bounds.assert_awaited_once_with(
+        page, left=-32000, top=-32000, width=1920, height=1040
+    )
+    page.evaluate.assert_awaited_once_with("() => window.moveTo(-32000, -32000)")
 
 
 @pytest.mark.asyncio

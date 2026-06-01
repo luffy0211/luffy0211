@@ -307,6 +307,7 @@ class BrowserSession:
 
     async def _show_page(self, page: Page):
         """Move a page and the owning Edge window back on screen for foreground tasks."""
+        await self._set_page_window_bounds(page, left=0, top=0, width=1920, height=1040)
         try:
             await page.evaluate("() => { window.moveTo(0, 0); window.resizeTo(1920, 1040); }")
         except Exception:
@@ -323,9 +324,41 @@ class BrowserSession:
             return
         try:
             for page in self._ctx.pages:
+                await self._set_page_window_bounds(page, left=-32000, top=-32000, width=1920, height=1040)
                 await page.evaluate("() => window.moveTo(-32000, -32000)")
         except Exception:
             pass
+
+    async def _set_page_window_bounds(self, page: Page, left: int, top: int, width: int, height: int):
+        """Move the exact native window that owns this Playwright page when CDP is available."""
+        client = None
+        try:
+            client = await page.context.new_cdp_session(page)
+            info = await client.send("Browser.getWindowForTarget")
+            window_id = info.get("windowId")
+            if window_id is None:
+                return
+            await client.send(
+                "Browser.setWindowBounds",
+                {
+                    "windowId": window_id,
+                    "bounds": {
+                        "windowState": "normal",
+                        "left": left,
+                        "top": top,
+                        "width": width,
+                        "height": height,
+                    },
+                },
+            )
+        except Exception:
+            pass
+        finally:
+            if client is not None:
+                try:
+                    await client.detach()
+                except Exception:
+                    pass
 
     async def ensure_alive(self):
         if self._ctx is None or self._ctx_dead:
@@ -836,15 +869,16 @@ class _CompatBrowser:
                     await _close()
                     await tmp_browser.close()
                 iso_ctx.close = _close_both
-                return iso_ctx
+                return _IsolatedContext(iso_ctx, self._session)
             else:
                 raise RuntimeError("无法获取底层 browser 用于创建隔离 context")
         kwargs.setdefault("locale", "zh-CN")
         kwargs.setdefault("timezone_id", "Asia/Shanghai")
         kwargs.setdefault("user_agent", DEFAULT_USER_AGENT)
-        return await browser.new_context(
+        ctx = await browser.new_context(
             storage_state=storage_state, **kwargs
         )
+        return _IsolatedContext(ctx, self._session)
 
     @property
     def contexts(self):
@@ -945,6 +979,34 @@ class _CompatContext:
         if ctx is None:
             raise AttributeError(name)
         return getattr(ctx, name)
+
+
+class _IsolatedContext:
+    """BrowserContext wrapper that keeps isolated task pages in the requested screen mode."""
+
+    __slots__ = ("_context", "_session")
+
+    def __init__(self, context: BrowserContext, session: "BrowserSession"):
+        self._context = context
+        self._session = session
+
+    async def new_page(self):
+        page = await self._context.new_page()
+        if getattr(self._session, "_foreground_requested", False) is True:
+            await self._session._show_page(page)
+        else:
+            await self._session._set_page_window_bounds(page, left=-32000, top=-32000, width=1920, height=1040)
+            try:
+                await page.evaluate("() => window.moveTo(-32000, -32000)")
+            except Exception:
+                pass
+        return page
+
+    async def close(self):
+        return await self._context.close()
+
+    def __getattr__(self, name):
+        return getattr(self._context, name)
 
 
 class _ManagedStealthBrowser:
