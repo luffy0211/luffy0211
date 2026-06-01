@@ -27,6 +27,7 @@ logger = setup_logger("pinduoduo_uploader")
 
 RATE_LIMIT_DAILY = 20
 OPERATION_DELAY = (30, 60)
+FIXED_PDD_SIZES = ["80", "90", "100", "110", "120", "130", "140", "150"]
 
 
 async def is_page_closed(page: Page) -> bool:
@@ -83,7 +84,7 @@ async def dismiss_overlay(page: Page):
 # ─── 辅助函数 ──────────────────────────────────────────────
 
 async def upload_main_images(page: Page, image_files: list[str]):
-    """步骤2：悬停图片区 → 点击上传按钮 → set_files"""
+    """步骤2：上传主图。拼多多新版把本地上传按钮藏在 hover 面板里，直接设置 file input 更稳定。"""
     if not image_files:
         return False
     logger.info(f"准备上传 {len(image_files)} 张主图...")
@@ -95,19 +96,31 @@ async def upload_main_images(page: Page, image_files: list[str]):
         await upload_area.hover()
         await page.wait_for_timeout(500)
 
-        upload_btn = page.locator(
-            'xpath=//span[contains(@class,"MmsUiUploadPicVideoButton___title")]'
-        ).first
-        await upload_btn.wait_for(state="visible", timeout=5000)
-        async with page.expect_file_chooser(timeout=10000) as fc:
-            await upload_btn.click()
-        chooser = await fc.value
-        await chooser.set_files(image_files)
+        file_input = page.locator('input[type="file"][accept*="image"]').first
+        await file_input.wait_for(state="attached", timeout=8000)
+        await file_input.set_input_files(image_files)
         logger.info(f"主图已选择 {len(image_files)} 张，等待上传...")
         await page.wait_for_timeout(5000)
         return True
     except Exception as e:
         logger.error(f"上传主图失败: {e}")
+        return False
+
+
+async def fill_product_title(page: Page, title: str):
+    """步骤2.1：填写商品标题。"""
+    title = (title or "").strip()
+    if not title:
+        return False
+    try:
+        inp = page.locator('input[placeholder*="商品标题"]').first
+        await inp.wait_for(state="visible", timeout=5000)
+        await inp.fill("")
+        await inp.type(title[:60], delay=20)
+        logger.info(f"已填写商品标题: {title[:60]}")
+        return True
+    except Exception as e:
+        logger.warning(f"填写商品标题失败: {e}")
         return False
 
 
@@ -442,7 +455,11 @@ async def process_single_item(page: Page, item: dict, index: int):
     # 步骤2: 上传主图
     image_files = get_images_from_folder(str(image_path)) if image_path else []
     if image_files:
-        await upload_main_images(page, image_files)
+        uploaded = await upload_main_images(page, image_files)
+        if not uploaded:
+            return False
+
+    await fill_product_title(page, str(title or ""))
 
     # 步骤3: 等待 AI 生成 → 点击「立即使用」
     await click_ai_use_immediately(page)
@@ -478,12 +495,9 @@ async def process_single_item(page: Page, item: dict, index: int):
         if all_sku:
             await upload_sku_images_pdd(page, colors_list, all_sku)
 
-    # 步骤9: 点选尺码
-    if sizes:
-        size_list = [s.strip() for s in str(sizes).split() if s.strip()]
-        if not size_list:
-            size_list = clean_sizes(str(sizes))
-        await select_sizes_checkbox(page, size_list)
+    # 步骤9: 点选尺码。按拼多多上架流程固定点选 80-150，不跟随采集尺码。
+    size_list = FIXED_PDD_SIZES
+    await select_sizes_checkbox(page, size_list)
 
     # 步骤10: 填写库存和价格
     await fill_price_stock_pdd(page)
@@ -492,6 +506,10 @@ async def process_single_item(page: Page, item: dict, index: int):
     n_colors = len(colors_list) if colors_list else 1
     n_sizes = len(size_list) if size_list else 8
     await patch_table_prices(page, n_colors, n_sizes)
+
+    if os.getenv("PDD_DRY_RUN", "").lower() in {"1", "true", "yes"}:
+        logger.info("PDD_DRY_RUN=1，测试模式已停在提交前")
+        return True
 
     # 提交并上架
     try:
@@ -573,6 +591,13 @@ async def run_uploader():
         success_count = sum(1 for r in results if r.get("success"))
         failed_count = sum(1 for r in results if not r.get("success"))
         logger.info(f"\n拼多多上架完成！成功 {success_count}，失败 {failed_count}")
+
+        keep_open = os.getenv("PDD_KEEP_OPEN", "").lower() in {"1", "true", "yes"}
+        if keep_open and not await is_page_closed(page):
+            keep_open_ms = int(os.getenv("PDD_KEEP_OPEN_MS", "60000"))
+            logger.info(f"PDD_KEEP_OPEN=1，浏览器保留 {keep_open_ms // 1000} 秒便于检查")
+            await page.wait_for_timeout(keep_open_ms)
+            return
 
         try:
             await page.wait_for_timeout(1000)
