@@ -24,6 +24,7 @@ import {
   usePlatformOverview,
   usePlatformProducts,
   useRestoreXhsSalesListing,
+  useTriggerPlatformSalesSnapshot,
   useTriggerXhsContentSnapshot,
   useTriggerXhsSalesSnapshot,
   useXhsMonitorDebug,
@@ -38,6 +39,7 @@ import type {
   PlatformDailyPoint,
   PlatformMonitorPlatformDefinition,
   PlatformProductRow,
+  PlatformSnapshotTriggerResponse,
   XhsNoteMetricRow,
   XhsReconcileResponse,
 } from "@/lib/types";
@@ -118,6 +120,35 @@ function statusTone(ok: boolean, partial = false): string {
   if (ok) return "border-emerald-200 bg-emerald-50 text-emerald-700";
   if (partial) return "border-amber-200 bg-amber-50 text-amber-700";
   return "border-slate-200 bg-slate-50 text-slate-600";
+}
+
+function salesSnapshotMessage(
+  result?: PlatformSnapshotTriggerResponse["result"],
+  platformLabel = "平台",
+  platformCode = "platform",
+): string {
+  if (!result) return "";
+  const productsCount = result.products_count ?? 0;
+  const snapshotsCount = result.snapshots_count ?? 0;
+  const accountsCount = result.accounts_count ?? 0;
+  const listingsCount = result.listings_count ?? 0;
+  const ignoredCount = result.ignored_listings_count ?? 0;
+  const unmatchedCount = result.unmatched_listings_count ?? Math.max(0, listingsCount - snapshotsCount);
+  const prefix = `${platformLabel}销量采集返回：账号 ${fmtNumber(accountsCount)} 个，监控 ${fmtNumber(listingsCount)} 个，忽略 ${fmtNumber(ignoredCount)} 个，抓取 ${fmtNumber(productsCount)} 个，匹配 ${fmtNumber(snapshotsCount)} 个，当前未出现 ${fmtNumber(unmatchedCount)} 个`;
+
+  if (result.skipped_reason === "no_accounts") {
+    return `${prefix}。没有可用的${platformLabel}店铺账号`;
+  }
+  if (result.skipped_reason === "no_listings") {
+    return `${prefix}。账号存在，但没有已上架商品记录`;
+  }
+  if (result.skipped_reason === "rpc_no_products") {
+    return `${prefix}。已触发 Agent，但未返回商品，请看 Agent 在线、登录态和 ${platformCode}_monitor 日志`;
+  }
+  if (result.skipped_reason === "no_matches") {
+    return `${prefix}。Agent 抓到商品，但没有按商品ID或标题匹配到系统上架记录`;
+  }
+  return prefix;
 }
 
 function XhsDebugPanel({
@@ -330,9 +361,17 @@ function platformStateLabel(def: PlatformMonitorPlatformDefinition, card?: Platf
 function PlatformSectionGrid({
   definitions,
   cards,
+  onTriggerSales,
+  salesPendingPlatform,
+  salesMessagePlatform,
+  salesMessage,
 }: {
   definitions: PlatformMonitorPlatformDefinition[];
   cards: PlatformCard[];
+  onTriggerSales?: (platform: string) => void;
+  salesPendingPlatform?: string;
+  salesMessagePlatform?: string;
+  salesMessage?: string;
 }) {
   const cardMap = useMemo(() => new Map(cards.map((card) => [card.platform, card])), [cards]);
   return (
@@ -342,6 +381,9 @@ function PlatformSectionGrid({
         const card = cardMap.get(item.code);
         const hasData = !!card && (card.listing_count > 0 || card.sales_7d > 0 || card.views > 0 || card.published_count > 0);
         const active = item.primary || hasData;
+        const canTriggerSales =
+          !item.primary && item.state !== "placeholder" && item.capabilities.includes("sales_monitor");
+        const salesBusy = salesPendingPlatform === item.code;
         return (
         <div
           key={item.code}
@@ -372,6 +414,22 @@ function PlatformSectionGrid({
               <span>上架 {fmtNumber(card.listing_count)}</span>
               <span>销量 {fmtNumber(card.sales_7d)}</span>
               <span>浏览 {fmtNumber(card.views)}</span>
+            </div>
+          ) : null}
+          {canTriggerSales ? (
+            <button
+              type="button"
+              onClick={() => onTriggerSales?.(item.code)}
+              disabled={salesBusy}
+              className="mt-2 inline-flex h-7 w-full items-center justify-center gap-1.5 rounded-md border border-slate-200 bg-white px-2 text-xs text-slate-700 hover:bg-slate-50 disabled:opacity-60"
+            >
+              <RefreshCw className={cn("h-3.5 w-3.5", salesBusy && "animate-spin")} />
+              同步销量
+            </button>
+          ) : null}
+          {salesMessagePlatform === item.code && salesMessage ? (
+            <div className="mt-2 rounded-md bg-white/70 px-2 py-1.5 text-[11px] leading-4 text-slate-600">
+              {salesMessage}
             </div>
           ) : null}
         </div>
@@ -702,6 +760,8 @@ export function PlatformMonitorPanel() {
   const [showIgnored, setShowIgnored] = useState(false);
   const [busyProductId, setBusyProductId] = useState<number | undefined>();
   const [runInBackground, setRunInBackground] = useState(false);
+  const [syncingPlatform, setSyncingPlatform] = useState<string | undefined>();
+  const [platformSalesPlatform, setPlatformSalesPlatform] = useState<string | undefined>();
   const xhsParams = useMemo(
     () => ({ platform: PRIMARY_PLATFORM, days, limit: 50, include_ignored: showIgnored }),
     [days, showIgnored],
@@ -716,6 +776,7 @@ export function PlatformMonitorPanel() {
   const debug = useXhsMonitorDebug();
   const reconcile = useXhsMonitorReconcile();
   const triggerSales = useTriggerXhsSalesSnapshot();
+  const triggerPlatformSales = useTriggerPlatformSalesSnapshot();
   const triggerContent = useTriggerXhsContentSnapshot();
   const ignoreSalesListing = useIgnoreXhsSalesListing();
   const restoreSalesListing = useRestoreXhsSalesListing();
@@ -723,6 +784,10 @@ export function PlatformMonitorPanel() {
   const xhsTotals = xhsOverview.data?.totals;
   const xhsDaily = xhsOverview.data?.daily ?? [];
   const platformItems = platformDefinitions.data?.items ?? FALLBACK_PLATFORM_SECTIONS;
+  const platformLabelMap = useMemo(
+    () => new Map(platformItems.map((item) => [item.code, item.label])),
+    [platformItems],
+  );
   const isLoading =
     allOverview.isLoading ||
     xhsOverview.isLoading ||
@@ -743,33 +808,19 @@ export function PlatformMonitorPanel() {
     reconcile.isError;
   const allPlatformCount = platformItems.length;
   const salesTriggerResult = triggerSales.data?.result;
+  const platformSalesTriggerResult = triggerPlatformSales.data?.result;
+  const platformSalesTriggerPlatform = platformSalesPlatform;
   const contentTriggerResult = triggerContent.data?.result;
   const salesMessage = triggerSales.isError
     ? "销量采集触发失败，请看后端日志或 Agent 状态"
-    : salesTriggerResult
-      ? (() => {
-          const productsCount = salesTriggerResult.products_count ?? 0;
-          const snapshotsCount = salesTriggerResult.snapshots_count ?? 0;
-          const accountsCount = salesTriggerResult.accounts_count ?? 0;
-          const listingsCount = salesTriggerResult.listings_count ?? 0;
-          const ignoredCount = salesTriggerResult.ignored_listings_count ?? 0;
-          const unmatchedCount = salesTriggerResult.unmatched_listings_count ?? Math.max(0, listingsCount - snapshotsCount);
-          const prefix = `销量采集返回：账号 ${fmtNumber(accountsCount)} 个，监控 ${fmtNumber(listingsCount)} 个，忽略 ${fmtNumber(ignoredCount)} 个，抓取 ${fmtNumber(productsCount)} 个，匹配 ${fmtNumber(snapshotsCount)} 个，当前未出现 ${fmtNumber(unmatchedCount)} 个`;
-          if (salesTriggerResult.skipped_reason === "no_accounts") {
-            return `${prefix}。没有可用的小红书店铺账号`;
-          }
-          if (salesTriggerResult.skipped_reason === "no_listings") {
-            return `${prefix}。账号存在，但没有已上架商品记录`;
-          }
-          if (salesTriggerResult.skipped_reason === "rpc_no_products") {
-            return `${prefix}。已触发 Agent，但未返回商品，请看 Agent 在线、登录态和 xhs_monitor 日志`;
-          }
-          if (salesTriggerResult.skipped_reason === "no_matches") {
-            return `${prefix}。Agent 抓到商品，但没有按商品ID或标题匹配到系统上架记录`;
-          }
-          return prefix;
-        })()
-      : "";
+    : salesSnapshotMessage(salesTriggerResult, "小红书", "xhs");
+  const platformSalesMessage = triggerPlatformSales.isError
+    ? "平台销量采集触发失败，请看后端日志或 Agent 状态"
+    : salesSnapshotMessage(
+        platformSalesTriggerResult,
+        platformLabelMap.get(platformSalesTriggerPlatform || "") || platformSalesTriggerPlatform || "平台",
+        platformSalesTriggerPlatform || "platform",
+      );
   const unsupportedNotes = contentTriggerResult?.unsupported?.length ?? 0;
   const contentErrors = contentTriggerResult?.errors ?? [];
   const contentMessage = triggerContent.isError
@@ -808,6 +859,24 @@ export function PlatformMonitorPanel() {
       toast.error(error instanceof Error ? error.message : "恢复监控失败");
     } finally {
       setBusyProductId(undefined);
+    }
+  }
+
+  async function handleTriggerPlatformSales(platform: string) {
+    setPlatformSalesPlatform(platform);
+    setSyncingPlatform(platform);
+    try {
+      const result = await triggerPlatformSales.mutateAsync({
+        platform,
+        browserMode: runInBackground ? "hidden" : "foreground",
+      });
+      setPlatformSalesPlatform(result.platform);
+      const label = platformLabelMap.get(result.platform) || result.platform;
+      toast.success(`${label}销量同步已返回`);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "平台销量采集触发失败");
+    } finally {
+      setSyncingPlatform(undefined);
     }
   }
 
@@ -864,7 +933,14 @@ export function PlatformMonitorPanel() {
         </div>
       )}
 
-      <PlatformSectionGrid definitions={platformItems} cards={allOverview.data?.platforms ?? []} />
+      <PlatformSectionGrid
+        definitions={platformItems}
+        cards={allOverview.data?.platforms ?? []}
+        onTriggerSales={handleTriggerPlatformSales}
+        salesPendingPlatform={syncingPlatform}
+        salesMessagePlatform={platformSalesTriggerPlatform}
+        salesMessage={platformSalesMessage}
+      />
 
       <XhsDebugPanel
         debug={debug.data}

@@ -244,6 +244,8 @@ export interface XhsSnapshotTriggerResponse {
   };
 }
 
+export type PlatformSnapshotTriggerResponse = XhsSnapshotTriggerResponse;
+
 export interface XhsSalesIgnoreResponse {
   ok: boolean;
   product_id: number;

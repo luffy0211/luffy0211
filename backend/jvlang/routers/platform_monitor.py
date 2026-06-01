@@ -110,6 +110,7 @@ XHS_ALIASES = {"xhs", "xhs_note", "xiaohongshu"}
 XHS_SALES_PLATFORMS = ["xhs"]
 XHS_CONTENT_PLATFORMS = ["xhs", "xhs_note"]
 XHS_SHOP_PLATFORMS = ["xhs", "xhs_note", "xiaohongshu"]
+SALES_SNAPSHOT_TRIGGER_PLATFORMS = {"xhs", "doudian"}
 
 
 class TriggerSnapshotBody(BaseModel):
@@ -1223,11 +1224,34 @@ async def trigger_xhs_sales_snapshot(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
+    return await _trigger_sales_snapshot("xhs", body, db, user)
+
+
+@router.post("/debug/{platform}/sales-snapshot")
+async def trigger_platform_sales_snapshot(
+    platform: str,
+    body: TriggerSnapshotBody = TriggerSnapshotBody(),
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    return await _trigger_sales_snapshot(platform, body, db, user)
+
+
+async def _trigger_sales_snapshot(
+    platform: str,
+    body: TriggerSnapshotBody,
+    db: AsyncSession,
+    user: User,
+):
     from jvlang.services.sales_monitor import take_snapshot_for_platform
 
+    platform = _canonical_platform((platform or "").strip())
+    if platform not in SALES_SNAPSHOT_TRIGGER_PLATFORMS:
+        raise HTTPException(status_code=400, detail=f"Unsupported sales monitor platform: {platform}")
+
     browser_mode = "hidden" if body.browser_mode == "hidden" else "foreground"
-    result = await take_snapshot_for_platform(db, "xhs", browser_mode=browser_mode, user_id=user.id)
-    return {"ok": True, "platform": "xhs", "result": result or {"products_count": 0, "snapshots_count": 0}}
+    result = await take_snapshot_for_platform(db, platform, browser_mode=browser_mode, user_id=user.id)
+    return {"ok": True, "platform": platform, "result": result or {"products_count": 0, "snapshots_count": 0}}
 
 
 @router.post("/debug/xhs/content-snapshot")

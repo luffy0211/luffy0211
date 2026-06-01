@@ -126,6 +126,54 @@ async def test_platform_monitor_platforms_returns_contract(async_client, auth_he
 
 
 @pytest.mark.asyncio
+async def test_platform_monitor_triggers_generic_sales_snapshot(async_client, auth_headers, db_session, monkeypatch):
+    from jvlang.services import sales_monitor
+
+    user = await _current_user(db_session)
+    calls = []
+
+    async def fake_take_snapshot(db, platform, browser_mode="foreground", user_id=None):
+        calls.append({"platform": platform, "browser_mode": browser_mode, "user_id": user_id})
+        return {
+            "products_count": 2,
+            "snapshots_count": 1,
+            "accounts_count": 1,
+            "listings_count": 2,
+            "unmatched_listings_count": 1,
+        }
+
+    monkeypatch.setattr(sales_monitor, "take_snapshot_for_platform", fake_take_snapshot)
+
+    response = await async_client.post(
+        "/api/jvlang/platform-monitor/debug/doudian/sales-snapshot",
+        headers=auth_headers,
+        json={"browser_mode": "hidden"},
+    )
+    assert response.status_code == 200
+    data = response.json()
+    assert data["ok"] is True
+    assert data["platform"] == "doudian"
+    assert data["result"]["products_count"] == 2
+    assert calls == [{"platform": "doudian", "browser_mode": "hidden", "user_id": user.id}]
+
+    legacy = await async_client.post(
+        "/api/jvlang/platform-monitor/debug/xhs/sales-snapshot",
+        headers=auth_headers,
+        json={"browser_mode": "foreground"},
+    )
+    assert legacy.status_code == 200
+    assert legacy.json()["platform"] == "xhs"
+    assert calls[-1] == {"platform": "xhs", "browser_mode": "foreground", "user_id": user.id}
+
+    invalid = await async_client.post(
+        "/api/jvlang/platform-monitor/debug/unknown/sales-snapshot",
+        headers=auth_headers,
+        json={"browser_mode": "foreground"},
+    )
+    assert invalid.status_code == 400
+
+
+@pytest.mark.asyncio
 async def test_xhs_reconcile_reports_listing_content_and_metric_gaps(async_client, auth_headers, db_session):
     user = await _current_user(db_session)
     account = ShopAccount(user_id=user.id, platform_code="xhs", account_name="xhs")

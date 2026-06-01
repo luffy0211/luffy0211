@@ -9,6 +9,7 @@ import {
   getXhsNoteMetrics,
   ignoreXhsSalesListing,
   restoreXhsSalesListing,
+  triggerPlatformSalesSnapshot,
   triggerXhsContentSnapshot,
   triggerXhsSalesSnapshot,
   type PlatformMonitorParams,
@@ -75,6 +76,20 @@ export function useTriggerXhsSalesSnapshot() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (browserMode: BrowserMode = "foreground") => triggerXhsSalesSnapshot(browserMode),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["platform-monitor"] }),
+  });
+}
+
+export function useTriggerPlatformSalesSnapshot() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      platform,
+      browserMode = "foreground",
+    }: {
+      platform: string;
+      browserMode?: BrowserMode;
+    }) => triggerPlatformSalesSnapshot(platform, browserMode),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["platform-monitor"] }),
   });
 }

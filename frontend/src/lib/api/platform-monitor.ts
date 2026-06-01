@@ -5,6 +5,7 @@ import type {
   PlatformOverviewResponse,
   PlatformProductsResponse,
   PlatformMonitorPlatformsResponse,
+  PlatformSnapshotTriggerResponse,
   XhsMonitorDebugResponse,
   XhsNoteMetricsResponse,
   XhsReconcileResponse,
@@ -52,6 +53,17 @@ export const triggerXhsSalesSnapshot = (browserMode: BrowserMode = "foreground")
   api.post<XhsSnapshotTriggerResponse>("/platform-monitor/debug/xhs/sales-snapshot", {
     browser_mode: browserMode,
   });
+
+export const triggerPlatformSalesSnapshot = (
+  platform: string,
+  browserMode: BrowserMode = "foreground",
+) =>
+  api.post<PlatformSnapshotTriggerResponse>(
+    `/platform-monitor/debug/${encodeURIComponent(platform)}/sales-snapshot`,
+    {
+      browser_mode: browserMode,
+    },
+  );
 
 export const triggerXhsContentSnapshot = (browserMode: BrowserMode = "foreground") =>
   api.post<XhsSnapshotTriggerResponse>("/platform-monitor/debug/xhs/content-snapshot", {
