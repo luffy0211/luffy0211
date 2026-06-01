@@ -35,17 +35,24 @@ async def _require_current_agent_login_state(
 ):
     if not user_id or not shop_account_id:
         return
-    from jvlang.services.login_state_service import find_login_state
+    from sqlalchemy import select
+    from jvlang.models import LoginState
+    from jvlang.services.login_state_service import canonical_shop_platform
 
-    state = await find_login_state(
-        db,
-        user_id=user_id,
-        platform_code=platform_code,
-        capability=capability,
-        shop_account_id=shop_account_id,
-        agent_id=agent_id,
+    result = await db.execute(
+        select(LoginState).where(
+            LoginState.user_id == user_id,
+            LoginState.platform_code == canonical_shop_platform(platform_code),
+            LoginState.capability == capability,
+            LoginState.shop_account_id == shop_account_id,
+        ).order_by(LoginState.updated_at.desc())
     )
-    if not state or state.login_status != "active":
+    state = result.scalar_one_or_none()
+    if state is None:
+        # Legacy shop accounts may only have an Agent-side state file. Keep them
+        # working until the next explicit login creates capability metadata.
+        return
+    if state.login_status != "active" or (state.agent_id and state.agent_id != agent_id):
         raise RuntimeError(
             f"店铺登录态未绑定到当前 Agent，请在账号管理重新登录 {platform_code}/{capability}"
         )

@@ -417,3 +417,45 @@ class TestDispatchFallback:
         result = await run_daily_fallback_check(db_session)
         assert "products_checked" in result
         assert "fallback_count" in result
+
+
+class TestTaskLoginStateGuard:
+    @pytest.mark.asyncio
+    async def test_missing_login_state_allows_legacy_account(self, db_session):
+        from jvlang.services.task_executor import _require_current_agent_login_state
+
+        await _require_current_agent_login_state(
+            db_session,
+            user_id=1,
+            shop_account_id=999,
+            platform_code="doudian",
+            capability="after_sale",
+            agent_id="agent-a",
+        )
+
+    @pytest.mark.asyncio
+    async def test_login_state_rejects_other_agent(self, db_session):
+        from jvlang.models import LoginState
+        from jvlang.services.task_executor import _require_current_agent_login_state
+
+        db_session.add(LoginState(
+            user_id=1,
+            shop_account_id=999,
+            platform_code="doudian",
+            capability="after_sale",
+            scope="shop",
+            agent_id="agent-a",
+            state_key="doudian:shop",
+            login_status="active",
+        ))
+        await db_session.commit()
+
+        with pytest.raises(RuntimeError):
+            await _require_current_agent_login_state(
+                db_session,
+                user_id=1,
+                shop_account_id=999,
+                platform_code="doudian",
+                capability="after_sale",
+                agent_id="agent-b",
+            )
