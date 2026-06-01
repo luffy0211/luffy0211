@@ -218,6 +218,7 @@ async def take_snapshot_for_platform(
         "snapshots_count": total_snapshots,
         "accounts_count": len(accounts),
         "listings_count": len(all_listings),
+        "unmatched_listings_count": max(0, len(all_listings) - total_snapshots),
     }
     if total_checked == 0:
         result["skipped_reason"] = "rpc_no_products"

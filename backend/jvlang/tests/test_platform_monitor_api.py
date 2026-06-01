@@ -141,3 +141,42 @@ async def test_platform_monitor_is_user_scoped(async_client, auth_headers, db_se
     assert data["total"] == 1
     assert data["items"][0]["product_id"] == own_product.id
     assert data["items"][0]["sales_7d"] == 4
+
+
+@pytest.mark.asyncio
+async def test_platform_products_marks_listing_missing_from_latest_sales_snapshot(async_client, auth_headers, db_session):
+    user = await _current_user(db_session)
+    account = ShopAccount(user_id=user.id, platform_code="xhs", account_name="xhsn")
+    matched = Product(user_id=user.id, title="Matched Product", price="39.9", status="listed")
+    missing = Product(user_id=user.id, title="Delisted On XHS", price="29.9", status="listed")
+    db_session.add_all([account, matched, missing])
+    await db_session.commit()
+    await db_session.refresh(account)
+    await db_session.refresh(matched)
+    await db_session.refresh(missing)
+
+    today = datetime.now().strftime("%Y-%m-%d")
+    db_session.add_all(
+        [
+            ProductListing(product_id=matched.id, shop_account_id=account.id, sale_title="Matched Product"),
+            ProductListing(product_id=missing.id, shop_account_id=account.id, sale_title="Delisted On XHS"),
+            SalesSnapshot(
+                product_id=matched.id,
+                platform="xhs",
+                snapshot_date=today,
+                sales_7d=1,
+                sales_30d=3,
+                stock=9,
+            ),
+        ]
+    )
+    await db_session.commit()
+
+    response = await async_client.get("/api/jvlang/platform-monitor/products?platform=xhs", headers=auth_headers)
+    assert response.status_code == 200
+    rows = {item["product_id"]: item for item in response.json()["items"]}
+
+    assert rows[matched.id]["sales_status"] == "synced"
+    assert rows[matched.id]["sales_status_label"] == "已同步"
+    assert rows[missing.id]["sales_status"] == "not_in_latest_snapshot"
+    assert rows[missing.id]["sales_status_label"] == "当前采集未出现"

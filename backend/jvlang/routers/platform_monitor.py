@@ -128,6 +128,25 @@ def _action_hint(sales_7d: int, sales_delta_7d: int, views: int, content_count: 
     return "观察"
 
 
+def _sales_status(
+    product_status: str | None,
+    listing_count: int,
+    latest_sales_date: str | None,
+    latest_platform_sales_date: str | None,
+) -> tuple[str, str]:
+    if product_status == "delisted":
+        return "delisted", "已下架"
+    if latest_sales_date and latest_sales_date == latest_platform_sales_date:
+        return "synced", "已同步"
+    if latest_sales_date:
+        return "stale_snapshot", "快照过期"
+    if listing_count > 0 and latest_platform_sales_date:
+        return "not_in_latest_snapshot", "当前采集未出现"
+    if listing_count > 0:
+        return "pending_snapshot", "待同步"
+    return "not_listed", "未上架"
+
+
 @router.get("/overview")
 async def platform_overview(
     db: AsyncSession = Depends(get_db),
@@ -450,6 +469,8 @@ async def platform_products(
     for row in snapshot_rows:
         latest_content_by_key[(row.product_id, row.platform)] = row
 
+    latest_platform_sales_date = max((row.snapshot_date for row in sales_rows), default=None)
+
     content_count_map: dict[int, int] = defaultdict(int)
     latest_published_map: dict[int, str | None] = defaultdict(lambda: None)
     for row in content_count_rows:
@@ -488,6 +509,13 @@ async def platform_products(
                 latest_content_date = latest.snapshot_date
 
         content_count = content_count_map[product_id]
+        listing_count = listing_count_map[product_id]
+        sales_status, sales_status_label = _sales_status(
+            product.status,
+            listing_count,
+            latest_sales_date,
+            latest_platform_sales_date,
+        )
         items.append(
             {
                 "product_id": product_id,
@@ -495,11 +523,13 @@ async def platform_products(
                 "price": product.sale_price or product.price,
                 "source": product.source,
                 "status": product.status,
-                "listing_count": listing_count_map[product_id],
+                "listing_count": listing_count,
                 "content_count": content_count,
                 "latest_published_at": latest_published_map[product_id],
                 "latest_sales_date": latest_sales_date,
                 "latest_content_date": latest_content_date,
+                "sales_status": sales_status,
+                "sales_status_label": sales_status_label,
                 "sales_7d": sales_7d,
                 "sales_30d": sales_30d,
                 "sales_delta_7d": sales_delta_7d,

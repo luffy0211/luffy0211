@@ -247,6 +247,7 @@ class TestSalesMonitor:
         assert snapshot["listings_count"] == 1
         assert snapshot["products_count"] == 1
         assert snapshot["snapshots_count"] == 1
+        assert snapshot["unmatched_listings_count"] == 0
 
         snap_result = await db_session.execute(
             select(SalesSnapshot).where(SalesSnapshot.product_id == product.id)

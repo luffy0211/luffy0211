@@ -52,6 +52,15 @@ function changeClass(value: number): string {
   return "text-slate-500";
 }
 
+function salesStatusClass(status: PlatformProductRow["sales_status"]): string {
+  if (status === "synced") return "border-emerald-200 bg-emerald-50 text-emerald-700";
+  if (status === "not_in_latest_snapshot" || status === "delisted") {
+    return "border-amber-200 bg-amber-50 text-amber-700";
+  }
+  if (status === "stale_snapshot") return "border-orange-200 bg-orange-50 text-orange-700";
+  return "border-slate-200 bg-slate-50 text-slate-600";
+}
+
 function MetricCard({
   icon: Icon,
   label,
@@ -370,9 +379,21 @@ function ProductTable({ rows }: { rows: PlatformProductRow[] }) {
                 <td className="px-3 py-3 text-right text-slate-700">{fmtNumber(row.sales_30d)}</td>
                 <td className="px-3 py-3 text-right text-slate-700">{fmtNumber(row.views)}</td>
                 <td className="px-3 py-3">
-                  <span className="rounded-full bg-slate-100 px-2 py-1 text-xs text-slate-700">{row.action_hint}</span>
+                  <div className="flex flex-wrap gap-1.5">
+                    <span className="rounded-full bg-slate-100 px-2 py-1 text-xs text-slate-700">{row.action_hint}</span>
+                    {row.sales_status !== "synced" ? (
+                      <span className={cn("rounded-full border px-2 py-1 text-xs", salesStatusClass(row.sales_status))}>
+                        {row.sales_status_label}
+                      </span>
+                    ) : null}
+                  </div>
                 </td>
-                <td className="px-4 py-3 text-xs text-slate-500">{fmtDate(row.latest_sales_date || row.latest_content_date)}</td>
+                <td className="px-4 py-3 text-xs text-slate-500">
+                  <div>{fmtDate(row.latest_sales_date || row.latest_content_date)}</div>
+                  {row.sales_status === "synced" ? (
+                    <div className="mt-1 text-emerald-700">{row.sales_status_label}</div>
+                  ) : null}
+                </td>
               </tr>
             ))}
             {rows.length === 0 && (
@@ -468,7 +489,8 @@ export function PlatformMonitorPanel() {
           const snapshotsCount = salesTriggerResult.snapshots_count ?? 0;
           const accountsCount = salesTriggerResult.accounts_count ?? 0;
           const listingsCount = salesTriggerResult.listings_count ?? 0;
-          const prefix = `销量采集返回：账号 ${fmtNumber(accountsCount)} 个，上架 ${fmtNumber(listingsCount)} 个，抓取 ${fmtNumber(productsCount)} 个，匹配 ${fmtNumber(snapshotsCount)} 个`;
+          const unmatchedCount = salesTriggerResult.unmatched_listings_count ?? Math.max(0, listingsCount - snapshotsCount);
+          const prefix = `销量采集返回：账号 ${fmtNumber(accountsCount)} 个，上架 ${fmtNumber(listingsCount)} 个，抓取 ${fmtNumber(productsCount)} 个，匹配 ${fmtNumber(snapshotsCount)} 个，当前未出现 ${fmtNumber(unmatchedCount)} 个`;
           if (salesTriggerResult.skipped_reason === "no_accounts") {
             return `${prefix}。没有可用的小红书店铺账号`;
           }

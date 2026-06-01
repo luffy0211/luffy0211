@@ -56,6 +56,8 @@ export interface PlatformProductRow {
   latest_published_at: string | null;
   latest_sales_date: string | null;
   latest_content_date: string | null;
+  sales_status: "synced" | "stale_snapshot" | "not_in_latest_snapshot" | "pending_snapshot" | "delisted" | "not_listed";
+  sales_status_label: string;
   sales_7d: number;
   sales_30d: number;
   sales_delta_7d: number;
@@ -130,6 +132,7 @@ export interface XhsSnapshotTriggerResponse {
     snapshots_count?: number;
     accounts_count?: number;
     listings_count?: number;
+    unmatched_listings_count?: number;
     skipped_reason?: string;
     total_snapshots?: number;
     platforms?: Record<string, number>;
