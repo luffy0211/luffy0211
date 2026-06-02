@@ -30,6 +30,7 @@ logger = setup_logger("txt33update")
 from jvlang.uploader.doudian_uploader import (
     is_page_closed, check_and_relogin, upload_main_images,
     generate_title_ai, click_confirm_next,
+    switch_to_manual_fill,
     fill_title_manual, set_presale_mode, handle_size_template,
     fill_colors, upload_spec_images, fill_product_attributes,
     fill_single_attribute,
@@ -272,6 +273,9 @@ async def process_single_item(page: Page, item: dict, index: int):
 
     # 4. 点击下一步
     await click_confirm_next(page)
+
+    # 4b. 新版页面需要切换手动填写，才会出现规格图、颜色、尺码输入区域
+    await switch_to_manual_fill(page)
 
     # 5. 手动填写标题
     if not title_generated and title:
