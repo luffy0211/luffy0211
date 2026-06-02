@@ -408,14 +408,37 @@ def test_qianniu_copy_falls_back_on_unverified_promotion_words():
 
     note = _normalize_note(product, {
         "title": "儿童短袖套装 夏季幼儿园穿",
-        "content": "这款儿童短袖套装有A类认证，抗菌不掉色，适合夏季出门。",
+        "content": "这款儿童短袖套装有A类认证，抗菌不掉色，透气柔软，适合夏季出门。",
         "tags": ["#童装"],
     })
 
     assert "A类认证" not in note["content"]
     assert "抗菌" not in note["content"]
     assert "不掉色" not in note["content"]
+    assert "透气" not in note["content"]
+    assert "柔软" not in note["content"]
     assert "100%棉" in note["content"]
+
+
+def test_qianniu_copy_falls_back_when_content_has_no_line_breaks():
+    from jvlang.ai.qianniu_copywriter import _normalize_note
+
+    product = {
+        "name": "儿童短袖套装",
+        "material": "100%棉",
+        "season": "夏季",
+        "sizes": "90-140",
+        "color": "蓝白条纹",
+    }
+
+    note = _normalize_note(product, {
+        "title": "儿童短袖套装 夏季幼儿园穿",
+        "content": "这款儿童短袖套装适合幼儿园和日常出门，面料信息是100%棉，尺码段90-140，颜色尺码按详情页为准。",
+        "tags": ["#童装"],
+    })
+
+    assert "\n" in note["content"]
+    assert "页面重点可以看材质" in note["content"]
 
 
 @pytest.mark.asyncio

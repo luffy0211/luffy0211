@@ -25,7 +25,7 @@ ABSOLUTE_WORDS = [
 
 UNVERIFIED_PROMOTION_WORDS = [
     "抗菌", "抑菌", "防螨", "不起球", "不掉色", "不缩水", "显瘦", "卖爆",
-    "回头率", "检测报告", "A类认证", "工厂直供",
+    "回头率", "检测报告", "A类认证", "工厂直供", "透气", "柔软", "亲肤",
 ]
 
 
@@ -145,6 +145,8 @@ def _clean_content(content: str, product: dict[str, Any]) -> str:
     content = re.sub(r"\d+\s*(g|克|次返单|万单)", "", content, flags=re.I)
     content = re.sub(r"\n{3,}", "\n\n", content)
     content = content.strip()
+    if "\n" not in content:
+        return _fallback_content(product)
     if not 80 <= len(content) <= 280:
         return _fallback_content(product)
     return content
