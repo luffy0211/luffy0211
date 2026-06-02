@@ -113,7 +113,9 @@ function defaultNoteTags(p: Product, platform: NotePlatformCode = "xhs"): string
   const platformTags =
     platform === "doudian"
       ? ["童装", "童装上新", "幼儿园穿搭"]
-      : ["童装", "上新"];
+      : platform === "qianniu"
+        ? ["淘宝童装", "童装上新", "幼儿园穿搭"]
+        : ["童装", "上新"];
   return [p.style, p.season, p.material, ...platformTags]
     .filter(Boolean)
     .map((t) => `#${t}`)

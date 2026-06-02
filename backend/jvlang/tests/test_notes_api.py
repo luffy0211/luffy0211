@@ -233,19 +233,29 @@ async def test_notes_doudian_copy_uses_platform_specific_draft(async_client, aut
             "tags": ["#doudian"],
             "updated_at": "2026-06-02T12:01:00",
         },
+        "qianniu_note_draft": {
+            "title": "Qianniu title",
+            "content": "Qianniu content",
+            "tags": ["#qianniu"],
+            "updated_at": "2026-06-02T12:02:00",
+        },
     }, ensure_ascii=False)
     await db_session.commit()
 
-    response = await async_client.get(
-        f"/api/jvlang/notes/draft/{product.id}?platform=doudian",
-        headers=auth_headers,
-    )
-    assert response.status_code == 200
-    data = response.json()
-    assert data["images"] == ["https://cdn.example/shared.jpg"]
-    assert data["title"] == "Doudian title"
-    assert data["content"] == "Doudian content"
-    assert data["tags"] == ["#doudian"]
+    for platform, title, content, tags in (
+        ("doudian", "Doudian title", "Doudian content", ["#doudian"]),
+        ("qianniu", "Qianniu title", "Qianniu content", ["#qianniu"]),
+    ):
+        response = await async_client.get(
+            f"/api/jvlang/notes/draft/{product.id}?platform={platform}",
+            headers=auth_headers,
+        )
+        assert response.status_code == 200
+        data = response.json()
+        assert data["images"] == ["https://cdn.example/shared.jpg"]
+        assert data["title"] == title
+        assert data["content"] == content
+        assert data["tags"] == tags
 
 
 @pytest.mark.asyncio
@@ -303,6 +313,66 @@ async def test_notes_generate_doudian_copy_saves_doudian_draft(
     assert features.get("xhs_note_draft", {}).get("title") != data["title"]
 
 
+@pytest.mark.asyncio
+async def test_notes_generate_qianniu_copy_saves_qianniu_draft(
+    async_client,
+    auth_headers,
+    db_session,
+    monkeypatch,
+):
+    from jvlang.ai import qianniu_copywriter
+
+    async def fake_generate_qianniu_copy(product_dict):
+        return {
+            "title": "儿童短袖套装 100%棉夏季日常穿",
+            "content": "这款儿童短袖套装适合幼儿园和日常出门。\n面料信息是100%棉，页面重点可以看材质和版型。\n尺码段90-140，下单前建议按身高体重对照尺码表。",
+            "tags": ["#短袖套装", "#夏季童装", "#100%棉", "#幼儿园穿搭"],
+            "pinned_comment": "",
+            "title_candidates": ["儿童短袖套装 100%棉夏季日常穿"],
+            "facts_used": ["儿童短袖套装", "100%棉", "夏季"],
+            "quality_score": 96,
+            "quality_reasons": ["通过千牛图文基础检查"],
+        }
+
+    monkeypatch.setattr(qianniu_copywriter, "generate_qianniu_copy", fake_generate_qianniu_copy)
+
+    user = await _current_user(db_session)
+    product = await _add_product(
+        db_session,
+        user.id,
+        "儿童短袖套装",
+        listed=True,
+        platform_product_id="qn-789",
+        platform_code="qianniu",
+    )
+    product.ai_features_json = json.dumps({
+        "xhs_note_draft": {"title": "XHS title", "content": "XHS content", "tags": ["#xhs"]},
+        "doudian_note_draft": {"title": "Doudian title", "content": "Doudian content", "tags": ["#doudian"]},
+    }, ensure_ascii=False)
+    product.material = "100%棉"
+    product.season = "夏季"
+    product.height = "90-140"
+    await db_session.commit()
+
+    response = await async_client.post(
+        "/api/jvlang/notes/generate-copy",
+        headers=auth_headers,
+        json={"product_id": product.id, "platform": "qianniu", "force": True},
+    )
+    assert response.status_code == 200
+    data = response.json()
+    assert data["success"] is True
+    assert data["pinned_comment"] == ""
+    assert "短袖" in data["title"] or "套装" in data["title"]
+
+    await db_session.refresh(product)
+    features = json.loads(product.ai_features_json)
+    assert "qianniu_note_draft" in features
+    assert features["qianniu_note_draft"]["title"] == data["title"]
+    assert features["xhs_note_draft"]["title"] == "XHS title"
+    assert features["doudian_note_draft"]["title"] == "Doudian title"
+
+
 def test_doudian_copy_falls_back_on_unverified_promotion_words():
     from jvlang.ai.doudian_copywriter import _normalize_note
 
@@ -322,6 +392,29 @@ def test_doudian_copy_falls_back_on_unverified_promotion_words():
 
     assert "不闷热" not in note["content"]
     assert "亲肤" not in note["content"]
+    assert "100%棉" in note["content"]
+
+
+def test_qianniu_copy_falls_back_on_unverified_promotion_words():
+    from jvlang.ai.qianniu_copywriter import _normalize_note
+
+    product = {
+        "name": "儿童短袖套装",
+        "material": "100%棉",
+        "season": "夏季",
+        "sizes": "90-140",
+        "color": "蓝白条纹",
+    }
+
+    note = _normalize_note(product, {
+        "title": "儿童短袖套装 夏季幼儿园穿",
+        "content": "这款儿童短袖套装有A类认证，抗菌不掉色，适合夏季出门。",
+        "tags": ["#童装"],
+    })
+
+    assert "A类认证" not in note["content"]
+    assert "抗菌" not in note["content"]
+    assert "不掉色" not in note["content"]
     assert "100%棉" in note["content"]
 
 

@@ -616,6 +616,34 @@ async def generate_copy(
             logger.exception("generate doudian copy failed")
             return GenerateCopyResponse(success=False, error=str(e)[:500])
 
+    if platform == "qianniu":
+        try:
+            from jvlang.ai.qianniu_copywriter import generate_qianniu_copy
+
+            note = await generate_qianniu_copy(product_dict)
+            updated_at = await _save_note_copy_cache(
+                db,
+                product,
+                platform,
+                note["title"],
+                note["content"],
+                note["tags"],
+                "",
+                _note_quality_fields(note),
+            )
+            return GenerateCopyResponse(
+                success=True,
+                title=note["title"],
+                content=note["content"],
+                tags=note["tags"],
+                pinned_comment="",
+                **_note_quality_fields(note),
+                updated_at=updated_at,
+            )
+        except Exception as e:
+            logger.exception("generate qianniu copy failed")
+            return GenerateCopyResponse(success=False, error=str(e)[:500])
+
     # 视觉分析只用：白底图 + AI生成第一张
     main_images = [p.strip() for p in (product.main_images or "").split(";") if p.strip()]
     vision_images = []
