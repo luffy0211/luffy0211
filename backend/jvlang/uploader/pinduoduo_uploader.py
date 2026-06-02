@@ -210,6 +210,124 @@ async def wait_for_submit_result(page: Page, timeout: int = 30000):
         return False
 
 
+async def click_submit_and_wait_pdd(page: Page) -> bool:
+    """点击拼多多底部「提交并上架」按钮，并确认提交动作真实触发。"""
+    async def click_confirm_if_visible() -> bool:
+        confirm_selectors = [
+            'button:has-text("确认提交")',
+            'button:has-text("继续提交")',
+            'button:has-text("确定")',
+            'button:has-text("确认")',
+            '[data-testid="beast-core-button"]:has-text("确认")',
+            '[data-testid="beast-core-button"]:has-text("确定")',
+        ]
+        for selector in confirm_selectors:
+            try:
+                btn = page.locator(selector).last
+                if await btn.count() > 0 and await btn.is_visible(timeout=1000):
+                    await btn.click(timeout=3000)
+                    logger.info(f"已点击提交确认弹窗: {selector}")
+                    await page.wait_for_timeout(800)
+                    return True
+            except Exception:
+                continue
+        return False
+
+    try:
+        await page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
+        await page.wait_for_timeout(500)
+
+        submit_btn = page.locator('#submit_button').first
+        if await submit_btn.count() == 0:
+            submit_btn = page.locator('button[data-testid="beast-core-button"]:has-text("提交并上架")').first
+        if await submit_btn.count() == 0:
+            submit_btn = page.locator('button:has-text("提交并上架")').first
+
+        await submit_btn.wait_for(state="visible", timeout=8000)
+        try:
+            await submit_btn.scroll_into_view_if_needed(timeout=3000)
+        except Exception:
+            pass
+
+        button_state = await submit_btn.evaluate(
+            """(btn) => {
+                const rect = btn.getBoundingClientRect();
+                const style = window.getComputedStyle(btn);
+                return {
+                    text: (btn.innerText || btn.textContent || '').replace(/\\s+/g, ' ').trim(),
+                    disabled: Boolean(btn.disabled),
+                    ariaDisabled: btn.getAttribute('aria-disabled'),
+                    className: btn.className || '',
+                    visible: style.display !== 'none'
+                        && style.visibility !== 'hidden'
+                        && Number(style.opacity) !== 0
+                        && rect.width > 0
+                        && rect.height > 0,
+                    rect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
+                };
+            }"""
+        )
+        logger.info(f"提交按钮状态: {button_state}")
+        if (
+            button_state.get("disabled")
+            or str(button_state.get("ariaDisabled") or "").lower() == "true"
+            or "disabled" in str(button_state.get("className") or "").lower()
+        ):
+            logger.warning("「提交并上架」按钮当前不可点击，停止提交")
+            return False
+
+        click_methods = []
+        try:
+            await submit_btn.click(timeout=5000)
+            click_methods.append("playwright")
+            await click_confirm_if_visible()
+        except Exception as e:
+            logger.warning(f"普通点击「提交并上架」失败，尝试 JS 点击: {e}")
+
+        if not await wait_for_submit_result(page, timeout=8000):
+            try:
+                clicked = await page.evaluate(
+                    """() => {
+                        const btn = document.querySelector('#submit_button')
+                            || [...document.querySelectorAll('button')]
+                                .find((el) => (el.innerText || el.textContent || '').includes('提交并上架'));
+                        if (!btn) return false;
+                        btn.scrollIntoView({ block: 'center', inline: 'center' });
+                        for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) {
+                            btn.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, view: window }));
+                        }
+                        return true;
+                    }"""
+                )
+                if clicked:
+                    click_methods.append("js-dispatch")
+                    logger.info("已通过 JS 重新触发「提交并上架」")
+                    await click_confirm_if_visible()
+            except Exception as e:
+                logger.warning(f"JS 点击「提交并上架」失败: {e}")
+
+        if not await wait_for_submit_result(page, timeout=12000):
+            try:
+                rect = await submit_btn.bounding_box()
+                if rect:
+                    await page.mouse.click(rect["x"] + rect["width"] / 2, rect["y"] + rect["height"] / 2)
+                    click_methods.append("mouse")
+                    logger.info("已通过坐标重新点击「提交并上架」")
+                    await click_confirm_if_visible()
+            except Exception as e:
+                logger.warning(f"坐标点击「提交并上架」失败: {e}")
+
+        if await wait_for_submit_result(page, timeout=15000):
+            logger.info(f"「提交并上架」已触发并检测到提交结果: {click_methods}")
+            return True
+
+        logger.warning(f"点击「提交并上架」后未检测到提交结果，点击方式: {click_methods}")
+        return False
+    except Exception as e:
+        logger.warning(f"点击提交按钮失败: {e}")
+        return False
+
+
 # ─── 辅助函数 ──────────────────────────────────────────────
 
 async def upload_main_images(page: Page, image_files: list[str]):
@@ -850,20 +968,7 @@ async def process_single_item(page: Page, item: dict, index: int):
         return True
 
     # 提交并上架
-    try:
-        submit_btn = page.locator('#submit_button').first
-        if await submit_btn.count() == 0:
-            submit_btn = page.locator('button:has-text("提交并上架")').first
-        if await submit_btn.count() == 0:
-            submit_btn = page.locator('[data-testid="beast-core-button"]:has-text("提交并上架")').first
-        await submit_btn.wait_for(state="visible", timeout=5000)
-        await submit_btn.click()
-        logger.info("已点击「提交并上架」")
-        await wait_for_submit_result(page)
-    except Exception as e:
-        logger.warning(f"点击提交按钮失败: {e}")
-
-    return True
+    return await click_submit_and_wait_pdd(page)
 
 
 async def run_uploader():
