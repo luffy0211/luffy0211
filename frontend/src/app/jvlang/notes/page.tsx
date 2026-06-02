@@ -68,6 +68,7 @@ import { cn } from "@/lib/utils";
 import type { NoteHistoryItem, Product } from "@/lib/types";
 
 const NOTE_DRAFT_KEY = "jvlang:notes:draft:v1";
+const NOTE_DRAFT_PREFIX = "jvlang:notes:draft:v2";
 
 type NotePlatformCode = "xhs" | "doudian" | "qianniu";
 
@@ -88,7 +89,37 @@ type NoteDraft = {
   copyQuality: CopyQualityState | null;
   reviewMode: boolean;
   dryRun: boolean;
+  updatedAt?: string;
 };
+
+function noteDraftIdentity(productId: number, platform: NotePlatformCode): string {
+  return `${productId}:${platform}`;
+}
+
+function noteDraftStorageKey(productId: number, platform: NotePlatformCode): string {
+  return `${NOTE_DRAFT_PREFIX}:${noteDraftIdentity(productId, platform)}`;
+}
+
+function parseNoteDraft(raw: string | null): Partial<NoteDraft> | null {
+  if (!raw) return null;
+  try {
+    const draft = JSON.parse(raw) as Partial<NoteDraft>;
+    return draft.product?.id ? draft : null;
+  } catch {
+    return null;
+  }
+}
+
+function readLocalNoteDraft(productId: number, platform: NotePlatformCode): Partial<NoteDraft> | null {
+  if (typeof window === "undefined") return null;
+  return parseNoteDraft(localStorage.getItem(noteDraftStorageKey(productId, platform)));
+}
+
+function draftTime(value?: string): number {
+  if (!value) return 0;
+  const time = Date.parse(value);
+  return Number.isFinite(time) ? time : 0;
+}
 
 function fileToBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -191,6 +222,7 @@ export default function NotesPage() {
   const [showQr, setShowQr] = useState(false);
   const [retryingContentId, setRetryingContentId] = useState<number | null>(null);
   const loadedDraftForRef = useRef<string | null>(null);
+  const activeDraftKeyRef = useRef<string | null>(null);
 
   const { data: savedDraft } = useNoteDraft(product?.id ?? null, platform);
   const {
@@ -210,13 +242,13 @@ export default function NotesPage() {
 
   useEffect(() => {
     try {
-      const raw = localStorage.getItem(NOTE_DRAFT_KEY);
-      if (!raw) return;
-      const draft = JSON.parse(raw) as Partial<NoteDraft>;
-      if (!draft.product?.id) return;
+      const draft = parseNoteDraft(localStorage.getItem(NOTE_DRAFT_KEY));
+      if (!draft?.product?.id) return;
       if (draft.platform && NOTE_PLATFORMS.some((p) => p.code === draft.platform)) {
         setPlatform(draft.platform);
       }
+      const draftPlatform = (draft.platform || "xhs") as NotePlatformCode;
+      activeDraftKeyRef.current = noteDraftIdentity(draft.product.id, draftPlatform);
       setProduct(draft.product);
       setGenerated(Array.isArray(draft.generated) ? draft.generated : []);
       setRefImageFile(null);
@@ -235,6 +267,8 @@ export default function NotesPage() {
 
   useEffect(() => {
     if (!product) return;
+    const draftKey = noteDraftIdentity(product.id, platform);
+    if (activeDraftKeyRef.current !== draftKey) return;
     const draft: NoteDraft = {
       platform,
       product,
@@ -246,14 +280,23 @@ export default function NotesPage() {
       copyQuality,
       reviewMode,
       dryRun,
+      updatedAt: new Date().toISOString(),
     };
-    localStorage.setItem(NOTE_DRAFT_KEY, JSON.stringify(draft));
+    const serialized = JSON.stringify(draft);
+    localStorage.setItem(NOTE_DRAFT_KEY, serialized);
+    localStorage.setItem(noteDraftStorageKey(product.id, platform), serialized);
   }, [platform, product, generated, refImagePreview, title, content, tagsInput, copyQuality, reviewMode, dryRun]);
 
   useEffect(() => {
     if (!product || !savedDraft?.success) return;
     const draftKey = `${product.id}:${platform}`;
     if (loadedDraftForRef.current === draftKey) return;
+    const localDraft = readLocalNoteDraft(product.id, platform);
+    const localUpdatedAt = localDraft?.updatedAt || "";
+    if (localDraft && draftTime(localUpdatedAt) >= draftTime(savedDraft.updated_at)) {
+      loadedDraftForRef.current = draftKey;
+      return;
+    }
 
     const nextImages = Array.isArray(savedDraft.images) ? savedDraft.images : [];
     const nextTags = Array.isArray(savedDraft.tags) ? savedDraft.tags.join(" ") : "";
@@ -284,7 +327,22 @@ export default function NotesPage() {
 
   useEffect(() => {
     if (!product) return;
+    const draftKey = noteDraftIdentity(product.id, platform);
     loadedDraftForRef.current = null;
+    const localDraft = readLocalNoteDraft(product.id, platform);
+    activeDraftKeyRef.current = draftKey;
+    if (localDraft) {
+      setGenerated(Array.isArray(localDraft.generated) ? localDraft.generated : []);
+      setRefImageFile(null);
+      setRefImagePreview(localDraft.refImagePreview || "");
+      setTitle(localDraft.title || "");
+      setTagsInput(localDraft.tagsInput || "");
+      setContent(localDraft.content || "");
+      setCopyQuality(localDraft.copyQuality || null);
+      setReviewMode(Boolean(localDraft.reviewMode));
+      setDryRun(localDraft.dryRun !== false);
+      return;
+    }
     setTitle(product.sale_title || product.title || "");
     setTagsInput(defaultNoteTags(product, platform));
     setContent("");
@@ -312,6 +370,7 @@ export default function NotesPage() {
 
   function pickProduct(p: Product) {
     loadedDraftForRef.current = null;
+    activeDraftKeyRef.current = noteDraftIdentity(p.id, platform);
     setProduct(p);
     // auto-fill title + tags
     setTitle(p.sale_title || p.title || "");
@@ -324,7 +383,11 @@ export default function NotesPage() {
 
   function reset() {
     localStorage.removeItem(NOTE_DRAFT_KEY);
+    if (product) {
+      localStorage.removeItem(noteDraftStorageKey(product.id, platform));
+    }
     loadedDraftForRef.current = null;
+    activeDraftKeyRef.current = null;
     setProduct(null);
     setGenerated([]);
     setRefImageFile(null);
@@ -953,12 +1016,12 @@ function CopyStep({
   const platformMeta = NOTE_PLATFORMS.find((item) => item.code === platform) ?? NOTE_PLATFORMS[0];
   const qualityPasses = copyQualityPasses(quality);
 
-  async function generate() {
+  async function generate(force = false) {
     try {
       const r = await gen.mutateAsync({
         productId: product.id,
         platform,
-        force: Boolean(content.trim()),
+        force,
       });
       if (r.success) {
         onChange({
@@ -988,12 +1051,23 @@ function CopyStep({
           <Button
             size="sm"
             variant="outline"
-            onClick={generate}
+            onClick={() => generate(false)}
             disabled={gen.isPending}
           >
             <Sparkles className="h-3.5 w-3.5" />
-            {gen.isPending ? "生成中…" : content.trim() ? "重新生成" : "AI 生成"}
+            {gen.isPending ? "生成中…" : content.trim() ? "加载上次文案" : "AI 生成"}
           </Button>
+          {content.trim() ? (
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => generate(true)}
+              disabled={gen.isPending}
+              title="重新生成"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+            </Button>
+          ) : null}
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-3">

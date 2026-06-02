@@ -243,6 +243,58 @@ async def test_notes_generate_copy_returns_saved_draft(async_client, auth_header
 
 
 @pytest.mark.asyncio
+async def test_notes_generate_copy_returns_platform_saved_drafts(async_client, auth_headers, db_session):
+    user = await _current_user(db_session)
+    product = await _add_product(
+        db_session,
+        user.id,
+        "Multi Platform Cached Copy Product",
+        listed=True,
+        platform_product_id="dd-platform-cache",
+        platform_code="doudian",
+    )
+    product.ai_features_json = json.dumps({
+        "doudian_note_draft": {
+            "title": "Doudian saved title",
+            "content": "Doudian saved content",
+            "tags": ["#doudian"],
+            "copy_quality": {"quality_score": 90, "quality_reasons": ["doudian cached ok"]},
+            "updated_at": "2026-06-02T12:00:00",
+        },
+        "qianniu_note_draft": {
+            "title": "Qianniu saved title",
+            "content": "Qianniu saved content",
+            "tags": ["#qianniu"],
+            "copy_quality": {"quality_score": 92, "quality_reasons": ["qianniu cached ok"]},
+            "updated_at": "2026-06-02T12:05:00",
+        },
+    })
+    await db_session.commit()
+
+    doudian_response = await async_client.post(
+        "/api/jvlang/notes/generate-copy",
+        headers=auth_headers,
+        json={"product_id": product.id, "platform": "doudian"},
+    )
+    qianniu_response = await async_client.post(
+        "/api/jvlang/notes/generate-copy",
+        headers=auth_headers,
+        json={"product_id": product.id, "platform": "qianniu"},
+    )
+
+    assert doudian_response.status_code == 200
+    assert qianniu_response.status_code == 200
+    doudian = doudian_response.json()
+    qianniu = qianniu_response.json()
+    assert doudian["cached"] is True
+    assert doudian["title"] == "Doudian saved title"
+    assert doudian["tags"] == ["#doudian"]
+    assert qianniu["cached"] is True
+    assert qianniu["title"] == "Qianniu saved title"
+    assert qianniu["tags"] == ["#qianniu"]
+
+
+@pytest.mark.asyncio
 async def test_notes_generate_copy_regenerates_low_quality_cached_draft(
     async_client,
     auth_headers,
