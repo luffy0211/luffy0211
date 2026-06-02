@@ -269,6 +269,102 @@ async def test_notes_history_returns_unified_image_text_contents(async_client, a
 
 
 @pytest.mark.asyncio
+async def test_notes_republish_failed_content_uses_existing_content_record(
+    async_client,
+    auth_headers,
+    db_session,
+    monkeypatch,
+):
+    from jvlang.routers import notes as notes_router
+
+    user = await _current_user(db_session)
+    product = await _add_product(
+        db_session,
+        user.id,
+        "Republish Content Product",
+        listed=True,
+        platform_product_id="qn-retry-1",
+        platform_code="qianniu",
+    )
+    content = ImageTextContent(
+        product_id=product.id,
+        platform="qianniu",
+        title="Retry title",
+        body="Retry body",
+        tags=json.dumps(["#retry"], ensure_ascii=False),
+        image_urls=json.dumps(["retry.jpg"], ensure_ascii=False),
+        status="failed",
+        error_msg="button missing",
+        platform_content_id="stale-id",
+        published_at=datetime.now(),
+    )
+    db_session.add(content)
+    await db_session.commit()
+    await db_session.refresh(content)
+
+    launched = {}
+
+    def fake_background(**kwargs):
+        launched.update(kwargs)
+
+    monkeypatch.setattr(notes_router, "_execute_content_publish_background", fake_background)
+
+    response = await async_client.post(
+        f"/api/jvlang/notes/history/{content.id}/republish",
+        headers=auth_headers,
+        json={"dry_run": True, "browser_mode": "hidden"},
+    )
+    assert response.status_code == 200
+    data = response.json()
+    assert data["success"] is True
+    assert data["task_id"].startswith("content_retry_qianniu_")
+    assert launched["content_id"] == content.id
+    assert launched["platform"] == "qianniu"
+    assert launched["dry_run"] is True
+    assert launched["browser_mode"] == "hidden"
+
+    await db_session.refresh(content)
+    assert content.status == "pending"
+    assert content.error_msg == ""
+    assert content.platform_content_id == ""
+    assert content.published_at is None
+
+
+@pytest.mark.asyncio
+async def test_notes_republish_rejects_published_content(async_client, auth_headers, db_session):
+    user = await _current_user(db_session)
+    product = await _add_product(
+        db_session,
+        user.id,
+        "Published Content Product",
+        listed=True,
+        platform_product_id="dd-published-1",
+        platform_code="doudian",
+    )
+    content = ImageTextContent(
+        product_id=product.id,
+        platform="doudian",
+        title="Published title",
+        body="Published body",
+        tags=json.dumps(["#published"], ensure_ascii=False),
+        image_urls=json.dumps(["published.jpg"], ensure_ascii=False),
+        status="published",
+        platform_content_id="remote-published",
+        published_at=datetime.now(),
+    )
+    db_session.add(content)
+    await db_session.commit()
+    await db_session.refresh(content)
+
+    response = await async_client.post(
+        f"/api/jvlang/notes/history/{content.id}/republish",
+        headers=auth_headers,
+        json={},
+    )
+    assert response.status_code == 400
+
+
+@pytest.mark.asyncio
 async def test_notes_doudian_copy_uses_platform_specific_draft(async_client, auth_headers, db_session):
     user = await _current_user(db_session)
     product = await _add_product(

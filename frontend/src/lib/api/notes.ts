@@ -5,6 +5,7 @@ import type {
   NoteCopyGenResult,
   NoteDraftResult,
   NotePublishBody,
+  NoteRepublishBody,
   NoteTaskStatus,
 } from "@/lib/types";
 
@@ -36,6 +37,12 @@ export const getDraft = (productId: number, platform = "xhs") =>
 export const publishNote = (body: NotePublishBody) =>
   api.post<{ success: boolean; task_id: string; message: string }>(
     "/notes/publish",
+    body,
+  );
+
+export const republishNote = ({ contentId, ...body }: NoteRepublishBody) =>
+  api.post<{ success: boolean; task_id: string; message: string }>(
+    `/notes/history/${contentId}/republish`,
     body,
   );
 

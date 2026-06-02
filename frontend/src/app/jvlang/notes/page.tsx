@@ -6,6 +6,7 @@ import {
   ImagePlus,
   Loader2,
   QrCode,
+  RotateCcw,
   Send,
   Sparkles,
   StickyNote,
@@ -50,6 +51,7 @@ import {
   useNoteDraft,
   useNoteHistory,
   usePublishNote,
+  useRepublishNote,
 } from "@/hooks/use-notes";
 import {
   usePlatforms,
@@ -63,7 +65,7 @@ import { getStatus as getNoteStatus } from "@/lib/api/notes";
 import { formatDateTime } from "@/lib/format";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
-import type { Product } from "@/lib/types";
+import type { NoteHistoryItem, Product } from "@/lib/types";
 
 const NOTE_DRAFT_KEY = "jvlang:notes:draft:v1";
 
@@ -158,10 +160,18 @@ export default function NotesPage() {
   const [reviewMode, setReviewMode] = useState(false);
   const [dryRun, setDryRun] = useState(true);
   const [showQr, setShowQr] = useState(false);
+  const [retryingContentId, setRetryingContentId] = useState<number | null>(null);
   const loadedDraftForRef = useRef<string | null>(null);
 
   const { data: savedDraft } = useNoteDraft(product?.id ?? null, platform);
-  const { data: history, isLoading: historyLoading, isError: historyError, error: historyErr } = useNoteHistory();
+  const {
+    data: history,
+    isLoading: historyLoading,
+    isError: historyError,
+    error: historyErr,
+    refetch: refetchHistory,
+  } = useNoteHistory();
+  const republish = useRepublishNote();
   const { data: platforms } = usePlatforms(true, ["xhs_note", "doudian", "qianniu"]);
   const { data: agentStatus } = useAgentStatus();
   const triggerLogin = useTriggerLogin();
@@ -301,6 +311,59 @@ export default function NotesPage() {
       toast.info("已启动登录，请在 Agent 端浏览器中扫码");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "登录启动失败");
+    }
+  }
+
+  async function handleRepublishHistory(item: NoteHistoryItem) {
+    const contentId = item.content_id;
+    if (!contentId) return toast.error("该历史记录不能重发");
+    if (!agentOnline) return toast.error("Agent 未连接");
+    setRetryingContentId(contentId);
+    try {
+      const r = await republish.mutateAsync({
+        contentId,
+        dry_run: false,
+        browser_mode: "foreground",
+      });
+      if (!r.success) {
+        toast.error(r.message || "重发失败");
+        setRetryingContentId(null);
+        return;
+      }
+      toast.success(`重发任务已创建 (${r.task_id})`);
+
+      let attempts = 0;
+      const timer = setInterval(async () => {
+        attempts++;
+        try {
+          const status = await getNoteStatus(r.task_id);
+          if (status.status === "done" || status.status === "completed") {
+            clearInterval(timer);
+            setRetryingContentId(null);
+            await refetchHistory();
+            toast.success("重发成功");
+          } else if (status.status === "failed") {
+            clearInterval(timer);
+            setRetryingContentId(null);
+            await refetchHistory();
+            toast.error(`重发失败：${status.message}`);
+          } else if (attempts > 120) {
+            clearInterval(timer);
+            setRetryingContentId(null);
+            await refetchHistory();
+            toast.error("重发超时");
+          }
+        } catch {
+          if (attempts > 120) {
+            clearInterval(timer);
+            setRetryingContentId(null);
+            await refetchHistory();
+          }
+        }
+      }, 3000);
+    } catch (err) {
+      setRetryingContentId(null);
+      toast.error(err instanceof Error ? err.message : "重发失败");
     }
   }
 
@@ -446,7 +509,7 @@ export default function NotesPage() {
                 <TableHead className="w-24">平台</TableHead>
                 <TableHead>内容</TableHead>
                 <TableHead className="w-48">商品</TableHead>
-                <TableHead className="w-28">状态</TableHead>
+                <TableHead className="w-40">状态</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -503,7 +566,26 @@ export default function NotesPage() {
                         {h.product_title || (h.product_id ? `商品 ${h.product_id}` : "-")}
                       </TableCell>
                       <TableCell>
-                        <Badge tone={status.tone}>{status.label}</Badge>
+                        <div className="flex items-center gap-2">
+                          <Badge tone={status.tone}>{status.label}</Badge>
+                          {h.content_id && (h.status || "").toLowerCase() === "failed" ? (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              className="h-7 px-2 text-[11px]"
+                              disabled={retryingContentId === h.content_id || republish.isPending}
+                              onClick={() => handleRepublishHistory(h)}
+                            >
+                              {retryingContentId === h.content_id ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              ) : (
+                                <RotateCcw className="h-3.5 w-3.5" />
+                              )}
+                              重发
+                            </Button>
+                          ) : null}
+                        </div>
                       </TableCell>
                     </TableRow>
                   );

@@ -390,6 +390,11 @@ export const publishNote = (body: {
   browser_mode?: "foreground" | "hidden";
 }) => req<{ success: boolean; task_id: string; message: string }>("POST", "/notes/publish", body);
 
+export const republishNote = (contentId: number, body: {
+  dry_run?: boolean;
+  browser_mode?: "foreground" | "hidden";
+} = {}) => req<{ success: boolean; task_id: string; message: string }>("POST", `/notes/history/${contentId}/republish`, body);
+
 export const getNoteStatus = (taskId: string) => req<NoteTaskStatus>("GET", `/notes/status/${taskId}`);
 
 export const getNoteHistory = () => req<{ items: NoteHistoryItem[]; total: number }>("GET", "/notes/history");

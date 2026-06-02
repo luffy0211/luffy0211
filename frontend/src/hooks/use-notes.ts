@@ -6,8 +6,9 @@ import {
   getHistory,
   getStatus,
   publishNote,
+  republishNote,
 } from "@/lib/api/notes";
-import type { NotePublishBody, NotePublishPlatform } from "@/lib/types";
+import type { NotePublishBody, NotePublishPlatform, NoteRepublishBody } from "@/lib/types";
 
 export function useNoteHistory() {
   return useQuery({
@@ -68,6 +69,14 @@ export function usePublishNote() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (body: NotePublishBody) => publishNote(body),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["notes", "history"] }),
+  });
+}
+
+export function useRepublishNote() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: NoteRepublishBody) => republishNote(body),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["notes", "history"] }),
   });
 }

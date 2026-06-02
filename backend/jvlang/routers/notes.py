@@ -88,6 +88,11 @@ class PublishNoteResponse(BaseModel):
     message: str = ""
 
 
+class RepublishContentRequest(BaseModel):
+    dry_run: bool = False
+    browser_mode: str = "foreground"
+
+
 class GenerateImagesRequest(BaseModel):
     product_id: int
     ref_image_base64: str = ""
@@ -888,6 +893,61 @@ async def get_note_status(task_id: str, user: User = Depends(get_current_user)):
     if owner is not None and owner != user.id:
         raise HTTPException(404, "任务不存在")  # 不暴露存在性
     return status
+
+
+@router.post("/history/{content_id}/republish", response_model=PublishNoteResponse)
+async def republish_note_content(
+    content_id: int,
+    body: RepublishContentRequest,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    result = await db.execute(
+        select(ImageTextContent, Product)
+        .join(Product, ImageTextContent.product_id == Product.id)
+        .where(ImageTextContent.id == content_id, Product.user_id == user.id)
+    )
+    row = result.first()
+    if not row:
+        raise HTTPException(404, "发布记录不存在")
+
+    content, product = row
+    platform = _normalize_publish_platform(content.platform)
+    status = (content.status or "").strip().lower()
+    if status == "published":
+        raise HTTPException(400, "已发布内容不能直接重发，避免重复发布")
+    if status not in {"failed", "dry_run", "pending", "scheduled", "review"}:
+        raise HTTPException(400, f"当前状态不支持重发: {content.status or '-'}")
+    if not (content.title or "").strip():
+        raise HTTPException(400, "发布记录缺少标题，不能重发")
+    if not (content.body or "").strip():
+        raise HTTPException(400, "发布记录缺少正文，不能重发")
+    if not _safe_json_list(content.image_urls):
+        raise HTTPException(400, "发布记录缺少图片，不能重发")
+
+    content.status = "pending"
+    content.error_msg = ""
+    content.platform_content_id = ""
+    content.published_at = None
+    content.scheduled_at = datetime.now()
+    await db.commit()
+
+    task_id = f"content_retry_{platform}_{content.id}_{int(__import__('time').time())}"
+    _execute_content_publish_background(
+        task_id=task_id,
+        user_id=user.id,
+        product_id=product.id,
+        platform=platform,
+        content_id=content.id,
+        browser_mode="hidden" if body.browser_mode == "hidden" else "foreground",
+        dry_run=body.dry_run,
+    )
+
+    return PublishNoteResponse(
+        success=True,
+        task_id=task_id,
+        message=f"{platform} 图文重发任务已创建 (task_id={task_id})",
+    )
 
 
 @router.get("/history")

@@ -310,14 +310,24 @@ export interface NoteHistoryItem {
 }
 
 export const publishNote = (body: {
+  platform?: "xhs" | "doudian" | "qianniu";
   product_id?: number;
+  shop_account_id?: number;
   title?: string;
   content?: string;
   tags?: string[];
   images?: string[];
   product_name?: string;
   dry_run?: boolean;
+  review_seconds?: number;
+  ref_image_base64?: string;
+  browser_mode?: "foreground" | "hidden";
 }) => req<{ success: boolean; task_id: string; message: string }>("POST", "/notes/publish", body);
+
+export const republishNote = (contentId: number, body: {
+  dry_run?: boolean;
+  browser_mode?: "foreground" | "hidden";
+} = {}) => req<{ success: boolean; task_id: string; message: string }>("POST", `/notes/history/${contentId}/republish`, body);
 
 export const getNoteStatus = (taskId: string) => req<NoteTaskStatus>("GET", `/notes/status/${taskId}`);
 

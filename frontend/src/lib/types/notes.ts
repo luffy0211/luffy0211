@@ -86,3 +86,9 @@ export interface NotePublishBody {
   ref_image_base64?: string;
   browser_mode?: BrowserMode;
 }
+
+export interface NoteRepublishBody {
+  contentId: number;
+  dry_run?: boolean;
+  browser_mode?: BrowserMode;
+}
