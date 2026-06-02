@@ -79,7 +79,15 @@ def _category(product: dict[str, Any]) -> str:
 
 
 def _material(product: dict[str, Any]) -> str:
-    return _text(product.get("material")) or _text(product.get("fabric")) or "日常好打理面料"
+    material = _text(product.get("material"))
+    fabric = _text(product.get("fabric"))
+    if material and "其他材质" not in material:
+        return material
+    if fabric:
+        if "100" in material:
+            return f"100%{fabric}"
+        return fabric
+    return material or "日常好打理面料"
 
 
 def _season(product: dict[str, Any]) -> str:

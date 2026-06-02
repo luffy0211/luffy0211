@@ -441,6 +441,23 @@ def test_qianniu_copy_falls_back_when_content_has_no_line_breaks():
     assert "页面重点可以看材质" in note["content"]
 
 
+def test_qianniu_copy_normalizes_generic_material_with_fabric():
+    from jvlang.ai.qianniu_copywriter import generate_qianniu_copy_sync
+
+    note = generate_qianniu_copy_sync({
+        "name": "猫咪背带短裤套装",
+        "material": "其他材质(100%)",
+        "fabric": "棉",
+        "season": "夏季",
+        "sizes": "90cm 100cm 110cm",
+        "color": "粉色 黄色 蓝色",
+        "gender": "女",
+    })
+
+    assert "其他材质" not in note["content"]
+    assert "100%棉" in note["content"]
+
+
 @pytest.mark.asyncio
 async def test_notes_draft_and_generate_images_return_saved_images(async_client, auth_headers, db_session):
     user = await _current_user(db_session)
