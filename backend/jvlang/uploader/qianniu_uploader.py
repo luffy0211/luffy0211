@@ -14,7 +14,7 @@ from jvlang.utils.image import get_images_from_folder
 from jvlang.utils.logger import setup_logger
 from jvlang.config import (
     QIANNIU_STATE_FILE, BROWSER_CHANNEL,
-    DEFAULT_SALE_PRICE, DEFAULT_SKU_FIRST_PRICE, DEFAULT_STOCK,
+    DEFAULT_SALE_PRICE, DEFAULT_SKU_FIRST_PRICE,
     DEFAULT_PRESALE_DAYS,
     QIANNIU_GOODS_URL,
 )
@@ -24,6 +24,7 @@ logger = setup_logger("qianniu_uploader")
 FIXED_QIANNIU_SIZES = ["80", "90", "100", "110", "120", "130", "140", "150"]
 QIANNIU_DELIVERY_TEMPLATE_NAME = "Jvlang物流模板15天"
 QIANNIU_DEFAULT_DELIVERY_WEIGHT = "1"
+QIANNIU_DEFAULT_STOCK = 100
 
 
 async def is_page_closed(page: Page) -> bool:
@@ -350,20 +351,25 @@ async def wait_for_frame_picture_count(frame, expected: int, timeout: int = 3000
     """等待素材 iframe 图片列表至少出现 expected 张图片。"""
     if not frame or expected <= 0:
         return False
-    try:
-        await frame.wait_for_function(
-            """(expected) => {
-                const imgs = [...document.querySelectorAll('.PicList_PicturesShow_main-show__QVvZn img, img')]
-                    .filter(img => (img.currentSrc || img.src || '').trim());
-                return imgs.length >= expected;
-            }""",
-            arg=expected,
-            timeout=timeout,
-        )
-        return True
-    except Exception as e:
-        logger.warning(f"等待素材图片数量到 {expected} 超时: {e}")
-        return False
+    deadline = asyncio.get_event_loop().time() + timeout / 1000
+    last_count = 0
+    while asyncio.get_event_loop().time() < deadline:
+        try:
+            last_count = await frame.evaluate(
+                """() => {
+                    const imgs = [...document.querySelectorAll('.PicList_PicturesShow_main-show__QVvZn img, img')]
+                        .filter(img => (img.currentSrc || img.src || '').trim());
+                    return imgs.length;
+                }"""
+            )
+            if int(last_count) >= expected:
+                return True
+        except Exception as e:
+            logger.debug(f"读取素材图片数量失败: {e}")
+        await asyncio.sleep(0.5)
+
+    logger.warning(f"等待素材图片数量到 {expected} 超时，当前 {last_count}")
+    return False
 
 
 async def wait_for_sku_table_rows(page: Page, expected_rows: int, timeout: int = 30000):
@@ -1756,7 +1762,7 @@ async def try_use_delivery_template(page: Page, template_name: str = QIANNIU_DEL
             return True
 
         await page.keyboard.press("Escape")
-        logger.info("未找到可用物流服务模板，改为手动填写并保存")
+        logger.info("未找到可用物流服务模板，改为手动填写")
         return False
     except Exception as e:
         logger.warning(f"使用物流服务模板失败: {e}")
@@ -1944,72 +1950,13 @@ async def ensure_delivery_base_fields(page: Page):
     return True
 
 
-async def save_delivery_template(page: Page, template_name: str = QIANNIU_DELIVERY_TEMPLATE_NAME):
-    """把当前物流服务配置存为模板。"""
-    if await is_page_closed(page):
-        return False
-
-    try:
-        await open_delivery_section(page)
-        trigger = page.locator(
-            'xpath=//div[@id="template-deliver"]//span[contains(@class,"next-select-trigger")]'
-        ).first
-        if await trigger.count() == 0:
-            logger.info("未检测到物流模板下拉，跳过保存模板")
-            return False
-        await trigger.click()
-        await random_pause(page, 800, 1500)
-
-        save_btn = page.locator(
-            'xpath=//div[contains(@class,"next-overlay-wrapper") and contains(@class,"opened")]'
-            '//button[not(@disabled)]//*[normalize-space()="存为新模板" or normalize-space()="保存新模板"]'
-        ).last
-        if await save_btn.count() == 0 or not await save_btn.is_visible(timeout=2000):
-            logger.info("未找到存为新模板按钮，跳过保存")
-            await page.keyboard.press("Escape")
-            return False
-        await save_btn.click()
-        logger.info("已点击物流服务: 存为新模板")
-        await random_pause(page, 1000, 2000)
-
-        name_input = page.locator(
-            'xpath=(//input[contains(@placeholder,"模板") or contains(@placeholder,"名称") or contains(@aria-label,"模板")])[1]'
-        ).first
-        if await name_input.count() == 0 or not await name_input.is_visible(timeout=3000):
-            name_input = page.locator(
-                'xpath=(//div[contains(@class,"next-dialog") or @role="dialog"]//input)[1]'
-            ).first
-        if await name_input.count() > 0 and await name_input.is_visible(timeout=3000):
-            await human_clear_and_type(page, name_input, template_name)
-            logger.info(f"已填写物流服务模板名称: {template_name}")
-            await random_pause(page, 500, 1000)
-
-        confirm = page.locator(
-            'xpath=//button[not(@disabled)]//span[normalize-space()="确定" or normalize-space()="保存" or normalize-space()="确认"]'
-        ).last
-        if await confirm.count() > 0 and await confirm.is_visible(timeout=5000):
-            await confirm.click()
-            logger.info(f"已保存物流服务模板: {template_name}")
-            await random_pause(page, 1500, 2500)
-            return True
-
-        logger.warning("保存物流服务模板弹窗未找到确认按钮")
-        return False
-    except Exception as e:
-        logger.warning(f"保存物流服务模板失败: {e}")
-        return False
-
-
 async def apply_delivery_template_or_fill(page: Page):
-    """优先使用物流服务模板；没有模板则填写固定物流服务并保存为模板。"""
-    used = await try_use_delivery_template(page, QIANNIU_DELIVERY_TEMPLATE_NAME)
+    """优先使用物流服务模板；没有模板则只填写固定物流服务。"""
+    await try_use_delivery_template(page, QIANNIU_DELIVERY_TEMPLATE_NAME)
 
     ok = await ensure_delivery_base_fields(page)
     if not ok:
         return False
-
-    if not used:
-        await save_delivery_template(page, QIANNIU_DELIVERY_TEMPLATE_NAME)
     return True
 
 
@@ -2164,7 +2111,7 @@ async def process_single_item(page: Page, item: dict, index: int):
     await wait_for_qianniu_idle(page, timeout=5000)
 
     # 步骤 10: 价格库存批量填写
-    await fill_price_stock(page, DEFAULT_SALE_PRICE, int(DEFAULT_STOCK))
+    await fill_price_stock(page, DEFAULT_SALE_PRICE, QIANNIU_DEFAULT_STOCK)
 
     # 步骤 10b: 按颜色改第一个 SKU 价格
     if colors:
@@ -2182,7 +2129,7 @@ async def process_single_item(page: Page, item: dict, index: int):
             except Exception as e:
                 logger.warning(f"颜色{c+1} SKU调价失败: {e}")
 
-    # 步骤 11: 物流服务，优先使用模板；无模板则填写并保存模板
+    # 步骤 11: 物流服务，优先使用模板；无模板则只填写页面字段
     delivery_ok = await apply_delivery_template_or_fill(page)
     if not delivery_ok:
         logger.error("物流服务必填项未完整填写，当前商品处理失败")
