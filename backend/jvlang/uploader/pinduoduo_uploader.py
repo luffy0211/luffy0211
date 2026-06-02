@@ -81,6 +81,135 @@ async def dismiss_overlay(page: Page):
         pass
 
 
+async def wait_for_pdd_idle(page: Page, timeout: int = 10000):
+    """等待页面完成一轮渲染；失败不阻塞主流程。"""
+    try:
+        await page.wait_for_load_state("networkidle", timeout=timeout)
+    except Exception:
+        pass
+
+
+async def wait_for_upload_ready(
+    page: Page,
+    root_selector: str,
+    expected_count: int,
+    label: str,
+    timeout: int = 30000,
+):
+    """等待上传区域计数或图片预览达到预期数量。"""
+    if expected_count <= 0:
+        return True
+
+    try:
+        await page.wait_for_function(
+            """({selector, expected}) => {
+                const root = document.querySelector(selector);
+                if (!root) return false;
+
+                const text = root.innerText || "";
+                const counters = [...text.matchAll(/已上传\\s*(\\d+)\\s*\\/\\s*\\d+\\s*张/g)]
+                    .map(match => Number(match[1]));
+                if (counters.some(count => count >= expected)) return true;
+
+                const imgs = [...root.querySelectorAll("img")].filter((img) => {
+                    const src = img.currentSrc || img.src || "";
+                    const rect = img.getBoundingClientRect();
+                    return src && rect.width > 20 && rect.height > 20;
+                });
+                return imgs.length >= expected;
+            }""",
+            {"selector": root_selector, "expected": expected_count},
+            timeout=timeout,
+        )
+        logger.info(f"{label}上传完成: {expected_count} 张")
+        return True
+    except Exception as e:
+        logger.warning(f"{label}上传完成状态等待超时，继续后续流程: {e}")
+        return False
+
+
+async def wait_for_goods_form_ready(page: Page, timeout: int = 20000):
+    """等待进入完善商品信息页后的关键表单出现。"""
+    try:
+        await page.wait_for_function(
+            """() => {
+                const text = document.body?.innerText || "";
+                return text.includes("快捷编辑")
+                    || text.includes("一键复用")
+                    || document.querySelector('input[placeholder="选择或输入主色"]')
+                    || document.querySelector('#submit_button');
+            }""",
+            timeout=timeout,
+        )
+        return True
+    except Exception as e:
+        logger.warning(f"等待商品信息表单出现超时: {e}")
+        return False
+
+
+async def wait_for_sku_image_count(page: Page, expected_count: int, timeout: int = 15000):
+    """等待 SKU 色块图片预览数量达到预期。"""
+    try:
+        await page.wait_for_function(
+            """(expected) => {
+                const imgs = [...document.querySelectorAll('[class*="new-color-standard"] img')].filter((img) => {
+                    const src = img.currentSrc || img.src || "";
+                    const rect = img.getBoundingClientRect();
+                    return src && rect.width > 12 && rect.height > 12;
+                });
+                return imgs.length >= expected;
+            }""",
+            expected_count,
+            timeout=timeout,
+        )
+        return True
+    except Exception:
+        return False
+
+
+async def wait_for_sku_table_rows(page: Page, expected_rows: int, timeout: int = 30000):
+    """等待尺码点选后 SKU 表格生成到足够行数。"""
+    if expected_rows <= 0:
+        return True
+
+    try:
+        await page.wait_for_function(
+            """(expected) => {
+                const rows = [...document.querySelectorAll("tr")].filter((tr) => {
+                    const text = tr.innerText || "";
+                    return tr.querySelector("td input") && /80|90|100|110|120|130|140|150/.test(text);
+                });
+                return rows.length >= expected;
+            }""",
+            expected_rows,
+            timeout=timeout,
+        )
+        logger.info(f"SKU 表格已生成: {expected_rows} 行")
+        return True
+    except Exception as e:
+        logger.warning(f"等待 SKU 表格生成超时，继续后续流程: {e}")
+        return False
+
+
+async def wait_for_submit_result(page: Page, timeout: int = 30000):
+    """提交后等待成功/审核/列表跳转等结果信号。"""
+    try:
+        await page.wait_for_function(
+            """() => {
+                const text = document.body?.innerText || "";
+                return text.includes("提交成功")
+                    || text.includes("发布成功")
+                    || text.includes("审核")
+                    || location.href.includes("goods_list");
+            }""",
+            timeout=timeout,
+        )
+        return True
+    except Exception as e:
+        logger.warning(f"等待提交结果超时: {e}")
+        return False
+
+
 # ─── 辅助函数 ──────────────────────────────────────────────
 
 async def upload_main_images(page: Page, image_files: list[str]):
@@ -99,11 +228,51 @@ async def upload_main_images(page: Page, image_files: list[str]):
         file_input = page.locator('input[type="file"][accept*="image"]').first
         await file_input.wait_for(state="attached", timeout=8000)
         await file_input.set_input_files(image_files)
-        logger.info(f"主图已选择 {len(image_files)} 张，等待上传...")
-        await page.wait_for_timeout(5000)
+        logger.info(f"主图已选择 {len(image_files)} 张，等待上传状态...")
+        await wait_for_upload_ready(
+            page,
+            'section[class*="goodsCarousel_uploadImgEnter"], section[class*="goodsCarousel"]',
+            len(image_files),
+            "主图",
+        )
         return True
     except Exception as e:
         logger.error(f"上传主图失败: {e}")
+        return False
+
+
+async def upload_detail_images_pdd(page: Page, image_files: list[str]):
+    """上传详情图：快捷编辑区点击/定位“本地上传”，使用和主图相同的图片。"""
+    if not image_files:
+        return False
+
+    try:
+        quick_edit = page.locator('xpath=//*[normalize-space(text())="快捷编辑"]').first
+        if await quick_edit.count() > 0:
+            await quick_edit.scroll_into_view_if_needed(timeout=5000)
+            await page.wait_for_timeout(500)
+
+        file_input = page.locator(
+            'input[type="file"][data-tracking-click-viewid="detail_img_localfile_upload"]'
+        ).first
+        if await file_input.count() == 0:
+            file_input = page.locator(
+                'xpath=//button[.//span[normalize-space()="本地上传"]]'
+                '/descendant::input[@type="file" and contains(@accept,"image")]'
+            ).first
+
+        await file_input.wait_for(state="attached", timeout=10000)
+        await file_input.set_input_files(image_files)
+        logger.info(f"详情图已选择 {len(image_files)} 张（复用主图），等待上传状态...")
+        await wait_for_upload_ready(
+            page,
+            '[class*="quick_decoration_v2_operateContainer"]',
+            len(image_files),
+            "详情图",
+        )
+        return True
+    except Exception as e:
+        logger.warning(f"上传详情图失败: {e}")
         return False
 
 
@@ -131,7 +300,7 @@ async def click_ai_use_immediately(page: Page):
         await btn.wait_for(state="visible", timeout=30000)
         await btn.click()
         logger.info("已点击「立即使用」")
-        await page.wait_for_timeout(2000)
+        await wait_for_pdd_idle(page, timeout=8000)
         return True
     except Exception as e:
         logger.warning(f"「立即使用」未出现: {e}")
@@ -151,12 +320,12 @@ async def click_next_step(page: Page):
         except Exception:
             await btn.click(force=True, timeout=5000)
         logger.info("已点击「下一步, 完善商品信息」")
-        # 等待页面跳转 — URL 变化或关键元素出现
+        # 等待页面跳转或商品信息表单出现
         try:
             await page.wait_for_url("**/goods/**", timeout=8000)
         except Exception:
             pass
-        await page.wait_for_timeout(3000)
+        await wait_for_goods_form_ready(page)
         return True
     except Exception as e:
         logger.warning(f"「下一步」未找到: {e}")
@@ -165,7 +334,7 @@ async def click_next_step(page: Page):
             if await btn2.is_visible(timeout=3000):
                 await btn2.click(force=True, timeout=5000)
                 logger.info("已点击兜底「下一步」")
-                await page.wait_for_timeout(5000)
+                await wait_for_goods_form_ready(page)
                 return True
         except Exception:
             pass
@@ -173,15 +342,15 @@ async def click_next_step(page: Page):
 
 
 async def try_one_key_reuse(page: Page):
-    """步骤5：等待5秒后检测「一键复用」按钮，存在则点击"""
-    await page.wait_for_timeout(5000)
+    """步骤5：等待「一键复用」按钮出现，存在则点击。"""
     try:
         btn = page.locator('xpath=//span[normalize-space(text())="一键复用"]').first
-        if await btn.is_visible(timeout=3000):
-            await btn.click()
-            logger.info("已点击「一键复用」")
-            await page.wait_for_timeout(3000)
-            return True
+        await btn.wait_for(state="visible", timeout=8000)
+        await btn.click()
+        logger.info("已点击「一键复用」")
+        await wait_for_pdd_idle(page, timeout=8000)
+        await wait_for_goods_form_ready(page, timeout=8000)
+        return True
     except Exception:
         pass
     return False
@@ -194,11 +363,9 @@ async def fill_attributes_fuzzy(page: Page, attrs: dict):
 
     # 等待属性表单出现（页面可能还在渲染）
     any_form = page.locator('xpath=//*[contains(@class,"Form_item") or contains(@class,"form_item")]').first
-    for _ in range(8):
-        if await any_form.count() > 0:
-            break
-        await page.wait_for_timeout(1000)
-    else:
+    try:
+        await any_form.wait_for(state="attached", timeout=8000)
+    except Exception:
         logger.info("未检测到属性表单（可能已被一键复用预填充），跳过属性填写")
         return
 
@@ -247,6 +414,171 @@ async def fill_attributes_fuzzy(page: Page, attrs: dict):
             logger.warning(f"  属性「{attr_name}」填写失败: {e}")
 
 
+def _pdd_important_attr_value(attr_name: str, item: dict) -> str:
+    """拼多多重要属性兜底值：有采集数据用采集数据，没有就用“其他”。"""
+    attrs = item.get("attrs", {}) or {}
+
+    direct = attrs.get(attr_name, "")
+    if direct:
+        return str(direct)
+
+    if attr_name == "面料俗称":
+        return str(item.get("fabric") or attrs.get("面料") or "其他")
+
+    if attr_name == "适用性别":
+        text = str(attrs.get("适用性别", ""))
+        if "女" in text:
+            return "女"
+        if "男" in text:
+            return "男"
+
+    if attr_name == "件数":
+        return str(attrs.get("件数") or "其他")
+
+    if attr_name == "袖长":
+        return str(attrs.get("袖长") or "其他")
+
+    if attr_name == "安全等级":
+        return str(attrs.get("安全等级") or "B类")
+
+    return "其他"
+
+
+async def _get_pdd_important_attr_states(page: Page) -> list[dict]:
+    """读取拼多多属性区所有带“重要”的属性及是否已填。"""
+    try:
+        return await page.evaluate(
+            """() => {
+                const labels = [...document.querySelectorAll('label.Form_itemLabelContent_5-188-0, label[class*="Form_itemLabelContent"]')];
+                return labels.map((label) => {
+                    const parts = [...label.querySelectorAll('span')]
+                        .map(span => (span.innerText || '').trim())
+                        .filter(Boolean);
+                    if (!parts.includes('重要')) return null;
+
+                    const attrName = parts.filter(text => text !== '重要').join('').trim()
+                        || (label.innerText || '').replace('重要', '').trim();
+                    const row = label.closest('[data-testid="beast-core-form-item"], .Form_item_5-188-0, [class*="Form_item"]');
+                    const inputs = row ? [...row.querySelectorAll('input, textarea')] : [];
+                    const values = inputs.map(input => (input.value || '').trim()).filter(Boolean);
+                    const text = row ? (row.innerText || '') : '';
+                    const empty = values.length === 0 && !text.includes('已选择');
+                    return {
+                        attrName,
+                        rowId: row ? row.id : '',
+                        text: text.slice(0, 500),
+                        values,
+                        empty,
+                    };
+                }).filter(Boolean);
+            }"""
+        )
+    except Exception as e:
+        logger.warning(f"读取拼多多重要属性失败: {e}")
+        return []
+
+
+async def _fill_pdd_attribute_candidates(page: Page, attr_name: str, candidates: list[str]) -> bool:
+    """按候选值填写拼多多属性；候选都失败时选择第一个可用选项。"""
+    row = None
+    for sel in [
+        f'xpath=//*[contains(@class,"Form_item") or contains(@class,"form_item")][.//label[contains(.,"{attr_name}")]]',
+        f'xpath=//label[contains(.,"{attr_name}")]/ancestor::*[contains(@class,"Form_item")][1]',
+    ]:
+        loc = page.locator(sel).first
+        if await loc.count() > 0:
+            row = loc
+            break
+
+    if not row:
+        logger.warning(f"  重要属性「{attr_name}」行未找到")
+        return False
+
+    inp = row.locator('xpath=.//input[@data-testid or @placeholder]').first
+    if await inp.count() == 0:
+        logger.warning(f"  重要属性「{attr_name}」输入框未找到")
+        return False
+
+    option_panel = page.locator('xpath=//div[@data-testid="beast-core-portal" or contains(@class,"ST_dropdown")]')
+
+    for value in candidates:
+        if not value:
+            continue
+        try:
+            await inp.scroll_into_view_if_needed()
+            await inp.click(force=True, timeout=3000)
+            await page.keyboard.press("Control+a")
+            await page.keyboard.press("Backspace")
+            await page.keyboard.type(str(value), delay=40)
+            await page.wait_for_timeout(600)
+
+            exact = page.locator(
+                f'xpath=//li[@role="option" and not(@data-disabled="true")][.//div[normalize-space()="{value}"]]'
+            ).first
+            if await exact.is_visible(timeout=1200):
+                await exact.click()
+                logger.info(f"  重要属性「{attr_name}」→ {value}")
+                await page.wait_for_timeout(500)
+                return True
+
+            fuzzy = page.locator(
+                f'xpath=//li[@role="option" and not(@data-disabled="true")][.//div[contains(normalize-space(),"{value}")]]'
+            ).first
+            if await fuzzy.is_visible(timeout=800):
+                await fuzzy.click()
+                logger.info(f"  重要属性「{attr_name}」模糊选择 → {value}")
+                await page.wait_for_timeout(500)
+                return True
+
+            await page.keyboard.press("Enter")
+            await page.wait_for_timeout(300)
+            if (await inp.input_value()).strip():
+                logger.info(f"  重要属性「{attr_name}」输入 → {value}")
+                return True
+        except Exception as e:
+            logger.warning(f"  重要属性「{attr_name}」候选「{value}」失败: {e}")
+
+    try:
+        await inp.click(force=True, timeout=3000)
+        await page.wait_for_timeout(500)
+        first = option_panel.locator('xpath=.//li[@role="option" and not(@data-disabled="true")]').first
+        if await first.is_visible(timeout=1500):
+            text = (await first.inner_text()).strip()
+            await first.click()
+            logger.info(f"  重要属性「{attr_name}」兜底选择第一个选项: {text}")
+            await page.wait_for_timeout(500)
+            return True
+    except Exception as e:
+        logger.warning(f"  重要属性「{attr_name}」兜底选择失败: {e}")
+
+    return False
+
+
+async def fill_pdd_important_attributes_fallback(page: Page, item: dict):
+    """一键复用不可用时，带“重要”的拼多多属性必须填；缺数据填“其他/其它”。"""
+    states = await _get_pdd_important_attr_states(page)
+    if not states:
+        logger.info("未检测到拼多多重要属性标签")
+        return
+
+    logger.info(f"检测到拼多多重要属性: {[s.get('attrName') for s in states]}")
+    for state in states:
+        attr_name = state.get("attrName", "")
+        if not attr_name or not state.get("empty", True):
+            continue
+
+        value = _pdd_important_attr_value(attr_name, item)
+        candidates = [value]
+        if value == "其他":
+            candidates.append("其它")
+        elif value == "其它":
+            candidates.append("其他")
+        else:
+            candidates.extend(["其他", "其它"])
+
+        await _fill_pdd_attribute_candidates(page, attr_name, candidates)
+
+
 async def fill_colors_pdd(page: Page, colors: list[str]):
     """步骤7：填入颜色 — 优先找已存在的颜色输入框，找不到则尝试添加"""
     if not colors:
@@ -273,10 +605,10 @@ async def fill_colors_pdd(page: Page, colors: list[str]):
                 add_btn = page.locator('xpath=//span[contains(text(),"添加颜色") or contains(text(),"添加")]').first
                 if await add_btn.count() > 0 and await add_btn.is_visible(timeout=2000):
                     await add_btn.click()
-                    await page.wait_for_timeout(1000)
                     inp = page.locator(
                         'xpath=(//div[contains(@class,"new-color-standard")]//input[@placeholder="选择或输入主色"])[last()]'
                     ).first
+                    await inp.wait_for(state="visible", timeout=5000)
 
             if not inp:
                 logger.warning(f"  颜色 {i+1}「{color_name}」输入框未找到")
@@ -325,7 +657,7 @@ async def upload_sku_images_pdd(page: Page, colors: list[str], sku_files: list[s
             chooser = await fc.value
             await chooser.set_files(img_file)
             logger.info(f"  SKU「{color_name}」← {os.path.basename(img_file)}")
-            await page.wait_for_timeout(2000)
+            await wait_for_sku_image_count(page, i + 1)
         except Exception as e:
             logger.warning(f"  SKU「{color_name}」上传异常: {e}")
 
@@ -390,7 +722,7 @@ async def fill_price_stock_pdd(page: Page):
         if await set_btn.is_visible(timeout=3000):
             await set_btn.click()
             logger.info("  已点击设置按钮")
-            await page.wait_for_timeout(1000)
+            await wait_for_pdd_idle(page, timeout=5000)
     except Exception as e:
         logger.warning(f"价格库存填写异常: {e}")
 
@@ -473,8 +805,13 @@ async def process_single_item(page: Page, item: dict, index: int):
     # 步骤6: 填写商品属性（一键复用成功则跳过）
     if not reused:
         await fill_attributes_fuzzy(page, attrs)
+        await fill_pdd_important_attributes_fallback(page, item)
     else:
         logger.info("一键复用已预填属性，跳过属性填写")
+
+    # 步骤6.1: 详情图快捷编辑区，本地上传和主图一样的图片
+    if image_files:
+        await upload_detail_images_pdd(page, image_files)
 
     # 步骤7: 填写颜色
     if color:
@@ -497,14 +834,15 @@ async def process_single_item(page: Page, item: dict, index: int):
 
     # 步骤9: 点选尺码。按拼多多上架流程固定点选 80-150，不跟随采集尺码。
     size_list = FIXED_PDD_SIZES
+    n_colors = len(colors_list) if colors_list else 1
+    n_sizes = len(size_list) if size_list else len(FIXED_PDD_SIZES)
     await select_sizes_checkbox(page, size_list)
+    await wait_for_sku_table_rows(page, n_colors * n_sizes)
 
     # 步骤10: 填写库存和价格
     await fill_price_stock_pdd(page)
 
     # 步骤11: 表格内按颜色改价
-    n_colors = len(colors_list) if colors_list else 1
-    n_sizes = len(size_list) if size_list else 8
     await patch_table_prices(page, n_colors, n_sizes)
 
     if os.getenv("PDD_DRY_RUN", "").lower() in {"1", "true", "yes"}:
@@ -521,7 +859,7 @@ async def process_single_item(page: Page, item: dict, index: int):
         await submit_btn.wait_for(state="visible", timeout=5000)
         await submit_btn.click()
         logger.info("已点击「提交并上架」")
-        await page.wait_for_timeout(3000)
+        await wait_for_submit_result(page)
     except Exception as e:
         logger.warning(f"点击提交按钮失败: {e}")
 
@@ -555,7 +893,7 @@ async def run_uploader():
         for i, item in enumerate(data, 1):
             try:
                 await page.goto(PINDUODUO_GOODS_URL, wait_until="domcontentloaded")
-                await asyncio.sleep(3)
+                await page.wait_for_load_state("domcontentloaded", timeout=10000)
 
                 login_ok = await check_and_relogin(page, context)
                 if not login_ok:
@@ -565,7 +903,7 @@ async def run_uploader():
                 # 登录后可能跳到首页，重新导航到分类页
                 if "category" not in page.url:
                     await page.goto(PINDUODUO_GOODS_URL, wait_until="domcontentloaded")
-                    await asyncio.sleep(3)
+                    await page.wait_for_load_state("domcontentloaded", timeout=10000)
 
                 await handle_popups(page)
                 await dismiss_overlay(page)

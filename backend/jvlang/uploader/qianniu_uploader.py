@@ -22,6 +22,8 @@ from jvlang.config import (
 logger = setup_logger("qianniu_uploader")
 
 FIXED_QIANNIU_SIZES = ["80", "90", "100", "110", "120", "130", "140", "150"]
+QIANNIU_DELIVERY_TEMPLATE_NAME = "Jvlang物流模板15天"
+QIANNIU_DEFAULT_DELIVERY_WEIGHT = "1"
 
 
 async def is_page_closed(page: Page) -> bool:
@@ -251,6 +253,155 @@ async def random_pause(page: Page, min_ms: int = 100, max_ms: int = 500):
     await page.wait_for_timeout(random.randint(min_ms, max_ms))
 
 
+async def wait_for_qianniu_idle(page: Page, timeout: int = 10000):
+    """等待页面完成一轮网络/渲染；失败不阻塞主流程。"""
+    try:
+        await page.wait_for_load_state("networkidle", timeout=timeout)
+    except Exception:
+        pass
+
+
+async def wait_for_main_upload_ready(page: Page, timeout: int = 30000):
+    """等待以图发品主图上传弹窗进入可确认状态。"""
+    try:
+        await page.wait_for_function(
+            """() => {
+                const loading = [...document.querySelectorAll('*')]
+                    .some(el => /progress|loading|uploading/i.test(el.className || ''));
+                const confirm = [...document.querySelectorAll('button')]
+                    .find(btn => (btn.innerText || '').includes('确认') && !btn.disabled);
+                return !loading && !!confirm;
+            }""",
+            timeout=timeout,
+        )
+        logger.info("主图上传状态已就绪")
+        return True
+    except Exception as e:
+        logger.warning(f"等待主图上传状态超时，继续尝试确认: {e}")
+        return False
+
+
+async def wait_for_qianniu_form_ready(page: Page, timeout: int = 30000):
+    """等待商品发布表单关键字段出现。"""
+    try:
+        await page.wait_for_function(
+            """() => {
+                const text = document.body?.innerText || '';
+                return text.includes('品牌')
+                    || text.includes('颜色分类')
+                    || document.querySelector('#sell-field-title')
+                    || document.querySelector('[id^="sell-field-p-"] input');
+            }""",
+            timeout=timeout,
+        )
+        return True
+    except Exception as e:
+        logger.warning(f"等待千牛发布表单就绪超时: {e}")
+        return False
+
+
+async def wait_for_qianniu_entry_ready(page: Page, timeout: int = 30000):
+    """等待发品入口页或发布表单就绪。"""
+    try:
+        await page.wait_for_function(
+            """() => {
+                const text = document.body?.innerText || '';
+                return text.includes('以图发品')
+                    || text.includes('从本地上传')
+                    || text.includes('品牌')
+                    || text.includes('颜色分类')
+                    || document.querySelector('button.localUploadBtn')
+                    || document.querySelector('#sell-field-title');
+            }""",
+            timeout=timeout,
+        )
+        return True
+    except Exception as e:
+        logger.warning(f"等待千牛发品入口就绪超时: {e}")
+        return False
+
+
+async def wait_for_color_input_count(page: Page, expected: int, timeout: int = 10000):
+    """等待颜色输入框数量达到预期。"""
+    try:
+        await page.wait_for_function(
+            """(expected) => document.querySelectorAll('input[placeholder="主色(必选)"]').length >= expected""",
+            expected,
+            timeout=timeout,
+        )
+        return True
+    except Exception as e:
+        logger.warning(f"等待颜色输入框数量到 {expected} 超时: {e}")
+        return False
+
+
+async def wait_for_sucai_frame(page: Page, timeout: int = 10000):
+    """等待千牛素材选择 iframe 出现并返回 frame。"""
+    deadline = asyncio.get_event_loop().time() + timeout / 1000
+    while asyncio.get_event_loop().time() < deadline:
+        for frame in page.frames:
+            if "sucai-selector-ng" in frame.url:
+                return frame
+        await page.wait_for_timeout(300)
+    return None
+
+
+async def wait_for_frame_picture_count(frame, expected: int, timeout: int = 30000):
+    """等待素材 iframe 图片列表至少出现 expected 张图片。"""
+    if not frame or expected <= 0:
+        return False
+    try:
+        await frame.wait_for_function(
+            """(expected) => {
+                const imgs = [...document.querySelectorAll('.PicList_PicturesShow_main-show__QVvZn img, img')]
+                    .filter(img => (img.currentSrc || img.src || '').trim());
+                return imgs.length >= expected;
+            }""",
+            expected,
+            timeout=timeout,
+        )
+        return True
+    except Exception as e:
+        logger.warning(f"等待素材图片数量到 {expected} 超时: {e}")
+        return False
+
+
+async def wait_for_sku_table_rows(page: Page, expected_rows: int, timeout: int = 30000):
+    """等待颜色/尺码生成 SKU 表格行。"""
+    if expected_rows <= 0:
+        return True
+    try:
+        await page.wait_for_function(
+            """(expected) => {
+                const rows = [...document.querySelectorAll('tr')].filter(tr => {
+                    const text = tr.innerText || '';
+                    return tr.querySelector('input') && /80|90|100|110|120|130|140|150/.test(text);
+                });
+                return rows.length >= expected;
+            }""",
+            expected_rows,
+            timeout=timeout,
+        )
+        logger.info(f"SKU 表格已生成: {expected_rows} 行")
+        return True
+    except Exception as e:
+        logger.warning(f"等待 SKU 表格生成超时，继续后续流程: {e}")
+        return False
+
+
+async def wait_for_batch_fill_applied(page: Page, timeout: int = 10000):
+    """批量填写后等待表格价格/库存输入框出现或页面空闲。"""
+    try:
+        await page.wait_for_function(
+            """() => document.querySelectorAll('td input, .sell-sku-table input').length > 0""",
+            timeout=timeout,
+        )
+        return True
+    except Exception:
+        await wait_for_qianniu_idle(page, timeout=5000)
+        return False
+
+
 # ==================== 步骤 1: 关闭弹窗 ====================
 async def dismiss_modal_popup(page: Page):
     """关闭页面上可能存在的模态弹窗"""
@@ -262,7 +413,7 @@ async def dismiss_modal_popup(page: Page):
         if await popup_btn.count() > 0 and await popup_btn.is_visible(timeout=5000):
             await popup_btn.click()
             logger.info("已关闭模态弹窗")
-            await page.wait_for_timeout(1000)
+            await wait_for_qianniu_idle(page, timeout=5000)
             return True
         else:
             logger.info("未检测到模态弹窗，继续")
@@ -289,26 +440,13 @@ async def upload_main_images(page: Page, image_files: list[str]):
 
         file_chooser = await fc_info.value
         await file_chooser.set_files(image_files)
-        logger.info(f"已选择 {len(image_files)} 张图片，等待上传完成...")
-
-        # 等待上传完成（轮询检测进度条消失）
-        for wait_i in range(30):
-            await page.wait_for_timeout(1000)
-            try:
-                progress = page.locator('xpath=//div[contains(@class,"progress") or contains(@class,"loading") or contains(@class,"uploading")]')
-                if await progress.count() == 0:
-                    logger.info(f"图片上传完成 (等待 {wait_i + 1}s)")
-                    break
-            except:
-                pass
-        else:
-            logger.info("上传进度检测超时，使用固定等待 5s")
-            await page.wait_for_timeout(5000)
+        logger.info(f"已选择 {len(image_files)} 张图片，等待上传完成状态...")
+        await wait_for_main_upload_ready(page)
 
         # 点击确认按钮
         confirm_btn = page.locator('xpath=//div[@class="ai-category-image-mode-footer"]//button[contains(@class,"next-btn-primary")]')
         await wait_and_click_enabled(page, confirm_btn, timeout=15000, desc="图片确认按钮")
-        await random_pause(page, 2000, 4000)
+        await wait_for_qianniu_form_ready(page)
 
         return True
     except Exception as e:
@@ -553,22 +691,17 @@ async def _find_attr_container(page: Page, attr_name: str):
 async def _wait_attributes_ready(page: Page, timeout: int = 30):
     """等待页面属性区域加载完成（图片识别类目后渲染）。"""
     logger.info("等待属性字段加载（图片识别类目中）...")
-    for i in range(timeout):
-        if await is_page_closed(page):
-            return False
-        # 检测任意属性容器的出现
-        any_attr = page.locator(
+    try:
+        await page.locator(
             'xpath=//div[contains(@id,"sell-field-p-") or '
             'contains(@class,"sell-field") or '
             'contains(@class,"field")]'
             '//input'
-        ).first
-        if await any_attr.is_visible(timeout=1000):
-            logger.info(f"属性字段已就绪（等待 {i+1}s）")
-            await asyncio.sleep(1)
-            return True
-        await asyncio.sleep(1)
-    logger.warning("属性字段加载超时，继续执行")
+        ).first.wait_for(state="visible", timeout=timeout * 1000)
+        logger.info("属性字段已就绪")
+        return True
+    except Exception:
+        logger.warning("属性字段加载超时，继续执行")
     return True
 
 
@@ -849,7 +982,6 @@ async def _ai_optimize_title(page: Page, field_id: str, desc: str):
             return False
         await ai_icon.click()
         logger.info(f"{desc}: 已点击 AI 图标")
-        await random_pause(page, 1500, 3000)
 
         # 2) 等待"立即使用"按钮出现并点击
         adopt_btn = page.locator(
@@ -859,7 +991,7 @@ async def _ai_optimize_title(page: Page, field_id: str, desc: str):
         await random_pause(page, 500, 1000)
         await adopt_btn.click()
         logger.info(f"{desc}: 已点击'立即使用'")
-        await random_pause(page, 1000, 2000)
+        await wait_for_qianniu_idle(page, timeout=8000)
         return True
     except Exception as e:
         logger.warning(f"{desc}: AI 优化失败: {e}")
@@ -907,7 +1039,7 @@ async def fill_colors_and_images(page: Page, colors: list[str], color_image_path
                 await random_pause(page, 300, 800)
                 await add_btn.click()
                 logger.info(f"已点击添加颜色按钮 ({i+1}/{len(colors)})")
-                await random_pause(page, 500, 1000)
+                await wait_for_color_input_count(page, i + 1)
 
                 # 找到最后一个 placeholder='主色(必选)' 输入框（即新增的颜色槽）
                 all_inputs = page.locator("xpath=//input[@placeholder='主色(必选)']")
@@ -930,7 +1062,6 @@ async def fill_colors_and_images(page: Page, colors: list[str], color_image_path
             logger.warning(f"填写颜色 {i+1} ({color}) 失败: {e}")
 
     # 上传颜色图片
-    await page.wait_for_timeout(2000)
     await upload_color_images(page, color_image_paths)
 
     return True
@@ -965,26 +1096,14 @@ async def upload_color_images(page: Page, color_image_paths: list[str]):
         "xpath=//span[text()='颜色分类']/following::div[contains(@class,'sell-color-option-image-empty')][1]"
     )
 
-    def _get_uframe():
-        for frame in page.frames:
-            if "sucai-selector-ng" in frame.url:
-                return frame
-        return None
-
     # ═══ 步骤A: 一次性上传全部图片 ═══
     await empty_slot.wait_for(state="visible", timeout=5000)
     await empty_slot.scroll_into_view_if_needed()
     await empty_slot.click(force=True)
     await page.wait_for_timeout(300)
     await empty_slot.click(force=True)
-    await page.wait_for_timeout(1500)
 
-    uf = None
-    for _ in range(20):
-        uf = _get_uframe()
-        if uf:
-            break
-        await page.wait_for_timeout(500)
+    uf = await wait_for_sucai_frame(page)
 
     if uf:
         upload_btn = uf.locator("xpath=//button[span[text()='本地上传']]").first
@@ -994,7 +1113,7 @@ async def upload_color_images(page: Page, color_image_paths: list[str]):
         file_chooser = await fc_info.value
         await file_chooser.set_files(all_images)
         logger.info(f"步骤A: 已上传 {n_colors} 张图片")
-        await page.wait_for_timeout(2000)
+        await wait_for_frame_picture_count(uf, n_colors)
 
         done_btn = uf.locator("xpath=//button[contains(@class,'footerBtn') and span[text()='完成']]").first
         await done_btn.wait_for(state="visible", timeout=30000)
@@ -1006,7 +1125,7 @@ async def upload_color_images(page: Page, color_image_paths: list[str]):
     if await confirm_btn.count() > 0 and await confirm_btn.is_visible(timeout=5000):
         await confirm_btn.click()
         logger.info("步骤A: 主页确定")
-    await page.wait_for_timeout(800)
+    await wait_for_qianniu_idle(page, timeout=5000)
 
     # ═══ 步骤B: 按顺序给每个颜色选中对应图片 ═══
     for i in range(n_colors):
@@ -1019,14 +1138,8 @@ async def upload_color_images(page: Page, color_image_paths: list[str]):
         await empty_slot.click(force=True)
         await page.wait_for_timeout(300)
         await empty_slot.click(force=True)
-        await page.wait_for_timeout(1500)
 
-        uf = None
-        for _ in range(20):
-            uf = _get_uframe()
-            if uf:
-                break
-            await page.wait_for_timeout(500)
+        uf = await wait_for_sucai_frame(page)
 
         if uf:
             # 选择第 i+1 张图片
@@ -1048,7 +1161,7 @@ async def upload_color_images(page: Page, color_image_paths: list[str]):
         if await confirm2.count() > 0 and await confirm2.is_visible(timeout=5000):
             await confirm2.click()
             logger.info(f"步骤B[{i+1}]: 主页确定")
-            await page.wait_for_timeout(500)
+            await wait_for_qianniu_idle(page, timeout=5000)
 
     return True
 # ==================== 步骤 7: 选择尺码 ====================
@@ -1098,7 +1211,7 @@ async def select_sizes(page: Page, sizes: list[str]):
         # 点击确定（等待可用）
         confirm_btn = page.locator('xpath=//button[span[text()="确定"]]').first
         await wait_and_click_enabled(page, confirm_btn, timeout=10000, desc="尺码确定按钮")
-        await random_pause(page, 1000, 2000)
+        await wait_for_sku_table_rows(page, len(sizes))
 
         return True
     except Exception as e:
@@ -1149,7 +1262,7 @@ async def fill_price_stock(page: Page, price: str, stock: int = 10):
         # 点击批量填写（等待可用）
         batch_btn = page.locator('xpath=//button[span[text()="批量填写"]]').first
         await wait_and_click_enabled(page, batch_btn, timeout=10000, desc="批量填写按钮")
-        await random_pause(page, 1500, 3000)
+        await wait_for_batch_fill_applied(page)
 
         return True
     except Exception as e:
@@ -1163,16 +1276,7 @@ async def set_delivery_time(page: Page, days: str = DEFAULT_PRESALE_DAYS):
         return False
 
     try:
-        logistics_entry = page.locator(
-            'xpath=//*[normalize-space()="物流服务" or @title="物流服务"]'
-        ).first
-        if await logistics_entry.count() > 0:
-            try:
-                await logistics_entry.scroll_into_view_if_needed(timeout=3000)
-                await logistics_entry.click(timeout=3000)
-                await random_pause(page, 800, 1500)
-            except Exception:
-                pass
+        await open_delivery_section(page)
 
         radio_item = page.locator(
             'xpath=//span[contains(@class,"radio-item") and .//span[normalize-space()="大于48小时发货"]]'
@@ -1212,6 +1316,252 @@ async def set_delivery_time(page: Page, days: str = DEFAULT_PRESALE_DAYS):
         return False
 
 
+async def open_delivery_section(page: Page):
+    """打开/滚动到物流服务模块。"""
+    if await is_page_closed(page):
+        return False
+
+    try:
+        card = page.locator("#deliver-card").first
+        if await card.count() > 0:
+            await card.scroll_into_view_if_needed(timeout=3000)
+            await random_pause(page, 300, 800)
+            return True
+
+        logistics_entry = page.locator(
+            'xpath=//*[normalize-space()="物流服务" or @title="物流服务"]'
+        ).first
+        if await logistics_entry.count() > 0:
+            await logistics_entry.scroll_into_view_if_needed(timeout=3000)
+            await logistics_entry.click(timeout=3000)
+            await random_pause(page, 800, 1500)
+            return True
+    except Exception as e:
+        logger.warning(f"打开物流服务模块失败: {e}")
+    return False
+
+
+async def try_use_delivery_template(page: Page, template_name: str = QIANNIU_DELIVERY_TEMPLATE_NAME):
+    """有物流服务模板时优先使用。"""
+    if await is_page_closed(page):
+        return False
+
+    try:
+        await open_delivery_section(page)
+        trigger = page.locator(
+            'xpath=//div[@id="template-deliver"]//span[contains(@class,"next-select-trigger")]'
+        ).first
+        if await trigger.count() == 0:
+            logger.info("未检测到物流服务模板下拉")
+            return False
+
+        current_text = (await page.locator("#template-deliver").first.inner_text()).strip()
+        if template_name in current_text:
+            logger.info(f"已选中物流服务模板: {template_name}")
+            return True
+
+        await trigger.click(force=True)
+        await random_pause(page, 800, 1500)
+
+        overlay = page.locator(
+            'xpath=//div[contains(@class,"next-overlay-wrapper") and contains(@class,"opened")]'
+            '//ul[contains(@class,"sell-component-block-template-overlay-content")]'
+        ).last
+        if await overlay.count() == 0:
+            logger.info("物流服务模板下拉未出现")
+            return False
+
+        preferred = overlay.locator(
+            f'xpath=.//*[normalize-space()="{template_name}" and not(ancestor::button[@disabled])]'
+        ).first
+        if await preferred.count() > 0 and await preferred.is_visible(timeout=1000):
+            await preferred.click()
+            logger.info(f"已使用物流服务模板: {template_name}")
+            await random_pause(page, 1000, 2000)
+            return True
+
+        candidates = overlay.locator(
+            'xpath=.//button[not(@disabled)]//*[normalize-space() '
+            'and normalize-space()!="存为新模板" '
+            'and normalize-space()!="保存新模板" '
+            'and normalize-space()!="更新"]'
+        )
+        count = await candidates.count()
+        if count > 0:
+            text = (await candidates.first.inner_text()).strip()
+            await candidates.first.click()
+            logger.info(f"已使用现有物流服务模板: {text}")
+            await random_pause(page, 1000, 2000)
+            return True
+
+        await page.keyboard.press("Escape")
+        logger.info("未找到可用物流服务模板，改为手动填写并保存")
+        return False
+    except Exception as e:
+        logger.warning(f"使用物流服务模板失败: {e}")
+        return False
+
+
+async def ensure_delivery_base_fields(page: Page):
+    """按固定物流服务配置填写页面字段。"""
+    if await is_page_closed(page):
+        return False
+
+    await open_delivery_section(page)
+    await set_delivery_time(page, DEFAULT_PRESALE_DAYS)
+
+    try:
+        mainland = page.locator(
+            'xpath=//div[@id="sell-field-shippingArea"]//span[normalize-space()="大陆及港澳台"]'
+        ).first
+        if await mainland.count() > 0 and await mainland.is_visible(timeout=2000):
+            await mainland.click()
+            logger.info("已选择发货区域: 大陆及港澳台")
+            await random_pause(page, 300, 800)
+    except Exception as e:
+        logger.warning(f"选择发货区域失败: {e}")
+
+    try:
+        single = page.locator(
+            'xpath=//div[@id="sell-field-shippingArea"]//span[normalize-space()="单一发货地"]'
+        ).first
+        if await single.count() > 0 and await single.is_visible(timeout=2000):
+            await single.click()
+            logger.info("已选择单一发货地")
+            await random_pause(page, 300, 800)
+    except Exception as e:
+        logger.warning(f"选择单一发货地失败: {e}")
+
+    try:
+        logistics = page.locator(
+            'xpath=//div[@id="sell-field-tbExtractWay"]//span[normalize-space()="使用物流配送"]'
+        ).first
+        if await logistics.count() > 0 and await logistics.is_visible(timeout=2000):
+            wrapper = logistics.locator('xpath=ancestor::label[contains(@class,"next-checkbox-wrapper")][1]').first
+            checked = await wrapper.evaluate("(el) => el.className.includes('checked')")
+            if not checked:
+                await logistics.click()
+            logger.info("已确认提取方式: 使用物流配送")
+            await random_pause(page, 300, 800)
+    except Exception as e:
+        logger.warning(f"选择提取方式失败: {e}")
+
+    try:
+        freight = page.locator(
+            'xpath=//div[@id="sell-field-tbExtractWay"]//*[contains(@class,"templateRight")]'
+            '//span[contains(@class,"next-select-trigger")]'
+        ).first
+        if await freight.count() > 0:
+            current_text = (await freight.inner_text()).strip()
+            if "淘宝童匠运费模板" not in current_text:
+                await freight.click()
+                await random_pause(page, 800, 1500)
+                option = page.locator(
+                    'xpath=//li[@role="option" and @title="淘宝童匠运费模板"]'
+                ).first
+                if await option.count() == 0 or not await option.is_visible(timeout=1000):
+                    option = page.locator('xpath=//li[@role="option" and not(contains(@class,"disabled"))]').first
+                await option.click()
+            logger.info("已确认运费模板: 淘宝童匠运费模板")
+            await random_pause(page, 500, 1000)
+    except Exception as e:
+        logger.warning(f"选择运费模板失败: {e}")
+
+    try:
+        sf = page.locator(
+            'xpath=//span[contains(normalize-space(),"顺丰包邮")]/ancestor::label[contains(@class,"next-checkbox-wrapper")][1]'
+        ).first
+        if await sf.count() > 0 and await sf.is_visible(timeout=2000):
+            checked = await sf.evaluate("(el) => el.className.includes('checked')")
+            if not checked:
+                await sf.click()
+            logger.info("已确认顺丰包邮服务")
+            await random_pause(page, 300, 800)
+    except Exception as e:
+        logger.warning(f"设置顺丰包邮失败: {e}")
+
+    try:
+        weight = page.locator('xpath=//div[@id="sell-field-deliverWeight"]//input').first
+        await weight.wait_for(state="visible", timeout=10000)
+        await weight.scroll_into_view_if_needed()
+        value = (await weight.input_value()).strip()
+        if not value:
+            await human_clear_and_type(page, weight, QIANNIU_DEFAULT_DELIVERY_WEIGHT)
+        logger.info(f"已填写物流重量: {QIANNIU_DEFAULT_DELIVERY_WEIGHT} kg")
+        await random_pause(page, 500, 1000)
+    except Exception as e:
+        logger.warning(f"填写物流重量失败: {e}")
+
+    return True
+
+
+async def save_delivery_template(page: Page, template_name: str = QIANNIU_DELIVERY_TEMPLATE_NAME):
+    """把当前物流服务配置存为模板。"""
+    if await is_page_closed(page):
+        return False
+
+    try:
+        await open_delivery_section(page)
+        trigger = page.locator(
+            'xpath=//div[@id="template-deliver"]//span[contains(@class,"next-select-trigger")]'
+        ).first
+        if await trigger.count() == 0:
+            logger.info("未检测到物流模板下拉，跳过保存模板")
+            return False
+        await trigger.click()
+        await random_pause(page, 800, 1500)
+
+        save_btn = page.locator(
+            'xpath=//div[contains(@class,"next-overlay-wrapper") and contains(@class,"opened")]'
+            '//button[not(@disabled)]//*[normalize-space()="存为新模板" or normalize-space()="保存新模板"]'
+        ).last
+        if await save_btn.count() == 0 or not await save_btn.is_visible(timeout=2000):
+            logger.info("未找到存为新模板按钮，跳过保存")
+            await page.keyboard.press("Escape")
+            return False
+        await save_btn.click()
+        logger.info("已点击物流服务: 存为新模板")
+        await random_pause(page, 1000, 2000)
+
+        name_input = page.locator(
+            'xpath=(//input[contains(@placeholder,"模板") or contains(@placeholder,"名称") or contains(@aria-label,"模板")])[1]'
+        ).first
+        if await name_input.count() == 0 or not await name_input.is_visible(timeout=3000):
+            name_input = page.locator(
+                'xpath=(//div[contains(@class,"next-dialog") or @role="dialog"]//input)[1]'
+            ).first
+        if await name_input.count() > 0 and await name_input.is_visible(timeout=3000):
+            await human_clear_and_type(page, name_input, template_name)
+            logger.info(f"已填写物流服务模板名称: {template_name}")
+            await random_pause(page, 500, 1000)
+
+        confirm = page.locator(
+            'xpath=//button[not(@disabled)]//span[normalize-space()="确定" or normalize-space()="保存" or normalize-space()="确认"]'
+        ).last
+        if await confirm.count() > 0 and await confirm.is_visible(timeout=5000):
+            await confirm.click()
+            logger.info(f"已保存物流服务模板: {template_name}")
+            await random_pause(page, 1500, 2500)
+            return True
+
+        logger.warning("保存物流服务模板弹窗未找到确认按钮")
+        return False
+    except Exception as e:
+        logger.warning(f"保存物流服务模板失败: {e}")
+        return False
+
+
+async def apply_delivery_template_or_fill(page: Page):
+    """优先使用物流服务模板；没有模板则填写固定物流服务并保存为模板。"""
+    used = await try_use_delivery_template(page, QIANNIU_DELIVERY_TEMPLATE_NAME)
+    if used:
+        return True
+
+    await ensure_delivery_base_fields(page)
+    await save_delivery_template(page, QIANNIU_DELIVERY_TEMPLATE_NAME)
+    return True
+
+
 # ==================== 主处理流程 ====================
 SELLER_HOME_URL = "https://myseller.taobao.com/home.htm/QnworkbenchHome/%E9%A6%96%E9%A1%B5"
 
@@ -1234,8 +1584,8 @@ async def _navigate_via_seller_home(page: Page):
     try:
         logger.info("[navigate] 打开千牛卖家中心首页...")
         await page.goto(SELLER_HOME_URL, wait_until="domcontentloaded", timeout=30000)
-        logger.info("[navigate] 卖家中心首页已加载，停留 10 秒建立会话...")
-        await asyncio.sleep(10)
+        logger.info("[navigate] 卖家中心首页已加载，等待会话就绪...")
+        await wait_for_qianniu_idle(page, timeout=15000)
 
         # 保存当前 cookie 到 state（降低浏览器重启后登录失效概率）
         try:
@@ -1249,12 +1599,12 @@ async def _navigate_via_seller_home(page: Page):
 
         logger.info("[navigate] 跳转到商品发布页...")
         await page.goto(QIANNIU_GOODS_URL, wait_until="domcontentloaded", timeout=30000)
-        await asyncio.sleep(3)
+        await wait_for_qianniu_entry_ready(page, timeout=20000)
     except Exception as e:
         logger.warning(f"[navigate] 卖家中心导航异常，回退直接跳转: {e}")
         try:
             await page.goto(QIANNIU_GOODS_URL, wait_until="domcontentloaded", timeout=30000)
-            await asyncio.sleep(3)
+            await wait_for_qianniu_entry_ready(page, timeout=20000)
         except Exception:
             pass
 
@@ -1296,7 +1646,9 @@ async def process_single_item(page: Page, item: dict, index: int):
         if await tab_btn.is_visible(timeout=3000):
             await tab_btn.click()
             logger.info("已点击「以图发品」")
-            await page.wait_for_timeout(1500)
+            await page.locator(
+                "xpath=//button[@type='button' and contains(@class,'localUploadBtn')]"
+            ).first.wait_for(state="visible", timeout=10000)
     except Exception as e:
         logger.warning(f"点击以图发品失败: {e}")
 
@@ -1317,18 +1669,18 @@ async def process_single_item(page: Page, item: dict, index: int):
         return False
 
     # 等待页面加载完成（图片识别类目等）
-    await random_pause(page, 4000, 7000)
+    await _wait_attributes_ready(page)
 
     # 图片上传后常触发风控，检测一次
     await detect_and_solve_captcha(page)
 
     # 步骤 4: 选择品牌
     await select_brand(page)
-    await random_pause(page, 1000, 2000)
+    await wait_for_qianniu_form_ready(page, timeout=10000)
 
     # 步骤 5: 填写属性字段
     await fill_attribute_fields(page, item)
-    await random_pause(page, 1000, 2000)
+    await wait_for_qianniu_idle(page, timeout=8000)
 
     # 属性填写也是高危操作，检测一次
     await detect_and_solve_captcha(page)
@@ -1336,7 +1688,7 @@ async def process_single_item(page: Page, item: dict, index: int):
     # 步骤 6: 填写标题
     if title:
         await fill_title(page, title)
-        await random_pause(page, 1000, 2000)
+        await wait_for_qianniu_idle(page, timeout=8000)
 
     # 步骤 7: 填写颜色 + 上传颜色图片
     if color:
@@ -1345,18 +1697,20 @@ async def process_single_item(page: Page, item: dict, index: int):
         if color_image_paths:
             spec_image_paths = [p.strip() for p in str(color_image_paths).split() if p.strip()]
         await fill_colors_and_images(page, colors, spec_image_paths)
-        await random_pause(page, 1000, 2000)
+        await wait_for_qianniu_idle(page, timeout=8000)
+    else:
+        colors = []
 
     # SKU 图片上传也是高危操作
     await detect_and_solve_captcha(page)
 
     # 步骤 8: 选择尺码。千牛固定使用 80-150，不跟随采集尺码。
     await select_sizes(page, sizes)
-    await random_pause(page, 1000, 2000)
+    await wait_for_sku_table_rows(page, max(len(colors), 1) * len(sizes))
 
     # 步骤 9: 尺码映射
     await select_size_mapping(page)
-    await random_pause(page, 1000, 2000)
+    await wait_for_qianniu_idle(page, timeout=5000)
 
     # 步骤 10: 价格库存批量填写
     await fill_price_stock(page, DEFAULT_SALE_PRICE, int(DEFAULT_STOCK))
@@ -1377,12 +1731,12 @@ async def process_single_item(page: Page, item: dict, index: int):
             except Exception as e:
                 logger.warning(f"颜色{c+1} SKU调价失败: {e}")
 
-    # 步骤 11: 设置发货时间
-    await set_delivery_time(page, DEFAULT_PRESALE_DAYS)
+    # 步骤 11: 物流服务，优先使用模板；无模板则填写并保存模板
+    await apply_delivery_template_or_fill(page)
 
     # 步骤 12: 等待手动检查（不自动提交）
     logger.info(f"第 {index} 条商品填写完成，等待手动检查...")
-    await page.wait_for_timeout(2000)
+    await wait_for_qianniu_idle(page, timeout=5000)
     logger.info(f"第 {index} 条处理完成")
     return True
 
@@ -1419,7 +1773,7 @@ async def run_uploader():
                 try:
                     # 导航到发品页
                     await page.goto(QIANNIU_GOODS_URL, wait_until="domcontentloaded")
-                    await asyncio.sleep(3)
+                    await wait_for_qianniu_entry_ready(page, timeout=20000)
 
                     # 检查登录状态
                     login_ok = await check_and_relogin(page, context)
@@ -1461,7 +1815,7 @@ async def run_uploader():
                     "success": success,
                 })
                 if i < len(data):
-                    await page.wait_for_timeout(2000)
+                    await wait_for_qianniu_idle(page, timeout=5000)
                 continue
 
             # break 出来的情况
@@ -1476,7 +1830,7 @@ async def run_uploader():
             })
 
             if i < len(data):
-                await page.wait_for_timeout(2000)
+                await wait_for_qianniu_idle(page, timeout=5000)
 
         # 汇总
         success_count = sum(1 for r in results if r.get("success"))
