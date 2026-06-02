@@ -49,6 +49,7 @@ PLATFORM_COPY_DRAFT_KEYS = {
     "doudian": "doudian_note_draft",
     "qianniu": "qianniu_note_draft",
 }
+COPY_QUALITY_MIN_SCORE = 85
 
 
 def _sanitize_image_paths(paths: list[str]) -> list[str]:
@@ -80,6 +81,7 @@ class PublishNoteRequest(BaseModel):
     review_seconds: int = 0  # 审查模式停留秒数
     ref_image_base64: str = ""  # 参考图 base64，用于 AI 生图
     browser_mode: str = "foreground"
+    copy_quality_score: int = 0
 
 
 class PublishNoteResponse(BaseModel):
@@ -120,6 +122,7 @@ class NoteDraftResponse(BaseModel):
     facts_used: list[str] = []
     quality_score: int = 0
     quality_reasons: list[str] = []
+    min_quality_score: int = COPY_QUALITY_MIN_SCORE
     updated_at: str = ""
     error: str = ""
 
@@ -244,6 +247,72 @@ def _note_quality_fields(note_or_draft: dict) -> dict:
         "quality_score": quality_score,
         "quality_reasons": quality.get("quality_reasons", []) if isinstance(quality.get("quality_reasons"), list) else [],
     }
+
+
+def _product_copy_dict(product: Product) -> dict:
+    return {
+        "name": product.title or "",
+        "category": "童装",
+        "price": product.price or "",
+        "style": product.style or "",
+        "season": product.season or "",
+        "material": product.material or "",
+        "fabric": product.fabric or "",
+        "color": product.color or "",
+        "sizes": product.height or "",
+        "gender": product.gender or "",
+        "safety_level": product.safety_level or "",
+    }
+
+
+def _copy_quality_score(note_or_draft: dict) -> int:
+    return _note_quality_fields(note_or_draft)["quality_score"]
+
+
+def _copy_quality_passes(note_or_draft: dict) -> bool:
+    return _copy_quality_score(note_or_draft) >= COPY_QUALITY_MIN_SCORE
+
+
+def _repair_copy_to_quality(platform: str, product_dict: dict, note: dict) -> dict:
+    platform = _normalize_publish_platform(platform)
+    if platform == "doudian":
+        from jvlang.ai.doudian_copywriter import _normalize_note, generate_doudian_copy_sync
+
+        repaired = _normalize_note(product_dict, note)
+        return repaired if _copy_quality_passes(repaired) else generate_doudian_copy_sync(product_dict)
+    if platform == "qianniu":
+        from jvlang.ai.qianniu_copywriter import _normalize_note, generate_qianniu_copy_sync
+
+        repaired = _normalize_note(product_dict, note)
+        return repaired if _copy_quality_passes(repaired) else generate_qianniu_copy_sync(product_dict)
+
+    from jvlang.services.note_copy_quality import optimize_note_copy
+
+    repaired = optimize_note_copy(product_dict, note, "")
+    if _copy_quality_passes(repaired):
+        return repaired
+    return optimize_note_copy(
+        product_dict,
+        {"title": "", "content": "", "tags": [], "pinned_comment": ""},
+        "",
+    )
+
+
+def _ensure_publishable_copy(platform: str, product_dict: dict, note: dict) -> dict:
+    note = _repair_copy_to_quality(platform, product_dict, note)
+    quality = _note_quality_fields(note)
+    if quality["quality_score"] < COPY_QUALITY_MIN_SCORE:
+        reasons = "；".join(quality["quality_reasons"][:3]) or "文案质量未达标"
+        raise ValueError(f"文案评分 {quality['quality_score']} 未达到 {COPY_QUALITY_MIN_SCORE}：{reasons}")
+    return note
+
+
+def _assert_frontend_copy_quality(score: int) -> None:
+    if int(score or 0) < COPY_QUALITY_MIN_SCORE:
+        raise HTTPException(
+            400,
+            f"文案评分未达到 {COPY_QUALITY_MIN_SCORE}，请先重新生成达标文案后再发布",
+        )
 
 
 def _safe_json_list(value) -> list:
@@ -569,6 +638,7 @@ class GenerateCopyResponse(BaseModel):
     facts_used: list[str] = []
     quality_score: int = 0
     quality_reasons: list[str] = []
+    min_quality_score: int = COPY_QUALITY_MIN_SCORE
     error: str = ""
     cached: bool = False
     updated_at: str = ""
@@ -586,36 +656,31 @@ async def generate_copy(
 
     draft = _get_note_draft(product, platform)
     if not body.force and (draft.get("title") or draft.get("content")):
-        return GenerateCopyResponse(
-            success=True,
-            title=str(draft.get("title", "")),
-            content=str(draft.get("content", "")),
-            tags=draft.get("tags", []) if isinstance(draft.get("tags"), list) else [],
-            pinned_comment=str(draft.get("pinned_comment", "")),
-            **_note_quality_fields(draft),
-            cached=True,
-            updated_at=_draft_updated_at(draft),
+        if _copy_quality_passes(draft):
+            return GenerateCopyResponse(
+                success=True,
+                title=str(draft.get("title", "")),
+                content=str(draft.get("content", "")),
+                tags=draft.get("tags", []) if isinstance(draft.get("tags"), list) else [],
+                pinned_comment=str(draft.get("pinned_comment", "")),
+                **_note_quality_fields(draft),
+                cached=True,
+                updated_at=_draft_updated_at(draft),
+            )
+        logger.info(
+            "[notes] cached %s copy below threshold, regenerating: product=%s score=%s",
+            platform,
+            product.id,
+            _copy_quality_score(draft),
         )
 
-    product_dict = {
-        "name": product.title or "",
-        "category": "童装",
-        "price": product.price or "",
-        "style": product.style or "",
-        "season": product.season or "",
-        "material": product.material or "",
-        "fabric": product.fabric or "",
-        "color": product.color or "",
-        "sizes": product.height or "",
-        "gender": product.gender or "",
-        "safety_level": product.safety_level or "",
-    }
+    product_dict = _product_copy_dict(product)
 
     if platform == "doudian":
         try:
             from jvlang.ai.doudian_copywriter import generate_doudian_copy
 
-            note = await generate_doudian_copy(product_dict)
+            note = _ensure_publishable_copy(platform, product_dict, await generate_doudian_copy(product_dict))
             updated_at = await _save_note_copy_cache(
                 db,
                 product,
@@ -643,7 +708,8 @@ async def generate_copy(
         try:
             from jvlang.ai.qianniu_copywriter import generate_qianniu_copy
 
-            note = await generate_qianniu_copy(product_dict)
+            note = _ensure_publishable_copy(platform, product_dict, await generate_qianniu_copy(product_dict))
+            note = _ensure_publishable_copy(platform, product_dict, note)
             updated_at = await _save_note_copy_cache(
                 db,
                 product,
@@ -722,7 +788,7 @@ async def generate_copy(
     # ── 降级：云端纯文本生成 (DeepSeek-V4, 无视觉) ──
     try:
         from jvlang.ai.note_copywriter import generate_note
-        note = await generate_note(product_dict, [])
+        note = _ensure_publishable_copy(platform, product_dict, await generate_note(product_dict, []))
         updated_at = await _save_note_copy_cache(
             db,
             product,
@@ -797,6 +863,7 @@ async def create_note_publish(
             shop_account_id=body.shop_account_id,
             require_unique_shop=True,
         )
+        _assert_frontend_copy_quality(body.copy_quality_score)
 
         # 路径在 agent 端，云端只做基础合法性校验
         safe_images = _sanitize_image_paths(body.images or [])
@@ -844,6 +911,7 @@ async def create_note_publish(
     publish_body = (body.content or product.title or "").strip()
     if not publish_title or not publish_body:
         raise HTTPException(400, "请先生成或填写标题和正文")
+    _assert_frontend_copy_quality(body.copy_quality_score)
 
     content = ImageTextContent(
         product_id=product.id,

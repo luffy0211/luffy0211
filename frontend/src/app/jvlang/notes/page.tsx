@@ -85,6 +85,7 @@ type NoteDraft = {
   title: string;
   content: string;
   tagsInput: string;
+  copyQuality: CopyQualityState | null;
   reviewMode: boolean;
   dryRun: boolean;
 };
@@ -148,6 +149,33 @@ const PREVIEWABLE_REF_IMAGE_TYPES = new Set([
   "image/webp",
 ]);
 
+const DEFAULT_COPY_QUALITY_MIN_SCORE = 85;
+
+type CopyQualityState = {
+  score: number;
+  minScore: number;
+  reasons: string[];
+};
+
+function copyQualityFromResult(result?: {
+  quality_score?: number;
+  min_quality_score?: number;
+  quality_reasons?: string[];
+} | null): CopyQualityState | null {
+  if (!result) return null;
+  const score = Number(result.quality_score ?? 0);
+  const minScore = Number(result.min_quality_score ?? DEFAULT_COPY_QUALITY_MIN_SCORE);
+  return {
+    score,
+    minScore,
+    reasons: Array.isArray(result.quality_reasons) ? result.quality_reasons : [],
+  };
+}
+
+function copyQualityPasses(quality: CopyQualityState | null): boolean {
+  return Boolean(quality && quality.score >= quality.minScore);
+}
+
 export default function NotesPage() {
   const [platform, setPlatform] = useState<NotePlatformCode>("xhs");
   const [product, setProduct] = useState<Product | null>(null);
@@ -157,6 +185,7 @@ export default function NotesPage() {
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
   const [tagsInput, setTagsInput] = useState("");
+  const [copyQuality, setCopyQuality] = useState<CopyQualityState | null>(null);
   const [reviewMode, setReviewMode] = useState(false);
   const [dryRun, setDryRun] = useState(true);
   const [showQr, setShowQr] = useState(false);
@@ -195,6 +224,7 @@ export default function NotesPage() {
       setTitle(draft.title || "");
       setContent(draft.content || "");
       setTagsInput(draft.tagsInput || "");
+      setCopyQuality(draft.copyQuality || null);
       setReviewMode(Boolean(draft.reviewMode));
       setDryRun(draft.dryRun !== false);
       toast.info("已恢复上次笔记发布草稿");
@@ -213,11 +243,12 @@ export default function NotesPage() {
       title,
       content,
       tagsInput,
+      copyQuality,
       reviewMode,
       dryRun,
     };
     localStorage.setItem(NOTE_DRAFT_KEY, JSON.stringify(draft));
-  }, [platform, product, generated, refImagePreview, title, content, tagsInput, reviewMode, dryRun]);
+  }, [platform, product, generated, refImagePreview, title, content, tagsInput, copyQuality, reviewMode, dryRun]);
 
   useEffect(() => {
     if (!product || !savedDraft?.success) return;
@@ -245,6 +276,7 @@ export default function NotesPage() {
       setTagsInput(nextTags);
       applied = true;
     }
+    setCopyQuality(copyQualityFromResult(savedDraft));
     if (applied) {
       toast.info("已加载该商品上次保存的图片和文案");
     }
@@ -256,6 +288,7 @@ export default function NotesPage() {
     setTitle(product.sale_title || product.title || "");
     setTagsInput(defaultNoteTags(product, platform));
     setContent("");
+    setCopyQuality(null);
   }, [platform, product?.id]);
 
   // Poll login state when QR is shown
@@ -299,6 +332,7 @@ export default function NotesPage() {
     setTitle("");
     setContent("");
     setTagsInput("");
+    setCopyQuality(null);
     setReviewMode(false);
     setDryRun(true);
   }
@@ -458,11 +492,13 @@ export default function NotesPage() {
                   title={title}
                   content={content}
                   tagsInput={tagsInput}
+                  quality={copyQuality}
                   hasAiImages={generated.length > 0}
                   onChange={(p) => {
                     if (p.title !== undefined) setTitle(p.title);
                     if (p.content !== undefined) setContent(p.content);
                     if (p.tags !== undefined) setTagsInput(p.tags);
+                    if ("quality" in p) setCopyQuality(p.quality ?? null);
                   }}
                 />
               </div>
@@ -472,6 +508,7 @@ export default function NotesPage() {
                   product={product}
                   title={title}
                   content={content}
+                  quality={copyQuality}
                   tags={tagsInput
                     .split(/[\s,]+/)
                     .map((t) => (t.startsWith("#") ? t.slice(1) : t))
@@ -894,6 +931,7 @@ function CopyStep({
   title,
   content,
   tagsInput,
+  quality,
   hasAiImages,
   onChange,
 }: {
@@ -902,15 +940,18 @@ function CopyStep({
   title: string;
   content: string;
   tagsInput: string;
+  quality: CopyQualityState | null;
   hasAiImages: boolean;
   onChange: (p: {
     title?: string;
     content?: string;
     tags?: string;
+    quality?: CopyQualityState | null;
   }) => void;
 }) {
   const gen = useGenerateCopy();
   const platformMeta = NOTE_PLATFORMS.find((item) => item.code === platform) ?? NOTE_PLATFORMS[0];
+  const qualityPasses = copyQualityPasses(quality);
 
   async function generate() {
     try {
@@ -924,6 +965,7 @@ function CopyStep({
           title: r.title,
           content: r.content,
           tags: (r.tags || []).join(" "),
+          quality: copyQualityFromResult(r),
         });
         toast.success(
           r.cached
@@ -960,7 +1002,7 @@ function CopyStep({
           <Input
             className="mt-1.5"
             value={title}
-            onChange={(e) => onChange({ title: e.target.value })}
+            onChange={(e) => onChange({ title: e.target.value, quality: null })}
           />
         </div>
         <div>
@@ -968,7 +1010,7 @@ function CopyStep({
           <Textarea
             className="mt-1.5 min-h-[160px]"
             value={content}
-            onChange={(e) => onChange({ content: e.target.value })}
+            onChange={(e) => onChange({ content: e.target.value, quality: null })}
           />
         </div>
         <div>
@@ -976,8 +1018,37 @@ function CopyStep({
           <Input
             className="mt-1.5"
             value={tagsInput}
-            onChange={(e) => onChange({ tags: e.target.value })}
+            onChange={(e) => onChange({ tags: e.target.value, quality: null })}
           />
+        </div>
+        <div
+          className={cn(
+            "rounded-md border p-3 text-xs",
+            quality
+              ? qualityPasses
+                ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                : "border-amber-200 bg-amber-50 text-amber-700"
+              : "border-border bg-secondary/40 text-slate-500",
+          )}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-medium">文案评分</span>
+            <Badge tone={qualityPasses ? "success" : quality ? "warning" : "muted"}>
+              {quality ? `${quality.score}/${quality.minScore}` : `需生成/${DEFAULT_COPY_QUALITY_MIN_SCORE}`}
+            </Badge>
+          </div>
+          <div className="mt-1 leading-relaxed">
+            {quality
+              ? qualityPasses
+                ? "已达到发布门槛。"
+                : "未达到发布门槛，请重新生成。"
+              : "编辑文案后需要重新生成评分，达标后才能发布。"}
+          </div>
+          {quality?.reasons.length ? (
+            <div className="mt-1 line-clamp-2 text-[11px] opacity-80">
+              {quality.reasons.join("；")}
+            </div>
+          ) : null}
         </div>
       </CardContent>
     </Card>
@@ -989,6 +1060,7 @@ function PublishStep({
   product,
   title,
   content,
+  quality,
   tags,
   aiImages,
   refImageFile,
@@ -1003,6 +1075,7 @@ function PublishStep({
   product: Product;
   title: string;
   content: string;
+  quality: CopyQualityState | null;
   tags: string[];
   aiImages: string[];
   refImageFile: File | null;
@@ -1017,6 +1090,7 @@ function PublishStep({
   const [polling, setPolling] = useState(false);
   const [runInBackground, setRunInBackground] = useState(false);
   const platformMeta = NOTE_PLATFORMS.find((item) => item.code === platform) ?? NOTE_PLATFORMS[0];
+  const qualityPasses = copyQualityPasses(quality);
 
   const productImages = (product.main_images || "")
     .split(";")
@@ -1026,6 +1100,9 @@ function PublishStep({
 
   async function submit() {
     if (!title.trim()) return toast.error("请输入标题");
+    if (!qualityPasses) {
+      return toast.error(`文案评分未达到 ${quality?.minScore ?? DEFAULT_COPY_QUALITY_MIN_SCORE}，请重新生成后再发布`);
+    }
     try {
       const refBase64 = refImageFile ? await fileToBase64(refImageFile) : dataUrlToBase64(refImagePreview);
       const r = await publish.mutateAsync({
@@ -1040,6 +1117,7 @@ function PublishStep({
         review_seconds: reviewMode ? 300 : 0,
         ref_image_base64: refBase64,
         browser_mode: runInBackground ? "hidden" : "foreground",
+        copy_quality_score: quality?.score ?? 0,
       });
       if (!r.success) {
         toast.error(r.message || "发布失败");
@@ -1116,6 +1194,12 @@ function PublishStep({
               ? `AI 生图 ${aiImages.length} 张`
               : `商品主图 ${productImages.length} 张（未生图，使用商品图发布）`}
           </div>
+          <div className="flex items-center justify-between rounded-md bg-secondary/50 px-2 py-1 text-[11px] text-slate-600">
+            <span>文案评分</span>
+            <Badge tone={qualityPasses ? "success" : "warning"}>
+              {quality ? `${quality.score}/${quality.minScore}` : `未评分/${DEFAULT_COPY_QUALITY_MIN_SCORE}`}
+            </Badge>
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -1155,7 +1239,7 @@ function PublishStep({
           <Button
             size="sm"
             onClick={submit}
-            disabled={publish.isPending || polling}
+            disabled={publish.isPending || polling || !qualityPasses}
           >
             {polling ? (
               <>

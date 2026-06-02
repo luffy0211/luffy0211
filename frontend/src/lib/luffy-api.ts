@@ -322,6 +322,7 @@ export const publishNote = (body: {
   review_seconds?: number;
   ref_image_base64?: string;
   browser_mode?: "foreground" | "hidden";
+  copy_quality_score?: number;
 }) => req<{ success: boolean; task_id: string; message: string }>("POST", "/notes/publish", body);
 
 export const republishNote = (contentId: number, body: {

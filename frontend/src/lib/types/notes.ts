@@ -52,6 +52,7 @@ export interface NoteCopyGenResult {
   facts_used?: string[];
   quality_score?: number;
   quality_reasons?: string[];
+  min_quality_score?: number;
   error?: string;
   cached?: boolean;
   updated_at?: string;
@@ -68,6 +69,7 @@ export interface NoteDraftResult {
   facts_used?: string[];
   quality_score?: number;
   quality_reasons?: string[];
+  min_quality_score?: number;
   updated_at: string;
   error?: string;
 }
@@ -85,6 +87,7 @@ export interface NotePublishBody {
   review_seconds?: number;
   ref_image_base64?: string;
   browser_mode?: BrowserMode;
+  copy_quality_score?: number;
 }
 
 export interface NoteRepublishBody {

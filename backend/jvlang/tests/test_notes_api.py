@@ -62,6 +62,7 @@ async def test_notes_generate_copy_returns_saved_draft_without_xhs_listing(async
             "title": "Reusable title",
             "content": "Reusable content",
             "tags": ["#shared"],
+            "copy_quality": {"quality_score": 90, "quality_reasons": ["cached ok"]},
             "updated_at": "2026-06-02T12:00:00",
         }
     })
@@ -154,6 +155,7 @@ async def test_notes_publish_doudian_creates_image_text_content(
             "tags": ["tag1"],
             "images": ["image.jpg"],
             "dry_run": True,
+            "copy_quality_score": 90,
         },
     )
     assert response.status_code == 200
@@ -173,6 +175,36 @@ async def test_notes_publish_doudian_creates_image_text_content(
 
 
 @pytest.mark.asyncio
+async def test_notes_publish_rejects_low_quality_copy(async_client, auth_headers, db_session):
+    user = await _current_user(db_session)
+    product = await _add_product(
+        db_session,
+        user.id,
+        "Low Quality Copy Product",
+        listed=True,
+        platform_product_id="dd-low-quality",
+        platform_code="doudian",
+    )
+
+    response = await async_client.post(
+        "/api/jvlang/notes/publish",
+        headers=auth_headers,
+        json={
+            "platform": "doudian",
+            "product_id": product.id,
+            "title": "bad title",
+            "content": "bad content",
+            "tags": ["tag1"],
+            "images": ["image.jpg"],
+            "dry_run": True,
+            "copy_quality_score": 40,
+        },
+    )
+    assert response.status_code == 400
+    assert "文案评分未达到" in response.json()["detail"]
+
+
+@pytest.mark.asyncio
 async def test_notes_generate_copy_returns_saved_draft(async_client, auth_headers, db_session):
     user = await _current_user(db_session)
     product = await _add_product(
@@ -188,6 +220,7 @@ async def test_notes_generate_copy_returns_saved_draft(async_client, auth_header
             "content": "Saved content",
             "tags": ["#saved", "#tag"],
             "pinned_comment": "Saved pin",
+            "copy_quality": {"quality_score": 90, "quality_reasons": ["cached ok"]},
             "updated_at": "2026-05-31T12:00:00",
         }
     })
@@ -207,6 +240,64 @@ async def test_notes_generate_copy_returns_saved_draft(async_client, auth_header
     assert data["content"] == "Saved content"
     assert data["tags"] == ["#saved", "#tag"]
     assert data["pinned_comment"] == "Saved pin"
+
+
+@pytest.mark.asyncio
+async def test_notes_generate_copy_regenerates_low_quality_cached_draft(
+    async_client,
+    auth_headers,
+    db_session,
+    monkeypatch,
+):
+    from jvlang.ai import doudian_copywriter
+
+    async def fake_generate_doudian_copy(product_dict):
+        return {
+            "title": "儿童短袖套装 100%棉夏季幼儿园日常穿搭",
+            "content": "这款儿童短袖套装适合幼儿园、日常出门，夏季穿比较实用。\n面料信息是100%棉，页面重点看材质、版型和细节图。\n上下装搭在一起省心，搭配运动鞋或凉鞋都比较顺手。\n尺码段：90cm 100cm 110cm，下单前先按身高体重选。\n颜色可先看黄色，实际可选颜色以详情页为准。",
+            "tags": ["#短袖套装", "#夏季童装", "#100%棉", "#幼儿园穿搭"],
+            "pinned_comment": "",
+            "title_candidates": ["儿童短袖套装 100%棉夏季幼儿园日常穿搭"],
+            "facts_used": ["儿童短袖套装", "100%棉", "夏季"],
+            "quality_score": 100,
+            "quality_reasons": ["通过抖店图文基础检查"],
+        }
+
+    monkeypatch.setattr(doudian_copywriter, "generate_doudian_copy", fake_generate_doudian_copy)
+
+    user = await _current_user(db_session)
+    product = await _add_product(
+        db_session,
+        user.id,
+        "Low Cached Copy Product",
+        listed=True,
+        platform_product_id="dd-low-cache",
+        platform_code="doudian",
+    )
+    product.ai_features_json = json.dumps({
+        "doudian_note_draft": {
+            "title": "Low cached title",
+            "content": "Low cached content",
+            "tags": ["#bad"],
+            "copy_quality": {"quality_score": 20, "quality_reasons": ["too short"]},
+            "updated_at": "2026-06-02T12:00:00",
+        }
+    }, ensure_ascii=False)
+    product.material = "100%棉"
+    product.season = "夏季"
+    product.height = "90cm 100cm 110cm"
+    await db_session.commit()
+
+    response = await async_client.post(
+        "/api/jvlang/notes/generate-copy",
+        headers=auth_headers,
+        json={"product_id": product.id, "platform": "doudian"},
+    )
+    assert response.status_code == 200
+    data = response.json()
+    assert data["cached"] is False
+    assert data["quality_score"] >= 85
+    assert data["title"] != "Low cached title"
 
 
 @pytest.mark.asyncio

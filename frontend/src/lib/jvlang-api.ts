@@ -370,10 +370,10 @@ export const generateNoteImages = (productId: number, refImageBase64?: string, f
   req<{ success: boolean; generated: string[]; failed: number; total: number; error?: string; cached?: boolean; updated_at?: string }>("POST", "/notes/generate-images", { product_id: productId, ref_image_base64: refImageBase64 || "", force });
 
 export const generateNoteCopy = (productId: number, force = false, platform = "xhs") =>
-  req<{ success: boolean; title: string; content: string; tags: string[]; pinned_comment: string; title_candidates?: string[]; facts_used?: string[]; quality_score?: number; quality_reasons?: string[]; error?: string; cached?: boolean; updated_at?: string }>("POST", "/notes/generate-copy", { product_id: productId, platform, force });
+  req<{ success: boolean; title: string; content: string; tags: string[]; pinned_comment: string; title_candidates?: string[]; facts_used?: string[]; quality_score?: number; quality_reasons?: string[]; min_quality_score?: number; error?: string; cached?: boolean; updated_at?: string }>("POST", "/notes/generate-copy", { product_id: productId, platform, force });
 
 export const getNoteDraft = (productId: number, platform = "xhs") =>
-  req<{ success: boolean; images: string[]; title: string; content: string; tags: string[]; pinned_comment: string; title_candidates?: string[]; facts_used?: string[]; quality_score?: number; quality_reasons?: string[]; updated_at: string; error?: string }>("GET", `/notes/draft/${productId}?platform=${encodeURIComponent(platform)}`);
+  req<{ success: boolean; images: string[]; title: string; content: string; tags: string[]; pinned_comment: string; title_candidates?: string[]; facts_used?: string[]; quality_score?: number; quality_reasons?: string[]; min_quality_score?: number; updated_at: string; error?: string }>("GET", `/notes/draft/${productId}?platform=${encodeURIComponent(platform)}`);
 
 export const publishNote = (body: {
   platform?: "xhs" | "doudian" | "qianniu";
@@ -388,6 +388,7 @@ export const publishNote = (body: {
   review_seconds?: number;
   ref_image_base64?: string;
   browser_mode?: "foreground" | "hidden";
+  copy_quality_score?: number;
 }) => req<{ success: boolean; task_id: string; message: string }>("POST", "/notes/publish", body);
 
 export const republishNote = (contentId: number, body: {
