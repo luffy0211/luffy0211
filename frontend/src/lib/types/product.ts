@@ -21,6 +21,7 @@ export interface Product {
   status: string;
   crawled_at: string | null;
   created_at: string;
+  listed_note_platforms?: string[];
 }
 
 export interface ProductListResponse {

@@ -26,6 +26,26 @@ from jvlang.config import (
 
 logger = setup_logger("txt33update")
 
+
+def _doudian_post_submit_debug_dir() -> str:
+    local = os.environ.get("LOCALAPPDATA", os.path.expanduser("~\\AppData\\Local"))
+    return os.path.join(local, "Jvlang", "debug", "doudian-post-submit")
+
+
+def _cache_doudian_post_submit_url(url: str, source: str) -> None:
+    if not url:
+        return
+    try:
+        debug_dir = _doudian_post_submit_debug_dir()
+        os.makedirs(debug_dir, exist_ok=True)
+        with open(os.path.join(debug_dir, "latest-url.txt"), "w", encoding="utf-8") as f:
+            f.write(url.strip() + "\n")
+        with open(os.path.join(debug_dir, "latest-url-source.txt"), "w", encoding="utf-8") as f:
+            f.write(source + "\n")
+        logger.info(f"抖店提交后URL已缓存 ({source}): {url}")
+    except Exception as e:
+        logger.info(f"抖店提交后URL缓存跳过: {e}")
+
 # ─── 导入原有辅助函数 ──────────────────────────────────────────────
 from jvlang.uploader.doudian_uploader import (
     is_page_closed, check_and_relogin, upload_main_images,
@@ -371,6 +391,11 @@ async def process_single_item(page: Page, item: dict, index: int):
     if await submit_btn.count() > 0 and await submit_btn.is_visible(timeout=3000):
         await submit_btn.click()
         await page.wait_for_timeout(5000)
+        try:
+            await page.wait_for_load_state("domcontentloaded", timeout=10000)
+        except Exception:
+            pass
+        _cache_doudian_post_submit_url(page.url, "txt33update_after_submit")
         logger.info("已点击提交")
     else:
         logger.warning("未找到提交按钮")

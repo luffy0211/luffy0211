@@ -6,9 +6,82 @@ import re
 
 logger = logging.getLogger("agent.rpc_upload_batch")
 
+
+class DoudianSubmitBlockedError(RuntimeError):
+    """Raised when the doudian submit action leaves validation errors on the form."""
+
+
+def _doudian_post_submit_debug_dir() -> str:
+    local = os.environ.get("LOCALAPPDATA", os.path.expanduser("~\\AppData\\Local"))
+    return os.path.join(local, "Jvlang", "debug", "doudian-post-submit")
+
+
+def _cache_doudian_post_submit_url(url: str, source: str) -> None:
+    if not url:
+        return
+    try:
+        debug_dir = _doudian_post_submit_debug_dir()
+        os.makedirs(debug_dir, exist_ok=True)
+        with open(os.path.join(debug_dir, "latest-url.txt"), "w", encoding="utf-8") as f:
+            f.write(url.strip() + "\n")
+        with open(os.path.join(debug_dir, "latest-url-source.txt"), "w", encoding="utf-8") as f:
+            f.write(source + "\n")
+        logger.info(f"[RPC] cached doudian post-submit url ({source}): {url}")
+    except Exception as e:
+        logger.info(f"[RPC] doudian post-submit url cache skipped: {e}")
+
+
+async def _detect_doudian_submit_errors(page) -> str:
+    """Return visible doudian form validation messages after submit, if any."""
+    try:
+        return await page.evaluate(
+            """() => {
+                const patterns = /(必填|请填写|请选择|不能为空|未填写|缺少|required)/i;
+                const selectors = [
+                    '[role="alert"]',
+                    '[class*="error"]',
+                    '[class*="Error"]',
+                    '[class*="danger"]',
+                    '[class*="warning"]',
+                    '[class*="validate"]',
+                    '[class*="feedback"]',
+                    '.ecom-g-form-item-explain',
+                    '.auxo-form-item-explain',
+                    '.semi-form-field-error-message'
+                ];
+                const values = [];
+                const seen = new Set();
+                const visible = (el) => {
+                    const style = window.getComputedStyle(el);
+                    const rect = el.getBoundingClientRect();
+                    return style
+                        && style.visibility !== 'hidden'
+                        && style.display !== 'none'
+                        && rect.width > 0
+                        && rect.height > 0;
+                };
+                for (const selector of selectors) {
+                    for (const el of document.querySelectorAll(selector)) {
+                        const text = (el.innerText || el.textContent || '').trim().replace(/\\s+/g, ' ');
+                        if (!text || text.length > 160 || !patterns.test(text) || !visible(el)) continue;
+                        if (!seen.has(text)) {
+                            seen.add(text);
+                            values.push(text);
+                        }
+                    }
+                }
+                return values.slice(0, 8).join(' | ');
+            }"""
+        ) or ""
+    except Exception as e:
+        logger.info(f"[RPC] doudian submit error detection skipped: {e}")
+        return ""
+
 XHS_REVIEW_LIST_URL = "https://ark.xiaohongshu.com/app-item/list/auditing"
 XHS_REVIEW_TAB_XPATH = '//*[@id="ark-app-itemark-mount-container"]/div[2]/div/div/div[3]/div[1]/div[1]/div/div[6]/div/div[1]'
 XHS_REVIEW_FIRST_ID_XPATH = '//*[@id="ark-app-itemark-mount-container"]/div[2]/div/div/div[5]/div/table/tbody/tr/td[1]/div/div/div[2]/div/div/span'
+DOUDIAN_LIST_URL = "https://fxg.jinritemai.com/ffa/g/list"
+DOUDIAN_POST_SUBMIT_ID_XPATH = '//*[@id="root"]/div[1]/div/div[1]/div[2]/div/div[5]/div/div/div/div/div/table/tbody/tr[3]/td[2]/div/div[2]/div[2]/div[1]'
 
 
 def _is_3e3e_hot_item(item: dict) -> bool:
@@ -122,6 +195,25 @@ async def _open_upload_browser(
     return browser, context
 
 
+async def _wait_for_manual_browser_close(browser) -> None:
+    logger.info("[RPC] waiting for user to close foreground browser")
+    try:
+        while browser.is_connected():
+            has_open_page = False
+            for context in browser.contexts:
+                for page in context.pages:
+                    if not page.is_closed():
+                        has_open_page = True
+                        break
+                if has_open_page:
+                    break
+            if not has_open_page:
+                break
+            await asyncio.sleep(5)
+    except Exception as e:
+        logger.info(f"[RPC] manual browser close wait ended: {e}")
+
+
 async def rpc_upload_batch(params: dict) -> dict:
     """批量上架商品到指定平台"""
     import importlib
@@ -227,6 +319,7 @@ async def rpc_upload_batch(params: dict) -> dict:
         browser, context = await _open_upload_browser(
             p, BROWSER_CHANNEL, state_file, foreground, launch_browser, create_context
         )
+        keep_browser_open = False
 
         for idx, item_dict in enumerate(items, 1):
             if hot_workflow:
@@ -235,6 +328,7 @@ async def rpc_upload_batch(params: dict) -> dict:
 
             for retry in range(max_retries + 1):
                 page = await context.new_page()
+                leave_page_open = False
                 try:
                     if foreground:
                         await _force_foreground_page(page, f"{platform_code} upload[{idx}]")
@@ -273,14 +367,29 @@ async def rpc_upload_batch(params: dict) -> dict:
                         results.append({"ok": False, "error": "process_single_item 返回失败"})
                     else:
                         platform_product_id = ""
+                        submit_blocked_error = ""
                         try:
                             platform_product_id = await _extract_platform_product_id(
                                 page, context, state_file, platform_code, item_dict, list_url, micro_app, foreground
                             )
+                        except DoudianSubmitBlockedError as e:
+                            submit_blocked_error = str(e)
+                            logger.warning(f"[RPC] upload [{idx}] doudian submit blocked: {e}")
                         except Exception as e:
                             logger.warning(f"[RPC] upload [{idx}] 提取 platform_product_id 失败: {e}")
-                        results.append({"ok": True, "platform_product_id": platform_product_id})
-                        logger.info(f"[RPC] upload [{idx}/{len(items)}] {item_dict.get('title', '?')} → 成功 (product_id={platform_product_id})")
+                        if submit_blocked_error:
+                            if platform_code == "doudian" and foreground:
+                                keep_browser_open = True
+                                leave_page_open = True
+                            results.append({"ok": False, "error": submit_blocked_error})
+                            logger.info(f"[RPC] upload [{idx}/{len(items)}] {item_dict.get('title', '?')} → 失败 ({submit_blocked_error})")
+                        else:
+                            results.append({"ok": True, "platform_product_id": platform_product_id})
+                            if platform_code == "doudian" and foreground and not platform_product_id:
+                                keep_browser_open = True
+                                leave_page_open = True
+                                logger.info("[RPC] doudian product_id empty; keeping browser open for inspection")
+                            logger.info(f"[RPC] upload [{idx}/{len(items)}] {item_dict.get('title', '?')} → 成功 (product_id={platform_product_id})")
                     break
                 except Exception as e:
                     logger.error(f"[RPC] upload [{idx}/{len(items)}] 失败: {e}")
@@ -309,21 +418,117 @@ async def rpc_upload_batch(params: dict) -> dict:
                     results.append({"ok": False, "error": str(e)[:300]})
                     break
                 finally:
-                    try:
-                        await page.close()
-                    except Exception:
-                        pass
+                    if not leave_page_open:
+                        try:
+                            await page.close()
+                        except Exception:
+                            pass
 
             if idx < len(items):
                 await asyncio.sleep(2)
 
-        await browser.close()
+        if keep_browser_open:
+            logger.info("[RPC] foreground browser left open after doudian empty product_id")
+            await _wait_for_manual_browser_close(browser)
+        else:
+            await browser.close()
 
     return {"results": results}
 
 
+async def _extract_doudian_current_page_product_id(page, item_dict: dict, foreground: bool = False) -> str:
+    """Read doudian product id from the post-submit page without navigating away."""
+    try:
+        _cache_doudian_post_submit_url(page.url, "rpc_before_wait")
+        current_url = page.url or ""
+        if "/ffa/g/create" in current_url:
+            submit_errors = await _detect_doudian_submit_errors(page)
+            if submit_errors:
+                raise DoudianSubmitBlockedError(f"抖店提交未成功，存在必填/校验错误: {submit_errors}")
+            logger.info(f"[RPC] doudian still on create page after submit; goto list: {current_url}")
+            try:
+                await page.goto(DOUDIAN_LIST_URL, wait_until="domcontentloaded", timeout=30000)
+                await page.wait_for_timeout(3000)
+                logger.info(f"[RPC] doudian list page loaded after submit: {page.url}")
+                _cache_doudian_post_submit_url(page.url, "rpc_after_goto_list")
+            except Exception as e:
+                logger.info(f"[RPC] doudian goto list after submit skipped: {e}")
+        logger.info("[RPC] doudian waiting 20s on post-submit page before refresh")
+        await page.wait_for_timeout(20000)
+        try:
+            await page.reload(wait_until="domcontentloaded", timeout=30000)
+            logger.info("[RPC] doudian post-submit page refreshed")
+        except Exception as e:
+            logger.info(f"[RPC] doudian post-submit page refresh skipped: {e}")
+        _cache_doudian_post_submit_url(page.url, "rpc_after_refresh")
+        await page.wait_for_timeout(2000)
+        if foreground:
+            await _force_foreground_page(page, "doudian post-submit page")
+
+        for attempt in range(5):
+            try:
+                id_node = page.locator(f"xpath={DOUDIAN_POST_SUBMIT_ID_XPATH}").first
+                await id_node.wait_for(state="visible", timeout=3000)
+                id_text = (await id_node.text_content(timeout=3000) or "").strip()
+                match = re.search(r"\d{5,}", id_text)
+                if match:
+                    product_id = match.group(0)
+                    logger.info(f"[RPC] matched doudian xpath product_id={product_id}")
+                    return product_id
+                logger.info(f"[RPC] doudian xpath text has no numeric id: {id_text}")
+            except Exception as e:
+                logger.info(f"[RPC] doudian xpath product_id skipped attempt={attempt + 1}: {e}")
+
+            product_id = await page.evaluate(
+                """() => {
+                    const values = [];
+                    const add = (value) => {
+                        if (value === undefined || value === null) return;
+                        const text = String(value).trim();
+                        if (text) values.push(text);
+                    };
+                    add(window.location.href);
+                    document.querySelectorAll('a[href], [data-id], [data-product-id], [data-goods-id], [data-spu-id]').forEach((el) => {
+                        add(el.getAttribute('href'));
+                        add(el.getAttribute('data-id'));
+                        add(el.getAttribute('data-product-id'));
+                        add(el.getAttribute('data-goods-id'));
+                        add(el.getAttribute('data-spu-id'));
+                    });
+                    if (document.body) add(document.body.innerText || document.body.textContent || '');
+
+                    const patterns = [
+                        /(?:商品ID|商品编号|产品ID|货品ID|goods\\s*id|product\\s*id|spu\\s*id)[:：\\s#-]*([0-9]{5,})/i,
+                        /[?&](?:product_id|productId|goods_id|goodsId|spu_id|spuId|id)=([0-9]{5,})/i,
+                        /^([0-9]{5,})$/
+                    ];
+                    for (const value of values) {
+                        for (const pattern of patterns) {
+                            const match = value.match(pattern);
+                            if (match && match[1]) return match[1];
+                        }
+                    }
+                    return '';
+                }"""
+            )
+            product_id = (product_id or "").strip()
+            if product_id:
+                logger.info(f"[RPC] matched doudian post-submit product_id={product_id}")
+                return product_id
+            logger.info(f"[RPC] doudian post-submit product_id not found attempt={attempt + 1}")
+            await page.wait_for_timeout(2000)
+    except DoudianSubmitBlockedError:
+        raise
+    except Exception as e:
+        logger.warning(f"[RPC] doudian post-submit id extraction failed: {e}")
+    return ""
+
+
 async def _extract_platform_product_id(page, context, state_file, platform: str, item_dict: dict, list_url: str, micro_app: str | None, foreground: bool = False) -> str:
     """上传成功后到商品管理页，按标题找到刚上架的商品，提取平台商品ID。"""
+    if platform == "doudian":
+        return await _extract_doudian_current_page_product_id(page, item_dict, foreground)
+
     item_title = (item_dict.get("title") or "").strip()
     if not item_title or not list_url:
         return ""
@@ -365,6 +570,20 @@ async def _extract_platform_product_id(page, context, state_file, platform: str,
                                 if (idEl) {
                                     productId = (idEl.textContent || '').replace(/^(商品ID[:：]|ID[:：]|产品ID[:：])\\s*/i, '').trim();
                                 }
+                            }
+                            if (!productId && idSel) {
+                                const idEl = (tr ? tr.querySelector(idSel) : null) || root.querySelector(idSel);
+                                const raw = idEl ? (
+                                    idEl.getAttribute('href')
+                                    || idEl.getAttribute('data-id')
+                                    || idEl.getAttribute('data-product-id')
+                                    || idEl.getAttribute('data-goods-id')
+                                    || ''
+                                ) : '';
+                                const queryMatch = raw.match(/[?&](?:product_id|productId|goods_id|goodsId|spu_id|spuId|id)=([A-Za-z0-9_-]{5,})/i);
+                                const pathMatch = raw.match(/(?:product|goods|spu|id)[^A-Za-z0-9_-]+([A-Za-z0-9_-]{5,})/i);
+                                const anyToken = raw.match(/[A-Za-z0-9_-]{8,}/);
+                                productId = (queryMatch && queryMatch[1]) || (pathMatch && pathMatch[1]) || (anyToken && anyToken[0]) || '';
                             }
                             if (!productId && attrName && tr) {
                                 productId = tr.getAttribute(attrName) || row.getAttribute(attrName) || '';
