@@ -13,8 +13,10 @@ from typing import Any
 
 try:
     from jvlang.ai.llm_router import LLMCall, get_router
+    from jvlang.utils.material_claims import safe_material_label, sanitize_cotton_claims
 except ImportError:
     from ai.llm_router import LLMCall, get_router
+    from utils.material_claims import safe_material_label, sanitize_cotton_claims
 
 logger = logging.getLogger("ai.doudian_copywriter")
 
@@ -80,15 +82,16 @@ def _category(product: dict[str, Any]) -> str:
 
 
 def _material(product: dict[str, Any]) -> str:
-    material = _text(product.get("material"))
-    fabric = _text(product.get("fabric"))
-    if material and "其他材质" not in material:
-        return material
-    if fabric:
-        if "100" in material:
-            return f"100%{fabric}"
-        return fabric
-    return material or "常规童装面料"
+    return safe_material_label(product.get("material"), product.get("fabric"))
+
+
+def _sanitize_material_claims(value: str, product: dict[str, Any]) -> str:
+    cleaned, _ = sanitize_cotton_claims(
+        value,
+        material=product.get("material"),
+        fabric=product.get("fabric"),
+    )
+    return cleaned
 
 
 def _season(product: dict[str, Any]) -> str:
@@ -121,6 +124,7 @@ def _clean_title(title: str, product: dict[str, Any]) -> str:
     title = re.sub(r"[!！。；;，,]+", " ", _text(title))
     for word in ABSOLUTE_WORDS + UNVERIFIED_PROMOTION_WORDS:
         title = title.replace(word, "")
+    title = _sanitize_material_claims(title, product)
     title = re.sub(r"\s+", " ", title).strip()
     if category not in title:
         title = f"{category} {title}".strip()
@@ -137,6 +141,7 @@ def _clean_content(content: str, product: dict[str, Any]) -> str:
         content = content.replace(word, "")
     if any(word in content for word in UNVERIFIED_PROMOTION_WORDS):
         return _fallback_content(product)
+    content = _sanitize_material_claims(content, product)
     content = re.sub(r"\d+\s*(g|克|次返单|万单)", "", content, flags=re.I)
     content = re.sub(r"\n{3,}", "\n\n", content)
     content = content.strip()
@@ -206,6 +211,7 @@ def _tags(product: dict[str, Any], raw_tags: Any = None) -> list[str]:
         tag = _text(tag)
         if not tag:
             continue
+        tag = _sanitize_material_claims(tag, product)
         if not tag.startswith("#"):
             tag = f"#{tag}"
         tag = re.sub(r"\s+", "", tag)[:12]
@@ -283,6 +289,7 @@ async def generate_doudian_copy(product: dict[str, Any]) -> dict[str, Any]:
 - 标题前半段必须出现明确品类词。
 - 正文不要超过220字，不写小红书口吻，不写置顶评论。
 - 必须使用商品真实字段，不编造克重、销量、返单、工厂、检测报告。
+- 如果材质字段是“其他材质(100%)”，这里的 100% 不代表 100% 棉；即使面料字段是“棉”，也只能写“棉类面料”，禁止写“纯棉/100%棉”。
 - 如果材质是 100% 棉，只能写“100%棉/纯棉”，不要写“100%棉最舒服”等绝对表达。
 """
     try:

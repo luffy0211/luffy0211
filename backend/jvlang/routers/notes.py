@@ -10,6 +10,7 @@ import asyncio
 import json
 import logging
 import os
+import re
 import sys
 import threading
 from datetime import datetime
@@ -273,6 +274,36 @@ def _copy_quality_passes(note_or_draft: dict) -> bool:
     return _copy_quality_score(note_or_draft) >= COPY_QUALITY_MIN_SCORE
 
 
+def _copy_has_material_claim_risk(note_or_draft: dict) -> bool:
+    tags = note_or_draft.get("tags", [])
+    if not isinstance(tags, list):
+        tags = []
+    combined = "\n".join([
+        str(note_or_draft.get("title", "")),
+        str(note_or_draft.get("content", "")),
+        str(note_or_draft.get("body", "")),
+        " ".join(str(tag) for tag in tags),
+    ])
+    return bool(
+        re.search(r"100\s*%\s*(?:纯?棉|棉感?)", combined)
+        or re.search(r"棉\s*\(\s*100\s*%\s*\)", combined)
+        or re.search(r"棉\s*100\s*%", combined)
+        or "百分百棉" in combined
+        or "百分百纯棉" in combined
+        or "纯棉" in combined
+        or "全棉" in combined
+    )
+
+
+def _note_payload(title: str, content: str, tags: list[str], pinned_comment: str = "") -> dict:
+    return {
+        "title": title or "",
+        "content": content or "",
+        "tags": tags or [],
+        "pinned_comment": pinned_comment or "",
+    }
+
+
 def _repair_copy_to_quality(platform: str, product_dict: dict, note: dict) -> dict:
     platform = _normalize_publish_platform(platform)
     if platform == "doudian":
@@ -447,6 +478,7 @@ def _execute_content_publish_background(
     content_id: int,
     browser_mode: str,
     dry_run: bool,
+    review_seconds: int = 0,
 ) -> None:
     CONTENT_TASK_OWNER[task_id] = user_id
     _update_content_task_status(
@@ -478,11 +510,14 @@ def _execute_content_publish_background(
                     content_id=content_id,
                     browser_mode=browser_mode,
                     dry_run=dry_run,
+                    review_seconds=review_seconds,
                 )
                 if result.get("success"):
+                    raw = result.get("raw") if isinstance(result.get("raw"), dict) else {}
+                    preview_result = dry_run or review_seconds > 0 or bool(result.get("dry_run") or raw.get("dry_run"))
                     _update_content_task_status(
                         task_id,
-                        "预览完成" if dry_run else "发布成功",
+                        "预览完成" if preview_result else "发布成功",
                         status="done",
                         step=2,
                         total=2,
@@ -585,6 +620,7 @@ async def generate_images(
         urls = []
         if result.get("success") and result.get("generated_b64"):
             from jvlang.utils.oss_upload import _upload_image
+            batch_id = datetime.now().strftime("%Y%m%d%H%M%S%f")
             for i, b64 in enumerate(result["generated_b64"]):
                 tmp_path = ""
                 try:
@@ -594,7 +630,7 @@ async def generate_images(
                     with tempfile.NamedTemporaryFile(suffix=".jpg", delete=False) as tmp:
                         tmp.write(img_data)
                         tmp_path = tmp.name
-                    oss_url = _upload_image(tmp_path, body.product_id, f"ai_{i+1}")
+                    oss_url = _upload_image(tmp_path, body.product_id, f"ai_{batch_id}_{i+1}")
                     if oss_url:
                         urls.append(oss_url)
                 except Exception:
@@ -653,19 +689,46 @@ async def generate_copy(
     """AI 生成笔记文案 — 优先走 Agent 端（可视觉分析本地图片），Agent 不在线则云端降级。"""
     platform = _normalize_publish_platform(body.platform)
     product = await _get_user_product(db, user.id, body.product_id)
+    product_dict = _product_copy_dict(product)
 
     draft = _get_note_draft(product, platform)
     if not body.force and (draft.get("title") or draft.get("content")):
         if _copy_quality_passes(draft):
+            if _copy_has_material_claim_risk(draft):
+                try:
+                    repaired_draft = _ensure_publishable_copy(platform, product_dict, draft)
+                except Exception:
+                    repaired_draft = {}
+            else:
+                repaired_draft = draft
+        else:
+            repaired_draft = {}
+        if repaired_draft:
+            updated_at = _draft_updated_at(draft)
+            if (
+                repaired_draft.get("title") != draft.get("title")
+                or repaired_draft.get("content") != draft.get("content")
+                or repaired_draft.get("tags") != draft.get("tags")
+            ):
+                updated_at = await _save_note_copy_cache(
+                    db,
+                    product,
+                    platform,
+                    repaired_draft["title"],
+                    repaired_draft["content"],
+                    repaired_draft["tags"],
+                    repaired_draft.get("pinned_comment", ""),
+                    _note_quality_fields(repaired_draft),
+                )
             return GenerateCopyResponse(
                 success=True,
-                title=str(draft.get("title", "")),
-                content=str(draft.get("content", "")),
-                tags=draft.get("tags", []) if isinstance(draft.get("tags"), list) else [],
-                pinned_comment=str(draft.get("pinned_comment", "")),
-                **_note_quality_fields(draft),
+                title=str(repaired_draft.get("title", "")),
+                content=str(repaired_draft.get("content", "")),
+                tags=repaired_draft.get("tags", []) if isinstance(repaired_draft.get("tags"), list) else [],
+                pinned_comment=str(repaired_draft.get("pinned_comment", "")),
+                **_note_quality_fields(repaired_draft),
                 cached=True,
-                updated_at=_draft_updated_at(draft),
+                updated_at=updated_at,
             )
         logger.info(
             "[notes] cached %s copy below threshold, regenerating: product=%s score=%s",
@@ -673,8 +736,6 @@ async def generate_copy(
             product.id,
             _copy_quality_score(draft),
         )
-
-    product_dict = _product_copy_dict(product)
 
     if platform == "doudian":
         try:
@@ -762,6 +823,7 @@ async def generate_copy(
             timeout=180.0,
         )
         if note.get("success"):
+            note = _ensure_publishable_copy(platform, product_dict, note)
             updated_at = await _save_note_copy_cache(
                 db,
                 product,
@@ -823,6 +885,28 @@ async def get_note_draft(
     platform = _normalize_publish_platform(platform)
     product = await _get_user_product(db, user.id, product_id)
     draft = _get_note_draft(product, platform)
+    if (draft.get("title") or draft.get("content")) and _copy_has_material_claim_risk(draft):
+        try:
+            product_dict = _product_copy_dict(product)
+            repaired_draft = _ensure_publishable_copy(platform, product_dict, draft)
+            if (
+                repaired_draft.get("title") != draft.get("title")
+                or repaired_draft.get("content") != draft.get("content")
+                or repaired_draft.get("tags") != draft.get("tags")
+            ):
+                await _save_note_copy_cache(
+                    db,
+                    product,
+                    platform,
+                    repaired_draft["title"],
+                    repaired_draft["content"],
+                    repaired_draft["tags"],
+                    repaired_draft.get("pinned_comment", ""),
+                    _note_quality_fields(repaired_draft),
+                )
+            draft.update(repaired_draft)
+        except Exception:
+            pass
     tags = draft.get("tags", [])
     return NoteDraftResponse(
         success=True,
@@ -864,6 +948,11 @@ async def create_note_publish(
             require_unique_shop=True,
         )
         _assert_frontend_copy_quality(body.copy_quality_score)
+        note = _ensure_publishable_copy(
+            platform,
+            _product_copy_dict(product),
+            _note_payload(body.title, body.content, body.tags, ""),
+        )
 
         # 路径在 agent 端，云端只做基础合法性校验
         safe_images = _sanitize_image_paths(body.images or [])
@@ -874,9 +963,9 @@ async def create_note_publish(
             task_id=task_id,
             user_id=user.id,
             product=product,
-            title=body.title,
-            content=body.content,
-            tags=body.tags,
+            title=note["title"],
+            content=note["content"],
+            tags=note["tags"],
             images=safe_images,
             product_name=body.product_name,
             dry_run=body.dry_run,
@@ -912,6 +1001,13 @@ async def create_note_publish(
     if not publish_title or not publish_body:
         raise HTTPException(400, "请先生成或填写标题和正文")
     _assert_frontend_copy_quality(body.copy_quality_score)
+    note = _ensure_publishable_copy(
+        platform,
+        _product_copy_dict(product),
+        _note_payload(publish_title, publish_body, body.tags, ""),
+    )
+    publish_title = note["title"]
+    publish_body = note["content"]
 
     content = ImageTextContent(
         product_id=product.id,
@@ -921,7 +1017,7 @@ async def create_note_publish(
         title=publish_title,
         published_title=publish_title,
         body=publish_body,
-        tags=json.dumps(body.tags or [], ensure_ascii=False),
+        tags=json.dumps(note["tags"] or [], ensure_ascii=False),
         image_urls=json.dumps(safe_images, ensure_ascii=False),
         status="pending",
         scheduled_at=datetime.now(),
@@ -938,6 +1034,7 @@ async def create_note_publish(
         content_id=content.id,
         browser_mode="hidden" if body.browser_mode == "hidden" else "foreground",
         dry_run=body.dry_run,
+        review_seconds=int(body.review_seconds or 0),
     )
 
     return PublishNoteResponse(

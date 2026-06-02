@@ -51,7 +51,7 @@ HOT_RELOAD_FILES = [
     "services/xhs_note_metrics_store.py",
     "services/pricing.py",
     "ai/image_utils.py", "ai/note_prompts.py", "ai/video_preprocess.py", "ai/seedance_video.py",
-    "utils/__init__.py", "utils/browser.py",
+    "utils/__init__.py", "utils/browser.py", "utils/material_claims.py",
     "agent_scripts/txt33.py", "agent_scripts/txt33update.py",
     "agent_scripts/xhs_note_monitor.py", "crawler/scrape_xhs_creator_notes.py",
 ]

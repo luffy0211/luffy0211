@@ -545,6 +545,7 @@ async def publish(
     product_keyword: str = "",
     music_keyword: str = DEFAULT_MUSIC_KEYWORD,
     dry_run: bool = False,
+    review_seconds: int = 0,
     browser_mode: str = "foreground",
     keep_open: bool = False,
 ) -> dict:
@@ -613,13 +614,17 @@ async def publish(
             ss_path = os.path.join(DEBUG_DIR, f"doudian_v2_{datetime.now().strftime('%m%d_%H%M%S')}.png")
             await page.screenshot(path=ss_path, full_page=True)
 
-            if dry_run:
-                logger.info("[抖店v2] dry_run 模式, 不发布")
+            if dry_run or review_seconds > 0:
+                if review_seconds > 0:
+                    logger.info(f"[抖店v2] 审查模式: 停留 {review_seconds}s 供人工检查, 不点击发布")
+                    await asyncio.sleep(review_seconds)
+                else:
+                    logger.info("[抖店v2] dry_run 模式, 不发布")
                 if keep_open:
                     logger.info("[抖店v2] keep_open=True, 保留浏览器窗口")
                 else:
                     await browser.close()
-                return {"ok": True, "dry_run": True, "screenshot": ss_path}
+                return {"ok": True, "dry_run": True, "review_seconds": review_seconds, "screenshot": ss_path}
 
             # 10. 点击发布
             logger.info("[抖店v2] 点击发布...")

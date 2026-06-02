@@ -167,6 +167,7 @@ async def rpc_publish_content(params: dict) -> dict:
     account_name = params.get("account_name", "") or None
     capability = params.get("capability", "") or ("content" if platform in {"xhs", "xhs_note", "xiaohongshu"} else "listing")
     dry_run = bool(params.get("dry_run", False))
+    review_seconds = int(params.get("review_seconds") or 0)
     browser_mode = _browser_mode(params)
     product_keyword = (
         params.get("product_keyword")
@@ -201,6 +202,7 @@ async def rpc_publish_content(params: dict) -> dict:
             "shop_account_id": params.get("shop_account_id"),
             "capability": "content",
             "dry_run": dry_run,
+            "review_seconds": review_seconds,
             "browser_mode": browser_mode,
         })
 
@@ -224,6 +226,7 @@ async def rpc_publish_content(params: dict) -> dict:
             state_file=state_file,
             product_keyword=product_keyword,
             dry_run=dry_run,
+            review_seconds=review_seconds,
             browser_mode=browser_mode,
         )
         return _normalize_result(platform, result)
@@ -240,6 +243,7 @@ async def rpc_publish_content(params: dict) -> dict:
             state_file=state_file,
             product_keyword=product_keyword,
             dry_run=dry_run,
+            review_seconds=review_seconds,
             browser_mode=browser_mode,
         )
         return _normalize_result(platform, result)

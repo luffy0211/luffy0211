@@ -1254,6 +1254,7 @@ function PublishStep({
       // poll task status
       setPolling(true);
       let attempts = 0;
+      const maxAttempts = reviewMode ? 240 : 120;
       const timer = setInterval(async () => {
         attempts++;
         try {
@@ -1267,13 +1268,13 @@ function PublishStep({
             clearInterval(timer);
             setPolling(false);
             toast.error(`发布失败：${status.message}`);
-          } else if (attempts > 120) {
+          } else if (attempts > maxAttempts) {
             clearInterval(timer);
             setPolling(false);
             toast.error("发布超时");
           }
         } catch {
-          if (attempts > 120) {
+          if (attempts > maxAttempts) {
             clearInterval(timer);
             setPolling(false);
           }
@@ -1293,7 +1294,7 @@ function PublishStep({
       <CardContent className="space-y-3">
         <Alert tone="info">
           <AlertDescription>
-            预览模式只走流程不实际发布，正式模式会调用小红书创作者中心。审查模式会在填完表单后停留 5 分钟供你检查。
+            预览模式只走流程不实际发布，正式模式会调用当前平台自动化。审查模式会在填完表单后停留 5 分钟供你检查。
           </AlertDescription>
         </Alert>
 

@@ -207,3 +207,33 @@ def test_optimize_note_copy_cleans_latest_bad_generation():
     assert "纯棉套装" not in note["tags"]
     assert "条纹小马" in note["title"]
     assert note["quality_score"] >= 85
+
+
+def test_optimize_note_copy_does_not_infer_pure_cotton_from_generic_material():
+    product = {
+        "name": "舒衣阁&兔子警官防蚊裤套装",
+        "category": "童装",
+        "style": "韩式",
+        "season": "夏季",
+        "material": "其他材质(100%)",
+        "fabric": "棉",
+        "color": "粉",
+        "sizes": "90cm 100cm 110cm 120cm 130cm 140cm",
+        "gender": "女",
+        "safety_level": "B类",
+    }
+    raw_note = {
+        "title": "儿童套装 兔子警官防蚊裤女童夏季纯棉",
+        "content": "这套是100%棉材质，纯棉夏季穿很合适，适合幼儿园日常出门。",
+        "tags": ["女童套装", "夏季纯棉套装", "100%棉", "幼儿园穿搭"],
+        "pinned_comment": "",
+    }
+
+    note = optimize_note_copy(product, raw_note, "粉色套装，适合幼儿园日常")
+    combined = note["title"] + note["content"] + " ".join(note["tags"]) + " ".join(note["title_candidates"])
+
+    assert "100%棉" not in combined
+    assert "纯棉" not in combined
+    assert "其他材质" not in combined
+    assert "棉类面料" in note["content"] or "棉类童装" in note["tags"]
+    assert "棉类童装" in note["tags"]

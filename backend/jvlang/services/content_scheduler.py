@@ -342,6 +342,7 @@ class ContentScheduler:
         content_type: str,
         browser_mode: str,
         dry_run: bool = False,
+        review_seconds: int = 0,
     ) -> dict:
         from jvlang.agent_registry import agent_registry
         from jvlang.database import async_session
@@ -469,6 +470,7 @@ class ContentScheduler:
                 "product_keyword": listing.platform_product_id or listing.sale_title or product.title or "",
                 "browser_mode": browser_mode,
                 "dry_run": dry_run,
+                "review_seconds": int(review_seconds or 0),
             }
 
         result = await agent_registry.call(
@@ -487,6 +489,7 @@ class ContentScheduler:
         content_id: int | None = None,
         browser_mode: str = "foreground",
         dry_run: bool = False,
+        review_seconds: int = 0,
     ):
         from jvlang.services.notify_service import notify_error
 
@@ -525,6 +528,7 @@ class ContentScheduler:
                 content_type,
                 browser_mode,
                 dry_run,
+                review_seconds,
             )
         except Exception as e:
             logger.error(f"publish failed: {e}")
