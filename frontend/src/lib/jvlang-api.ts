@@ -361,11 +361,11 @@ export interface NoteHistoryItem {
 export const generateNoteImages = (productId: number, refImageBase64?: string, force = false) =>
   req<{ success: boolean; generated: string[]; failed: number; total: number; error?: string; cached?: boolean; updated_at?: string }>("POST", "/notes/generate-images", { product_id: productId, ref_image_base64: refImageBase64 || "", force });
 
-export const generateNoteCopy = (productId: number, force = false) =>
-  req<{ success: boolean; title: string; content: string; tags: string[]; pinned_comment: string; title_candidates?: string[]; facts_used?: string[]; quality_score?: number; quality_reasons?: string[]; error?: string; cached?: boolean; updated_at?: string }>("POST", "/notes/generate-copy", { product_id: productId, force });
+export const generateNoteCopy = (productId: number, force = false, platform = "xhs") =>
+  req<{ success: boolean; title: string; content: string; tags: string[]; pinned_comment: string; title_candidates?: string[]; facts_used?: string[]; quality_score?: number; quality_reasons?: string[]; error?: string; cached?: boolean; updated_at?: string }>("POST", "/notes/generate-copy", { product_id: productId, platform, force });
 
-export const getNoteDraft = (productId: number) =>
-  req<{ success: boolean; images: string[]; title: string; content: string; tags: string[]; pinned_comment: string; title_candidates?: string[]; facts_used?: string[]; quality_score?: number; quality_reasons?: string[]; updated_at: string; error?: string }>("GET", `/notes/draft/${productId}`);
+export const getNoteDraft = (productId: number, platform = "xhs") =>
+  req<{ success: boolean; images: string[]; title: string; content: string; tags: string[]; pinned_comment: string; title_candidates?: string[]; facts_used?: string[]; quality_score?: number; quality_reasons?: string[]; updated_at: string; error?: string }>("GET", `/notes/draft/${productId}?platform=${encodeURIComponent(platform)}`);
 
 export const publishNote = (body: {
   platform?: "xhs" | "doudian" | "qianniu";

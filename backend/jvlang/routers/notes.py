@@ -44,6 +44,11 @@ NOTE_PLATFORM_CODES = (*XHS_SHOP_PLATFORM_CODES, *CONTENT_PLATFORM_CODES)
 
 CONTENT_TASK_STATUS: dict[str, dict] = {}
 CONTENT_TASK_OWNER: dict[str, int] = {}
+PLATFORM_COPY_DRAFT_KEYS = {
+    "xhs": NOTE_DRAFT_KEY,
+    "doudian": "doudian_note_draft",
+    "qianniu": "qianniu_note_draft",
+}
 
 
 def _sanitize_image_paths(paths: list[str]) -> list[str]:
@@ -122,10 +127,25 @@ def _load_ai_features(product: Product) -> dict:
         return {}
 
 
-def _get_note_draft(product: Product) -> dict:
+def _copy_draft_key(platform: str) -> str:
+    return PLATFORM_COPY_DRAFT_KEYS.get(_normalize_publish_platform(platform), NOTE_DRAFT_KEY)
+
+
+def _get_note_draft(product: Product, platform: str = "xhs") -> dict:
     data = _load_ai_features(product)
-    draft = data.get(NOTE_DRAFT_KEY, {})
-    return draft if isinstance(draft, dict) else {}
+    image_draft = data.get(NOTE_DRAFT_KEY, {})
+    copy_draft = data.get(_copy_draft_key(platform), {})
+    if not isinstance(image_draft, dict):
+        image_draft = {}
+    if not isinstance(copy_draft, dict):
+        copy_draft = {}
+    draft = dict(copy_draft)
+    draft["images"] = image_draft.get("images", [])
+    if not draft.get("images_updated_at"):
+        draft["images_updated_at"] = image_draft.get("images_updated_at", "")
+    if not draft.get("updated_at"):
+        draft["updated_at"] = copy_draft.get("updated_at") or image_draft.get("updated_at", "")
+    return draft
 
 
 def _draft_image_urls(draft: dict) -> list[str]:
@@ -171,6 +191,7 @@ async def _save_note_images_cache(db: AsyncSession, product: Product, urls: list
 async def _save_note_copy_cache(
     db: AsyncSession,
     product: Product,
+    platform: str,
     title: str,
     content: str,
     tags: list[str],
@@ -179,7 +200,8 @@ async def _save_note_copy_cache(
 ) -> str:
     now = datetime.now().isoformat()
     features = _load_ai_features(product)
-    draft = features.get(NOTE_DRAFT_KEY, {})
+    draft_key = _copy_draft_key(platform)
+    draft = features.get(draft_key, {})
     if not isinstance(draft, dict):
         draft = {}
     draft.update({
@@ -197,7 +219,7 @@ async def _save_note_copy_cache(
             "quality_score": quality.get("quality_score", 0),
             "quality_reasons": quality.get("quality_reasons", []),
         }
-    features[NOTE_DRAFT_KEY] = draft
+    features[draft_key] = draft
     product.ai_features_json = json.dumps(features, ensure_ascii=False)
     await db.commit()
     return now
@@ -510,6 +532,7 @@ async def generate_images(
 
 class GenerateCopyRequest(BaseModel):
     product_id: int
+    platform: str = "xhs"
     force: bool = False
 
 
@@ -535,9 +558,10 @@ async def generate_copy(
     db: AsyncSession = Depends(get_db),
 ):
     """AI 生成笔记文案 — 优先走 Agent 端（可视觉分析本地图片），Agent 不在线则云端降级。"""
+    platform = _normalize_publish_platform(body.platform)
     product = await _get_user_product(db, user.id, body.product_id)
 
-    draft = _get_note_draft(product)
+    draft = _get_note_draft(product, platform)
     if not body.force and (draft.get("title") or draft.get("content")):
         return GenerateCopyResponse(
             success=True,
@@ -563,6 +587,34 @@ async def generate_copy(
         "gender": product.gender or "",
         "safety_level": product.safety_level or "",
     }
+
+    if platform == "doudian":
+        try:
+            from jvlang.ai.doudian_copywriter import generate_doudian_copy
+
+            note = await generate_doudian_copy(product_dict)
+            updated_at = await _save_note_copy_cache(
+                db,
+                product,
+                platform,
+                note["title"],
+                note["content"],
+                note["tags"],
+                "",
+                _note_quality_fields(note),
+            )
+            return GenerateCopyResponse(
+                success=True,
+                title=note["title"],
+                content=note["content"],
+                tags=note["tags"],
+                pinned_comment="",
+                **_note_quality_fields(note),
+                updated_at=updated_at,
+            )
+        except Exception as e:
+            logger.exception("generate doudian copy failed")
+            return GenerateCopyResponse(success=False, error=str(e)[:500])
 
     # 视觉分析只用：白底图 + AI生成第一张
     main_images = [p.strip() for p in (product.main_images or "").split(";") if p.strip()]
@@ -596,6 +648,7 @@ async def generate_copy(
             updated_at = await _save_note_copy_cache(
                 db,
                 product,
+                platform,
                 note["title"],
                 note["content"],
                 note["tags"],
@@ -622,6 +675,7 @@ async def generate_copy(
         updated_at = await _save_note_copy_cache(
             db,
             product,
+            platform,
             note["title"],
             note["content"],
             note["tags"],
@@ -645,11 +699,13 @@ async def generate_copy(
 @router.get("/draft/{product_id}", response_model=NoteDraftResponse)
 async def get_note_draft(
     product_id: int,
+    platform: str = Query("xhs"),
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    platform = _normalize_publish_platform(platform)
     product = await _get_user_product(db, user.id, product_id)
-    draft = _get_note_draft(product)
+    draft = _get_note_draft(product, platform)
     tags = draft.get("tags", [])
     return NoteDraftResponse(
         success=True,

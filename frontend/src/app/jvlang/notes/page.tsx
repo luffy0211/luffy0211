@@ -109,8 +109,12 @@ function dataUrlToBase64(dataUrl: string): string {
   return dataUrl.startsWith("data:") ? dataUrl.split(",", 2)[1] || "" : "";
 }
 
-function defaultNoteTags(p: Product): string {
-  return [p.style, p.season, p.material, "童装", "上新"]
+function defaultNoteTags(p: Product, platform: NotePlatformCode = "xhs"): string {
+  const platformTags =
+    platform === "doudian"
+      ? ["童装", "童装上新", "幼儿园穿搭"]
+      : ["童装", "上新"];
+  return [p.style, p.season, p.material, ...platformTags]
     .filter(Boolean)
     .map((t) => `#${t}`)
     .join(" ");
@@ -134,9 +138,9 @@ export default function NotesPage() {
   const [reviewMode, setReviewMode] = useState(false);
   const [dryRun, setDryRun] = useState(true);
   const [showQr, setShowQr] = useState(false);
-  const loadedDraftForRef = useRef<number | null>(null);
+  const loadedDraftForRef = useRef<string | null>(null);
 
-  const { data: savedDraft } = useNoteDraft(product?.id ?? null);
+  const { data: savedDraft } = useNoteDraft(product?.id ?? null, platform);
   const { data: history, isLoading: historyLoading, isError: historyError, error: historyErr } = useNoteHistory();
   const { data: platforms } = usePlatforms(true, ["xhs_note", "doudian", "qianniu"]);
   const { data: agentStatus } = useAgentStatus();
@@ -187,13 +191,14 @@ export default function NotesPage() {
 
   useEffect(() => {
     if (!product || !savedDraft?.success) return;
-    if (loadedDraftForRef.current === product.id) return;
+    const draftKey = `${product.id}:${platform}`;
+    if (loadedDraftForRef.current === draftKey) return;
 
     const nextImages = Array.isArray(savedDraft.images) ? savedDraft.images : [];
     const nextTags = Array.isArray(savedDraft.tags) ? savedDraft.tags.join(" ") : "";
     let applied = false;
 
-    loadedDraftForRef.current = product.id;
+    loadedDraftForRef.current = draftKey;
     if (nextImages.length > 0) {
       setGenerated(nextImages);
       applied = true;
@@ -213,7 +218,15 @@ export default function NotesPage() {
     if (applied) {
       toast.info("已加载该商品上次保存的图片和文案");
     }
-  }, [product, savedDraft, generated.length, title, content, tagsInput]);
+  }, [platform, product, savedDraft, generated.length, title, content, tagsInput]);
+
+  useEffect(() => {
+    if (!product) return;
+    loadedDraftForRef.current = null;
+    setTitle(product.sale_title || product.title || "");
+    setTagsInput(defaultNoteTags(product, platform));
+    setContent("");
+  }, [platform, product?.id]);
 
   // Poll login state when QR is shown
   useEffect(() => {
@@ -239,7 +252,7 @@ export default function NotesPage() {
     setProduct(p);
     // auto-fill title + tags
     setTitle(p.sale_title || p.title || "");
-    setTagsInput(defaultNoteTags(p));
+    setTagsInput(defaultNoteTags(p, platform));
     setContent("");
     setGenerated([]);
     setRefImageFile(null);
@@ -357,6 +370,7 @@ export default function NotesPage() {
                   agentOnline={agentOnline}
                 />
                 <CopyStep
+                  platform={platform}
                   product={product}
                   title={title}
                   content={content}
@@ -752,6 +766,7 @@ function ImageStep({
 }
 
 function CopyStep({
+  platform,
   product,
   title,
   content,
@@ -759,6 +774,7 @@ function CopyStep({
   hasAiImages,
   onChange,
 }: {
+  platform: NotePlatformCode;
   product: Product;
   title: string;
   content: string;
@@ -771,11 +787,13 @@ function CopyStep({
   }) => void;
 }) {
   const gen = useGenerateCopy();
+  const platformMeta = NOTE_PLATFORMS.find((item) => item.code === platform) ?? NOTE_PLATFORMS[0];
 
   async function generate() {
     try {
       const r = await gen.mutateAsync({
         productId: product.id,
+        platform,
         force: Boolean(content.trim()),
       });
       if (r.success) {
@@ -786,8 +804,8 @@ function CopyStep({
         });
         toast.success(
           r.cached
-            ? "已加载历史文案"
-            : `文案已生成 (DeepSeek-V4${hasAiImages ? " + 视觉分析" : ""})`,
+            ? `已加载${platformMeta.label}历史文案`
+            : `${platformMeta.label}文案已生成${hasAiImages && platform === "xhs" ? " (DeepSeek-V4 + 视觉分析)" : ""}`,
         );
       } else {
         toast.error(r.error || "生成失败");
@@ -801,7 +819,7 @@ function CopyStep({
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center justify-between text-sm">
-          <span>编辑文案</span>
+          <span>编辑文案 · {platformMeta.label}</span>
           <Button
             size="sm"
             variant="outline"

@@ -19,11 +19,19 @@ export const generateImages = (
     force,
   });
 
-export const generateCopy = (productId: number, force = false) =>
-  api.post<NoteCopyGenResult>("/notes/generate-copy", { product_id: productId, force });
+export const generateCopy = (
+  productId: number,
+  platform: string,
+  force = false,
+) =>
+  api.post<NoteCopyGenResult>("/notes/generate-copy", {
+    product_id: productId,
+    platform,
+    force,
+  });
 
-export const getDraft = (productId: number) =>
-  api.get<NoteDraftResult>(`/notes/draft/${productId}`);
+export const getDraft = (productId: number, platform = "xhs") =>
+  api.get<NoteDraftResult>(`/notes/draft/${productId}?platform=${encodeURIComponent(platform)}`);
 
 export const publishNote = (body: NotePublishBody) =>
   api.post<{ success: boolean; task_id: string; message: string }>(

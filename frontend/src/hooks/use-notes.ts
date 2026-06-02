@@ -7,7 +7,7 @@ import {
   getStatus,
   publishNote,
 } from "@/lib/api/notes";
-import type { NotePublishBody } from "@/lib/types";
+import type { NotePublishBody, NotePublishPlatform } from "@/lib/types";
 
 export function useNoteHistory() {
   return useQuery({
@@ -28,10 +28,10 @@ export function useNoteStatus(taskId: string | null) {
   });
 }
 
-export function useNoteDraft(productId: number | null) {
+export function useNoteDraft(productId: number | null, platform: NotePublishPlatform | string = "xhs") {
   return useQuery({
-    queryKey: ["notes", "draft", productId],
-    queryFn: () => getDraft(productId!),
+    queryKey: ["notes", "draft", productId, platform],
+    queryFn: () => getDraft(productId!, platform),
     enabled: !!productId,
   });
 }
@@ -54,11 +54,13 @@ export function useGenerateCopy() {
   return useMutation({
     mutationFn: ({
       productId,
+      platform,
       force,
     }: {
       productId: number;
+      platform: NotePublishPlatform | string;
       force?: boolean;
-    }) => generateCopy(productId, force),
+    }) => generateCopy(productId, platform, force),
   });
 }
 

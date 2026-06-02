@@ -210,6 +210,100 @@ async def test_notes_generate_copy_returns_saved_draft(async_client, auth_header
 
 
 @pytest.mark.asyncio
+async def test_notes_doudian_copy_uses_platform_specific_draft(async_client, auth_headers, db_session):
+    user = await _current_user(db_session)
+    product = await _add_product(
+        db_session,
+        user.id,
+        "Platform Copy Product",
+        listed=True,
+        platform_product_id="xhs-789",
+    )
+    product.ai_features_json = json.dumps({
+        "xhs_note_draft": {
+            "images": [{"url": "https://cdn.example/shared.jpg"}],
+            "title": "XHS title",
+            "content": "XHS content",
+            "tags": ["#xhs"],
+            "updated_at": "2026-06-02T12:00:00",
+        },
+        "doudian_note_draft": {
+            "title": "Doudian title",
+            "content": "Doudian content",
+            "tags": ["#doudian"],
+            "updated_at": "2026-06-02T12:01:00",
+        },
+    }, ensure_ascii=False)
+    await db_session.commit()
+
+    response = await async_client.get(
+        f"/api/jvlang/notes/draft/{product.id}?platform=doudian",
+        headers=auth_headers,
+    )
+    assert response.status_code == 200
+    data = response.json()
+    assert data["images"] == ["https://cdn.example/shared.jpg"]
+    assert data["title"] == "Doudian title"
+    assert data["content"] == "Doudian content"
+    assert data["tags"] == ["#doudian"]
+
+
+@pytest.mark.asyncio
+async def test_notes_generate_doudian_copy_saves_doudian_draft(
+    async_client,
+    auth_headers,
+    db_session,
+    monkeypatch,
+):
+    from jvlang.ai import doudian_copywriter
+
+    async def fake_generate_doudian_copy(product_dict):
+        return {
+            "title": "儿童短袖套装 夏季幼儿园穿",
+            "content": "这款儿童短袖套装适合幼儿园和日常出门。\n面料信息是100%棉，夏季穿更看重舒适和好打理。\n尺码段90-140，颜色尺码按详情页为准。",
+            "tags": ["#短袖套装", "#夏季童装", "#100%棉", "#幼儿园穿搭"],
+            "pinned_comment": "",
+            "title_candidates": ["儿童短袖套装 夏季幼儿园穿"],
+            "facts_used": ["儿童短袖套装", "100%棉", "夏季"],
+            "quality_score": 96,
+            "quality_reasons": ["通过抖店图文基础检查"],
+        }
+
+    monkeypatch.setattr(doudian_copywriter, "generate_doudian_copy", fake_generate_doudian_copy)
+
+    user = await _current_user(db_session)
+    product = await _add_product(
+        db_session,
+        user.id,
+        "儿童短袖套装",
+        listed=True,
+        platform_product_id="dd-789",
+        platform_code="doudian",
+    )
+    product.material = "100%棉"
+    product.season = "夏季"
+    product.height = "90-140"
+    await db_session.commit()
+
+    response = await async_client.post(
+        "/api/jvlang/notes/generate-copy",
+        headers=auth_headers,
+        json={"product_id": product.id, "platform": "doudian", "force": True},
+    )
+    assert response.status_code == 200
+    data = response.json()
+    assert data["success"] is True
+    assert data["pinned_comment"] == ""
+    assert "短袖" in data["title"] or "套装" in data["title"]
+
+    await db_session.refresh(product)
+    features = json.loads(product.ai_features_json)
+    assert "doudian_note_draft" in features
+    assert features["doudian_note_draft"]["title"] == data["title"]
+    assert features.get("xhs_note_draft", {}).get("title") != data["title"]
+
+
+@pytest.mark.asyncio
 async def test_notes_draft_and_generate_images_return_saved_images(async_client, auth_headers, db_session):
     user = await _current_user(db_session)
     product = await _add_product(
