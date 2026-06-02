@@ -12,7 +12,7 @@ from jvlang.utils.image import get_images_from_folder
 from jvlang.utils.logger import setup_logger
 from jvlang.config import (
     DOUDIAN_STATE_FILE, BROWSER_CHANNEL,
-    DEFAULT_SPOT_STOCK, DEFAULT_PURCHASE_LIMIT,
+    DEFAULT_SALE_PRICE, DEFAULT_SPOT_STOCK, DEFAULT_PURCHASE_LIMIT,
     DOUDIAN_GOODS_URL,
 )
 
@@ -244,6 +244,51 @@ async def click_confirm_next(page: Page):
         return False
     except Exception as e:
         logger.error(f"点击下一步失败: {e}")
+        return False
+
+
+async def switch_to_manual_fill(page: Page):
+    """新版抖店详情页需要先点击“切换手动填写”，否则规格图/颜色输入框不渲染。"""
+    if await is_page_closed(page):
+        return False
+
+    manual_ready = page.locator(
+        'xpath=//*[normalize-space()="批量上传规格图"]'
+        '|//input[@placeholder="请选择/输入颜色分类"]'
+        '|//div[@id="skuValue-尺码大小"]//input'
+    ).first
+
+    try:
+        if await manual_ready.is_visible(timeout=1500):
+            logger.info("已处于手动填写模式")
+            return True
+    except Exception:
+        pass
+
+    switch_btn = page.locator(
+        'xpath=//button[contains(@class,"style_switchButton") and contains(normalize-space(),"切换手动填写")]'
+    ).first
+
+    try:
+        if not await switch_btn.is_visible(timeout=5000):
+            logger.info("XPath未找到「切换手动填写」，尝试文本匹配...")
+            if not await find_by_text_click(page, "切换手动填写", tag="button", force=True):
+                logger.warning("未找到「切换手动填写」按钮，继续后续流程")
+                return False
+        else:
+            await switch_btn.scroll_into_view_if_needed()
+            await switch_btn.click()
+            logger.info("已点击「切换手动填写」")
+
+        try:
+            await manual_ready.wait_for(state="visible", timeout=15000)
+            logger.info("手动填写模式已就绪")
+            return True
+        except Exception:
+            logger.warning("点击切换手动填写后，规格/颜色输入区域未及时出现")
+            return False
+    except Exception as e:
+        logger.warning(f"切换手动填写失败: {e}")
         return False
 
 
@@ -1135,7 +1180,7 @@ async def process_single_item(page: Page, item: dict, index: int):
     sizes = item.get("sizes", "")
 
     logger.info(f"标题: {title}")
-    logger.info(f"售价: {sale_price}, 原价: {price}")
+    logger.info(f"采集售价: {sale_price}, 采集原价: {price}, 抖店固定售价: {DEFAULT_SALE_PRICE}")
 
     if await is_page_closed(page):
         return False
@@ -1171,6 +1216,9 @@ async def process_single_item(page: Page, item: dict, index: int):
 
     # 4. 点击下一步
     await click_confirm_next(page)
+
+    # 4b. 新版页面需要切换手动填写，才会出现规格图、颜色、尺码输入区域
+    await switch_to_manual_fill(page)
 
     # 5. 如果智能生成失败，手动填写标题
     if not title_generated and title:
@@ -1218,10 +1266,17 @@ async def process_single_item(page: Page, item: dict, index: int):
     # 13. 填写商品属性（风格、季节、材质成分、面料、安全等级）
     await fill_product_attributes(page, item)
 
-    # 14. 批量填写价格库存
-    if sale_price and price:
-        market_price = str(round(float(price) * 3, 2))
-        await batch_fill_price_stock(page, str(sale_price), market_price, int(DEFAULT_PURCHASE_LIMIT))
+    # 14. 批量填写价格库存：抖店上架使用固定售价，不读取采集价格文本
+    await batch_fill_price_stock(
+        page,
+        str(DEFAULT_SALE_PRICE),
+        str(DEFAULT_SALE_PRICE),
+        int(DEFAULT_PURCHASE_LIMIT),
+    )
+
+    if os.getenv("DOUDIAN_DRY_RUN", "").lower() in {"1", "true", "yes"}:
+        logger.info("DOUDIAN_DRY_RUN=1，测试模式已停在发布商品前")
+        return True
 
     # 15. 提交商品
     try:
