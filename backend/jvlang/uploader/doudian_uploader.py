@@ -991,6 +991,64 @@ async def create_material_option(page: Page, material_name: str) -> bool:
     if await is_page_closed(page):
         return False
 
+    async def confirm_new_option_input() -> bool:
+        try:
+            new_value_input = page.locator(
+                'xpath=//div[contains(@class,"ecom-g-select-dropdown") and not(contains(@style,"display: none"))]'
+                '//input[contains(@placeholder,"属性值") or contains(@placeholder,"请输入")]'
+            ).last
+            await new_value_input.wait_for(state="visible", timeout=1500)
+            await new_value_input.click()
+            await new_value_input.fill("")
+            await new_value_input.type(material_name, delay=50)
+            await page.wait_for_timeout(300)
+
+            clicked_confirm = await page.evaluate(
+                """() => {
+                    const visible = (el) => {
+                        const style = window.getComputedStyle(el);
+                        const rect = el.getBoundingClientRect();
+                        return style.display !== 'none'
+                            && style.visibility !== 'hidden'
+                            && Number(style.opacity) !== 0
+                            && rect.width > 0
+                            && rect.height > 0;
+                    };
+                    const dropdowns = [...document.querySelectorAll('.ecom-g-select-dropdown')].filter(visible);
+                    const input = dropdowns.flatMap((root) => [...root.querySelectorAll('input')])
+                        .filter(visible)
+                        .find((el) => (el.placeholder || '').includes('属性值') || (el.placeholder || '').includes('请输入'));
+                    if (!input) return false;
+                    const inputRect = input.getBoundingClientRect();
+                    const root = dropdowns.find((el) => el.contains(input)) || document;
+                    const candidates = [...root.querySelectorAll('button, span, i, svg')]
+                        .filter(visible)
+                        .map((el) => ({ el, rect: el.getBoundingClientRect() }))
+                        .filter(({ rect }) => (
+                            rect.left >= inputRect.right - 4
+                            && rect.top <= inputRect.bottom + 8
+                            && rect.bottom >= inputRect.top - 8
+                        ))
+                        .sort((a, b) => a.rect.left - b.rect.left);
+                    const target = candidates[0]?.el;
+                    if (!target) return false;
+                    target.click();
+                    return true;
+                }"""
+            )
+            if clicked_confirm:
+                logger.info(f"已填写并确认新建材质: {material_name}")
+                await page.wait_for_timeout(1000)
+                return True
+
+            await new_value_input.press("Enter")
+            logger.info(f"已回车确认新建材质: {material_name}")
+            await page.wait_for_timeout(1000)
+            return True
+        except Exception as e:
+            logger.warning(f"确认新建材质失败: {e}")
+            return False
+
     try:
         clicked = await page.evaluate(
             """(materialName) => {
@@ -1022,7 +1080,7 @@ async def create_material_option(page: Page, material_name: str) -> bool:
         )
         if clicked:
             logger.info(f"已点击新建材质选项: {clicked}")
-            return True
+            return await confirm_new_option_input()
     except Exception as e:
         logger.warning(f"JS查找新建材质失败: {e}")
 
@@ -1030,7 +1088,7 @@ async def create_material_option(page: Page, material_name: str) -> bool:
         for text in (f"新建{material_name}", f"创建{material_name}", "新建选项", "创建选项", "新建"):
             if await find_by_text_click(page, text, force=True):
                 logger.info(f"已点击新建材质选项: {text}")
-                return True
+                return await confirm_new_option_input()
     except Exception as e:
         logger.warning(f"文本匹配新建材质失败: {e}")
 
