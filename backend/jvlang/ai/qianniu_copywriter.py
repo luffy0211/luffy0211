@@ -69,8 +69,8 @@ def _category(product: dict[str, Any]) -> str:
         _text(product.get("style")),
     ])
     candidates = [
-        "短袖套装", "运动套装", "背带短裤", "背带裤", "连衣裙", "防晒衣", "套装",
-        "T恤", "短裤", "卫衣", "外套", "裤子", "裙子", "童装",
+        "背带短裤", "短袖套装", "条纹套装", "运动套装", "背带裤", "连衣裙", "公主裙",
+        "防晒衣", "防晒外套", "套装", "T恤", "短裤", "卫衣", "外套", "裤子", "裙子", "童装",
     ]
     for word in candidates:
         if word in text:
@@ -87,7 +87,7 @@ def _material(product: dict[str, Any]) -> str:
         if "100" in material:
             return f"100%{fabric}"
         return fabric
-    return material or "日常好打理面料"
+    return material or "常规童装面料"
 
 
 def _season(product: dict[str, Any]) -> str:
@@ -132,14 +132,14 @@ def _scene(product: dict[str, Any]) -> str:
 def _clean_title(title: str, product: dict[str, Any]) -> str:
     category = _category(product)
     title = re.sub(r"[!！。；;，,]+", " ", _text(title))
-    for word in ABSOLUTE_WORDS:
+    for word in ABSOLUTE_WORDS + UNVERIFIED_PROMOTION_WORDS:
         title = title.replace(word, "")
     title = re.sub(r"\s+", " ", title).strip()
     if category not in title:
         title = f"{category} {title}".strip()
     if len(title) > 30:
         title = title[:30].rstrip()
-    if len(title) < 12:
+    if len(title) < 16:
         title = _fallback_title(product)
     return title
 
@@ -155,7 +155,7 @@ def _clean_content(content: str, product: dict[str, Any]) -> str:
     content = content.strip()
     if "\n" not in content:
         return _fallback_content(product)
-    if not 80 <= len(content) <= 280:
+    if not 120 <= len(content) <= 260:
         return _fallback_content(product)
     return content
 
@@ -165,7 +165,26 @@ def _fallback_title(product: dict[str, Any]) -> str:
     material = _first_token(_material(product))
     season = _season(product)
     audience = _audience(product)
-    return f"{category} {material}{season}{audience}日常穿".strip()[:30]
+    scene = _scene(product).split("、")[0]
+    return f"{category} {material}{season}{audience}{scene}".strip()[:30]
+
+
+def _structure_line(category: str) -> str:
+    if any(word in category for word in ("套装", "背带")):
+        return "上衣和下装搭在一起省心，早上出门不用再单独配一套。"
+    if any(word in category for word in ("连衣裙", "裙")):
+        return "一件式穿搭比较省时间，外面加薄外套也能应对早晚温差。"
+    if any(word in category for word in ("防晒衣", "外套", "卫衣")):
+        return "外搭短袖或背心都可以，换季和早晚出门时比较好搭。"
+    return "版型和细节适合日常穿搭，搭配现有裤装或鞋子都比较直接。"
+
+
+def _match_line(category: str) -> str:
+    if any(word in category for word in ("连衣裙", "裙")):
+        return "搭配凉鞋、小白鞋都可以，偏日常也适合周末出门。"
+    if any(word in category for word in ("防晒衣", "外套", "卫衣")):
+        return "搭配短袖、长裤或短裤都可以，页面图片可重点看颜色和版型。"
+    return "搭配运动鞋、凉鞋都可以，偏日常也适合上学和周末出门。"
 
 
 def _fallback_content(product: dict[str, Any]) -> str:
@@ -177,10 +196,10 @@ def _fallback_content(product: dict[str, Any]) -> str:
     color = _first_token(_text(product.get("color")))
     sizes = _text(product.get("sizes"))
     lines = [
-        f"这款{category}适合{audience}{scene}，{season}日常穿比较方便。",
+        f"这款{category}适合{audience}{scene}，{season}日常穿比较省心。",
         f"面料信息是{material}，页面重点可以看材质、版型和做工细节。",
-        "上衣和下装搭在一起省心，早上出门不用再单独配一套。",
-        f"搭配运动鞋、凉鞋都可以，偏日常也适合上学和周末出门。",
+        _structure_line(category),
+        _match_line(category),
     ]
     if sizes:
         lines.append(f"尺码段：{sizes}，下单前建议按身高体重对照尺码表。")
@@ -221,7 +240,7 @@ def _tags(product: dict[str, Any], raw_tags: Any = None) -> list[str]:
 def _score(title: str, content: str, tags: list[str]) -> tuple[int, list[str]]:
     score = 100
     reasons: list[str] = []
-    if not 12 <= len(title) <= 30:
+    if not 16 <= len(title) <= 30:
         score -= 12
         reasons.append("标题长度需要适合淘宝内容卡片展示")
     if not 120 <= len(content) <= 260:

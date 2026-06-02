@@ -550,6 +550,47 @@ def test_doudian_copy_falls_back_on_unverified_promotion_words():
     assert "100%棉" in note["content"]
 
 
+def test_doudian_copy_normalizes_material_and_preserves_size_values():
+    from jvlang.ai.doudian_copywriter import generate_doudian_copy_sync
+
+    note = generate_doudian_copy_sync({
+        "name": "条纹小马短袖套装",
+        "material": "其他材质(100%)",
+        "fabric": "棉",
+        "season": "夏季",
+        "sizes": "90cm 100cm 110cm 120cm 130cm",
+        "color": "黄色 蓝色",
+        "gender": "女童",
+        "style": "条纹套装",
+    })
+
+    assert note["quality_score"] == 100
+    assert len(note["title"]) >= 18
+    assert "其他材质" not in note["content"]
+    assert "100%棉" in note["content"]
+    assert "90cm 100cm 110cm" in note["content"]
+    assert "舒适度" not in note["content"]
+
+
+def test_doudian_copy_uses_category_specific_outerwear_copy():
+    from jvlang.ai.doudian_copywriter import generate_doudian_copy_sync
+
+    note = generate_doudian_copy_sync({
+        "name": "男童防晒衣夏季轻薄外套",
+        "material": "聚酯纤维",
+        "season": "夏季",
+        "sizes": "100cm 110cm 120cm 130cm",
+        "color": "白色 灰色",
+        "gender": "男童",
+        "style": "防晒衣",
+    })
+
+    assert note["quality_score"] == 100
+    assert "防晒衣" in note["title"]
+    assert "外搭短袖" in note["content"]
+    assert "搭配运动鞋或凉鞋" not in note["content"]
+
+
 def test_qianniu_copy_falls_back_on_unverified_promotion_words():
     from jvlang.ai.qianniu_copywriter import _normalize_note
 
@@ -573,6 +614,34 @@ def test_qianniu_copy_falls_back_on_unverified_promotion_words():
     assert "透气" not in note["content"]
     assert "柔软" not in note["content"]
     assert "100%棉" in note["content"]
+
+
+def test_qianniu_copy_uses_category_specific_single_item_copy():
+    from jvlang.ai.qianniu_copywriter import generate_qianniu_copy_sync
+
+    dress = generate_qianniu_copy_sync({
+        "name": "女童碎花连衣裙公主裙",
+        "material": "棉混纺",
+        "season": "夏季",
+        "sizes": "90cm 100cm 110cm",
+        "color": "粉色",
+        "gender": "女童",
+        "style": "连衣裙",
+    })
+    outerwear = generate_qianniu_copy_sync({
+        "name": "男童防晒衣夏季轻薄外套",
+        "material": "聚酯纤维",
+        "season": "夏季",
+        "sizes": "100cm 110cm 120cm 130cm",
+        "color": "白色 灰色",
+        "gender": "男童",
+        "style": "防晒衣",
+    })
+
+    assert "一件式穿搭" in dress["content"]
+    assert "上衣和下装搭在一起" not in dress["content"]
+    assert "外搭短袖" in outerwear["content"]
+    assert "上衣和下装搭在一起" not in outerwear["content"]
 
 
 def test_qianniu_copy_falls_back_when_content_has_no_line_breaks():

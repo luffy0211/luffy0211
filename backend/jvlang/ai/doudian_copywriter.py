@@ -70,8 +70,8 @@ def _category(product: dict[str, Any]) -> str:
         _text(product.get("style")),
     ])
     candidates = [
-        "短袖套装", "运动套装", "连衣裙", "防晒衣", "套装", "T恤", "短裤", "卫衣",
-        "防晒衣", "外套", "裤子", "裙子", "童装",
+        "背带短裤", "短袖套装", "条纹套装", "运动套装", "背带裤", "连衣裙", "公主裙",
+        "防晒衣", "防晒外套", "套装", "T恤", "短裤", "卫衣", "外套", "裤子", "裙子", "童装",
     ]
     for word in candidates:
         if word in text:
@@ -80,7 +80,15 @@ def _category(product: dict[str, Any]) -> str:
 
 
 def _material(product: dict[str, Any]) -> str:
-    return _text(product.get("material")) or _text(product.get("fabric")) or "日常好打理面料"
+    material = _text(product.get("material"))
+    fabric = _text(product.get("fabric"))
+    if material and "其他材质" not in material:
+        return material
+    if fabric:
+        if "100" in material:
+            return f"100%{fabric}"
+        return fabric
+    return material or "常规童装面料"
 
 
 def _season(product: dict[str, Any]) -> str:
@@ -111,14 +119,14 @@ def _scene(product: dict[str, Any]) -> str:
 def _clean_title(title: str, product: dict[str, Any]) -> str:
     category = _category(product)
     title = re.sub(r"[!！。；;，,]+", " ", _text(title))
-    for word in ABSOLUTE_WORDS:
+    for word in ABSOLUTE_WORDS + UNVERIFIED_PROMOTION_WORDS:
         title = title.replace(word, "")
     title = re.sub(r"\s+", " ", title).strip()
     if category not in title:
         title = f"{category} {title}".strip()
     if len(title) > 28:
         title = title[:28].rstrip()
-    if len(title) < 12:
+    if len(title) < 18:
         title = _fallback_title(product)
     return title
 
@@ -129,10 +137,10 @@ def _clean_content(content: str, product: dict[str, Any]) -> str:
         content = content.replace(word, "")
     if any(word in content for word in UNVERIFIED_PROMOTION_WORDS):
         return _fallback_content(product)
-    content = re.sub(r"\d+\s*(g|克|cm|厘米|次返单|万单)", "", content, flags=re.I)
+    content = re.sub(r"\d+\s*(g|克|次返单|万单)", "", content, flags=re.I)
     content = re.sub(r"\n{3,}", "\n\n", content)
     content = content.strip()
-    if not 60 <= len(content) <= 260:
+    if not 100 <= len(content) <= 240:
         return _fallback_content(product)
     return content
 
@@ -142,7 +150,20 @@ def _fallback_title(product: dict[str, Any]) -> str:
     material = _first_token(_material(product))
     season = _season(product)
     scene = _scene(product).split("、")[0]
-    return f"{category} {material}{season}{scene}穿".strip()[:28]
+    title = f"{category} {material}{season}{scene}日常穿搭"
+    if len(title) < 18:
+        title = f"{title}出门"
+    return title.strip()[:28]
+
+
+def _match_line(category: str) -> str:
+    if any(word in category for word in ("连衣裙", "裙")):
+        return "一件式穿搭省时间，搭配凉鞋、小白鞋都比较直接。"
+    if any(word in category for word in ("防晒衣", "外套", "卫衣")):
+        return "外搭短袖、背心或薄裤都可以，颜色和版型看详情图。"
+    if any(word in category for word in ("套装", "背带")):
+        return "上下装搭在一起省心，搭配运动鞋或凉鞋都比较顺手。"
+    return "版型偏日常活动场景，搭配现有鞋裤都比较直接。"
 
 
 def _fallback_content(product: dict[str, Any]) -> str:
@@ -154,13 +175,13 @@ def _fallback_content(product: dict[str, Any]) -> str:
     sizes = _text(product.get("sizes"))
     lines = [
         f"这款{category}适合{scene}，{season}穿比较实用。",
-        f"面料是{material}，日常穿主要看舒适度和好打理。",
-        "版型给日常活动留了空间，跑跳、坐下都不需要太拘束。",
+        f"面料信息是{material}，页面重点看材质、版型和细节图。",
+        _match_line(category),
     ]
     if sizes:
         lines.append(f"尺码段：{sizes}，下单前先按身高体重选。")
     if color:
-        lines.append(f"{color}更日常，想耐脏可以优先看深色。")
+        lines.append(f"颜色可先看{color}，实际可选颜色以详情页为准。")
     lines.append("图文里挂的是同款商品，颜色尺码按详情页为准。")
     return "\n".join(lines)
 
@@ -196,16 +217,16 @@ def _tags(product: dict[str, Any], raw_tags: Any = None) -> list[str]:
 def _score(title: str, content: str, tags: list[str]) -> tuple[int, list[str]]:
     score = 100
     reasons: list[str] = []
-    if not 12 <= len(title) <= 28:
+    if not 18 <= len(title) <= 28:
         score -= 12
         reasons.append("标题长度需要保持在抖店图文适合区间")
-    if not 80 <= len(content) <= 240:
+    if not 100 <= len(content) <= 240:
         score -= 12
         reasons.append("正文长度需要更偏短平快")
     if len(tags) < 4:
         score -= 8
         reasons.append("标签搜索覆盖不足")
-    if any(word in title + content for word in ABSOLUTE_WORDS):
+    if any(word in title + content for word in ABSOLUTE_WORDS + UNVERIFIED_PROMOTION_WORDS):
         score -= 18
         reasons.append("存在抖音电商不建议使用的夸大或身份类词")
     if "\n" not in content:
