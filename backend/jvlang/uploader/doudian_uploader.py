@@ -986,6 +986,20 @@ def normalize_material_name(name: str) -> str:
     return value
 
 
+def normalize_safety_level(value: str) -> str:
+    """Doudian only accepts A/B/C safety levels; fallback invalid values to B类."""
+    text = re.sub(r"\s+", "", str(value or "").strip().upper())
+    if not text:
+        return ""
+    if text in {"A类", "A"} or "A类" in text or text.startswith("A"):
+        return "A类"
+    if text in {"B类", "B"} or "B类" in text or text.startswith("B"):
+        return "B类"
+    if text in {"C类", "C"} or "C类" in text or text.startswith("C"):
+        return "C类"
+    return "B类"
+
+
 async def create_material_option(page: Page, material_name: str) -> bool:
     """Create a material option from the currently opened material dropdown."""
     if await is_page_closed(page):
@@ -1270,6 +1284,11 @@ async def fill_product_attributes(page: Page, item: dict):
         value = item.get(key)
         if not value:
             continue
+        if key == "safety_level":
+            normalized = normalize_safety_level(str(value))
+            if normalized != str(value).strip():
+                logger.info(f"安全等级 {value} 不可用，改填 {normalized}")
+            value = normalized
         await fill_single_attribute(page, attr_name, str(value))
 
     # 3. 填写面料材质（材质成分，含材质名+百分比）
