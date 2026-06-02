@@ -6,9 +6,105 @@ import re
 
 logger = logging.getLogger("agent.rpc_upload_batch")
 
+
+class DoudianSubmitBlockedError(RuntimeError):
+    """Raised when the doudian submit action leaves validation errors on the form."""
+
+
+def _doudian_post_submit_debug_dir() -> str:
+    local = os.environ.get("LOCALAPPDATA", os.path.expanduser("~\\AppData\\Local"))
+    return os.path.join(local, "Jvlang", "debug", "doudian-post-submit")
+
+
+def _cache_doudian_post_submit_url(url: str, source: str) -> None:
+    if not url:
+        return
+    try:
+        debug_dir = _doudian_post_submit_debug_dir()
+        os.makedirs(debug_dir, exist_ok=True)
+        with open(os.path.join(debug_dir, "latest-url.txt"), "w", encoding="utf-8") as f:
+            f.write(url.strip() + "\n")
+        with open(os.path.join(debug_dir, "latest-url-source.txt"), "w", encoding="utf-8") as f:
+            f.write(source + "\n")
+        logger.info(f"[RPC] cached doudian post-submit url ({source}): {url}")
+    except Exception as e:
+        logger.info(f"[RPC] doudian post-submit url cache skipped: {e}")
+
+
+async def _detect_doudian_submit_errors(page) -> str:
+    """Return visible doudian form validation messages after submit, if any."""
+    try:
+        return await page.evaluate(
+            """() => {
+                const patterns = /(必填|请填写|请选择|不能为空|未填写|缺少|required)/i;
+                const selectors = [
+                    '[role="alert"]',
+                    '[class*="error"]',
+                    '[class*="Error"]',
+                    '[class*="danger"]',
+                    '[class*="warning"]',
+                    '[class*="validate"]',
+                    '[class*="feedback"]',
+                    '.ecom-g-form-item-explain',
+                    '.auxo-form-item-explain',
+                    '.semi-form-field-error-message'
+                ];
+                const values = [];
+                const seen = new Set();
+                const visible = (el) => {
+                    const style = window.getComputedStyle(el);
+                    const rect = el.getBoundingClientRect();
+                    return style
+                        && style.visibility !== 'hidden'
+                        && style.display !== 'none'
+                        && rect.width > 0
+                        && rect.height > 0;
+                };
+                for (const selector of selectors) {
+                    for (const el of document.querySelectorAll(selector)) {
+                        const text = (el.innerText || el.textContent || '').trim().replace(/\\s+/g, ' ');
+                        if (!text || text.length > 160 || !patterns.test(text) || !visible(el)) continue;
+                        if (!seen.has(text)) {
+                            seen.add(text);
+                            values.push(text);
+                        }
+                    }
+                }
+                return values.slice(0, 8).join(' | ');
+            }"""
+        ) or ""
+    except Exception as e:
+        logger.info(f"[RPC] doudian submit error detection skipped: {e}")
+        return ""
+
+
+def _doudian_item_titles(item_dict: dict) -> list[str]:
+    titles: list[str] = []
+    for key in ("sale_title", "title", "name"):
+        value = (item_dict.get(key) or "").strip()
+        if value and value not in titles:
+            titles.append(value)
+    return titles
+
+
+def _extract_doudian_product_id_from_url(url: str) -> str:
+    if not url:
+        return ""
+    patterns = (
+        r"[?&](?:product_id|productId|goods_id|goodsId|spu_id|spuId)=([0-9]{5,})",
+        r"/(?:product|goods|spu)/(?:detail/)?([0-9]{5,})(?:[/?#]|$)",
+    )
+    for pattern in patterns:
+        match = re.search(pattern, url, flags=re.I)
+        if match:
+            return match.group(1)
+    return ""
+
+
 XHS_REVIEW_LIST_URL = "https://ark.xiaohongshu.com/app-item/list/auditing"
 XHS_REVIEW_TAB_XPATH = '//*[@id="ark-app-itemark-mount-container"]/div[2]/div/div/div[3]/div[1]/div[1]/div/div[6]/div/div[1]'
 XHS_REVIEW_FIRST_ID_XPATH = '//*[@id="ark-app-itemark-mount-container"]/div[2]/div/div/div[5]/div/table/tbody/tr/td[1]/div/div/div[2]/div/div/span'
+DOUDIAN_LIST_URL = "https://fxg.jinritemai.com/ffa/g/list"
 
 
 def _is_3e3e_hot_item(item: dict) -> bool:
@@ -122,6 +218,25 @@ async def _open_upload_browser(
     return browser, context
 
 
+async def _wait_for_manual_browser_close(browser) -> None:
+    logger.info("[RPC] waiting for user to close foreground browser")
+    try:
+        while browser.is_connected():
+            has_open_page = False
+            for context in browser.contexts:
+                for page in context.pages:
+                    if not page.is_closed():
+                        has_open_page = True
+                        break
+                if has_open_page:
+                    break
+            if not has_open_page:
+                break
+            await asyncio.sleep(5)
+    except Exception as e:
+        logger.info(f"[RPC] manual browser close wait ended: {e}")
+
+
 async def rpc_upload_batch(params: dict) -> dict:
     """批量上架商品到指定平台"""
     import importlib
@@ -227,6 +342,7 @@ async def rpc_upload_batch(params: dict) -> dict:
         browser, context = await _open_upload_browser(
             p, BROWSER_CHANNEL, state_file, foreground, launch_browser, create_context
         )
+        keep_browser_open = False
 
         for idx, item_dict in enumerate(items, 1):
             if hot_workflow:
@@ -235,6 +351,7 @@ async def rpc_upload_batch(params: dict) -> dict:
 
             for retry in range(max_retries + 1):
                 page = await context.new_page()
+                leave_page_open = False
                 try:
                     if foreground:
                         await _force_foreground_page(page, f"{platform_code} upload[{idx}]")
@@ -273,14 +390,34 @@ async def rpc_upload_batch(params: dict) -> dict:
                         results.append({"ok": False, "error": "process_single_item 返回失败"})
                     else:
                         platform_product_id = ""
+                        submit_blocked_error = ""
                         try:
                             platform_product_id = await _extract_platform_product_id(
                                 page, context, state_file, platform_code, item_dict, list_url, micro_app, foreground
                             )
+                        except DoudianSubmitBlockedError as e:
+                            submit_blocked_error = str(e)
+                            logger.warning(f"[RPC] upload [{idx}] doudian submit blocked: {e}")
                         except Exception as e:
                             logger.warning(f"[RPC] upload [{idx}] 提取 platform_product_id 失败: {e}")
-                        results.append({"ok": True, "platform_product_id": platform_product_id})
-                        logger.info(f"[RPC] upload [{idx}/{len(items)}] {item_dict.get('title', '?')} → 成功 (product_id={platform_product_id})")
+                        if submit_blocked_error:
+                            if platform_code == "doudian" and foreground:
+                                keep_browser_open = True
+                                leave_page_open = True
+                            results.append({"ok": False, "error": submit_blocked_error})
+                            logger.info(f"[RPC] upload [{idx}/{len(items)}] {item_dict.get('title', '?')} → 失败 ({submit_blocked_error})")
+                        elif platform_code == "doudian" and not platform_product_id:
+                            if foreground:
+                                keep_browser_open = True
+                                leave_page_open = True
+                            error_msg = "抖店上架后未能确认本次商品ID"
+                            if foreground:
+                                error_msg += "，已保留浏览器待人工检查"
+                            results.append({"ok": False, "error": error_msg})
+                            logger.info(f"[RPC] upload [{idx}/{len(items)}] {item_dict.get('title', '?')} → 失败 ({error_msg})")
+                        else:
+                            results.append({"ok": True, "platform_product_id": platform_product_id})
+                            logger.info(f"[RPC] upload [{idx}/{len(items)}] {item_dict.get('title', '?')} → 成功 (product_id={platform_product_id})")
                     break
                 except Exception as e:
                     logger.error(f"[RPC] upload [{idx}/{len(items)}] 失败: {e}")
@@ -309,21 +446,180 @@ async def rpc_upload_batch(params: dict) -> dict:
                     results.append({"ok": False, "error": str(e)[:300]})
                     break
                 finally:
-                    try:
-                        await page.close()
-                    except Exception:
-                        pass
+                    if not leave_page_open:
+                        try:
+                            await page.close()
+                        except Exception:
+                            pass
 
             if idx < len(items):
                 await asyncio.sleep(2)
 
-        await browser.close()
+        if keep_browser_open:
+            logger.info("[RPC] foreground browser left open after doudian empty product_id")
+            await _wait_for_manual_browser_close(browser)
+        else:
+            await browser.close()
 
     return {"results": results}
 
 
+async def _extract_doudian_current_page_product_id(page, item_dict: dict, foreground: bool = False) -> str:
+    """Read doudian product id from the post-submit page without navigating away."""
+    try:
+        title_candidates = _doudian_item_titles(item_dict)
+        _cache_doudian_post_submit_url(page.url, "rpc_before_wait")
+        current_url = page.url or ""
+        if "/ffa/g/create" in current_url:
+            submit_errors = await _detect_doudian_submit_errors(page)
+            if submit_errors:
+                raise DoudianSubmitBlockedError(f"抖店提交未成功，存在必填/校验错误: {submit_errors}")
+            logger.info(f"[RPC] doudian still on create page after submit; will not goto list to avoid stale id: {current_url}")
+        logger.info("[RPC] doudian waiting 20s on post-submit page before refresh")
+        await page.wait_for_timeout(20000)
+        try:
+            await page.reload(wait_until="domcontentloaded", timeout=30000)
+            logger.info("[RPC] doudian post-submit page refreshed")
+        except Exception as e:
+            logger.info(f"[RPC] doudian post-submit page refresh skipped: {e}")
+        _cache_doudian_post_submit_url(page.url, "rpc_after_refresh")
+        await page.wait_for_timeout(2000)
+        if foreground:
+            await _force_foreground_page(page, "doudian post-submit page")
+
+        refreshed_url = page.url or ""
+        if "/ffa/g/create" in refreshed_url:
+            submit_errors = await _detect_doudian_submit_errors(page)
+            if submit_errors:
+                raise DoudianSubmitBlockedError(f"抖店提交未成功，存在必填/校验错误: {submit_errors}")
+            logger.info("[RPC] doudian remains on create page after refresh; no verified product_id")
+            return ""
+
+        for attempt in range(5):
+            current_url = page.url or ""
+            if "/ffa/g/create" not in current_url and "/ffa/g/list" not in current_url:
+                product_id = _extract_doudian_product_id_from_url(current_url)
+                if product_id:
+                    logger.info(f"[RPC] matched doudian url product_id={product_id}")
+                    return product_id
+
+            matched = await page.evaluate(
+                """(titleCandidates) => {
+                    const normalize = (value) => String(value || '').replace(/\\s+/g, '').trim();
+                    const targets = (titleCandidates || []).map(normalize).filter(Boolean);
+                    const href = String(window.location.href || '');
+                    const isCreate = href.includes('/ffa/g/create');
+                    const isList = href.includes('/ffa/g/list');
+                    const explicitId = (value) => {
+                        const text = String(value || '');
+                        const patterns = [
+                            /[?&](?:product_id|productId|goods_id|goodsId|spu_id|spuId)=([0-9]{5,})/i,
+                            /\\/(?:product|goods|spu)\\/(?:detail\\/)?([0-9]{5,})(?:[/?#]|$)/i
+                        ];
+                        for (const pattern of patterns) {
+                            const match = text.match(pattern);
+                            if (match && match[1]) return match[1];
+                        }
+                        return '';
+                    };
+                    if (!isCreate && !isList) {
+                        const fromUrl = explicitId(href);
+                        if (fromUrl) return {productId: fromUrl, source: 'url'};
+                    }
+                    if (!targets.length) return {productId: '', source: 'missing-title'};
+
+                    const idFromElement = (el) => {
+                        if (!el) return '';
+                        const attrs = [
+                            'data-product-id', 'data-goods-id', 'data-spu-id',
+                            'data-id', 'data-item-id', 'data-itemid'
+                        ];
+                        for (const attr of attrs) {
+                            const raw = String(el.getAttribute(attr) || '').trim();
+                            const direct = raw.match(/^[0-9]{5,}$/);
+                            if (direct) return direct[0];
+                            const id = explicitId('?' + attr + '=' + raw);
+                            if (id) return id;
+                        }
+                        if (el.getAttribute) {
+                            const hrefId = explicitId(el.getAttribute('href') || '');
+                            if (hrefId) return hrefId;
+                        }
+                        return '';
+                    };
+                    const labeledId = (text) => {
+                        const match = String(text || '').match(
+                            /(?:商品ID|商品编号|产品ID|货品ID|goods\\s*id|product\\s*id|spu\\s*id)[:：\\s#-]*([0-9]{5,})/i
+                        );
+                        return match && match[1] ? match[1] : '';
+                    };
+                    const pureId = (text) => {
+                        const normalized = String(text || '').trim();
+                        const match = normalized.match(/^[0-9]{8,}$/);
+                        return match ? match[0] : '';
+                    };
+                    const titleMatches = (text) => {
+                        const normalized = normalize(text);
+                        if (!normalized) return false;
+                        return targets.some((target) => normalized.includes(target));
+                    };
+                    const rows = Array.from(document.querySelectorAll(
+                        'tr, [role="row"], [class*=table-row], [class*=TableRow], [class*=goods], [class*=Goods], [class*=product], [class*=Product]'
+                    ));
+                    const titleElements = Array.from(document.querySelectorAll(
+                        '[class*=productName], [class*=ProductName], [class*=goodsName], [class*=GoodsName], [class*=title], [class*=Title], a[href]'
+                    ));
+                    const seen = new Set(rows);
+                    for (const el of titleElements) {
+                        if (!titleMatches(el.innerText || el.textContent || '')) continue;
+                        const row = el.closest('tr') || el.closest('[role="row"]')
+                            || el.closest('[class*=table-row]') || el.closest('[class*=TableRow]')
+                            || el.closest('[class*=goods]') || el.closest('[class*=Goods]')
+                            || el.closest('[class*=product]') || el.closest('[class*=Product]')
+                            || el.parentElement;
+                        if (row && !seen.has(row)) {
+                            rows.unshift(row);
+                            seen.add(row);
+                        }
+                    }
+                    for (const row of rows) {
+                        const rowText = row.innerText || row.textContent || '';
+                        if (!titleMatches(rowText)) continue;
+                        for (const el of [row, ...Array.from(row.querySelectorAll('a[href], [data-id], [data-product-id], [data-goods-id], [data-spu-id]'))]) {
+                            const id = idFromElement(el);
+                            if (id) return {productId: id, source: 'matched-row-attr'};
+                        }
+                        const labelId = labeledId(rowText);
+                        if (labelId) return {productId: labelId, source: 'matched-row-label'};
+                        for (const el of row.querySelectorAll('td, span, div')) {
+                            const id = pureId(el.innerText || el.textContent || '');
+                            if (id) return {productId: id, source: 'matched-row-text'};
+                        }
+                    }
+                    return {productId: '', source: 'not-found'};
+                }""",
+                title_candidates,
+            )
+            product_id = str((matched or {}).get("productId") or "").strip()
+            if product_id:
+                source = str((matched or {}).get("source") or "").strip()
+                logger.info(f"[RPC] matched doudian post-submit product_id={product_id} source={source}")
+                return product_id
+            reason = str((matched or {}).get("source") or "").strip()
+            logger.info(f"[RPC] doudian verified product_id not found attempt={attempt + 1} reason={reason}")
+            await page.wait_for_timeout(2000)
+    except DoudianSubmitBlockedError:
+        raise
+    except Exception as e:
+        logger.warning(f"[RPC] doudian post-submit id extraction failed: {e}")
+    return ""
+
+
 async def _extract_platform_product_id(page, context, state_file, platform: str, item_dict: dict, list_url: str, micro_app: str | None, foreground: bool = False) -> str:
     """上传成功后到商品管理页，按标题找到刚上架的商品，提取平台商品ID。"""
+    if platform == "doudian":
+        return await _extract_doudian_current_page_product_id(page, item_dict, foreground)
+
     item_title = (item_dict.get("title") or "").strip()
     if not item_title or not list_url:
         return ""
@@ -365,6 +661,20 @@ async def _extract_platform_product_id(page, context, state_file, platform: str,
                                 if (idEl) {
                                     productId = (idEl.textContent || '').replace(/^(商品ID[:：]|ID[:：]|产品ID[:：])\\s*/i, '').trim();
                                 }
+                            }
+                            if (!productId && idSel) {
+                                const idEl = (tr ? tr.querySelector(idSel) : null) || root.querySelector(idSel);
+                                const raw = idEl ? (
+                                    idEl.getAttribute('href')
+                                    || idEl.getAttribute('data-id')
+                                    || idEl.getAttribute('data-product-id')
+                                    || idEl.getAttribute('data-goods-id')
+                                    || ''
+                                ) : '';
+                                const queryMatch = raw.match(/[?&](?:product_id|productId|goods_id|goodsId|spu_id|spuId|id)=([A-Za-z0-9_-]{5,})/i);
+                                const pathMatch = raw.match(/(?:product|goods|spu|id)[^A-Za-z0-9_-]+([A-Za-z0-9_-]{5,})/i);
+                                const anyToken = raw.match(/[A-Za-z0-9_-]{8,}/);
+                                productId = (queryMatch && queryMatch[1]) || (pathMatch && pathMatch[1]) || (anyToken && anyToken[0]) || '';
                             }
                             if (!productId && attrName && tr) {
                                 productId = tr.getAttribute(attrName) || row.getAttribute(attrName) || '';

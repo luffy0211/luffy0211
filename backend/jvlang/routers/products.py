@@ -7,7 +7,7 @@ from sqlalchemy import select, func, desc, delete as sa_delete
 from sqlalchemy.ext.asyncio import AsyncSession
 from pydantic import BaseModel, Field
 from jvlang.database import get_db
-from jvlang.models import Product, ProductListing, User, TaskItem
+from jvlang.models import Product, ProductListing, ShopAccount, User, TaskItem
 from jvlang.routers.auth import get_current_user
 
 MAX_BATCH_DELETE = 500
@@ -45,6 +45,7 @@ class ProductOut(BaseModel):
     status: str
     crawled_at: Optional[datetime]
     created_at: datetime
+    listed_note_platforms: list[str] = Field(default_factory=list)
 
     model_config = {"from_attributes": True}
 
@@ -52,6 +53,51 @@ class ProductOut(BaseModel):
 class ProductListOut(BaseModel):
     total: int
     items: list[ProductOut]
+
+
+NOTE_XHS_SHOP_PLATFORM_CODES = ("xhs", "xhs_note", "xiaohongshu")
+NOTE_CONTENT_PLATFORM_CODES = ("doudian", "qianniu")
+NOTE_LISTABLE_PLATFORM_CODES = (*NOTE_XHS_SHOP_PLATFORM_CODES, *NOTE_CONTENT_PLATFORM_CODES)
+NOTE_PLATFORM_ORDER = ("xhs", "doudian", "qianniu")
+
+
+def _note_platform_from_shop_code(platform_code: str) -> str:
+    code = (platform_code or "").strip().lower()
+    if code in NOTE_XHS_SHOP_PLATFORM_CODES:
+        return "xhs"
+    if code in NOTE_CONTENT_PLATFORM_CODES:
+        return code
+    return ""
+
+
+async def _listed_note_platforms_by_product(
+    db: AsyncSession,
+    user_id: int,
+    product_ids: list[int],
+) -> dict[int, list[str]]:
+    if not product_ids:
+        return {}
+    rows = (
+        await db.execute(
+            select(ProductListing.product_id, ShopAccount.platform_code)
+            .join(ShopAccount, ProductListing.shop_account_id == ShopAccount.id)
+            .where(
+                ProductListing.product_id.in_(product_ids),
+                ShopAccount.user_id == user_id,
+                ShopAccount.platform_code.in_(NOTE_LISTABLE_PLATFORM_CODES),
+                func.trim(ProductListing.platform_product_id) != "",
+            )
+        )
+    ).all()
+    by_product: dict[int, set[str]] = {}
+    for product_id, platform_code in rows:
+        note_platform = _note_platform_from_shop_code(platform_code)
+        if note_platform:
+            by_product.setdefault(product_id, set()).add(note_platform)
+    return {
+        product_id: [code for code in NOTE_PLATFORM_ORDER if code in platforms]
+        for product_id, platforms in by_product.items()
+    }
 
 
 @router.get("", response_model=ProductListOut)
@@ -63,41 +109,46 @@ async def list_products(
     status: str = Query("", description="状态筛选"),
     listed_only: bool = Query(False, description="仅返回已从系统上架的商品"),
     has_platform_id: bool = Query(False, description="仅返回已有平台商品ID的商品"),
+    note_listable_only: bool = Query(False, description="仅返回已上架到图文可发布平台的商品"),
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    query = select(Product).where(Product.user_id == user.id)
-    count_query = select(func.count(Product.id)).where(Product.user_id == user.id)
+    query = select(Product)
+    count_query = select(func.count(func.distinct(Product.id))).select_from(Product)
+    filters = [Product.user_id == user.id]
 
-    if listed_only:
+    if note_listable_only:
+        query = (
+            query.join(ProductListing, Product.id == ProductListing.product_id)
+            .join(ShopAccount, ProductListing.shop_account_id == ShopAccount.id)
+            .distinct()
+        )
+        count_query = (
+            count_query.join(ProductListing, Product.id == ProductListing.product_id)
+            .join(ShopAccount, ProductListing.shop_account_id == ShopAccount.id)
+        )
+        filters.extend(
+            [
+                ShopAccount.user_id == user.id,
+                ShopAccount.platform_code.in_(NOTE_LISTABLE_PLATFORM_CODES),
+                func.trim(ProductListing.platform_product_id) != "",
+            ]
+        )
+    elif listed_only or has_platform_id:
         query = query.join(ProductListing, Product.id == ProductListing.product_id).distinct()
-        count_query = (
-            select(func.count(func.distinct(Product.id)))
-            .select_from(Product)
-            .join(ProductListing, Product.id == ProductListing.product_id)
-            .where(Product.user_id == user.id)
-        )
-
-    if has_platform_id:
-        if not listed_only:
-            query = query.join(ProductListing, Product.id == ProductListing.product_id).distinct()
-        query = query.where(ProductListing.platform_product_id != "")
-        count_query = (
-            select(func.count(func.distinct(Product.id)))
-            .select_from(Product)
-            .join(ProductListing, Product.id == ProductListing.product_id)
-            .where(Product.user_id == user.id, ProductListing.platform_product_id != "")
-        )
+        count_query = count_query.join(ProductListing, Product.id == ProductListing.product_id)
+        if has_platform_id:
+            filters.append(func.trim(ProductListing.platform_product_id) != "")
 
     if search:
-        query = query.where(Product.title.contains(search))
-        count_query = count_query.where(Product.title.contains(search))
+        filters.append(Product.title.contains(search))
     if source:
-        query = query.where(Product.source == source)
-        count_query = count_query.where(Product.source == source)
+        filters.append(Product.source == source)
     if status:
-        query = query.where(Product.status == status)
-        count_query = count_query.where(Product.status == status)
+        filters.append(Product.status == status)
+
+    query = query.where(*filters)
+    count_query = count_query.where(*filters)
 
     total = (await db.execute(count_query)).scalar() or 0
     items = (
@@ -107,6 +158,9 @@ async def list_products(
             .limit(page_size)
         )
     ).scalars().all()
+    note_platforms = await _listed_note_platforms_by_product(db, user.id, [item.id for item in items])
+    for item in items:
+        item.listed_note_platforms = note_platforms.get(item.id, [])
 
     return ProductListOut(total=total, items=items)
 
@@ -116,6 +170,8 @@ async def get_product(product_id: int, db: AsyncSession = Depends(get_db), user:
     product = await db.get(Product, product_id)
     if not product or product.user_id != user.id:
         raise HTTPException(404, "商品不存在")
+    note_platforms = await _listed_note_platforms_by_product(db, user.id, [product.id])
+    product.listed_note_platforms = note_platforms.get(product.id, [])
     return product
 
 

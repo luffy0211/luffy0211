@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Eye,
   ImagePlus,
@@ -147,6 +147,17 @@ function platformLabel(code?: string): string {
   return NOTE_PLATFORMS.find((item) => item.code === code)?.label || code || "-";
 }
 
+function isNotePlatformCode(code?: string): code is NotePlatformCode {
+  return NOTE_PLATFORMS.some((item) => item.code === code);
+}
+
+function availableNotePlatformsForProduct(product: Product | null): typeof NOTE_PLATFORMS {
+  if (!product) return [];
+  if (!Array.isArray(product.listed_note_platforms)) return NOTE_PLATFORMS;
+  const listed = new Set(product.listed_note_platforms.filter(isNotePlatformCode));
+  return NOTE_PLATFORMS.filter((item) => listed.has(item.code));
+}
+
 function publishStatusMeta(status?: string, success?: boolean): {
   label: string;
   tone: "success" | "danger" | "warning" | "info" | "muted";
@@ -239,6 +250,10 @@ export default function NotesPage() {
   const agentOnline = agentStatus?.connected ?? false;
   const xhsNote = (platforms ?? []).find((p) => p.code === "xhs_note");
   const xhsLogin = xhsNote?.login_active ?? false;
+  const availableNotePlatforms = useMemo(
+    () => availableNotePlatformsForProduct(product),
+    [product],
+  );
 
   useEffect(() => {
     try {
@@ -267,6 +282,13 @@ export default function NotesPage() {
 
   useEffect(() => {
     if (!product) return;
+    if (
+      availableNotePlatforms.length > 0
+      && !availableNotePlatforms.some((item) => item.code === platform)
+    ) {
+      setPlatform(availableNotePlatforms[0].code);
+      return;
+    }
     const draftKey = noteDraftIdentity(product.id, platform);
     if (activeDraftKeyRef.current !== draftKey) return;
     const draft: NoteDraft = {
@@ -285,7 +307,7 @@ export default function NotesPage() {
     const serialized = JSON.stringify(draft);
     localStorage.setItem(NOTE_DRAFT_KEY, serialized);
     localStorage.setItem(noteDraftStorageKey(product.id, platform), serialized);
-  }, [platform, product, generated, refImagePreview, title, content, tagsInput, copyQuality, reviewMode, dryRun]);
+  }, [platform, product, availableNotePlatforms, generated, refImagePreview, title, content, tagsInput, copyQuality, reviewMode, dryRun]);
 
   useEffect(() => {
     if (!product || !savedDraft?.success) return;
@@ -369,12 +391,19 @@ export default function NotesPage() {
   }, [showQr, xhsLogin]);
 
   function pickProduct(p: Product) {
+    const productPlatforms = availableNotePlatformsForProduct(p);
+    const nextPlatform = productPlatforms.some((item) => item.code === platform)
+      ? platform
+      : productPlatforms[0]?.code ?? platform;
     loadedDraftForRef.current = null;
-    activeDraftKeyRef.current = noteDraftIdentity(p.id, platform);
+    activeDraftKeyRef.current = noteDraftIdentity(p.id, nextPlatform);
+    if (nextPlatform !== platform) {
+      setPlatform(nextPlatform);
+    }
     setProduct(p);
     // auto-fill title + tags
     setTitle(p.sale_title || p.title || "");
-    setTagsInput(defaultNoteTags(p, platform));
+    setTagsInput(defaultNoteTags(p, nextPlatform));
     setContent("");
     setGenerated([]);
     setRefImageFile(null);
@@ -506,28 +535,30 @@ export default function NotesPage() {
         </CardContent>
       </Card>
 
-      <Card>
-        <CardContent className="p-3">
-          <div className="grid gap-2 sm:grid-cols-3">
-            {NOTE_PLATFORMS.map((item) => (
-              <button
-                key={item.code}
-                type="button"
-                onClick={() => setPlatform(item.code)}
-                className={cn(
-                  "rounded-md border px-3 py-2 text-left transition-colors",
-                  platform === item.code
-                    ? "border-brand-500 bg-brand-50 text-brand-700"
-                    : "border-border bg-card text-slate-600 hover:border-slate-300"
-                )}
-              >
-                <div className="text-sm font-semibold">{item.label}</div>
-                <div className="mt-0.5 text-[11px] text-slate-500">{item.description}</div>
-              </button>
-            ))}
-          </div>
-        </CardContent>
-      </Card>
+      {product && availableNotePlatforms.length > 0 ? (
+        <Card>
+          <CardContent className="p-3">
+            <div className="grid gap-2 sm:grid-cols-3">
+              {availableNotePlatforms.map((item) => (
+                <button
+                  key={item.code}
+                  type="button"
+                  onClick={() => setPlatform(item.code)}
+                  className={cn(
+                    "rounded-md border px-3 py-2 text-left transition-colors",
+                    platform === item.code
+                      ? "border-brand-500 bg-brand-50 text-brand-700"
+                      : "border-border bg-card text-slate-600 hover:border-slate-300"
+                  )}
+                >
+                  <div className="text-sm font-semibold">{item.label}</div>
+                  <div className="mt-0.5 text-[11px] text-slate-500">{item.description}</div>
+                </button>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      ) : null}
 
       <div className="grid gap-4 xl:grid-cols-[320px_minmax(0,1fr)]">
         <PickStep
@@ -743,9 +774,12 @@ function PickStep({
     page: 1,
     page_size: 12,
     search: search || undefined,
-    listed_only: true,
-    has_platform_id: true,
+    note_listable_only: true,
   });
+  const products = (data?.items ?? []).filter(
+    (p) => !Array.isArray(p.listed_note_platforms)
+      || p.listed_note_platforms.some(isNotePlatformCode),
+  );
   return (
     <Card className="xl:sticky xl:top-20 xl:self-start">
       <CardHeader>
@@ -768,28 +802,40 @@ function PickStep({
           </div>
         ) : isError ? (
           <ErrorState title="商品列表加载失败" error={error} />
-        ) : (data?.items.length ?? 0) === 0 ? (
+        ) : products.length === 0 ? (
           <EmptyState title="暂无可发布商品" description="只有从系统上架成功的商品会出现在这里。" />
         ) : (
           <ul className="space-y-2">
-            {(data?.items ?? []).map((p) => (
-              <li
-                key={p.id}
-                onClick={() => onPick(p)}
-                className={cn(
-                  "flex cursor-pointer items-center gap-3 rounded-md border border-border bg-card p-2.5 hover:border-brand-500 hover:bg-brand-50 transition-colors",
-                  selectedProductId === p.id && "border-brand-500 bg-brand-50",
-                )}
-              >
-                <ProductImage product={p} size={64} />
-                <div className="min-w-0 flex-1">
-                  <div className="text-xs font-medium text-slate-700 line-clamp-2">
-                    {getProductTitle(p)}
+            {products.map((p) => {
+              const itemPlatforms = Array.isArray(p.listed_note_platforms)
+                ? p.listed_note_platforms.filter(isNotePlatformCode)
+                : [];
+              return (
+                <li
+                  key={p.id}
+                  onClick={() => onPick(p)}
+                  className={cn(
+                    "flex cursor-pointer items-center gap-3 rounded-md border border-border bg-card p-2.5 hover:border-brand-500 hover:bg-brand-50 transition-colors",
+                    selectedProductId === p.id && "border-brand-500 bg-brand-50",
+                  )}
+                >
+                  <ProductImage product={p} size={64} />
+                  <div className="min-w-0 flex-1">
+                    <div className="text-xs font-medium text-slate-700 line-clamp-2">
+                      {getProductTitle(p)}
+                    </div>
+                    <div className="mt-1 flex flex-wrap items-center gap-1 text-[11px] text-slate-400">
+                      <span>ID {p.id}</span>
+                      {itemPlatforms.map((code) => (
+                        <Badge key={code} tone="muted">
+                          {platformLabel(code)}
+                        </Badge>
+                      ))}
+                    </div>
                   </div>
-                  <div className="mt-1 text-[11px] text-slate-400">ID {p.id}</div>
-                </div>
-              </li>
-            ))}
+                </li>
+              );
+            })}
           </ul>
         )}
       </CardContent>
