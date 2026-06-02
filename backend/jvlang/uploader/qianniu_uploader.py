@@ -326,7 +326,7 @@ async def wait_for_color_input_count(page: Page, expected: int, timeout: int = 1
     try:
         await page.wait_for_function(
             """(expected) => document.querySelectorAll('input[placeholder="主色(必选)"]').length >= expected""",
-            expected,
+            arg=expected,
             timeout=timeout,
         )
         return True
@@ -357,7 +357,7 @@ async def wait_for_frame_picture_count(frame, expected: int, timeout: int = 3000
                     .filter(img => (img.currentSrc || img.src || '').trim());
                 return imgs.length >= expected;
             }""",
-            expected,
+            arg=expected,
             timeout=timeout,
         )
         return True
@@ -379,7 +379,7 @@ async def wait_for_sku_table_rows(page: Page, expected_rows: int, timeout: int =
                 });
                 return rows.length >= expected;
             }""",
-            expected_rows,
+            arg=expected_rows,
             timeout=timeout,
         )
         logger.info(f"SKU 表格已生成: {expected_rows} 行")
@@ -403,6 +403,101 @@ async def wait_for_batch_fill_applied(page: Page, timeout: int = 10000):
 
 
 # ==================== 步骤 1: 关闭弹窗 ====================
+async def click_qianniu_option(page: Page, locator, desc: str, timeout: int = 3000) -> bool:
+    """Click a Qianniu radio/checkbox option, with overlay and JS fallbacks."""
+    async def is_checked() -> bool:
+        try:
+            return bool(await locator.evaluate(
+                """(el) => {
+                    const root = el.closest('label')
+                        || el.closest('[role="radio"]')
+                        || el.closest('[role="checkbox"]')
+                        || el;
+                    const nodes = [root, ...Array.from(root.querySelectorAll(
+                        'input, [aria-checked], .next-radio-wrapper, .next-checkbox-wrapper, .next-radio, .next-checkbox'
+                    ))];
+                    return nodes.some((node) => {
+                        if (!node) return false;
+                        if (node.checked === true) return true;
+                        if (node.getAttribute?.('aria-checked') === 'true') return true;
+                        return /\\bchecked\\b/.test(String(node.className || ''));
+                    });
+                }"""
+            ))
+        except Exception:
+            return False
+
+    async def wait_checked(delay_ms: int = 300) -> bool:
+        await page.wait_for_timeout(delay_ms)
+        checked = await is_checked()
+        if checked:
+            logger.info(f"{desc} 已选中")
+        return checked
+
+    if await is_checked():
+        logger.info(f"{desc} 已经是选中状态")
+        return True
+
+    try:
+        await locator.scroll_into_view_if_needed(timeout=timeout)
+        await locator.click(timeout=timeout)
+        if await wait_checked():
+            return True
+        logger.warning(f"{desc} 普通点击完成但未选中，继续兜底")
+    except Exception as first_error:
+        logger.warning(f"{desc} 普通点击失败，尝试清理浮层后兜底点击: {first_error}")
+
+    try:
+        await page.keyboard.press("Escape")
+        await page.wait_for_timeout(300)
+    except Exception:
+        pass
+
+    try:
+        await locator.click(timeout=timeout, force=True)
+        if await wait_checked():
+            return True
+        logger.warning(f"{desc} force 点击完成但未选中，尝试 JS 点击")
+    except Exception as force_error:
+        logger.warning(f"{desc} force 点击失败，尝试 JS 点击: {force_error}")
+
+    try:
+        await locator.evaluate(
+            """(el) => {
+                const roots = [
+                    el.closest('label.next-radio-wrapper'),
+                    el.closest('label.next-checkbox-wrapper'),
+                    el.closest('label'),
+                    el.closest('[role="radio"]'),
+                    el.closest('[role="checkbox"]'),
+                    el,
+                ].filter(Boolean);
+                const seen = new Set();
+                for (const target of roots) {
+                    if (seen.has(target)) continue;
+                    seen.add(target);
+                    target.scrollIntoView({block: 'center', inline: 'center'});
+                    target.click();
+                    const input = target.querySelector?.('input');
+                    if (input && input.checked !== true) {
+                        input.click();
+                    }
+                    const checked = target.getAttribute?.('aria-checked') === 'true'
+                        || /\\bchecked\\b/.test(String(target.className || ''))
+                        || input?.checked === true;
+                    if (checked) break;
+                }
+            }"""
+        )
+        if await wait_checked():
+            return True
+        logger.warning(f"{desc} JS 点击完成但仍未选中")
+        return False
+    except Exception as js_error:
+        logger.warning(f"{desc} JS 点击失败: {js_error}")
+        return False
+
+
 async def dismiss_modal_popup(page: Page):
     """关闭页面上可能存在的模态弹窗"""
     if await is_page_closed(page):
@@ -705,6 +800,102 @@ async def _wait_attributes_ready(page: Page, timeout: int = 30):
     return True
 
 
+def _attribute_option_candidates(attr_name: str, attr_value: str) -> list[str]:
+    value = str(attr_value or "").strip()
+    candidates = [value] if value else []
+
+    if attr_name == "适用季节":
+        if "夏" in value:
+            candidates.extend(["夏季", "夏", "夏天", "春夏", "四季", "四季通用", "不限", "其他"])
+        elif "冬" in value:
+            candidates.extend(["冬季", "冬", "秋冬", "四季", "四季通用", "不限", "其他"])
+        elif "春" in value:
+            candidates.extend(["春季", "春", "春夏", "四季", "四季通用", "不限", "其他"])
+        elif "秋" in value:
+            candidates.extend(["秋季", "秋", "秋冬", "四季", "四季通用", "不限", "其他"])
+        else:
+            candidates.extend(["四季", "四季通用", "不限", "其他"])
+    elif attr_name == "适用性别":
+        if "女" in value:
+            candidates.extend(["女", "女童", "通用", "男女通用", "其他"])
+        elif "男" in value:
+            candidates.extend(["男", "男童", "通用", "男女通用", "其他"])
+        else:
+            candidates.extend(["通用", "男女通用", "其他"])
+    else:
+        candidates.extend(["其他", "通用", "无"])
+
+    result = []
+    for item in candidates:
+        item = str(item or "").strip()
+        if item and item not in result:
+            result.append(item)
+    return result
+
+
+async def _clear_attribute_search(page: Page, search_input) -> None:
+    try:
+        if await search_input.is_visible(timeout=500):
+            await search_input.click()
+            await page.keyboard.press("Control+a")
+            await page.keyboard.press("Backspace")
+            await page.wait_for_timeout(800)
+    except Exception:
+        pass
+
+
+async def _choose_visible_attribute_option(page: Page, candidates: list[str], desc: str) -> bool:
+    try:
+        picked = await page.evaluate(
+            """(candidates) => {
+                const normalize = (s) => String(s || '').replace(/\\s+/g, '').trim();
+                const isVisible = (el) => {
+                    const style = window.getComputedStyle(el);
+                    const rect = el.getBoundingClientRect();
+                    return style.display !== 'none'
+                        && style.visibility !== 'hidden'
+                        && rect.width > 0
+                        && rect.height > 0
+                        && !/disabled/.test(String(el.className || ''));
+                };
+                const items = Array.from(document.querySelectorAll(
+                    'div[class*="sell-o-select-options"] div[class*="options-item"]'
+                )).filter(isVisible);
+                const data = items.map((el) => ({
+                    el,
+                    text: normalize(el.innerText || el.textContent || ''),
+                    title: normalize(el.getAttribute('title') || ''),
+                })).filter((item) => item.text || item.title);
+                const keys = candidates.map(normalize).filter(Boolean);
+
+                for (const key of keys) {
+                    const exact = data.find((item) => item.title === key || item.text === key);
+                    if (exact) {
+                        exact.el.click();
+                        return exact.title || exact.text;
+                    }
+                }
+                for (const key of keys) {
+                    const fuzzy = data.find((item) => item.title.includes(key) || item.text.includes(key));
+                    if (fuzzy) {
+                        fuzzy.el.click();
+                        return fuzzy.title || fuzzy.text;
+                    }
+                }
+                return '';
+            }""",
+            candidates,
+        )
+        picked = str(picked or "").strip()
+        if picked:
+            logger.info(f"{desc}: 兜底选择属性选项 {picked}")
+            await random_pause(page, 500, 1000)
+            return True
+    except Exception as e:
+        logger.warning(f"{desc}: 可见属性选项兜底失败: {e}")
+    return False
+
+
 async def fill_single_attribute(page: Page, attr_name: str, attr_value: str):
     """填写单个属性字段 — 千牛新版 next-select 触发 + sell-o-select-options 下拉"""
     if await is_page_closed(page):
@@ -713,6 +904,7 @@ async def fill_single_attribute(page: Page, attr_name: str, attr_value: str):
     trigger_xpath = f'//*[@title="{attr_name}"]/following::span[contains(@class,"next-select-trigger")][1]'
     opts_container = '//div[contains(@class,"sell-o-select-options")]'
     search_xpath = f'{opts_container}//div[contains(@class,"options-search")]//input'
+    candidates = _attribute_option_candidates(attr_name, attr_value)
 
     try:
         # ── 1) 点触发器打开下拉 ──
@@ -794,18 +986,14 @@ async def fill_single_attribute(page: Page, attr_name: str, attr_value: str):
                     logger.info("已选择'其他'选项")
                     return True
 
-            # ── 5) 选第一个可用选项 ──
-            first_opt = page.locator(
-                f'xpath=({opts_container}//div[contains(@class,"options-item")])[1]'
-            ).first
-            if await first_opt.is_visible(timeout=1000):
-                await random_pause(page, 200, 500)
-                await first_opt.click()
-                logger.info("模糊选择第一个可用选项")
+            await _clear_attribute_search(page, search_input)
+            if await _choose_visible_attribute_option(page, candidates, f"属性 {attr_name}={attr_value}"):
                 return True
 
             logger.warning(f"搜索后仍未找到任何选项: {attr_value}")
         else:
+            if await _choose_visible_attribute_option(page, candidates, f"属性 {attr_name}={attr_value}"):
+                return True
             logger.warning(f"属性 {attr_name} 未出现下拉框")
 
         await random_pause(page, 500, 1000)
@@ -1068,7 +1256,7 @@ async def fill_colors_and_images(page: Page, colors: list[str], color_image_path
 
 
 async def upload_color_images(page: Page, color_image_paths: list[str]):
-    """一次性上传所有 SKU 图片，再按顺序给每个颜色选中对应图片"""
+    """逐个颜色槽上传并绑定 SKU 图片。"""
     if await is_page_closed(page):
         return False
 
@@ -1086,82 +1274,208 @@ async def upload_color_images(page: Page, color_image_paths: list[str]):
         logger.warning("无有效SKU图片")
         return True
 
-    # 倒序上传（先上传的最后选，顺序对应颜色列表）
-    all_images = list(reversed(all_images))
-
     n_colors = len(all_images)
     logger.info(f"准备上传 {n_colors} 张SKU图片: {[os.path.basename(f) for f in all_images]}")
 
-    empty_slot = page.locator(
-        "xpath=//span[text()='颜色分类']/following::div[contains(@class,'sell-color-option-image-empty')][1]"
-    )
+    async def color_slot(index: int):
+        slots = page.locator(
+            "xpath=//span[text()='颜色分类']/following::div[contains(@class,'sell-color-option-image') or contains(@class,'color-option-image')]"
+        )
+        count = await slots.count()
+        if count > index:
+            return slots.nth(index)
+        return page.locator(
+            f"xpath=(//span[text()='颜色分类']/following::div[contains(@class,'sell-color-option-image-empty')])[{index + 1}]"
+        )
 
-    # ═══ 步骤A: 一次性上传全部图片 ═══
-    await empty_slot.wait_for(state="visible", timeout=5000)
-    await empty_slot.scroll_into_view_if_needed()
-    await empty_slot.click(force=True)
-    await page.wait_for_timeout(300)
-    await empty_slot.click(force=True)
+    async def color_image_count() -> int:
+        try:
+            return int(await page.evaluate(
+                """() => {
+                    const colorLabel = [...document.querySelectorAll('span')]
+                        .find(el => (el.innerText || '').trim() === '颜色分类');
+                    const root = colorLabel?.closest('[class*="struct"], [id^="sell-field"], .com-struct')
+                        || colorLabel?.parentElement
+                        || document.body;
+                    return [...root.querySelectorAll('img')]
+                        .filter(img => (img.currentSrc || img.src || '').trim()).length;
+                }"""
+            ))
+        except Exception:
+            return 0
 
-    uf = await wait_for_sucai_frame(page)
+    async def click_frame_confirm(frame, idx: int) -> bool:
+        selectors = [
+            "xpath=//button[span[text()='确定']]",
+            "xpath=//button[contains(@class,'footerBtn') and span[text()='完成']]",
+            "xpath=//button[span[text()='完成']]",
+        ]
+        for selector in selectors:
+            btn = frame.locator(selector).first
+            try:
+                if await btn.count() > 0 and await btn.is_visible(timeout=3000):
+                    await btn.click()
+                    logger.info(f"SKU图片[{idx}]: iframe确认")
+                    await page.wait_for_timeout(700)
+                    return True
+            except Exception:
+                continue
+        return False
 
-    if uf:
-        upload_btn = uf.locator("xpath=//button[span[text()='本地上传']]").first
-        await upload_btn.wait_for(state="visible", timeout=10000)
-        async with page.expect_file_chooser(timeout=10000) as fc_info:
-            await upload_btn.click()
-        file_chooser = await fc_info.value
-        await file_chooser.set_files(all_images)
-        logger.info(f"步骤A: 已上传 {n_colors} 张图片")
-        await wait_for_frame_picture_count(uf, n_colors)
+    async def click_page_confirm(idx: int) -> bool:
+        btn = page.locator("xpath=//button[span[text()='确定']]").first
+        try:
+            if await btn.count() > 0 and await btn.is_visible(timeout=5000):
+                await btn.click()
+                logger.info(f"SKU图片[{idx}]: 主页确定")
+                await wait_for_qianniu_idle(page, timeout=5000)
+                return True
+        except Exception as e:
+                logger.warning(f"SKU图片[{idx}]: 主页确定失败: {e}")
+        return False
 
-        done_btn = uf.locator("xpath=//button[contains(@class,'footerBtn') and span[text()='完成']]").first
-        await done_btn.wait_for(state="visible", timeout=30000)
-        await done_btn.click()
-        logger.info("步骤A: 已完成")
+    async def click_upload_result_done(frame, idx: int) -> bool:
+        selectors = [
+            'xpath=//button[span[normalize-space()="完成"]]',
+            'xpath=//button[contains(.,"完成")]',
+        ]
+        for selector in selectors:
+            btn = frame.locator(selector).first
+            try:
+                if await btn.count() > 0 and await btn.is_visible(timeout=5000):
+                    await btn.click(force=True)
+                    logger.info(f"SKU图片[{idx}]: 上传结果完成")
+                    await page.wait_for_timeout(1000)
+                    return True
+            except Exception:
+                continue
+        return False
 
-    await page.wait_for_timeout(500)
-    confirm_btn = page.locator("xpath=//button[span[text()='确定']]").first
-    if await confirm_btn.count() > 0 and await confirm_btn.is_visible(timeout=5000):
-        await confirm_btn.click()
-        logger.info("步骤A: 主页确定")
-    await wait_for_qianniu_idle(page, timeout=5000)
+    async def select_batch_sku_item(index: int) -> bool:
+        try:
+            item = page.locator(".batch-fill-sku-image-dialog .sku-item").nth(index)
+            await item.wait_for(state="visible", timeout=5000)
+            await item.click(force=True)
+            await page.wait_for_timeout(300)
+            return True
+        except Exception as e:
+            logger.warning(f"SKU图片[{index+1}]: 选择右侧颜色项失败: {e}")
+            return False
 
-    # ═══ 步骤B: 按顺序给每个颜色选中对应图片 ═══
-    for i in range(n_colors):
+    async def click_batch_uploaded_image(frame, idx: int) -> bool:
+        try:
+            clicked = await frame.evaluate(
+                """() => {
+                    const visible = (el) => {
+                        const style = window.getComputedStyle(el);
+                        const rect = el.getBoundingClientRect();
+                        return style.display !== 'none'
+                            && style.visibility !== 'hidden'
+                            && rect.width >= 40
+                            && rect.height >= 40;
+                    };
+                    const imageEls = Array.from(document.querySelectorAll('img'))
+                        .filter((el) => visible(el))
+                        .filter((el) => {
+                            const src = el.currentSrc || el.src || '';
+                            return src
+                                && !/\\.svg(?:$|\\?)/i.test(src)
+                                && /alicdn\\.com|taobao/i.test(src);
+                        });
+                    const bgEls = Array.from(document.querySelectorAll('*'))
+                        .filter((el) => visible(el))
+                        .filter((el) => {
+                            const bg = window.getComputedStyle(el).backgroundImage || '';
+                            return bg.includes('url(')
+                                && !/\\.svg(?:$|\\?)/i.test(bg)
+                                && /alicdn\\.com|taobao/i.test(bg);
+                        });
+                    const candidates = [...imageEls, ...bgEls];
+                    const target = candidates[0];
+                    if (!target) return '';
+                    const clickable = target.closest('[class*="image"], [class*="pic"], [class*="item"], [role="button"]') || target;
+                    clickable.scrollIntoView({block: 'center', inline: 'center'});
+                    clickable.click();
+                    return clickable.className || target.src || 'clicked';
+                }"""
+            )
+            if clicked:
+                logger.info(f"SKU图片[{idx}]: 已点击左侧已上传图片")
+                await page.wait_for_timeout(700)
+                return True
+        except Exception as e:
+            logger.warning(f"SKU图片[{idx}]: 点击左侧已上传图片失败: {e}")
+        return False
+
+    async def frame_picture_count(frame) -> int:
+        try:
+            return int(await frame.evaluate(
+                """() => [...document.querySelectorAll('.PicList_PicturesShow_main-show__QVvZn img, img')]
+                    .filter(img => (img.currentSrc || img.src || '').trim()).length"""
+            ))
+        except Exception:
+            return 0
+
+    for i, image in enumerate(all_images):
         if await is_page_closed(page):
             return False
 
-        # 双击空图区打开 iframe
-        await empty_slot.wait_for(state="visible", timeout=5000)
-        await empty_slot.scroll_into_view_if_needed()
-        await empty_slot.click(force=True)
+        before_count = await color_image_count()
+        slot = await color_slot(i)
+        await slot.wait_for(state="visible", timeout=8000)
+        await slot.scroll_into_view_if_needed()
+        await slot.click(force=True)
         await page.wait_for_timeout(300)
-        await empty_slot.click(force=True)
+        await slot.click(force=True)
 
-        uf = await wait_for_sucai_frame(page)
+        uf = await wait_for_sucai_frame(page, timeout=12000)
+        if not uf:
+            logger.warning(f"SKU图片[{i+1}]: 未打开素材选择弹窗")
+            continue
 
-        if uf:
-            # 选择第 i+1 张图片
-            nth_pic = uf.locator(f"xpath=(//div[@class='PicList_PicturesShow_main-show__QVvZn'])[{i+1}]//img")
-            if await nth_pic.count() > 0 and await nth_pic.is_visible(timeout=8000):
-                await nth_pic.click()
-                logger.info(f"步骤B: 已选择第 {i+1} 张图片")
-                await page.wait_for_timeout(500)
+        upload_btn = uf.locator("xpath=//button[span[text()='本地上传']]").first
+        before_frame_count = await frame_picture_count(uf)
+        try:
+            await upload_btn.wait_for(state="visible", timeout=10000)
+            async with page.expect_file_chooser(timeout=10000) as fc_info:
+                await upload_btn.click()
+            file_chooser = await fc_info.value
+            await file_chooser.set_files([image])
+            logger.info(f"SKU图片[{i+1}]: 已上传 {os.path.basename(image)}")
+            if not await wait_for_frame_picture_count(uf, before_frame_count + 1):
+                logger.warning(f"SKU图片[{i+1}]: 上传后素材图片数量未增加，跳过选择")
+                continue
+        except Exception as e:
+            logger.warning(f"SKU图片[{i+1}]: 本地上传失败: {e}")
+            continue
 
-            # iframe 内确定
-            confirm_iframe = uf.locator("xpath=//button[span[text()='确定']]").first
-            if await confirm_iframe.count() > 0 and await confirm_iframe.is_visible(timeout=5000):
-                await confirm_iframe.click()
-                logger.info(f"步骤B[{i+1}]: iframe内确定")
-                await page.wait_for_timeout(500)
+        await click_upload_result_done(uf, i + 1)
+        await select_batch_sku_item(i)
+        if not await click_batch_uploaded_image(uf, i + 1):
+            logger.warning(f"SKU图片[{i+1}]: 未能选择左侧上传图片")
+            continue
 
-        # 主页面确定
-        confirm2 = page.locator("xpath=//button[span[text()='确定']]").first
-        if await confirm2.count() > 0 and await confirm2.is_visible(timeout=5000):
-            await confirm2.click()
-            logger.info(f"步骤B[{i+1}]: 主页确定")
-            await wait_for_qianniu_idle(page, timeout=5000)
+        await click_page_confirm(i + 1)
+
+        try:
+            await page.wait_for_function(
+                """(before) => {
+                    const colorLabel = [...document.querySelectorAll('span')]
+                        .find(el => (el.innerText || '').trim() === '颜色分类');
+                    const root = colorLabel?.closest('[class*="struct"], [id^="sell-field"], .com-struct')
+                        || colorLabel?.parentElement
+                        || document.body;
+                    const imgs = [...root.querySelectorAll('img')]
+                        .filter(img => (img.currentSrc || img.src || '').trim());
+                    return imgs.length > before;
+                }""",
+                arg=before_count,
+                timeout=10000,
+            )
+            logger.info(f"SKU图片[{i+1}]: 已绑定到颜色图片位")
+        except Exception:
+            after_count = await color_image_count()
+            logger.warning(f"SKU图片[{i+1}]: 未确认绑定成功，颜色区图片数 {before_count} -> {after_count}")
 
     return True
 # ==================== 步骤 7: 选择尺码 ====================
@@ -1409,13 +1723,18 @@ async def ensure_delivery_base_fields(page: Page):
 
     await open_delivery_section(page)
     await set_delivery_time(page, DEFAULT_PRESALE_DAYS)
+    try:
+        await page.keyboard.press("Escape")
+        await page.wait_for_timeout(300)
+    except Exception:
+        pass
 
     try:
         mainland = page.locator(
             'xpath=//div[@id="sell-field-shippingArea"]//span[normalize-space()="大陆及港澳台"]'
         ).first
         if await mainland.count() > 0 and await mainland.is_visible(timeout=2000):
-            await mainland.click()
+            await click_qianniu_option(page, mainland, "选择发货区域")
             logger.info("已选择发货区域: 大陆及港澳台")
             await random_pause(page, 300, 800)
     except Exception as e:
@@ -1426,7 +1745,7 @@ async def ensure_delivery_base_fields(page: Page):
             'xpath=//div[@id="sell-field-shippingArea"]//span[normalize-space()="单一发货地"]'
         ).first
         if await single.count() > 0 and await single.is_visible(timeout=2000):
-            await single.click()
+            await click_qianniu_option(page, single, "选择单一发货地")
             logger.info("已选择单一发货地")
             await random_pause(page, 300, 800)
     except Exception as e:
@@ -1440,7 +1759,7 @@ async def ensure_delivery_base_fields(page: Page):
             wrapper = logistics.locator('xpath=ancestor::label[contains(@class,"next-checkbox-wrapper")][1]').first
             checked = await wrapper.evaluate("(el) => el.className.includes('checked')")
             if not checked:
-                await logistics.click()
+                await click_qianniu_option(page, logistics, "选择物流配送")
             logger.info("已确认提取方式: 使用物流配送")
             await random_pause(page, 300, 800)
     except Exception as e:
@@ -1474,7 +1793,7 @@ async def ensure_delivery_base_fields(page: Page):
         if await sf.count() > 0 and await sf.is_visible(timeout=2000):
             checked = await sf.evaluate("(el) => el.className.includes('checked')")
             if not checked:
-                await sf.click()
+                await click_qianniu_option(page, sf, "选择顺丰包邮服务")
             logger.info("已确认顺丰包邮服务")
             await random_pause(page, 300, 800)
     except Exception as e:

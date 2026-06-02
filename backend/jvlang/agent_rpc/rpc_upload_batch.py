@@ -450,6 +450,76 @@ async def _extract_platform_product_id(page, context, state_file, platform: str,
                 logger.info(f"[RPC] XHS first-row id fallback skipped: {e}")
             return ""
 
+        async def read_qianniu_current_page_id(tab_text: str) -> str:
+            try:
+                product_id = await list_page.evaluate(
+                    """(targetTitle) => {
+                        const normalize = (s) => String(s || '').replace(/\\s+/g, '').trim();
+                        const target = normalize(targetTitle);
+                        const idFrom = (el) => {
+                            if (!el) return '';
+                            const attrs = [
+                                'data-id', 'data-item-id', 'data-itemid',
+                                'data-auction-id', 'data-auctionid',
+                                'item-id', 'itemid', 'auction-id', 'auctionid',
+                            ];
+                            for (const attr of attrs) {
+                                const val = el.getAttribute?.(attr) || '';
+                                if (/^\\d{6,}$/.test(val.trim())) return val.trim();
+                            }
+                            const href = el.getAttribute?.('href') || '';
+                            const hrefMatch = href.match(/[?&](?:id|item_id|itemId|auction_id|auctionId)=(\\d{6,})/i)
+                                || href.match(/(?:item|auction)[/=](\\d{6,})/i)
+                                || href.match(/\\b(\\d{10,})\\b/);
+                            if (hrefMatch) return hrefMatch[1];
+                            return '';
+                        };
+
+                        const rows = Array.from(document.querySelectorAll(
+                            'tr, [class*=table-row], [class*=item], [class*=Item], [class*=goods], [class*=Goods]'
+                        ));
+                        const titleCandidates = Array.from(document.querySelectorAll(
+                            'a.title-link, a[href*="id="], a[href*="item"], [class*=title], [class*=Title]'
+                        ));
+                        const seenRows = new Set(rows);
+                        for (const el of titleCandidates) {
+                            const row = el.closest('tr') || el.closest('[class*=table-row]')
+                                || el.closest('[class*=item]') || el.closest('[class*=Item]')
+                                || el.closest('[class*=goods]') || el.closest('[class*=Goods]')
+                                || el.parentElement;
+                            if (row && !seenRows.has(row)) {
+                                rows.push(row);
+                                seenRows.add(row);
+                            }
+                        }
+
+                        for (const row of rows) {
+                            const rowText = normalize(row.innerText || row.textContent || '');
+                            if (!rowText || !(rowText.includes(target) || target.includes(rowText))) continue;
+
+                            const links = Array.from(row.querySelectorAll('a[href], a.title-link'));
+                            for (const link of links) {
+                                const id = idFrom(link);
+                                if (id) return id;
+                            }
+                            const id = idFrom(row);
+                            if (id) return id;
+
+                            const labelled = (row.innerText || row.textContent || '').match(/(?:商品ID|宝贝ID|ID)[:：\\s]*(\\d{6,})/i);
+                            if (labelled) return labelled[1];
+                        }
+                        return '';
+                    }""",
+                    item_title,
+                )
+                product_id = (product_id or "").strip()
+                if product_id:
+                    logger.info(f"[RPC] matched qianniu product_id={product_id} tab={tab_text}")
+                return product_id
+            except Exception as e:
+                logger.info(f"[RPC] Qianniu id scan skipped tab={tab_text}: {e}")
+                return ""
+
         if platform == "xhs":
             for tab_text in ["审核中", "审核", "全部", "售卖中"]:
                 clicked = await click_tab(tab_text)
@@ -469,6 +539,28 @@ async def _extract_platform_product_id(page, context, state_file, platform: str,
                         if product_id:
                             return product_id
                 logger.info(f"[RPC] XHS product not matched on tab: {tab_text}")
+            return ""
+
+        if platform == "qianniu":
+            for tab_text in ["审核中", "审核", "出售中", "售卖中", "全部", "仓库中"]:
+                clicked = await click_tab(tab_text)
+                if clicked:
+                    logger.info(f"[RPC] Qianniu list tab clicked: {tab_text}")
+                    await asyncio.sleep(2)
+
+                for _ in range(8):
+                    await list_page.wait_for_timeout(1500)
+                    product_id = await read_qianniu_current_page_id(tab_text)
+                    if product_id:
+                        return product_id
+
+                    result = await find_current_page_product_id()
+                    if isinstance(result, dict) and result.get("found"):
+                        product_id = (result.get("productId") or "").strip()
+                        if product_id and re.fullmatch(r"\\d{6,}", product_id):
+                            logger.info(f"[RPC] matched qianniu product_id={product_id} tab={tab_text}")
+                            return product_id
+                logger.info(f"[RPC] Qianniu product not matched on tab: {tab_text}")
             return ""
 
         for _ in range(10):
