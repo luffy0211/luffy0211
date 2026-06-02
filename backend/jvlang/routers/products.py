@@ -57,6 +57,7 @@ class ProductListOut(BaseModel):
 
 NOTE_XHS_SHOP_PLATFORM_CODES = ("xhs", "xhs_note", "xiaohongshu")
 NOTE_CONTENT_PLATFORM_CODES = ("doudian", "qianniu")
+NOTE_LISTABLE_PLATFORM_CODES = (*NOTE_XHS_SHOP_PLATFORM_CODES, *NOTE_CONTENT_PLATFORM_CODES)
 NOTE_PLATFORM_ORDER = ("xhs", "doudian", "qianniu")
 
 
@@ -83,7 +84,7 @@ async def _listed_note_platforms_by_product(
             .where(
                 ProductListing.product_id.in_(product_ids),
                 ShopAccount.user_id == user_id,
-                ShopAccount.platform_code.in_((*NOTE_XHS_SHOP_PLATFORM_CODES, *NOTE_CONTENT_PLATFORM_CODES)),
+                ShopAccount.platform_code.in_(NOTE_LISTABLE_PLATFORM_CODES),
                 func.trim(ProductListing.platform_product_id) != "",
             )
         )
@@ -108,41 +109,46 @@ async def list_products(
     status: str = Query("", description="状态筛选"),
     listed_only: bool = Query(False, description="仅返回已从系统上架的商品"),
     has_platform_id: bool = Query(False, description="仅返回已有平台商品ID的商品"),
+    note_listable_only: bool = Query(False, description="仅返回已上架到图文可发布平台的商品"),
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    query = select(Product).where(Product.user_id == user.id)
-    count_query = select(func.count(Product.id)).where(Product.user_id == user.id)
+    query = select(Product)
+    count_query = select(func.count(func.distinct(Product.id))).select_from(Product)
+    filters = [Product.user_id == user.id]
 
-    if listed_only:
+    if note_listable_only:
+        query = (
+            query.join(ProductListing, Product.id == ProductListing.product_id)
+            .join(ShopAccount, ProductListing.shop_account_id == ShopAccount.id)
+            .distinct()
+        )
+        count_query = (
+            count_query.join(ProductListing, Product.id == ProductListing.product_id)
+            .join(ShopAccount, ProductListing.shop_account_id == ShopAccount.id)
+        )
+        filters.extend(
+            [
+                ShopAccount.user_id == user.id,
+                ShopAccount.platform_code.in_(NOTE_LISTABLE_PLATFORM_CODES),
+                func.trim(ProductListing.platform_product_id) != "",
+            ]
+        )
+    elif listed_only or has_platform_id:
         query = query.join(ProductListing, Product.id == ProductListing.product_id).distinct()
-        count_query = (
-            select(func.count(func.distinct(Product.id)))
-            .select_from(Product)
-            .join(ProductListing, Product.id == ProductListing.product_id)
-            .where(Product.user_id == user.id)
-        )
-
-    if has_platform_id:
-        if not listed_only:
-            query = query.join(ProductListing, Product.id == ProductListing.product_id).distinct()
-        query = query.where(ProductListing.platform_product_id != "")
-        count_query = (
-            select(func.count(func.distinct(Product.id)))
-            .select_from(Product)
-            .join(ProductListing, Product.id == ProductListing.product_id)
-            .where(Product.user_id == user.id, ProductListing.platform_product_id != "")
-        )
+        count_query = count_query.join(ProductListing, Product.id == ProductListing.product_id)
+        if has_platform_id:
+            filters.append(func.trim(ProductListing.platform_product_id) != "")
 
     if search:
-        query = query.where(Product.title.contains(search))
-        count_query = count_query.where(Product.title.contains(search))
+        filters.append(Product.title.contains(search))
     if source:
-        query = query.where(Product.source == source)
-        count_query = count_query.where(Product.source == source)
+        filters.append(Product.source == source)
     if status:
-        query = query.where(Product.status == status)
-        count_query = count_query.where(Product.status == status)
+        filters.append(Product.status == status)
+
+    query = query.where(*filters)
+    count_query = count_query.where(*filters)
 
     total = (await db.execute(count_query)).scalar() or 0
     items = (

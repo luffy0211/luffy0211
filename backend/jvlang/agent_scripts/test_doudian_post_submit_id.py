@@ -106,7 +106,7 @@ async def _run_with_new_browser(args) -> str:
         print(f"[info] opening post-submit URL: {url}")
         await page.goto(url, wait_until="domcontentloaded", timeout=args.goto_timeout)
         await page.bring_to_front()
-        product_id = await _extract_doudian_current_page_product_id(page, {}, foreground=True)
+        product_id = await _extract_doudian_current_page_product_id(page, {"title": args.title or ""}, foreground=True)
         if not product_id:
             await _dump_debug(page, "new-browser-empty-id")
         if args.close:
@@ -126,7 +126,7 @@ async def _run_with_cdp(args) -> str:
             raise RuntimeError("no open page found in CDP browser")
         await page.bring_to_front()
         print(f"[info] selected page: {page.url}")
-        product_id = await _extract_doudian_current_page_product_id(page, {}, foreground=True)
+        product_id = await _extract_doudian_current_page_product_id(page, {"title": args.title or ""}, foreground=True)
         if not product_id:
             await _dump_debug(page, "cdp-empty-id")
         if args.close:
@@ -143,6 +143,7 @@ async def main() -> int:
         help=f"Final/post-submit doudian page URL to open. Defaults to cached URL: {LATEST_URL_PATH}",
     )
     parser.add_argument("--account", help="Doudian account name, for account-specific storage state.")
+    parser.add_argument("--title", help="Expected product title; required to match IDs on list pages safely.")
     parser.add_argument("--state-file", help="Explicit Playwright storage_state JSON path.")
     parser.add_argument(
         "--cdp",

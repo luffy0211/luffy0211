@@ -1,3 +1,5 @@
+from datetime import datetime, timedelta
+
 import pytest
 from sqlalchemy import select
 from jvlang.models import Product, ProductListing, ShopAccount, User
@@ -149,6 +151,66 @@ async def test_list_products_has_platform_id_filters_empty_listing_ids(async_cli
     data = response.json()
     assert data["total"] == 1
     assert data["items"][0]["id"] == with_id.id
+
+
+@pytest.mark.asyncio
+async def test_list_products_note_listable_filters_before_pagination(async_client, auth_headers, db_session):
+    base_time = datetime(2026, 1, 1, 12, 0, 0)
+    note_product = await _add_product(db_session, title="Older Note Product", created_at=base_time)
+    non_note_products = [
+        await _add_product(
+            db_session,
+            title=f"Newer Non Note Product {i}",
+            created_at=base_time + timedelta(minutes=i + 1),
+        )
+        for i in range(12)
+    ]
+
+    note_account = ShopAccount(
+        user_id=note_product.user_id,
+        platform_code="xhs",
+        account_name="xhs-note-shop",
+    )
+    non_note_account = ShopAccount(
+        user_id=note_product.user_id,
+        platform_code="shipinhao",
+        account_name="shipinhao-shop",
+    )
+    db_session.add_all([note_account, non_note_account])
+    await db_session.flush()
+    db_session.add(
+        ProductListing(
+            product_id=note_product.id,
+            shop_account_id=note_account.id,
+            sale_title="Older Note Product",
+            sale_price="99.00",
+            platform_product_id="xhs-123456",
+        )
+    )
+    db_session.add_all(
+        [
+            ProductListing(
+                product_id=product.id,
+                shop_account_id=non_note_account.id,
+                sale_title=product.title,
+                sale_price="88.00",
+                platform_product_id=f"spu-{product.id}",
+            )
+            for product in non_note_products
+        ]
+    )
+    await db_session.commit()
+
+    response = await async_client.get(
+        "/api/jvlang/products?note_listable_only=true&page_size=12",
+        headers=auth_headers,
+    )
+    assert response.status_code == 200
+    data = response.json()
+    assert data["total"] == 1
+    assert len(data["items"]) == 1
+    assert data["items"][0]["id"] == note_product.id
+    assert data["items"][0]["listed_note_platforms"] == ["xhs"]
 
 
 @pytest.mark.asyncio

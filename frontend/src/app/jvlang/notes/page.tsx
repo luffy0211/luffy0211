@@ -774,8 +774,7 @@ function PickStep({
     page: 1,
     page_size: 12,
     search: search || undefined,
-    listed_only: true,
-    has_platform_id: true,
+    note_listable_only: true,
   });
   const products = (data?.items ?? []).filter(
     (p) => !Array.isArray(p.listed_note_platforms)

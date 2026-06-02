@@ -77,11 +77,34 @@ async def _detect_doudian_submit_errors(page) -> str:
         logger.info(f"[RPC] doudian submit error detection skipped: {e}")
         return ""
 
+
+def _doudian_item_titles(item_dict: dict) -> list[str]:
+    titles: list[str] = []
+    for key in ("sale_title", "title", "name"):
+        value = (item_dict.get(key) or "").strip()
+        if value and value not in titles:
+            titles.append(value)
+    return titles
+
+
+def _extract_doudian_product_id_from_url(url: str) -> str:
+    if not url:
+        return ""
+    patterns = (
+        r"[?&](?:product_id|productId|goods_id|goodsId|spu_id|spuId)=([0-9]{5,})",
+        r"/(?:product|goods|spu)/(?:detail/)?([0-9]{5,})(?:[/?#]|$)",
+    )
+    for pattern in patterns:
+        match = re.search(pattern, url, flags=re.I)
+        if match:
+            return match.group(1)
+    return ""
+
+
 XHS_REVIEW_LIST_URL = "https://ark.xiaohongshu.com/app-item/list/auditing"
 XHS_REVIEW_TAB_XPATH = '//*[@id="ark-app-itemark-mount-container"]/div[2]/div/div/div[3]/div[1]/div[1]/div/div[6]/div/div[1]'
 XHS_REVIEW_FIRST_ID_XPATH = '//*[@id="ark-app-itemark-mount-container"]/div[2]/div/div/div[5]/div/table/tbody/tr/td[1]/div/div/div[2]/div/div/span'
 DOUDIAN_LIST_URL = "https://fxg.jinritemai.com/ffa/g/list"
-DOUDIAN_POST_SUBMIT_ID_XPATH = '//*[@id="root"]/div[1]/div/div[1]/div[2]/div/div[5]/div/div/div/div/div/table/tbody/tr[3]/td[2]/div/div[2]/div[2]/div[1]'
 
 
 def _is_3e3e_hot_item(item: dict) -> bool:
@@ -383,12 +406,17 @@ async def rpc_upload_batch(params: dict) -> dict:
                                 leave_page_open = True
                             results.append({"ok": False, "error": submit_blocked_error})
                             logger.info(f"[RPC] upload [{idx}/{len(items)}] {item_dict.get('title', '?')} → 失败 ({submit_blocked_error})")
-                        else:
-                            results.append({"ok": True, "platform_product_id": platform_product_id})
-                            if platform_code == "doudian" and foreground and not platform_product_id:
+                        elif platform_code == "doudian" and not platform_product_id:
+                            if foreground:
                                 keep_browser_open = True
                                 leave_page_open = True
-                                logger.info("[RPC] doudian product_id empty; keeping browser open for inspection")
+                            error_msg = "抖店上架后未能确认本次商品ID"
+                            if foreground:
+                                error_msg += "，已保留浏览器待人工检查"
+                            results.append({"ok": False, "error": error_msg})
+                            logger.info(f"[RPC] upload [{idx}/{len(items)}] {item_dict.get('title', '?')} → 失败 ({error_msg})")
+                        else:
+                            results.append({"ok": True, "platform_product_id": platform_product_id})
                             logger.info(f"[RPC] upload [{idx}/{len(items)}] {item_dict.get('title', '?')} → 成功 (product_id={platform_product_id})")
                     break
                 except Exception as e:
@@ -439,20 +467,14 @@ async def rpc_upload_batch(params: dict) -> dict:
 async def _extract_doudian_current_page_product_id(page, item_dict: dict, foreground: bool = False) -> str:
     """Read doudian product id from the post-submit page without navigating away."""
     try:
+        title_candidates = _doudian_item_titles(item_dict)
         _cache_doudian_post_submit_url(page.url, "rpc_before_wait")
         current_url = page.url or ""
         if "/ffa/g/create" in current_url:
             submit_errors = await _detect_doudian_submit_errors(page)
             if submit_errors:
                 raise DoudianSubmitBlockedError(f"抖店提交未成功，存在必填/校验错误: {submit_errors}")
-            logger.info(f"[RPC] doudian still on create page after submit; goto list: {current_url}")
-            try:
-                await page.goto(DOUDIAN_LIST_URL, wait_until="domcontentloaded", timeout=30000)
-                await page.wait_for_timeout(3000)
-                logger.info(f"[RPC] doudian list page loaded after submit: {page.url}")
-                _cache_doudian_post_submit_url(page.url, "rpc_after_goto_list")
-            except Exception as e:
-                logger.info(f"[RPC] doudian goto list after submit skipped: {e}")
+            logger.info(f"[RPC] doudian still on create page after submit; will not goto list to avoid stale id: {current_url}")
         logger.info("[RPC] doudian waiting 20s on post-submit page before refresh")
         await page.wait_for_timeout(20000)
         try:
@@ -465,57 +487,126 @@ async def _extract_doudian_current_page_product_id(page, item_dict: dict, foregr
         if foreground:
             await _force_foreground_page(page, "doudian post-submit page")
 
+        refreshed_url = page.url or ""
+        if "/ffa/g/create" in refreshed_url:
+            submit_errors = await _detect_doudian_submit_errors(page)
+            if submit_errors:
+                raise DoudianSubmitBlockedError(f"抖店提交未成功，存在必填/校验错误: {submit_errors}")
+            logger.info("[RPC] doudian remains on create page after refresh; no verified product_id")
+            return ""
+
         for attempt in range(5):
-            try:
-                id_node = page.locator(f"xpath={DOUDIAN_POST_SUBMIT_ID_XPATH}").first
-                await id_node.wait_for(state="visible", timeout=3000)
-                id_text = (await id_node.text_content(timeout=3000) or "").strip()
-                match = re.search(r"\d{5,}", id_text)
-                if match:
-                    product_id = match.group(0)
-                    logger.info(f"[RPC] matched doudian xpath product_id={product_id}")
+            current_url = page.url or ""
+            if "/ffa/g/create" not in current_url and "/ffa/g/list" not in current_url:
+                product_id = _extract_doudian_product_id_from_url(current_url)
+                if product_id:
+                    logger.info(f"[RPC] matched doudian url product_id={product_id}")
                     return product_id
-                logger.info(f"[RPC] doudian xpath text has no numeric id: {id_text}")
-            except Exception as e:
-                logger.info(f"[RPC] doudian xpath product_id skipped attempt={attempt + 1}: {e}")
 
-            product_id = await page.evaluate(
-                """() => {
-                    const values = [];
-                    const add = (value) => {
-                        if (value === undefined || value === null) return;
-                        const text = String(value).trim();
-                        if (text) values.push(text);
-                    };
-                    add(window.location.href);
-                    document.querySelectorAll('a[href], [data-id], [data-product-id], [data-goods-id], [data-spu-id]').forEach((el) => {
-                        add(el.getAttribute('href'));
-                        add(el.getAttribute('data-id'));
-                        add(el.getAttribute('data-product-id'));
-                        add(el.getAttribute('data-goods-id'));
-                        add(el.getAttribute('data-spu-id'));
-                    });
-                    if (document.body) add(document.body.innerText || document.body.textContent || '');
-
-                    const patterns = [
-                        /(?:商品ID|商品编号|产品ID|货品ID|goods\\s*id|product\\s*id|spu\\s*id)[:：\\s#-]*([0-9]{5,})/i,
-                        /[?&](?:product_id|productId|goods_id|goodsId|spu_id|spuId|id)=([0-9]{5,})/i,
-                        /^([0-9]{5,})$/
-                    ];
-                    for (const value of values) {
+            matched = await page.evaluate(
+                """(titleCandidates) => {
+                    const normalize = (value) => String(value || '').replace(/\\s+/g, '').trim();
+                    const targets = (titleCandidates || []).map(normalize).filter(Boolean);
+                    const href = String(window.location.href || '');
+                    const isCreate = href.includes('/ffa/g/create');
+                    const isList = href.includes('/ffa/g/list');
+                    const explicitId = (value) => {
+                        const text = String(value || '');
+                        const patterns = [
+                            /[?&](?:product_id|productId|goods_id|goodsId|spu_id|spuId)=([0-9]{5,})/i,
+                            /\\/(?:product|goods|spu)\\/(?:detail\\/)?([0-9]{5,})(?:[/?#]|$)/i
+                        ];
                         for (const pattern of patterns) {
-                            const match = value.match(pattern);
+                            const match = text.match(pattern);
                             if (match && match[1]) return match[1];
                         }
+                        return '';
+                    };
+                    if (!isCreate && !isList) {
+                        const fromUrl = explicitId(href);
+                        if (fromUrl) return {productId: fromUrl, source: 'url'};
                     }
-                    return '';
-                }"""
+                    if (!targets.length) return {productId: '', source: 'missing-title'};
+
+                    const idFromElement = (el) => {
+                        if (!el) return '';
+                        const attrs = [
+                            'data-product-id', 'data-goods-id', 'data-spu-id',
+                            'data-id', 'data-item-id', 'data-itemid'
+                        ];
+                        for (const attr of attrs) {
+                            const raw = String(el.getAttribute(attr) || '').trim();
+                            const direct = raw.match(/^[0-9]{5,}$/);
+                            if (direct) return direct[0];
+                            const id = explicitId('?' + attr + '=' + raw);
+                            if (id) return id;
+                        }
+                        if (el.getAttribute) {
+                            const hrefId = explicitId(el.getAttribute('href') || '');
+                            if (hrefId) return hrefId;
+                        }
+                        return '';
+                    };
+                    const labeledId = (text) => {
+                        const match = String(text || '').match(
+                            /(?:商品ID|商品编号|产品ID|货品ID|goods\\s*id|product\\s*id|spu\\s*id)[:：\\s#-]*([0-9]{5,})/i
+                        );
+                        return match && match[1] ? match[1] : '';
+                    };
+                    const pureId = (text) => {
+                        const normalized = String(text || '').trim();
+                        const match = normalized.match(/^[0-9]{8,}$/);
+                        return match ? match[0] : '';
+                    };
+                    const titleMatches = (text) => {
+                        const normalized = normalize(text);
+                        if (!normalized) return false;
+                        return targets.some((target) => normalized.includes(target));
+                    };
+                    const rows = Array.from(document.querySelectorAll(
+                        'tr, [role="row"], [class*=table-row], [class*=TableRow], [class*=goods], [class*=Goods], [class*=product], [class*=Product]'
+                    ));
+                    const titleElements = Array.from(document.querySelectorAll(
+                        '[class*=productName], [class*=ProductName], [class*=goodsName], [class*=GoodsName], [class*=title], [class*=Title], a[href]'
+                    ));
+                    const seen = new Set(rows);
+                    for (const el of titleElements) {
+                        if (!titleMatches(el.innerText || el.textContent || '')) continue;
+                        const row = el.closest('tr') || el.closest('[role="row"]')
+                            || el.closest('[class*=table-row]') || el.closest('[class*=TableRow]')
+                            || el.closest('[class*=goods]') || el.closest('[class*=Goods]')
+                            || el.closest('[class*=product]') || el.closest('[class*=Product]')
+                            || el.parentElement;
+                        if (row && !seen.has(row)) {
+                            rows.unshift(row);
+                            seen.add(row);
+                        }
+                    }
+                    for (const row of rows) {
+                        const rowText = row.innerText || row.textContent || '';
+                        if (!titleMatches(rowText)) continue;
+                        for (const el of [row, ...Array.from(row.querySelectorAll('a[href], [data-id], [data-product-id], [data-goods-id], [data-spu-id]'))]) {
+                            const id = idFromElement(el);
+                            if (id) return {productId: id, source: 'matched-row-attr'};
+                        }
+                        const labelId = labeledId(rowText);
+                        if (labelId) return {productId: labelId, source: 'matched-row-label'};
+                        for (const el of row.querySelectorAll('td, span, div')) {
+                            const id = pureId(el.innerText || el.textContent || '');
+                            if (id) return {productId: id, source: 'matched-row-text'};
+                        }
+                    }
+                    return {productId: '', source: 'not-found'};
+                }""",
+                title_candidates,
             )
-            product_id = (product_id or "").strip()
+            product_id = str((matched or {}).get("productId") or "").strip()
             if product_id:
-                logger.info(f"[RPC] matched doudian post-submit product_id={product_id}")
+                source = str((matched or {}).get("source") or "").strip()
+                logger.info(f"[RPC] matched doudian post-submit product_id={product_id} source={source}")
                 return product_id
-            logger.info(f"[RPC] doudian post-submit product_id not found attempt={attempt + 1}")
+            reason = str((matched or {}).get("source") or "").strip()
+            logger.info(f"[RPC] doudian verified product_id not found attempt={attempt + 1} reason={reason}")
             await page.wait_for_timeout(2000)
     except DoudianSubmitBlockedError:
         raise

@@ -37,4 +37,5 @@ export interface ProductQueryParams {
   status?: string;
   listed_only?: boolean;
   has_platform_id?: boolean;
+  note_listable_only?: boolean;
 }
