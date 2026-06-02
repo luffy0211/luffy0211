@@ -16,7 +16,7 @@ from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from jvlang.database import get_db
@@ -239,6 +239,24 @@ def _note_quality_fields(note_or_draft: dict) -> dict:
         "quality_score": quality_score,
         "quality_reasons": quality.get("quality_reasons", []) if isinstance(quality.get("quality_reasons"), list) else [],
     }
+
+
+def _safe_json_list(value) -> list:
+    if isinstance(value, list):
+        return value
+    if not value:
+        return []
+    if isinstance(value, str):
+        try:
+            parsed = json.loads(value)
+            return parsed if isinstance(parsed, list) else []
+        except json.JSONDecodeError:
+            return [p.strip() for p in value.split(";") if p.strip()]
+    return []
+
+
+def _dt(value: datetime | None) -> str:
+    return value.isoformat() if value else ""
 
 
 async def _get_user_xhs_listing(
@@ -875,16 +893,61 @@ async def get_note_status(task_id: str, user: User = Depends(get_current_user)):
 @router.get("/history")
 async def get_note_history(
     user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
     limit: int = Query(20, ge=1, le=100),
 ):
-    """获取笔记发布历史（仅当前用户）。结果存储路径：data/results/user_<id>/result_*.json"""
-    history = []
+    """获取图文发布历史（仅当前用户）。
+
+    新记录统一来自 ImageTextContent，旧的小红书结果 JSON 继续兼容展示。
+    """
+    history: list[dict] = []
+    rows = (
+        await db.execute(
+            select(ImageTextContent, Product)
+            .join(Product, ImageTextContent.product_id == Product.id)
+            .where(Product.user_id == user.id)
+            .order_by(ImageTextContent.created_at.desc())
+            .limit(limit)
+        )
+    ).all()
+    total = (
+        await db.execute(
+            select(func.count(ImageTextContent.id))
+            .join(Product, ImageTextContent.product_id == Product.id)
+            .where(Product.user_id == user.id)
+        )
+    ).scalar() or 0
+
+    for content, product in rows:
+        status = (content.status or "").strip().lower()
+        success = status in {"published", "dry_run"}
+        published_at = _dt(content.published_at) or _dt(content.created_at)
+        history.append({
+            "id": content.id,
+            "content_id": content.id,
+            "task_id": f"content_{content.id}",
+            "platform": content.platform,
+            "product_id": content.product_id,
+            "product_title": product.title if product else "",
+            "success": success,
+            "status": content.status,
+            "title": content.title,
+            "tags": _safe_json_list(content.tags),
+            "images": _safe_json_list(content.image_urls),
+            "url": "",
+            "error": content.error_msg or "",
+            "published_at": published_at,
+            "created_at": _dt(content.created_at),
+            "platform_content_id": content.platform_content_id or "",
+        })
+
+    remaining = max(0, limit - len(history))
     user_dir = os.path.join(RESULTS_DIR, f"user_{user.id}")
-    if os.path.isdir(user_dir):
+    if remaining and os.path.isdir(user_dir):
         files = sorted(
             [f for f in os.listdir(user_dir) if f.startswith("result_") and f.endswith(".json")],
             reverse=True,
-        )[:limit]
+        )[:remaining]
         for fname in files:
             try:
                 with open(os.path.join(user_dir, fname), encoding="utf-8") as f:
@@ -893,15 +956,23 @@ async def get_note_history(
                 if data.get("user_id") not in (None, user.id):
                     continue
                 history.append({
+                    "id": None,
+                    "content_id": None,
                     "task_id": data.get("task_id", ""),
+                    "platform": data.get("platform", "xhs"),
+                    "product_id": data.get("product_id"),
+                    "product_title": data.get("product_title", ""),
                     "success": data.get("success", False),
+                    "status": "published" if data.get("success", False) else "failed",
                     "title": data.get("title", ""),
                     "tags": data.get("tags", []),
                     "images": data.get("images", []),
                     "url": data.get("url", ""),
                     "error": data.get("error", ""),
                     "published_at": data.get("published_at", ""),
+                    "created_at": data.get("published_at", ""),
+                    "platform_content_id": data.get("platform_content_id", ""),
                 })
             except Exception:
                 pass
-    return {"items": history, "total": len(history)}
+    return {"items": history[:limit], "total": max(total, len(history))}

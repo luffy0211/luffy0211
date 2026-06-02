@@ -109,6 +109,24 @@ function dataUrlToBase64(dataUrl: string): string {
   return dataUrl.startsWith("data:") ? dataUrl.split(",", 2)[1] || "" : "";
 }
 
+function platformLabel(code?: string): string {
+  return NOTE_PLATFORMS.find((item) => item.code === code)?.label || code || "-";
+}
+
+function publishStatusMeta(status?: string, success?: boolean): {
+  label: string;
+  tone: "success" | "danger" | "warning" | "info" | "muted";
+} {
+  const value = (status || "").toLowerCase();
+  if (value === "published") return { label: "已发布", tone: "success" };
+  if (value === "dry_run") return { label: "预览完成", tone: "info" };
+  if (value === "pending") return { label: "待发布", tone: "warning" };
+  if (value === "scheduled") return { label: "已排期", tone: "warning" };
+  if (value === "failed") return { label: "失败", tone: "danger" };
+  if (success) return { label: "已发布", tone: "success" };
+  return { label: value || "未知", tone: "muted" };
+}
+
 function defaultNoteTags(p: Product, platform: NotePlatformCode = "xhs"): string {
   const platformTags =
     platform === "doudian"
@@ -424,56 +442,77 @@ export default function NotesPage() {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead className="w-44">时间</TableHead>
-                <TableHead>标题</TableHead>
-                <TableHead className="w-24">状态</TableHead>
+                <TableHead className="w-40">时间</TableHead>
+                <TableHead className="w-24">平台</TableHead>
+                <TableHead>内容</TableHead>
+                <TableHead className="w-48">商品</TableHead>
+                <TableHead className="w-28">状态</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {historyLoading ? (
                 <TableRow>
-                  <TableCell colSpan={3}>
+                  <TableCell colSpan={5}>
                     <Skeleton className="h-9" />
                   </TableCell>
                 </TableRow>
               ) : historyError ? (
                 <TableRow>
-                  <TableCell colSpan={3}>
+                  <TableCell colSpan={5}>
                     <ErrorState title="发布历史加载失败" error={historyErr} className="min-h-20" />
                   </TableCell>
                 </TableRow>
               ) : (
-                (history?.items ?? []).map((h) => (
-                  <TableRow key={h.task_id}>
-                    <TableCell className="text-xs text-slate-500">
-                      {formatDateTime(h.published_at)}
-                    </TableCell>
-                    <TableCell className="text-xs truncate max-w-[480px]">
-                      {h.url ? (
-                        <a
-                          href={h.url}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="text-brand-500 hover:underline"
-                        >
-                          {h.title}
-                        </a>
-                      ) : (
-                        h.title
-                      )}
-                    </TableCell>
-                    <TableCell>
-                      <Badge tone={h.success ? "success" : "danger"}>
-                        {h.success ? "已发布" : "失败"}
-                      </Badge>
-                    </TableCell>
-                  </TableRow>
-                ))
+                (history?.items ?? []).map((h) => {
+                  const status = publishStatusMeta(h.status, h.success);
+                  const time = h.published_at || h.created_at || "";
+                  return (
+                    <TableRow key={h.content_id ?? h.task_id}>
+                      <TableCell className="text-xs text-slate-500">
+                        {formatDateTime(time)}
+                      </TableCell>
+                      <TableCell>
+                        <Badge tone="muted">{platformLabel(h.platform)}</Badge>
+                      </TableCell>
+                      <TableCell className="min-w-0">
+                        <div className="max-w-[520px] truncate text-xs font-medium text-slate-700">
+                          {h.url ? (
+                            <a
+                              href={h.url}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="text-brand-500 hover:underline"
+                            >
+                              {h.title || "-"}
+                            </a>
+                          ) : (
+                            h.title || "-"
+                          )}
+                        </div>
+                        {h.error ? (
+                          <div className="mt-1 max-w-[520px] truncate text-[11px] text-danger">
+                            {h.error}
+                          </div>
+                        ) : h.platform_content_id ? (
+                          <div className="mt-1 text-[11px] text-slate-400">
+                            内容ID {h.platform_content_id}
+                          </div>
+                        ) : null}
+                      </TableCell>
+                      <TableCell className="max-w-48 truncate text-xs text-slate-500">
+                        {h.product_title || (h.product_id ? `商品 ${h.product_id}` : "-")}
+                      </TableCell>
+                      <TableCell>
+                        <Badge tone={status.tone}>{status.label}</Badge>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })
               )}
               {!historyLoading && !historyError && history && history.items.length === 0 && (
                 <TableRow>
                   <TableCell
-                    colSpan={3}
+                    colSpan={5}
                     className="h-16 text-center text-xs text-muted-foreground"
                   >
                     暂无历史

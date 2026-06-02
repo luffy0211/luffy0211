@@ -14,14 +14,20 @@ export interface NoteTaskStatus {
 }
 
 export interface NoteHistoryItem {
+  id?: number | null;
+  content_id?: number | null;
   task_id: string;
   success: boolean;
+  status?: string;
+  product_id?: number | null;
+  product_title?: string;
   title: string;
   tags: string[];
   images: string[];
   url: string;
   error: string;
   published_at: string;
+  created_at?: string;
   platform?: NotePublishPlatform | string;
   platform_content_id?: string;
 }

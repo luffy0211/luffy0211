@@ -210,6 +210,65 @@ async def test_notes_generate_copy_returns_saved_draft(async_client, auth_header
 
 
 @pytest.mark.asyncio
+async def test_notes_history_returns_unified_image_text_contents(async_client, auth_headers, db_session):
+    user = await _current_user(db_session)
+    product = await _add_product(
+        db_session,
+        user.id,
+        "History Product",
+        listed=True,
+        platform_product_id="dd-history",
+        platform_code="doudian",
+    )
+    db_session.add(ImageTextContent(
+        product_id=product.id,
+        platform="doudian",
+        title="Doudian published content",
+        body="content",
+        tags=json.dumps(["#doudian"], ensure_ascii=False),
+        image_urls=json.dumps(["https://cdn.example/doudian.jpg"]),
+        status="published",
+        platform_content_id="dd-content-1",
+        published_at=datetime.now(),
+    ))
+    db_session.add(ImageTextContent(
+        product_id=product.id,
+        platform="qianniu",
+        title="Qianniu failed content",
+        body="content",
+        tags=json.dumps(["#qianniu"], ensure_ascii=False),
+        image_urls=json.dumps(["https://cdn.example/qianniu.jpg"]),
+        status="failed",
+        error_msg="publish button not found",
+        created_at=datetime.now(),
+    ))
+    await db_session.commit()
+
+    response = await async_client.get("/api/jvlang/notes/history", headers=auth_headers)
+    assert response.status_code == 200
+    data = response.json()
+    assert data["total"] >= 2
+    items = data["items"]
+    by_title = {item["title"]: item for item in items}
+
+    published = by_title["Doudian published content"]
+    assert published["platform"] == "doudian"
+    assert published["product_id"] == product.id
+    assert published["product_title"] == "History Product"
+    assert published["status"] == "published"
+    assert published["success"] is True
+    assert published["platform_content_id"] == "dd-content-1"
+    assert published["tags"] == ["#doudian"]
+    assert published["images"] == ["https://cdn.example/doudian.jpg"]
+
+    failed = by_title["Qianniu failed content"]
+    assert failed["platform"] == "qianniu"
+    assert failed["status"] == "failed"
+    assert failed["success"] is False
+    assert failed["error"] == "publish button not found"
+
+
+@pytest.mark.asyncio
 async def test_notes_doudian_copy_uses_platform_specific_draft(async_client, auth_headers, db_session):
     user = await _current_user(db_session)
     product = await _add_product(
