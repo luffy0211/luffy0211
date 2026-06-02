@@ -23,6 +23,11 @@ ABSOLUTE_WORDS = [
     "闭眼入", "无脑入", "天花板", "神器", "必备", "爆款",
 ]
 
+UNVERIFIED_PROMOTION_WORDS = [
+    "不闷热", "亲肤", "抗菌", "抑菌", "防螨", "不起球", "不掉色", "不缩水",
+    "显瘦", "秒杀", "疯抢", "卖爆", "回头率",
+]
+
 
 SYSTEM_PROMPT = """你是抖店童装图文运营，目标是写适合抖音电商/抖店图文发布的商品文案。
 
@@ -122,6 +127,8 @@ def _clean_content(content: str, product: dict[str, Any]) -> str:
     content = _text(content)
     for word in ABSOLUTE_WORDS:
         content = content.replace(word, "")
+    if any(word in content for word in UNVERIFIED_PROMOTION_WORDS):
+        return _fallback_content(product)
     content = re.sub(r"\d+\s*(g|克|cm|厘米|次返单|万单)", "", content, flags=re.I)
     content = re.sub(r"\n{3,}", "\n\n", content)
     content = content.strip()

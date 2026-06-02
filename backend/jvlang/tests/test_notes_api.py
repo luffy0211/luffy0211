@@ -303,6 +303,28 @@ async def test_notes_generate_doudian_copy_saves_doudian_draft(
     assert features.get("xhs_note_draft", {}).get("title") != data["title"]
 
 
+def test_doudian_copy_falls_back_on_unverified_promotion_words():
+    from jvlang.ai.doudian_copywriter import _normalize_note
+
+    product = {
+        "name": "儿童短袖套装",
+        "material": "100%棉",
+        "season": "夏季",
+        "sizes": "90-140",
+        "color": "蓝白条纹",
+    }
+
+    note = _normalize_note(product, {
+        "title": "儿童短袖套装 夏季幼儿园穿",
+        "content": "这款儿童短袖套装柔软亲肤，透气不闷热，适合夏季出门。",
+        "tags": ["#童装"],
+    })
+
+    assert "不闷热" not in note["content"]
+    assert "亲肤" not in note["content"]
+    assert "100%棉" in note["content"]
+
+
 @pytest.mark.asyncio
 async def test_notes_draft_and_generate_images_return_saved_images(async_client, auth_headers, db_session):
     user = await _current_user(db_session)
