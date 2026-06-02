@@ -80,7 +80,7 @@ function New-DeployArchive {
         ".git", ".claude", ".codex", ".githooks", ".pytest_cache", ".ruff_cache", ".superpowers",
         ".venv", "venv", "node_modules", ".next", "dist", "build", "__pycache__",
         "*.pyc", "*.py[cod]", "*.egg-info", "*.exe", "outputs", "uploads", "data", "logs", "state", "archive",
-        "*.db", "*.db-journal", "*.db-wal", ".env", ".env.*", "*/.env", "*/.env.*",
+        "*.db", "*.db-journal", "*.db-wal", "*.db-shm", ".env", ".env.*", "*/.env", "*/.env.*",
         ".secret_key", "*/.secret_key", ".jvlang_token.json", "*/.jvlang_token.json",
         ".playwright-mcp", ".vscode", ".idea", "*.tar.gz", "*.zip", "*.log"
     )
@@ -93,7 +93,7 @@ function New-DeployArchive {
 
     Invoke-Checked -FilePath "tar" -Arguments $args -Step "create deploy archive"
 
-    $matches = tar -tzf $ArchivePath | Select-String -Pattern '(^|/)\.env($|\.)|\.env\.local|\.db$|(^|/)\.secret_key$|(^|/)\.jvlang_token\.json$|node_modules|\.git/|\.next/|backend/jvlang/state'
+    $matches = tar -tzf $ArchivePath | Select-String -Pattern '(^|/)\.env($|\.)|\.env\.local|\.db($|-journal$|-wal$|-shm$)|(^|/)\.secret_key$|(^|/)\.jvlang_token\.json$|node_modules|\.git/|\.next/|backend/jvlang/state'
     if ($matches) {
         Write-Host "[fail] archive contains protected paths:"
         $matches | ForEach-Object { Write-Host "  $($_.Line)" }
@@ -399,7 +399,7 @@ Stop-PortServices -Port $deployPort
 Invoke-Checked -FilePath "scp" -Arguments @("-i", $RemoteKey, $ArchivePath, "${RemoteHost}:/tmp/ecom-deploy.tar.gz") -Step "upload archive"
 
 if ($Backup) {
-    $backupCmd = "ts=`$(date +%Y%m%d-%H%M%S); tar -czf /tmp/ecom-backup-`$ts.tar.gz -C $RemotePath --exclude='./backend/data.db' --exclude='./backend/*.db' --exclude='./backend/.venv' --exclude='./backend/jvlang/.venv' --exclude='./frontend/node_modules' --exclude='./frontend/.next' --exclude='./backend/uploads' --exclude='./backend/outputs' --exclude='./backend/logs' --exclude='./backend/jvlang/state' --exclude='./.git' . && ls -lh /tmp/ecom-backup-`$ts.tar.gz"
+    $backupCmd = "ts=`$(date +%Y%m%d-%H%M%S); tar -czf /tmp/ecom-backup-`$ts.tar.gz -C $RemotePath --exclude='./backend/data.db' --exclude='./backend/*.db' --exclude='./backend/*.db-*' --exclude='./backend/.venv' --exclude='./backend/jvlang/.venv' --exclude='./frontend/node_modules' --exclude='./frontend/.next' --exclude='./backend/uploads' --exclude='./backend/outputs' --exclude='./backend/logs' --exclude='./backend/jvlang/state' --exclude='./.git' . && ls -lh /tmp/ecom-backup-`$ts.tar.gz"
     Invoke-Remote -Command $backupCmd -Step "remote backup"
 }
 

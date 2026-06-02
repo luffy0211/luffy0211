@@ -2,6 +2,7 @@
 import asyncio
 import json
 import logging
+from contextlib import suppress
 from datetime import datetime
 
 from jvlang.database import async_session
@@ -9,6 +10,34 @@ from jvlang.models import SelectionTask
 from jvlang.agent_registry import agent_registry, AgentNotConnected
 
 logger = logging.getLogger("selection.runner")
+
+
+async def _advance_progress(task_id: int, pct: int) -> None:
+    async with async_session() as db:
+        task = await db.get(SelectionTask, task_id)
+        if not task or task.status != "running":
+            return
+        if (task.progress_pct or 0) >= pct:
+            return
+        task.progress_pct = pct
+        await db.commit()
+
+
+async def _pace_agent_progress(task_id: int, cap: int = 70) -> None:
+    """Keep long Agent crawls visibly moving while the RPC is still in-flight."""
+    pct = 8
+    while True:
+        await asyncio.sleep(5)
+        async with async_session() as db:
+            task = await db.get(SelectionTask, task_id)
+            if not task or task.status != "running":
+                return
+            current = task.progress_pct or 0
+            if current >= cap:
+                continue
+            pct = min(cap, max(current + 4, pct))
+            task.progress_pct = pct
+            await db.commit()
 
 
 def _split_path_list(value: str | None) -> list[str]:
@@ -63,6 +92,7 @@ async def run_selection(task_id: int, max_items: int = 0, browser_mode: str = "f
             await db.commit()
         return
 
+    progress_task = asyncio.create_task(_pace_agent_progress(task_id))
     try:
         result = await agent_registry.call(
             conn.agent_id,
@@ -90,6 +120,12 @@ async def run_selection(task_id: int, max_items: int = 0, browser_mode: str = "f
             task.finished_at = datetime.now()
             await db.commit()
         return
+    finally:
+        progress_task.cancel()
+        with suppress(asyncio.CancelledError):
+            await progress_task
+
+    await _advance_progress(task_id, 72)
 
     if not result.get("ok"):
         async with async_session() as db:
@@ -156,6 +192,7 @@ async def run_selection(task_id: int, max_items: int = 0, browser_mode: str = "f
     product_ids = []
     total = len(valid_products)
     from jvlang.services.product_factory import build_product_from_crawl, upload_first_image_oss, upload_bg_image_oss
+    await _advance_progress(task_id, 75)
 
     async with async_session() as db:
         try:
@@ -180,7 +217,7 @@ async def run_selection(task_id: int, max_items: int = 0, browser_mode: str = "f
                 product_ids.append(product.id)
 
                 task = await db.get(SelectionTask, task_id)
-                task.progress_pct = 5 + int((idx + 1) / total * 90)
+                task.progress_pct = 75 + int((idx + 1) / total * 20)
 
             await db.commit()
         except asyncio.CancelledError:

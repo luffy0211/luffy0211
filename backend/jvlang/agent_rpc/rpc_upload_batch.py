@@ -104,7 +104,7 @@ def _extract_doudian_product_id_from_url(url: str) -> str:
 XHS_REVIEW_LIST_URL = "https://ark.xiaohongshu.com/app-item/list/auditing"
 XHS_REVIEW_TAB_XPATH = '//*[@id="ark-app-itemark-mount-container"]/div[2]/div/div/div[3]/div[1]/div[1]/div/div[6]/div/div[1]'
 XHS_REVIEW_FIRST_ID_XPATH = '//*[@id="ark-app-itemark-mount-container"]/div[2]/div/div/div[5]/div/table/tbody/tr/td[1]/div/div/div[2]/div/div/span'
-DOUDIAN_LIST_URL = "https://fxg.jinritemai.com/ffa/g/list"
+DOUDIAN_LIST_URL = "https://fxg.jinritemai.com/ffa/g/list?btm_ppre=a2427.b90384.c49158.d0&btm_pre=a2427.b76571.c902327.d871297&btm_show_id=0b5576e3-18ec-44a9-8340-5ab8da0c8637"
 
 
 def _is_3e3e_hot_item(item: dict) -> bool:
@@ -465,7 +465,7 @@ async def rpc_upload_batch(params: dict) -> dict:
 
 
 async def _extract_doudian_current_page_product_id(page, item_dict: dict, foreground: bool = False) -> str:
-    """Read doudian product id from the post-submit page without navigating away."""
+    """Read doudian product id from post-submit/list pages."""
     try:
         title_candidates = _doudian_item_titles(item_dict)
         _cache_doudian_post_submit_url(page.url, "rpc_before_wait")
@@ -474,7 +474,7 @@ async def _extract_doudian_current_page_product_id(page, item_dict: dict, foregr
             submit_errors = await _detect_doudian_submit_errors(page)
             if submit_errors:
                 raise DoudianSubmitBlockedError(f"抖店提交未成功，存在必填/校验错误: {submit_errors}")
-            logger.info(f"[RPC] doudian still on create page after submit; will not goto list to avoid stale id: {current_url}")
+            logger.info(f"[RPC] doudian still on create page after submit; will refresh before list fallback: {current_url}")
         logger.info("[RPC] doudian waiting 20s on post-submit page before refresh")
         await page.wait_for_timeout(20000)
         try:
@@ -492,8 +492,20 @@ async def _extract_doudian_current_page_product_id(page, item_dict: dict, foregr
             submit_errors = await _detect_doudian_submit_errors(page)
             if submit_errors:
                 raise DoudianSubmitBlockedError(f"抖店提交未成功，存在必填/校验错误: {submit_errors}")
-            logger.info("[RPC] doudian remains on create page after refresh; no verified product_id")
-            return ""
+            if not title_candidates:
+                logger.info("[RPC] doudian remains on create page after refresh; no title, no verified product_id")
+                return ""
+            logger.info(f"[RPC] doudian remains on create page after refresh; goto configured list url for verified id: {DOUDIAN_LIST_URL}")
+            try:
+                await page.goto(DOUDIAN_LIST_URL, wait_until="domcontentloaded", timeout=30000)
+                logger.info("[RPC] doudian configured list url loaded for product_id extraction")
+                _cache_doudian_post_submit_url(page.url, "rpc_after_list_goto")
+                await page.wait_for_timeout(5000)
+                if foreground:
+                    await _force_foreground_page(page, "doudian configured list page")
+            except Exception as e:
+                logger.info(f"[RPC] doudian configured list url goto failed: {e}")
+                return ""
 
         for attempt in range(5):
             current_url = page.url or ""
@@ -526,8 +538,6 @@ async def _extract_doudian_current_page_product_id(page, item_dict: dict, foregr
                         const fromUrl = explicitId(href);
                         if (fromUrl) return {productId: fromUrl, source: 'url'};
                     }
-                    if (!targets.length) return {productId: '', source: 'missing-title'};
-
                     const idFromElement = (el) => {
                         if (!el) return '';
                         const attrs = [
@@ -549,7 +559,7 @@ async def _extract_doudian_current_page_product_id(page, item_dict: dict, foregr
                     };
                     const labeledId = (text) => {
                         const match = String(text || '').match(
-                            /(?:商品ID|商品编号|产品ID|货品ID|goods\\s*id|product\\s*id|spu\\s*id)[:：\\s#-]*([0-9]{5,})/i
+                            /(?:商品ID|商品编号|产品ID|货品ID|goods\\s*id|product\\s*id|spu\\s*id|\\bID)[:：\\s#-]*([0-9]{5,})/i
                         );
                         return match && match[1] ? match[1] : '';
                     };
@@ -566,6 +576,16 @@ async def _extract_doudian_current_page_product_id(page, item_dict: dict, foregr
                     const rows = Array.from(document.querySelectorAll(
                         'tr, [role="row"], [class*=table-row], [class*=TableRow], [class*=goods], [class*=Goods], [class*=product], [class*=Product]'
                     ));
+                    const isVisible = (el) => {
+                        if (!el) return false;
+                        const style = window.getComputedStyle(el);
+                        const rect = el.getBoundingClientRect();
+                        return style
+                            && style.visibility !== 'hidden'
+                            && style.display !== 'none'
+                            && rect.width > 0
+                            && rect.height > 0;
+                    };
                     const titleElements = Array.from(document.querySelectorAll(
                         '[class*=productName], [class*=ProductName], [class*=goodsName], [class*=GoodsName], [class*=title], [class*=Title], a[href]'
                     ));
@@ -594,6 +614,18 @@ async def _extract_doudian_current_page_product_id(page, item_dict: dict, foregr
                         for (const el of row.querySelectorAll('td, span, div')) {
                             const id = pureId(el.innerText || el.textContent || '');
                             if (id) return {productId: id, source: 'matched-row-text'};
+                        }
+                    }
+                    if (isList) {
+                        for (const row of rows.filter((row) => isVisible(row))) {
+                            const rowText = row.innerText || row.textContent || '';
+                            const labelId = labeledId(rowText);
+                            if (!labelId) continue;
+                            for (const el of [row, ...Array.from(row.querySelectorAll('a[href], [data-id], [data-product-id], [data-goods-id], [data-spu-id]'))]) {
+                                const id = idFromElement(el);
+                                if (id) return {productId: id, source: 'first-row-attr'};
+                            }
+                            return {productId: labelId, source: 'first-row-label'};
                         }
                     }
                     return {productId: '', source: 'not-found'};

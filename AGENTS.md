@@ -92,6 +92,7 @@ npm run build    # 静态导出到 out/
 - 准备改文件前先执行 `git config user.name` 和 `git status --short --branch`。
 - 如果工作树已有无关改动或未跟踪文件，不要回滚、覆盖或格式化它们；只处理本次任务涉及的文件。
 - 涉及 ECS、发布、线上状态时，优先运行 `.\scripts\status.ps1` 和 `.\scripts\verify-deploy.ps1` 建立现状。
+- 涉及发布/部署/更新 exe 或热更新模块时，部署前必须先 `git fetch origin --prune`，检查 GitHub 上同事是否有新提交、未合入分支或 PR；先把双方改动对齐并验证，再构建、上传 OSS、同步 ECS，避免本地和同事同时更新 exe/模块造成覆盖。
 - 需要 GitHub 同步时默认走分支 PR；不要直接推 `main`，不要 force push。
 
 ### 并行 Subagents 判断

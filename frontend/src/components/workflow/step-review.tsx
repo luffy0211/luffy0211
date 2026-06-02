@@ -3,6 +3,7 @@
 import { Eye, CheckCircle, Package } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Progress } from "@/components/ui/progress";
 import { ProductImage } from "@/components/products/product-image";
 import { ProductDetailSheet } from "@/components/products/product-detail-sheet";
 import { formatPriceYuan, getProductTitle } from "@/components/products/product-utils";
@@ -27,12 +28,15 @@ export function StepReview({
 }: StepReviewProps) {
   const [detailProduct, setDetailProduct] = useState<Product | null>(null);
   const { data: task } = useSelectionTask(taskId as number | null);
+  const isDone = task?.status === "done";
+  const isActive = !task || ["pending", "running"].includes(task.status);
+  const progressPct = Math.max(0, Math.min(100, Math.round(task?.progress_pct ?? 0)));
   const {
     data: products,
     isLoading,
     isError,
     error,
-  } = useSelectionTaskProducts(taskId as number | null);
+  } = useSelectionTaskProducts(taskId as number | null, isDone);
 
   const list = products ?? [];
 
@@ -67,13 +71,13 @@ export function StepReview({
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <Button size="sm" variant="outline" onClick={toggleAll}>
+          <Button size="sm" variant="outline" onClick={toggleAll} disabled={!isDone || list.length === 0}>
             {selectedIds.size === list.length && list.length > 0 ? "取消全选" : "全选"}
           </Button>
           <Button
             size="sm"
             onClick={() => onNext([...selectedIds])}
-            disabled={selectedIds.size === 0}
+            disabled={!isDone || selectedIds.size === 0}
           >
             上架选中 ({selectedIds.size})
           </Button>
@@ -92,6 +96,14 @@ export function StepReview({
           <Package className="w-10 h-10 text-slate-300 mx-auto" />
           <p className="text-sm text-slate-500">请先在「选品」步骤选择一个已完成的任务</p>
           <p className="text-xs text-slate-400">点击任务行即可跳转到审核步骤</p>
+        </div>
+      ) : isActive ? (
+        <div className="rounded-lg border border-border bg-card p-4">
+          <div className="mb-2 flex items-center justify-between text-xs text-slate-600">
+            <span>选品任务 #{taskId} 正在采集，完成后会显示本次商品</span>
+            <span className="tabular-nums">{progressPct}%</span>
+          </div>
+          <Progress value={progressPct} />
         </div>
       ) : isLoading ? (
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">

@@ -1,12 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ArrowLeft, Send } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
+import { Progress } from "@/components/ui/progress";
 import { TaskStatusBadge } from "@/components/tasks/task-status-badge";
 import { ProductImage } from "@/components/products/product-image";
 import { ProductPublishDialog } from "@/components/products/product-publish-dialog";
@@ -25,9 +26,16 @@ export function SelectionReviewGrid({
   onBack: () => void;
 }) {
   const { data: task, isError: taskError, error: taskErr } = useSelectionTask(taskId);
-  const { data: products, isLoading, isError: productsError, error: productsErr } = useSelectionTaskProducts(taskId);
+  const isActive = task ? ["pending", "running"].includes(task.status) : true;
+  const isDone = task?.status === "done";
+  const progressPct = Math.max(0, Math.min(100, Math.round(task?.progress_pct ?? 0)));
+  const { data: products, isLoading, isError: productsError, error: productsErr } = useSelectionTaskProducts(taskId, isDone);
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [showPublish, setShowPublish] = useState(false);
+
+  useEffect(() => {
+    setSelected(new Set());
+  }, [taskId]);
 
   function toggle(id: number) {
     setSelected((p) => {
@@ -79,7 +87,25 @@ export function SelectionReviewGrid({
           </CardTitle>
         </CardHeader>
         <CardContent>
-          {isLoading ? (
+          {taskError || productsError ? (
+            <ErrorState
+              title="选品商品加载失败"
+              error={taskError ? taskErr : productsErr}
+            />
+          ) : isActive ? (
+            <div className="rounded-md border border-border bg-secondary/40 p-4">
+              <div className="mb-2 flex items-center justify-between text-xs text-slate-600">
+                <span>任务 #{taskId} 正在采集，完成后会显示本次商品</span>
+                <span className="tabular-nums">{progressPct}%</span>
+              </div>
+              <Progress value={progressPct} />
+            </div>
+          ) : task?.status === "failed" ? (
+            <ErrorState
+              title="采集失败"
+              description={task.error_msg || "该任务没有产出商品，请返回任务列表重试"}
+            />
+          ) : isLoading ? (
             <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
               {Array.from({ length: 8 }).map((_, i) => (
                 <Skeleton key={i} className="h-40" />

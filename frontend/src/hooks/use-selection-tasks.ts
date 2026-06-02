@@ -45,8 +45,8 @@ export function useSelectionTask(id: number | null) {
   });
 }
 
-export function useSelectionTaskProducts(taskId: number | null) {
-  const enabled = Number.isInteger(taskId) && (taskId ?? 0) > 0;
+export function useSelectionTaskProducts(taskId: number | null, enabledWhenReady = true) {
+  const enabled = enabledWhenReady && Number.isInteger(taskId) && (taskId ?? 0) > 0;
   return useQuery({
     queryKey: ["selection", "task", taskId, "products"],
     queryFn: () => getSelectionTaskProducts(taskId!),
