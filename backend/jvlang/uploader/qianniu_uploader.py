@@ -1592,6 +1592,53 @@ async def set_delivery_time(page: Page, days: str = DEFAULT_PRESALE_DAYS):
     try:
         await open_delivery_section(page)
 
+        gt48_text = "\u5927\u4e8e48\u5c0f\u65f6\u53d1\u8d27"
+        selected_gt48 = await page.evaluate(
+            """(text) => {
+                const normalize = (s) => String(s || '').replace(/\\s+/g, '').trim();
+                const field = document.querySelector('#sell-field-tmDeliveryTime') || document.body;
+                const items = Array.from(field.querySelectorAll('label, .radio-item, [role="radio"]'));
+                const target = items.find((el) => normalize(el.innerText || el.textContent || '').includes(text));
+                if (!target) return false;
+                const input = target.querySelector('input[type="radio"]')
+                    || target.closest('label')?.querySelector('input[type="radio"]');
+                const clickable = input?.closest('label') || target.closest('label') || target;
+                clickable.scrollIntoView({block: 'center', inline: 'center'});
+                clickable.click();
+                if (input && !input.checked) input.click();
+                return Boolean(input?.checked)
+                    || target.getAttribute('aria-checked') === 'true'
+                    || /\\bchecked\\b/.test(String(target.className || ''));
+            }""",
+            gt48_text,
+        )
+        if selected_gt48:
+            await page.wait_for_timeout(800)
+            day_inputs = [
+                page.locator('xpath=//div[@id="sell-field-tmDeliveryTime"]//input[contains(@placeholder,"最长30天")]').first,
+                page.locator('xpath=//div[@id="sell-field-tmDeliveryTime"]//input[not(@type="radio") and not(@type="checkbox") and not(@readonly)]').last,
+            ]
+            for days_input in day_inputs:
+                try:
+                    if await days_input.count() > 0 and await days_input.is_visible(timeout=2000):
+                        await days_input.scroll_into_view_if_needed()
+                        await human_clear_and_type(page, days_input, str(days))
+                        await days_input.evaluate(
+                            """(el) => {
+                                el.dispatchEvent(new Event('input', {bubbles: true}));
+                                el.dispatchEvent(new Event('change', {bubbles: true}));
+                                el.blur();
+                            }"""
+                        )
+                        await page.wait_for_timeout(500)
+                        value = (await days_input.input_value()).strip()
+                        if value == str(days):
+                            logger.info(f"已选择发货时间: 大于48小时发货，付款后 {days} 天内发货")
+                            return True
+                except Exception:
+                    continue
+            logger.warning("已点击大于48小时发货，但未找到/未写入15天输入框，继续旧选择器兜底")
+
         radio_item = page.locator(
             'xpath=//span[contains(@class,"radio-item") and .//span[normalize-space()="大于48小时发货"]]'
         ).first
@@ -1716,13 +1763,84 @@ async def try_use_delivery_template(page: Page, template_name: str = QIANNIU_DEL
         return False
 
 
+async def ensure_sf_shipping_service(page: Page) -> bool:
+    """Ensure the SF free-shipping checkbox inside tbExtractWay is selected."""
+    try:
+        result = await page.evaluate(
+            """() => {
+                const field = document.querySelector('#sell-field-tbExtractWay');
+                if (!field) return {found: false, checked: false, disabled: false};
+
+                const normalize = (s) => String(s || '').replace(/\\s+/g, '').trim();
+                const candidates = Array.from(field.querySelectorAll('input[type="checkbox"]'))
+                    .filter((input) => {
+                        const label = input.closest('label');
+                        const text = normalize(label?.innerText || label?.textContent || '');
+                        return input.value === '1'
+                            || /\\u987a\\u4e30|\\u5feb\\u9012\\u5305\\u90ae/.test(text)
+                            || label?.querySelector('[class*="sfDescription"]');
+                    });
+                const input = candidates.find((node) => !node.disabled) || candidates[0];
+                if (!input) return {found: false, checked: false, disabled: false};
+
+                const label = input.closest('label');
+                const isChecked = () => input.checked === true
+                    || input.getAttribute('aria-checked') === 'true'
+                    || /\\bchecked\\b/.test(String(label?.className || ''));
+                if (!isChecked() && !input.disabled) {
+                    (label || input).scrollIntoView({block: 'center', inline: 'center'});
+                    (label || input).click();
+                    if (!input.checked) input.click();
+                }
+                return {found: true, checked: isChecked(), disabled: input.disabled === true};
+            }"""
+        )
+        if not result.get("found"):
+            logger.info("未检测到顺丰包邮服务复选框")
+            return True
+        if result.get("disabled"):
+            logger.info("顺丰包邮服务复选框不可选，跳过")
+            return True
+        if result.get("checked"):
+            logger.info("已确认顺丰包邮服务")
+            await random_pause(page, 300, 800)
+            return True
+        logger.warning("顺丰包邮服务未能选中")
+    except Exception as e:
+        logger.warning(f"设置顺丰包邮服务失败: {e}")
+    return False
+
+
+async def read_delivery_errors(page: Page) -> list[str]:
+    try:
+        return await page.evaluate(
+            """() => {
+                const card = document.querySelector('#deliver-card') || document.body;
+                const visible = (el) => {
+                    const style = window.getComputedStyle(el);
+                    const rect = el.getBoundingClientRect();
+                    return style.display !== 'none'
+                        && style.visibility !== 'hidden'
+                        && rect.width > 0
+                        && rect.height > 0;
+                };
+                return Array.from(card.querySelectorAll('.error, [class*="error"], .sell-o-message'))
+                    .filter(visible)
+                    .map((el) => String(el.innerText || el.textContent || '').replace(/\\s+/g, ' ').trim())
+                    .filter(Boolean);
+            }"""
+        )
+    except Exception:
+        return []
+
+
 async def ensure_delivery_base_fields(page: Page):
     """按固定物流服务配置填写页面字段。"""
     if await is_page_closed(page):
         return False
 
     await open_delivery_section(page)
-    await set_delivery_time(page, DEFAULT_PRESALE_DAYS)
+    delivery_time_ok = await set_delivery_time(page, DEFAULT_PRESALE_DAYS)
     try:
         await page.keyboard.press("Escape")
         await page.wait_for_timeout(300)
@@ -1799,6 +1917,8 @@ async def ensure_delivery_base_fields(page: Page):
     except Exception as e:
         logger.warning(f"设置顺丰包邮失败: {e}")
 
+    sf_ok = await ensure_sf_shipping_service(page)
+
     try:
         weight = page.locator('xpath=//div[@id="sell-field-deliverWeight"]//input').first
         await weight.wait_for(state="visible", timeout=10000)
@@ -1811,6 +1931,16 @@ async def ensure_delivery_base_fields(page: Page):
     except Exception as e:
         logger.warning(f"填写物流重量失败: {e}")
 
+    errors = await read_delivery_errors(page)
+    if errors:
+        logger.warning(f"物流服务仍有页面错误: {errors}")
+        return False
+    if not delivery_time_ok:
+        logger.warning("物流服务发货时间未确认写入")
+        return False
+    if not sf_ok:
+        logger.warning("物流服务顺丰包邮必选项未确认")
+        return False
     return True
 
 
@@ -1873,11 +2003,13 @@ async def save_delivery_template(page: Page, template_name: str = QIANNIU_DELIVE
 async def apply_delivery_template_or_fill(page: Page):
     """优先使用物流服务模板；没有模板则填写固定物流服务并保存为模板。"""
     used = await try_use_delivery_template(page, QIANNIU_DELIVERY_TEMPLATE_NAME)
-    if used:
-        return True
 
-    await ensure_delivery_base_fields(page)
-    await save_delivery_template(page, QIANNIU_DELIVERY_TEMPLATE_NAME)
+    ok = await ensure_delivery_base_fields(page)
+    if not ok:
+        return False
+
+    if not used:
+        await save_delivery_template(page, QIANNIU_DELIVERY_TEMPLATE_NAME)
     return True
 
 
@@ -2051,7 +2183,10 @@ async def process_single_item(page: Page, item: dict, index: int):
                 logger.warning(f"颜色{c+1} SKU调价失败: {e}")
 
     # 步骤 11: 物流服务，优先使用模板；无模板则填写并保存模板
-    await apply_delivery_template_or_fill(page)
+    delivery_ok = await apply_delivery_template_or_fill(page)
+    if not delivery_ok:
+        logger.error("物流服务必填项未完整填写，当前商品处理失败")
+        return False
 
     # 步骤 12: 等待手动检查（不自动提交）
     logger.info(f"第 {index} 条商品填写完成，等待手动检查...")
