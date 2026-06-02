@@ -22,6 +22,13 @@ logger = setup_logger("doudian_uploader")
 async def find_by_text(page: Page, text: str, tag: str = "", index: int = 0) -> str | None:
     """标记元素 → 按文本匹配 → 返回 data-skyvern-id（XPath 兜底）"""
     return await page.evaluate("""([text, tag, index]) => {
+        const isVisible = (el) => {
+            const style = window.getComputedStyle(el);
+            if (style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity) === 0) return false;
+            if (el.closest('[aria-hidden="true"]')) return false;
+            const rect = el.getBoundingClientRect();
+            return rect.width > 0 && rect.height > 0;
+        };
         const interactables = ['button', 'a', 'input', 'select', 'span',
             'div[role="button"]', 'div[class*="btn"]', 'div[class*="option"]',
             'div[class*="clickable"]', 'label'];
@@ -31,6 +38,8 @@ async def find_by_text(page: Page, text: str, tag: str = "", index: int = 0) -> 
         for (let i = 0; i < all.length; i++) {
             const el = all[i];
             el.setAttribute('data-skyvern-id', 's' + i);
+            if (!isVisible(el)) continue;
+            if (el.disabled || el.getAttribute('aria-disabled') === 'true') continue;
             if (tag && el.tagName.toLowerCase() !== tag.toLowerCase()) continue;
             const inner = (el.textContent || '').replace(/\\s+/g, ' ').trim();
             const placeholder = (el.getAttribute('placeholder') || '');
@@ -47,7 +56,19 @@ async def find_by_text_click(page: Page, text: str, tag: str = "", index: int = 
     """按文本找元素并点击"""
     sid = await find_by_text(page, text, tag, index)
     if sid:
-        await page.locator(f'[data-skyvern-id="{sid}"]').click(**kwargs)
+        locator = page.locator(f'[data-skyvern-id="{sid}"]').first
+        try:
+            await locator.scroll_into_view_if_needed(timeout=3000)
+        except Exception:
+            pass
+        try:
+            await locator.click(timeout=5000, **kwargs)
+        except Exception as e:
+            logger.warning(f"find_by_text 普通点击失败，尝试强制/JS点击: '{text}' → {sid}: {e}")
+            try:
+                await locator.click(timeout=5000, force=True)
+            except Exception:
+                await locator.evaluate("(el) => el.click()")
         logger.info(f"find_by_text 点击: '{text}' → {sid}")
         return True
     return False
@@ -785,10 +806,23 @@ async def fill_single_attribute(page: Page, attr_name: str, value: str):
         # ── tree-checkbox 分支（无搜索输入框，或在搜索后回退）──
         # 确保下拉已打开
         try:
-            any_input = page.locator(f'xpath=//div[@attr-field-id="{attr_name}"]//input').last
-            if await any_input.is_visible(timeout=1000):
-                await any_input.click(force=True)
+            inputs = page.locator(f'xpath=//div[@attr-field-id="{attr_name}"]//input')
+            input_count = await inputs.count()
+            clicked = False
+            for input_idx in range(input_count - 1, -1, -1):
+                candidate = inputs.nth(input_idx)
+                try:
+                    if await candidate.is_visible(timeout=300):
+                        await candidate.scroll_into_view_if_needed(timeout=2000)
+                        await candidate.click(timeout=3000, force=True)
+                        clicked = True
+                        break
+                except Exception:
+                    continue
+            if clicked:
                 await page.wait_for_timeout(1000)
+            else:
+                raise RuntimeError(f"{attr_name} 未找到可见输入框")
         except Exception:
             logger.info(f"XPath failed for '{attr_name}' tree input, trying find_by_text...")
             if not await find_by_text_click(page, attr_name):
