@@ -103,6 +103,18 @@ npm run build    # 静态导出到 out/
 - 子 agent 默认只做只读探索和总结，不直接改文件；所有代码修改由主 agent 汇总结论后统一落地，避免并行写冲突。
 - 主 agent 必须等待 subagents 返回，再决定实现方案、文件修改和验证步骤。
 
+### Graphify 本地代码图谱
+
+- 本项目可在本地使用 `graphify-out/` 作为代码图谱辅助，只用于本地理解代码，不提交 GitHub。
+- 当任务涉及跨模块定位、调用链、架构理解、影响范围分析时，Codex 应优先使用：
+  - `graphify query "<问题>" --budget 2000`
+  - `graphify explain "<函数或文件>"`
+  - `graphify path "<A>" "<B>"`
+- 当 `graphify-out/graph.json` 明显过期时，先运行：
+  - `graphify update . --no-cluster`
+  - `graphify cluster-only . --no-viz --no-label`
+- 不要把 `graphify-out/` 加入提交。
+
 ### 完成任务后自动规划下一步
 
 - 每个任务完成后，除非用户明确说“只回答本问题”或“不要建议下一步”，最终回复必须给出一个“下一步最优建议”。

@@ -15,10 +15,13 @@ from jvlang.utils.logger import setup_logger
 from jvlang.config import (
     QIANNIU_STATE_FILE, BROWSER_CHANNEL,
     DEFAULT_SALE_PRICE, DEFAULT_SKU_FIRST_PRICE, DEFAULT_STOCK,
+    DEFAULT_PRESALE_DAYS,
     QIANNIU_GOODS_URL,
 )
 
 logger = setup_logger("qianniu_uploader")
+
+FIXED_QIANNIU_SIZES = ["80", "90", "100", "110", "120", "130", "140", "150"]
 
 
 async def is_page_closed(page: Page) -> bool:
@@ -395,6 +398,105 @@ async def fill_attribute_fields(page: Page, item: dict):
     material_str = item.get("material_composition", "")
     if material_str:
         await fill_material_qianniu(page, material_str)
+    else:
+        await fill_material_qianniu(page, "其他100%")
+
+    await fill_important_attributes_fallback(page, item)
+
+    return True
+
+
+def _important_attr_value(attr_name: str, item: dict) -> str:
+    """从采集数据推导重要属性值；没有明确数据时兜底为“其他”。"""
+    attrs = item.get("attrs", {}) or {}
+    value = attrs.get(attr_name, "")
+
+    if attr_name == "适用性别":
+        text = str(value or attrs.get("适用性别", ""))
+        if "女" in text:
+            return "女"
+        if "男" in text:
+            return "男"
+
+    if attr_name == "适用季节":
+        return str(item.get("season") or value or "其他")
+
+    if attr_name == "内衣质地":
+        return str(value or "其他")
+
+    return str(value or "其他")
+
+
+async def _get_important_attribute_states(page: Page) -> list[dict]:
+    """读取当前页面所有带“重要”标签的商品属性及是否已有值。"""
+    try:
+        return await page.evaluate(
+            """() => {
+                const important = '重要';
+                const tags = [...document.querySelectorAll('span[class*="tagItem"]')]
+                    .filter(el => (el.innerText || '').trim() === important);
+                const ignored = new Set(['*', '已填写', '50%', '上传吊牌', '删除']);
+
+                return tags.map((tag) => {
+                    const card = tag.closest('.sell-component-item-prop-card, [class*="item-prop-card"], [id^="sell-field-p-"]') || tag.parentElement;
+                    const lines = card ? (card.innerText || '').split('\\n').map(s => s.trim()).filter(Boolean) : [];
+                    const pos = lines.indexOf(important);
+                    let label = '';
+                    for (let i = pos - 1; i >= 0; i--) {
+                        if (!ignored.has(lines[i]) && !lines[i].includes('属性/属性值')) {
+                            label = lines[i];
+                            break;
+                        }
+                    }
+                    const inputs = card ? [...card.querySelectorAll('input, textarea')] : [];
+                    const hasInputValue = inputs.some(input => (input.value || '').trim());
+                    const triggerTexts = card ? [...card.querySelectorAll('span.next-select-trigger, span[class*="select-trigger"]')]
+                        .map(el => (el.innerText || '').trim())
+                        .filter(text => text && text !== label && text !== important) : [];
+                    const hasTextValue = triggerTexts.length > 0;
+                    const text = card ? (card.innerText || '') : '';
+                    const empty = text.includes('不能为空') || (!hasInputValue && !hasTextValue);
+                    return {
+                        label,
+                        cardId: card ? card.id : '',
+                        text: text.slice(0, 500),
+                        hasInputValue,
+                        triggerTexts,
+                        empty,
+                    };
+                }).filter(item => item.label);
+            }"""
+        )
+    except Exception as e:
+        logger.warning(f"读取重要属性状态失败: {e}")
+        return []
+
+
+async def fill_important_attributes_fallback(page: Page, item: dict):
+    """带“重要”标签的商品属性必须填写；缺数据时选择“其他”。"""
+    if await is_page_closed(page):
+        return False
+
+    states = await _get_important_attribute_states(page)
+    if not states:
+        return True
+
+    skip = {"材质成分", "品牌"}
+    for state in states:
+        attr_name = state.get("label", "")
+        if not attr_name or attr_name in skip:
+            continue
+        if not state.get("empty"):
+            logger.info(f"重要属性已填写，跳过: {attr_name}")
+            continue
+
+        value = _important_attr_value(attr_name, item)
+        logger.info(f"重要属性未填，准备兜底填写: {attr_name}={value}")
+        try:
+            await fill_single_attribute(page, attr_name, value)
+            await random_pause(page, 500, 1000)
+        except Exception as e:
+            logger.warning(f"重要属性兜底填写失败: {attr_name}={value}: {e}")
 
     return True
 
@@ -591,9 +693,12 @@ async def fill_material_qianniu(page: Page, material_str: str):
         part = part.strip()
         if not part:
             continue
-        match = re.match(r'(.+?)(\d+)%?$', part)
+        part = part.replace("（", "(").replace("）", ")")
+        match = re.match(r'^(.+?)[(]?\s*(\d+)\s*%?\s*[)]?$', part)
         if match:
-            materials.append({"name": match.group(1).strip(), "percent": int(match.group(2))})
+            name = match.group(1).strip()
+            name = re.sub(r"[\s(（]+$", "", name).strip()
+            materials.append({"name": name, "percent": int(match.group(2))})
         else:
             materials.append({"name": part, "percent": 0})
 
@@ -1003,30 +1108,21 @@ async def select_sizes(page: Page, sizes: list[str]):
 
 # ==================== 步骤 8: 尺码映射 ====================
 async def select_size_mapping(page: Page):
-    """选择尺码映射：点击下拉框 → 选择'童装通用'"""
+    """千牛不需要选择尺码模板，已选尺码会直接生成商品尺寸表。"""
     if await is_page_closed(page):
         return False
 
     try:
-        mapping_input = page.locator(
-            'xpath=//div[@id="sell-field-sizeMapping"]//input[@role="combobox" and @placeholder="请选择"]'
-        ).first
-        await mapping_input.wait_for(state="visible", timeout=10000)
-        await mapping_input.click()
-        logger.info("已点击尺码映射下拉框")
-        await random_pause(page, 1000, 2000)
+        size_mapping_field = page.locator('xpath=//div[@id="sell-field-sizeMapping"]').first
+        if await size_mapping_field.count() > 0:
+            logger.info("千牛尺码模板无需选择，已跳过商品尺寸表模板下拉")
+            return True
 
-        option = page.locator('xpath=//div[text()="童装通用"]').first
-        await option.wait_for(state="visible", timeout=5000)
-        await random_pause(page, 300, 800)
-        await option.click()
-        logger.info("已选择尺码映射: 童装通用")
-        await random_pause(page, 800, 1500)
-
+        logger.info("未检测到商品尺寸表字段，跳过尺码模板步骤")
         return True
     except Exception as e:
-        logger.error(f"选择尺码映射失败: {e}")
-        return False
+        logger.warning(f"跳过尺码模板步骤时异常，继续后续流程: {e}")
+        return True
 
 
 # ==================== 步骤 9: 价格库存批量填写 ====================
@@ -1058,6 +1154,61 @@ async def fill_price_stock(page: Page, price: str, stock: int = 10):
         return True
     except Exception as e:
         logger.error(f"填写价格库存失败: {e}")
+        return False
+
+
+async def set_delivery_time(page: Page, days: str = DEFAULT_PRESALE_DAYS):
+    """设置发货时间：大于48小时发货，付款后 N 天内发货。"""
+    if await is_page_closed(page):
+        return False
+
+    try:
+        logistics_entry = page.locator(
+            'xpath=//*[normalize-space()="物流服务" or @title="物流服务"]'
+        ).first
+        if await logistics_entry.count() > 0:
+            try:
+                await logistics_entry.scroll_into_view_if_needed(timeout=3000)
+                await logistics_entry.click(timeout=3000)
+                await random_pause(page, 800, 1500)
+            except Exception:
+                pass
+
+        radio_item = page.locator(
+            'xpath=//span[contains(@class,"radio-item") and .//span[normalize-space()="大于48小时发货"]]'
+        ).first
+        if await radio_item.count() == 0:
+            await page.evaluate(
+                """() => {
+                    const el = [...document.querySelectorAll('*')]
+                        .find(node => (node.innerText || '').trim() === '大于48小时发货');
+                    if (el) el.scrollIntoView({block: 'center'});
+                }"""
+            )
+            await random_pause(page, 800, 1500)
+
+        await radio_item.wait_for(state="visible", timeout=10000)
+        await radio_item.scroll_into_view_if_needed()
+        await random_pause(page, 300, 800)
+        try:
+            await radio_item.click(timeout=3000)
+        except Exception:
+            await radio_item.locator('input[type="radio"]').first.click(force=True)
+        logger.info("已选择发货时间: 大于48小时发货")
+        await random_pause(page, 500, 1000)
+
+        days_input = page.locator(
+            'xpath=//span[normalize-space()="付款后"]/following::input[@placeholder="最长30天"][1]'
+        ).first
+        await days_input.wait_for(state="visible", timeout=10000)
+        await days_input.scroll_into_view_if_needed()
+        await human_clear_and_type(page, days_input, str(days))
+        logger.info(f"已填写发货时效: 付款后 {days} 天内发货")
+        await random_pause(page, 500, 1000)
+
+        return True
+    except Exception as e:
+        logger.warning(f"设置发货时间失败，继续后续流程: {e}")
         return False
 
 
@@ -1118,12 +1269,14 @@ async def process_single_item(page: Page, item: dict, index: int):
     color = item.get("color")
     image_path = item.get("image_path")
     color_image_paths = item.get("color_image_paths", "")
-    sizes = item.get("sizes", "")
+    collected_sizes = item.get("sizes", "")
+    sizes = FIXED_QIANNIU_SIZES
 
     logger.info(f"标题: {title}")
     logger.info(f"售价: {sale_price}")
     logger.info(f"颜色: {color}")
-    logger.info(f"尺码: {sizes}")
+    logger.info(f"采集尺码: {collected_sizes}")
+    logger.info(f"千牛固定尺码: {sizes}")
 
     if await is_page_closed(page):
         return False
@@ -1197,12 +1350,9 @@ async def process_single_item(page: Page, item: dict, index: int):
     # SKU 图片上传也是高危操作
     await detect_and_solve_captcha(page)
 
-    # 步骤 8: 选择尺码
-    if sizes:
-        size_list = clean_sizes(str(sizes))
-        if size_list:
-            await select_sizes(page, size_list)
-            await random_pause(page, 1000, 2000)
+    # 步骤 8: 选择尺码。千牛固定使用 80-150，不跟随采集尺码。
+    await select_sizes(page, sizes)
+    await random_pause(page, 1000, 2000)
 
     # 步骤 9: 尺码映射
     await select_size_mapping(page)
@@ -1227,7 +1377,10 @@ async def process_single_item(page: Page, item: dict, index: int):
             except Exception as e:
                 logger.warning(f"颜色{c+1} SKU调价失败: {e}")
 
-    # 步骤 11: 等待手动检查（不自动提交）
+    # 步骤 11: 设置发货时间
+    await set_delivery_time(page, DEFAULT_PRESALE_DAYS)
+
+    # 步骤 12: 等待手动检查（不自动提交）
     logger.info(f"第 {index} 条商品填写完成，等待手动检查...")
     await page.wait_for_timeout(2000)
     logger.info(f"第 {index} 条处理完成")
