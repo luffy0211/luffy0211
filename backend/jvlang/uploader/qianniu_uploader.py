@@ -1960,6 +1960,251 @@ async def apply_delivery_template_or_fill(page: Page):
     return True
 
 
+async def read_qianniu_submit_errors(page: Page) -> list[str]:
+    """读取提交后页面上可见的必填/校验错误。"""
+    try:
+        return await page.evaluate(
+            """() => {
+                const patterns = /(必填|请填写|请选择|不能为空|未填写|缺少|required|校验|错误|失败|不完整|未通过)/i;
+                const visible = (el) => {
+                    const style = window.getComputedStyle(el);
+                    const rect = el.getBoundingClientRect();
+                    return style.display !== 'none'
+                        && style.visibility !== 'hidden'
+                        && Number(style.opacity) !== 0
+                        && rect.width > 0
+                        && rect.height > 0;
+                };
+                const selectors = [
+                    '.error',
+                    '[class*="error"]',
+                    '.sell-o-message',
+                    '.next-form-item-help',
+                    '.next-feedback',
+                    '[role="alert"]',
+                    '[aria-live]'
+                ];
+                const seen = new Set();
+                const messages = [];
+                for (const el of document.querySelectorAll(selectors.join(','))) {
+                    if (!visible(el)) continue;
+                    const text = String(el.innerText || el.textContent || '')
+                        .replace(/\\s+/g, ' ')
+                        .trim();
+                    if (!text || !patterns.test(text) || seen.has(text)) continue;
+                    seen.add(text);
+                    messages.push(text);
+                    if (messages.length >= 8) break;
+                }
+                return messages;
+            }"""
+        )
+    except Exception:
+        return []
+
+
+async def wait_for_qianniu_submit_result(page: Page, timeout: int = 30000) -> bool:
+    """提交后等待成功、审核中或离开发品页等结果信号。"""
+    try:
+        await page.wait_for_function(
+            """() => {
+                const text = document.body?.innerText || '';
+                const url = location.href;
+                const successTexts = [
+                    '提交成功',
+                    '发布成功',
+                    '发布宝贝成功',
+                    '商品发布成功',
+                    '已提交',
+                    '审核中'
+                ];
+                if (successTexts.some((item) => text.includes(item))) return true;
+
+                const stillUploadUrl = url.includes('item.upload.taobao.com/sell/ai/category')
+                    || url.toLowerCase().includes('publish');
+                const stillForm = document.querySelector('#sell-field-title')
+                    || text.includes('颜色分类')
+                    || text.includes('物流服务');
+                return !stillUploadUrl && !stillForm;
+            }""",
+            timeout=timeout,
+        )
+        return True
+    except Exception as e:
+        logger.warning(f"等待千牛提交结果超时: {e}")
+        return False
+
+
+async def click_qianniu_submit_and_wait(page: Page) -> bool:
+    """点击千牛最终提交/上架按钮，并确认提交动作真实触发。"""
+    async def click_confirm_if_visible() -> bool:
+        confirm_selectors = [
+            'button:has-text("确认提交")',
+            'button:has-text("继续提交")',
+            'button:has-text("确定")',
+            'button:has-text("确认")',
+            'xpath=//button[span[normalize-space()="确认提交" or normalize-space()="继续提交" or normalize-space()="确定" or normalize-space()="确认"]]',
+        ]
+        for selector in confirm_selectors:
+            try:
+                btn = page.locator(selector).last
+                if await btn.count() > 0 and await btn.is_visible(timeout=1000):
+                    await btn.click(timeout=3000)
+                    logger.info(f"已点击千牛提交确认弹窗: {selector}")
+                    await page.wait_for_timeout(1000)
+                    return True
+            except Exception:
+                continue
+        return False
+
+    submit_selectors = [
+        'button:has-text("发布商品")',
+        'button:has-text("提交商品")',
+        'button:has-text("提交并上架")',
+        'button:has-text("立即上架")',
+        'button:has-text("上架商品")',
+        'button:has-text("发布宝贝")',
+        'button:has-text("提交宝贝")',
+        'button:has-text("保存并发布")',
+        'button:has-text("确认发布")',
+    ]
+
+    try:
+        await page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
+        await page.wait_for_timeout(800)
+
+        submit_btn = None
+        for selector in submit_selectors:
+            try:
+                btn = page.locator(selector).last
+                if await btn.count() > 0 and await btn.is_visible(timeout=1500):
+                    submit_btn = btn
+                    logger.info(f"找到千牛提交按钮: {selector}")
+                    break
+            except Exception:
+                continue
+
+        if submit_btn:
+            button_state = await submit_btn.evaluate(
+                """(btn) => {
+                    const rect = btn.getBoundingClientRect();
+                    const style = window.getComputedStyle(btn);
+                    return {
+                        text: (btn.innerText || btn.textContent || '').replace(/\\s+/g, ' ').trim(),
+                        disabled: Boolean(btn.disabled),
+                        ariaDisabled: btn.getAttribute('aria-disabled'),
+                        className: btn.className || '',
+                        visible: style.display !== 'none'
+                            && style.visibility !== 'hidden'
+                            && Number(style.opacity) !== 0
+                            && rect.width > 0
+                            && rect.height > 0,
+                    };
+                }"""
+            )
+            logger.info(f"千牛提交按钮状态: {button_state}")
+            if (
+                button_state.get("disabled")
+                or str(button_state.get("ariaDisabled") or "").lower() == "true"
+                or "disabled" in str(button_state.get("className") or "").lower()
+            ):
+                logger.warning("千牛提交按钮当前不可点击，停止提交")
+                return False
+
+        click_methods = []
+        if submit_btn:
+            try:
+                await submit_btn.scroll_into_view_if_needed(timeout=3000)
+            except Exception:
+                pass
+            try:
+                await submit_btn.click(timeout=5000)
+                click_methods.append("playwright")
+                logger.info("已点击千牛提交按钮")
+                await click_confirm_if_visible()
+            except Exception as e:
+                logger.warning(f"普通点击千牛提交按钮失败，尝试 JS 点击: {e}")
+
+        if not await wait_for_qianniu_submit_result(page, timeout=8000):
+            try:
+                clicked = await page.evaluate(
+                    """() => {
+                        const patterns = [
+                            /^发布商品$/,
+                            /^提交商品$/,
+                            /^提交并上架$/,
+                            /^立即上架$/,
+                            /^上架商品$/,
+                            /^发布宝贝$/,
+                            /^提交宝贝/,
+                            /保存并发布/,
+                            /^确认发布$/
+                        ];
+                        const visible = (el) => {
+                            const style = window.getComputedStyle(el);
+                            const rect = el.getBoundingClientRect();
+                            return style.display !== 'none'
+                                && style.visibility !== 'hidden'
+                                && Number(style.opacity) !== 0
+                                && rect.width > 0
+                                && rect.height > 0;
+                        };
+                        const candidates = [...document.querySelectorAll('button')]
+                            .filter((btn) => {
+                                const text = String(btn.innerText || btn.textContent || '').replace(/\\s+/g, ' ').trim();
+                                const disabled = btn.disabled
+                                    || btn.getAttribute('aria-disabled') === 'true'
+                                    || /disabled/.test(String(btn.className || ''));
+                                return visible(btn) && !disabled && patterns.some((pattern) => pattern.test(text));
+                            })
+                            .map((btn) => {
+                                const rect = btn.getBoundingClientRect();
+                                const primary = /primary|next-btn-primary/.test(String(btn.className || '')) ? 10000 : 0;
+                                return { btn, score: primary + rect.bottom };
+                            })
+                            .sort((a, b) => b.score - a.score);
+                        const target = candidates[0]?.btn;
+                        if (!target) return false;
+                        target.scrollIntoView({ block: 'center', inline: 'center' });
+                        for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) {
+                            target.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, view: window }));
+                        }
+                        return true;
+                    }"""
+                )
+                if clicked:
+                    click_methods.append("js-dispatch")
+                    logger.info("已通过 JS 触发千牛提交按钮")
+                    await click_confirm_if_visible()
+            except Exception as e:
+                logger.warning(f"JS 点击千牛提交按钮失败: {e}")
+
+        if submit_btn and not await wait_for_qianniu_submit_result(page, timeout=10000):
+            try:
+                rect = await submit_btn.bounding_box()
+                if rect:
+                    await page.mouse.click(rect["x"] + rect["width"] / 2, rect["y"] + rect["height"] / 2)
+                    click_methods.append("mouse")
+                    logger.info("已通过坐标重新点击千牛提交按钮")
+                    await click_confirm_if_visible()
+            except Exception as e:
+                logger.warning(f"坐标点击千牛提交按钮失败: {e}")
+
+        if await wait_for_qianniu_submit_result(page, timeout=20000):
+            logger.info(f"千牛提交已触发并检测到提交结果: {click_methods}")
+            return True
+
+        errors = await read_qianniu_submit_errors(page)
+        if errors:
+            logger.error(f"千牛提交未成功，存在必填/校验错误: {errors}")
+        else:
+            logger.warning(f"点击千牛提交按钮后未检测到提交结果，点击方式: {click_methods}")
+        return False
+    except Exception as e:
+        logger.warning(f"点击千牛提交按钮失败: {e}")
+        return False
+
+
 # ==================== 主处理流程 ====================
 SELLER_HOME_URL = "https://myseller.taobao.com/home.htm/QnworkbenchHome/%E9%A6%96%E9%A1%B5"
 
@@ -2135,9 +2380,13 @@ async def process_single_item(page: Page, item: dict, index: int):
         logger.error("物流服务必填项未完整填写，当前商品处理失败")
         return False
 
-    # 步骤 12: 等待手动检查（不自动提交）
-    logger.info(f"第 {index} 条商品填写完成，等待手动检查...")
-    await wait_for_qianniu_idle(page, timeout=5000)
+    # 步骤 12: 自动提交
+    logger.info(f"第 {index} 条商品填写完成，开始自动提交...")
+    submit_ok = await click_qianniu_submit_and_wait(page)
+    if not submit_ok:
+        logger.error("千牛自动提交失败")
+        return False
+
     logger.info(f"第 {index} 条处理完成")
     return True
 
