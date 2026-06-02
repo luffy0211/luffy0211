@@ -334,7 +334,10 @@ async def process_single_item(page: Page, item: dict, index: int):
         await fill_age_range(page, "3周岁以上 3周岁以下 6周岁以上 8周岁以上")
 
     # 遍历所有属性，逐个尝试填写下拉属性
-    SKIP_ATTRS = {"颜色分类", "适用性别", "身高", "产地", "品牌", "货号", "材质成分", "类别", "适用年龄"}
+    SKIP_ATTRS = {
+        "颜色分类", "适用性别", "身高", "产地", "品牌", "货号", "材质成分", "类别", "适用年龄",
+        "风格", "适用季节", "面料", "安全等级",
+    }
     parsed_attrs = item.get("attrs", {})
     for attr_name, attr_value in parsed_attrs.items():
         if attr_name in SKIP_ATTRS:

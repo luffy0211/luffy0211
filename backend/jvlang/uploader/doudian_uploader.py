@@ -978,6 +978,65 @@ def parse_materials(material_str: str) -> list[dict]:
     return materials
 
 
+def normalize_material_name(name: str) -> str:
+    """Normalize collected material names to Doudian option names."""
+    value = str(name or "").strip()
+    if value in {"其他材质", "其它材质"} or value.startswith(("其他", "其它")):
+        return "其他"
+    return value
+
+
+async def create_material_option(page: Page, material_name: str) -> bool:
+    """Create a material option from the currently opened material dropdown."""
+    if await is_page_closed(page):
+        return False
+
+    try:
+        clicked = await page.evaluate(
+            """(materialName) => {
+                const visible = (el) => {
+                    const style = window.getComputedStyle(el);
+                    const rect = el.getBoundingClientRect();
+                    return style.display !== 'none'
+                        && style.visibility !== 'hidden'
+                        && Number(style.opacity) !== 0
+                        && rect.width > 0
+                        && rect.height > 0;
+                };
+                const nodes = [...document.querySelectorAll(
+                    '.ecom-g-select-dropdown span, .ecom-g-select-dropdown a, .ecom-g-select-dropdown button, ' +
+                    'span[class*="styles_newSKU"], a[class*="styles_newSKU"], button[class*="styles_newSKU"]'
+                )].filter(visible);
+                const candidates = nodes.filter((el) => {
+                    const text = (el.textContent || '').replace(/\\s+/g, '').trim();
+                    if (!text) return false;
+                    if (!text.includes('新建') && !text.includes('创建')) return false;
+                    return text.includes(materialName) || text.includes('选项') || text.includes('材质') || text.length <= 8;
+                });
+                const target = candidates[candidates.length - 1];
+                if (!target) return '';
+                target.click();
+                return (target.textContent || '').replace(/\\s+/g, ' ').trim();
+            }""",
+            material_name,
+        )
+        if clicked:
+            logger.info(f"已点击新建材质选项: {clicked}")
+            return True
+    except Exception as e:
+        logger.warning(f"JS查找新建材质失败: {e}")
+
+    try:
+        for text in (f"新建{material_name}", f"创建{material_name}", "新建选项", "创建选项", "新建"):
+            if await find_by_text_click(page, text, force=True):
+                logger.info(f"已点击新建材质选项: {text}")
+                return True
+    except Exception as e:
+        logger.warning(f"文本匹配新建材质失败: {e}")
+
+    return False
+
+
 async def fill_material_composition(page: Page, material_str: str):
     """填写面料材质（材质名称 + 百分比，支持多个）
     
@@ -1001,6 +1060,7 @@ async def fill_material_composition(page: Page, material_str: str):
     processed = []
     polyester_extra = 0
     for m in materials:
+        m = {**m, "name": normalize_material_name(m["name"])}
         if "其他" in m["name"] and m["percent"] > 15:
             polyester_extra += m["percent"] - 15
             processed.append({"name": m["name"], "percent": 15})
@@ -1038,10 +1098,13 @@ async def fill_material_composition(page: Page, material_str: str):
                 await page.wait_for_timeout(1000)
 
             # 填写材质名称：按顺序定位第 i+1 个面料材质输入框
+            material_selected = False
             try:
                 mat_input = page.locator('xpath=//div[@attr-field-id="面料材质"]//input[contains(@class,"ecom-g-select-selection-search-input")]').nth(i)
                 await mat_input.wait_for(state="visible", timeout=3000)
                 await mat_input.click()
+                await page.keyboard.press("Control+a")
+                await page.keyboard.press("Backspace")
                 await page.wait_for_timeout(500)
                 await page.keyboard.type(mat["name"], delay=50)
                 await page.wait_for_timeout(1200)
@@ -1050,26 +1113,57 @@ async def fill_material_composition(page: Page, material_str: str):
                 if not await find_by_text_fill(page, "面料材质", mat["name"]):
                     logger.warning("Both XPath and find_by_text failed for material input")
 
-            # 尝试从下拉框选择
-            option = page.locator(f'xpath=//div[@class="ecom-g-select-item-option-content" and text()="{mat["name"]}"]')
-            if await option.is_visible(timeout=1500):
-                await option.click()
-                logger.info(f"已选择材质: {mat['name']}")
+            no_data = page.locator(
+                'xpath=//div[contains(@class,"ecom-g-select-dropdown") and not(contains(@style,"display: none"))]//*[normalize-space()="暂无数据"]'
+            )
+            has_no_data = False
+            try:
+                has_no_data = await no_data.is_visible(timeout=800)
+            except Exception:
+                has_no_data = False
+
+            force_create = mat["name"] == "其他" or has_no_data
+            if force_create:
+                logger.info(f"材质需要新建: {mat['name']} (no_data={has_no_data})")
             else:
-                # 暂无数据，点击第 i+1 个新建按钮（每个材质输入框对应一个新建按钮）
-                nth = i + 1
+                # 尝试从下拉框选择
+                option = page.locator(f'xpath=//div[@class="ecom-g-select-item-option-content" and text()="{mat["name"]}"]')
+                if await option.is_visible(timeout=1500):
+                    await option.click()
+                    material_selected = True
+                    logger.info(f"已选择材质: {mat['name']}")
+                else:
+                    fuzzy_option = page.locator(
+                        f'xpath=//div[contains(@class,"ecom-g-select-item-option-content") and contains(text(),"{mat["name"]}")]'
+                    ).first
+                    if await fuzzy_option.is_visible(timeout=1500):
+                        fuzzy_text = await fuzzy_option.text_content()
+                        await fuzzy_option.click()
+                        material_selected = True
+                        logger.info(f"模糊匹配选择材质: {fuzzy_text}（输入: {mat['name']}）")
+
+            if not material_selected:
+                if not await create_material_option(page, mat["name"]):
+                    logger.warning(f"新建材质选项失败，跳过该项百分比: {mat}")
+                    continue
+
+                await page.wait_for_timeout(800)
+                selected_text = ""
                 try:
-                    new_btn = page.locator(f'xpath=(//span[@class="styles_newSKU__Ow_yh"])[{nth}]')
-                    await new_btn.wait_for(state="visible", timeout=3000)
-                    await new_btn.click()
+                    selected_text = (
+                        await page.locator(
+                            'xpath=//div[@attr-field-id="面料材质"]//span[contains(@class,"ecom-g-select-selection-item")]'
+                        ).nth(i).text_content(timeout=2000)
+                    ) or ""
                 except Exception:
-                    logger.info("XPath failed for new material button, trying find_by_text...")
-                    if not await find_by_text_click(page, f"新建{mat['name']}"):
-                        logger.warning(f"Both XPath and find_by_text failed for new material '{mat['name']}'")
-                await page.wait_for_timeout(300)
-                await page.keyboard.type(mat["name"], delay=50)
-                await page.keyboard.press('Enter')
-                logger.info(f"已新建材质: {mat['name']}")
+                    selected_text = ""
+
+                if mat["name"] not in selected_text:
+                    logger.warning(f"新建材质后未确认选中: 期望={mat['name']} 实际={selected_text}")
+                    continue
+
+                material_selected = True
+                logger.info(f"已新建并选中材质: {mat['name']}")
 
             await page.wait_for_timeout(800)
 
@@ -1111,7 +1205,6 @@ async def fill_product_attributes(page: Page, item: dict):
     simple_attrs = {
         "style": "风格",
         "season": "适用季节",
-        "fabric": "面料",
         "safety_level": "安全等级",
     }
 
