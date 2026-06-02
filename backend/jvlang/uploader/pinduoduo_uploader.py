@@ -8,6 +8,7 @@
 """
 import asyncio
 import os
+import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -28,6 +29,17 @@ logger = setup_logger("pinduoduo_uploader")
 RATE_LIMIT_DAILY = 20
 OPERATION_DELAY = (30, 60)
 FIXED_PDD_SIZES = ["80", "90", "100", "110", "120", "130", "140", "150"]
+PDD_SIZE_CHART_TEMPLATE_FILE = r"C:\Users\郭雷A\Desktop\新建 文本文档 (6).txt"
+PDD_SIZE_CHART_DEFAULT_RANGES = {
+    "80": ("75", "85"),
+    "90": ("85", "95"),
+    "100": ("95", "105"),
+    "110": ("105", "115"),
+    "120": ("115", "125"),
+    "130": ("125", "135"),
+    "140": ("135", "145"),
+    "150": ("145", "155"),
+}
 
 
 async def is_page_closed(page: Page) -> bool:
@@ -118,7 +130,7 @@ async def wait_for_upload_ready(
                 });
                 return imgs.length >= expected;
             }""",
-            {"selector": root_selector, "expected": expected_count},
+            arg={"selector": root_selector, "expected": expected_count},
             timeout=timeout,
         )
         logger.info(f"{label}上传完成: {expected_count} 张")
@@ -159,7 +171,7 @@ async def wait_for_sku_image_count(page: Page, expected_count: int, timeout: int
                 });
                 return imgs.length >= expected;
             }""",
-            expected_count,
+            arg=expected_count,
             timeout=timeout,
         )
         return True
@@ -181,7 +193,7 @@ async def wait_for_sku_table_rows(page: Page, expected_rows: int, timeout: int =
                 });
                 return rows.length >= expected;
             }""",
-            expected_rows,
+            arg=expected_rows,
             timeout=timeout,
         )
         logger.info(f"SKU 表格已生成: {expected_rows} 行")
@@ -408,6 +420,242 @@ async def fill_product_title(page: Page, title: str):
         return True
     except Exception as e:
         logger.warning(f"填写商品标题失败: {e}")
+        return False
+
+
+def _load_pdd_size_chart_ranges() -> dict[str, tuple[str, str]]:
+    """从指定桌面 txt 读取固定尺码表，读取失败时使用同等默认值。"""
+    try:
+        with open(PDD_SIZE_CHART_TEMPLATE_FILE, "r", encoding="utf-8") as f:
+            html = f.read()
+    except Exception as e:
+        logger.warning(f"读取拼多多尺码表模板失败，使用默认尺码表: {e}")
+        return dict(PDD_SIZE_CHART_DEFAULT_RANGES)
+
+    ranges: dict[str, tuple[str, str]] = {}
+    row_pattern = re.compile(
+        r"<tr\b[^>]*>.*?<td\b[^>]*>\s*(80|90|100|110|120|130|140|150)\s*</td>"
+        r".*?<input\b[^>]*\bvalue=\"([^\"]*)\"[^>]*>"
+        r".*?<input\b[^>]*\bvalue=\"([^\"]*)\"[^>]*>",
+        re.S,
+    )
+    for size, start, end in row_pattern.findall(html):
+        ranges[size] = (start, end)
+
+    missing = [size for size in FIXED_PDD_SIZES if size not in ranges]
+    if missing:
+        logger.warning(f"尺码表模板缺少 {missing}，使用默认尺码表补齐")
+        for size in missing:
+            ranges[size] = PDD_SIZE_CHART_DEFAULT_RANGES[size]
+    return {size: ranges[size] for size in FIXED_PDD_SIZES}
+
+
+async def fill_size_chart_from_template(page: Page) -> bool:
+    """按桌面 txt 中的尺码表 HTML，把拼多多尺码表填写成同样的身高区间。"""
+    ranges = _load_pdd_size_chart_ranges()
+    try:
+        await page.evaluate(
+            """() => {
+                const target = document.querySelector('#sizeTable')
+                    || [...document.querySelectorAll('*')].find((el) => {
+                        const text = el.innerText || '';
+                        return text.includes('尺码表') && text.includes('尺码参数');
+                    });
+                if (target) target.scrollIntoView({ block: 'center', inline: 'nearest' });
+            }"""
+        )
+        await page.wait_for_timeout(500)
+
+        await page.evaluate(
+            """() => {
+                const visible = (el) => {
+                    if (!el) return false;
+                    const style = window.getComputedStyle(el);
+                    const rect = el.getBoundingClientRect();
+                    return style.display !== 'none'
+                        && style.visibility !== 'hidden'
+                        && rect.width > 0
+                        && rect.height > 0;
+                };
+                const textOf = (el) => String(el?.innerText || el?.textContent || '').replace(/\\s+/g, '').trim();
+                const clickElement = (target) => {
+                    target.scrollIntoView({ block: 'center', inline: 'nearest' });
+                    for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) {
+                        target.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, view: window }));
+                    }
+                };
+                const textWrappers = [...document.querySelectorAll('.CBX_textWrapper_5-188-0, [class*="CBX_textWrapper"]')]
+                    .filter(visible);
+                const isWrapperChecked = (wrapper) => {
+                    const label = wrapper.closest('label[data-testid="beast-core-checkbox"]');
+                    const input = label?.querySelector('input');
+                    return label?.getAttribute('data-checked') === 'true'
+                        || input?.checked === true
+                        || /\\bactive\\b/.test(String(label?.className || ''));
+                };
+                const clickWrapperIfNeeded = (text, checked = true) => {
+                    const freshWrappers = [...document.querySelectorAll('.CBX_textWrapper_5-188-0, [class*="CBX_textWrapper"]')]
+                        .filter(visible);
+                    const wrapper = freshWrappers.find((el) => textOf(el) === text)
+                        || freshWrappers.find((el) => textOf(el).includes(text));
+                    if (!wrapper) return false;
+                    if (isWrapperChecked(wrapper) !== checked) {
+                        clickElement(wrapper);
+                    }
+                    return true;
+                };
+
+                clickWrapperIfNeeded('身高(cm)', true);
+                for (const text of ['体重(kg)', '衣长(cm)', '肩宽(cm)', '胸围(cm)', '袖长(cm)', '裤长(cm)', '臀围(cm)', '腰围(cm)']) {
+                    clickWrapperIfNeeded(text, false);
+                }
+                clickWrapperIfNeeded('区间值', true);
+                const syncWrapper = textWrappers.find((el) => textOf(el).includes('同步添加至') || textOf(el).includes('商品详情'));
+                if (syncWrapper && !isWrapperChecked(syncWrapper)) {
+                    clickElement(syncWrapper);
+                }
+
+                const root = document.querySelector('#sizeTable')
+                    || [...document.querySelectorAll('*')].find((el) => {
+                        const text = el.innerText || '';
+                        return visible(el) && text.includes('尺码表') && text.includes('尺码参数');
+                    });
+                const scrollRoots = [
+                    root,
+                    ...(root ? [...root.querySelectorAll('*')] : []),
+                ].filter((el) => el && el.scrollHeight > el.clientHeight + 5);
+                for (const el of scrollRoots) {
+                    el.scrollTop = 0;
+                }
+            }"""
+        )
+        await page.wait_for_timeout(1000)
+        await page.evaluate(
+            """() => {
+                const visible = (el) => {
+                    if (!el) return false;
+                    const style = window.getComputedStyle(el);
+                    const rect = el.getBoundingClientRect();
+                    return style.display !== 'none'
+                        && style.visibility !== 'hidden'
+                        && rect.width > 0
+                        && rect.height > 0;
+                };
+                const textOf = (el) => String(el?.innerText || el?.textContent || '').replace(/\\s+/g, '').trim();
+                const wrapper = [...document.querySelectorAll('.CBX_textWrapper_5-188-0, [class*="CBX_textWrapper"]')]
+                    .filter(visible)
+                    .find((el) => textOf(el) === '区间值' || textOf(el).includes('区间值'));
+                if (!wrapper) return false;
+                const label = wrapper.closest('label[data-testid="beast-core-checkbox"]');
+                const input = label?.querySelector('input');
+                const checked = label?.getAttribute('data-checked') === 'true'
+                    || input?.checked === true
+                    || /\bactive\b/.test(String(label?.className || ''));
+                if (!checked) {
+                    wrapper.scrollIntoView({ block: 'center', inline: 'nearest' });
+                    for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) {
+                        wrapper.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, view: window }));
+                    }
+                }
+                return true;
+            }"""
+        )
+        await page.wait_for_timeout(800)
+        try:
+            await page.wait_for_function(
+                """() => {
+                    const groups = [...document.querySelectorAll('[class*="MmsUiInputGroup___outerWrapper"]')];
+                    return groups.some((group) => {
+                        const inputs = [...group.querySelectorAll('input[data-testid="beast-core-inputNumber-htmlInput"]')]
+                            .filter((input) => !input.disabled);
+                        return inputs.length >= 2;
+                    });
+                }""",
+                timeout=5000,
+            )
+        except Exception as e:
+            logger.warning(f"等待尺码表区间输入框出现超时: {e}")
+
+        result = await page.evaluate(
+            """({ranges}) => {
+                const visible = (el) => {
+                    if (!el) return false;
+                    const style = window.getComputedStyle(el);
+                    const rect = el.getBoundingClientRect();
+                    return style.display !== 'none'
+                        && style.visibility !== 'hidden'
+                        && rect.width > 0
+                        && rect.height > 0;
+                };
+                const textOf = (el) => String(el?.innerText || el?.textContent || '').replace(/\\s+/g, '').trim();
+                const root = document.querySelector('#sizeTable')
+                    || [...document.querySelectorAll('*')].find((el) => {
+                        const text = el.innerText || '';
+                        return visible(el) && text.includes('尺码表') && text.includes('尺码参数');
+                    });
+                if (!root) return { ok: false, reason: 'size table root not found' };
+
+                const setValue = (input, value) => {
+                    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+                    if (setter) setter.call(input, String(value));
+                    else input.value = String(value);
+                    input.dispatchEvent(new Event('input', { bubbles: true }));
+                    input.dispatchEvent(new Event('change', { bubbles: true }));
+                    input.dispatchEvent(new Event('blur', { bubbles: true }));
+                };
+
+                const sizeOfRow = (row) => {
+                    const firstCell = row.querySelector('td');
+                    const firstText = textOf(firstCell);
+                    if (ranges[firstText]) return firstText;
+                    const rowText = textOf(row);
+                    const match = rowText.match(/^(80|90|100|110|120|130|140|150)(?!\\d)/);
+                    return match ? match[1] : '';
+                };
+
+                const filled = new Set();
+                const rows = [...root.querySelectorAll('tbody tr'), ...document.querySelectorAll('tbody tr')];
+                for (const row of rows) {
+                    const size = sizeOfRow(row);
+                    if (!ranges[size]) continue;
+                    const inputs = [...row.querySelectorAll(
+                        '[class*="MmsUiInputGroup___outerWrapper"] input[data-testid="beast-core-inputNumber-htmlInput"]'
+                    )].filter((input) => input.type !== 'checkbox' && !input.disabled);
+                    if (inputs.length < 2) continue;
+                    setValue(inputs[0], ranges[size][0]);
+                    setValue(inputs[1], ranges[size][1]);
+                    filled.add(`${size}:${ranges[size][0]}-${ranges[size][1]}`);
+                }
+
+                const groups = [...root.querySelectorAll('[class*="MmsUiInputGroup___outerWrapper"]')]
+                    .filter(visible);
+                const orderedSizes = Object.keys(ranges);
+                groups.forEach((group, idx) => {
+                    const size = orderedSizes[idx];
+                    if (!size || [...filled].some((item) => item.startsWith(`${size}:`))) return;
+                    const inputs = [...group.querySelectorAll('input[data-testid="beast-core-inputNumber-htmlInput"]')]
+                        .filter((input) => !input.disabled);
+                    if (inputs.length >= 2) {
+                        setValue(inputs[0], ranges[size][0]);
+                        setValue(inputs[1], ranges[size][1]);
+                        filled.add(`${size}:${ranges[size][0]}-${ranges[size][1]}`);
+                    }
+                });
+
+                const missing = Object.keys(ranges).filter((size) => {
+                    return ![...filled].some((item) => item.startsWith(`${size}:`));
+                });
+                return { ok: missing.length === 0, filled: [...filled], missing };
+            }""",
+            arg={"ranges": ranges},
+        )
+        if result.get("ok"):
+            logger.info(f"尺码表已按模板填写: {result.get('filled')}")
+            return True
+        logger.warning(f"尺码表填写不完整: {result}")
+        return False
+    except Exception as e:
+        logger.warning(f"填写拼多多尺码表失败: {e}")
         return False
 
 
@@ -956,6 +1204,10 @@ async def process_single_item(page: Page, item: dict, index: int):
     n_sizes = len(size_list) if size_list else len(FIXED_PDD_SIZES)
     await select_sizes_checkbox(page, size_list)
     await wait_for_sku_table_rows(page, n_colors * n_sizes)
+    size_chart_ok = await fill_size_chart_from_template(page)
+    if not size_chart_ok:
+        logger.warning("尺码表未填写完整，停止自动提交")
+        return False
 
     # 步骤10: 填写库存和价格
     await fill_price_stock_pdd(page)
@@ -966,8 +1218,11 @@ async def process_single_item(page: Page, item: dict, index: int):
     if os.getenv("PDD_DRY_RUN", "").lower() in {"1", "true", "yes"}:
         logger.info("PDD_DRY_RUN=1，测试模式已停在提交前")
         return True
+    if os.getenv("PDD_AUTO_SUBMIT", "1").lower() in {"0", "false", "no", "off"}:
+        logger.info("PDD_AUTO_SUBMIT=0，已填写完成并停在提交前")
+        return True
 
-    # 提交并上架
+    logger.info("填写完成，自动点击「提交并上架」")
     return await click_submit_and_wait_pdd(page)
 
 
