@@ -4,7 +4,7 @@ from datetime import datetime
 import pytest
 from sqlalchemy import select
 
-from jvlang.models import Product, ProductListing, ShopAccount, User
+from jvlang.models import ImageTextContent, Product, ProductListing, ShopAccount, User
 
 
 async def _current_user(db_session):
@@ -12,7 +12,14 @@ async def _current_user(db_session):
     return result.scalar_one()
 
 
-async def _add_product(db_session, user_id: int, title: str, listed: bool, platform_product_id: str = "") -> Product:
+async def _add_product(
+    db_session,
+    user_id: int,
+    title: str,
+    listed: bool,
+    platform_product_id: str = "",
+    platform_code: str = "xhs",
+) -> Product:
     product = Product(
         user_id=user_id,
         title=title,
@@ -28,8 +35,8 @@ async def _add_product(db_session, user_id: int, title: str, listed: bool, platf
     if listed:
         account = ShopAccount(
             user_id=user_id,
-            platform_code="xhs",
-            account_name=f"note-shop-{product.id}",
+            platform_code=platform_code,
+            account_name=f"{platform_code}-note-shop-{product.id}",
         )
         db_session.add(account)
         await db_session.flush()
@@ -47,16 +54,28 @@ async def _add_product(db_session, user_id: int, title: str, listed: bool, platf
 
 
 @pytest.mark.asyncio
-async def test_notes_generate_copy_rejects_unlisted_product(async_client, auth_headers, db_session):
+async def test_notes_generate_copy_returns_saved_draft_without_xhs_listing(async_client, auth_headers, db_session):
     user = await _current_user(db_session)
     product = await _add_product(db_session, user.id, "Unlisted Note Product", listed=False)
+    product.ai_features_json = json.dumps({
+        "xhs_note_draft": {
+            "title": "Reusable title",
+            "content": "Reusable content",
+            "tags": ["#shared"],
+            "updated_at": "2026-06-02T12:00:00",
+        }
+    })
+    await db_session.commit()
 
     response = await async_client.post(
         "/api/jvlang/notes/generate-copy",
         headers=auth_headers,
         json={"product_id": product.id},
     )
-    assert response.status_code == 404
+    assert response.status_code == 200
+    data = response.json()
+    assert data["cached"] is True
+    assert data["title"] == "Reusable title"
 
 
 @pytest.mark.asyncio
@@ -97,6 +116,60 @@ async def test_notes_publish_rejects_listed_product_without_platform_id(async_cl
         },
     )
     assert response.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_notes_publish_doudian_creates_image_text_content(
+    async_client,
+    auth_headers,
+    db_session,
+    monkeypatch,
+):
+    from jvlang.routers import notes as notes_router
+
+    user = await _current_user(db_session)
+    product = await _add_product(
+        db_session,
+        user.id,
+        "Doudian Image Text Product",
+        listed=True,
+        platform_product_id="dd-123",
+        platform_code="doudian",
+    )
+    launched = {}
+
+    def fake_background(**kwargs):
+        launched.update(kwargs)
+
+    monkeypatch.setattr(notes_router, "_execute_content_publish_background", fake_background)
+
+    response = await async_client.post(
+        "/api/jvlang/notes/publish",
+        headers=auth_headers,
+        json={
+            "platform": "doudian",
+            "product_id": product.id,
+            "title": "Doudian title",
+            "content": "Doudian content",
+            "tags": ["tag1"],
+            "images": ["image.jpg"],
+            "dry_run": True,
+        },
+    )
+    assert response.status_code == 200
+    data = response.json()
+    assert data["success"] is True
+    assert data["task_id"].startswith("note_doudian_")
+    assert launched["platform"] == "doudian"
+    assert launched["dry_run"] is True
+
+    result = await db_session.execute(
+        select(ImageTextContent).where(ImageTextContent.product_id == product.id)
+    )
+    content = result.scalar_one()
+    assert content.platform == "doudian"
+    assert content.title == "Doudian title"
+    assert content.status == "pending"
 
 
 @pytest.mark.asyncio

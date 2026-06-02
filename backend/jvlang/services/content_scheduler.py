@@ -65,6 +65,11 @@ def _content_type_supported(platform: str, content_type: str) -> bool:
     return content_type in PLATFORM_CONTENT_TYPES.get(platform, set())
 
 
+def _is_dry_run_result(result: dict) -> bool:
+    raw = result.get("raw") if isinstance(result.get("raw"), dict) else {}
+    return bool(result.get("dry_run") or raw.get("dry_run"))
+
+
 def _extract_platform_content_id(result: dict) -> str:
     value = (
         result.get("platform_content_id")
@@ -175,8 +180,12 @@ async def _record_content_publish_result(content_id: int | None, result: dict) -
                 return
 
             if result.get("success"):
-                content.status = "published"
-                content.published_at = datetime.now()
+                if _is_dry_run_result(result):
+                    content.status = "dry_run"
+                    content.published_at = None
+                else:
+                    content.status = "published"
+                    content.published_at = datetime.now()
                 content.platform_content_id = _extract_platform_content_id(result)
                 if (content.platform or "").strip().lower() in XHS_PLATFORM_CODES:
                     from jvlang.services.xhs_note_contract import actual_xhs_title, xhs_title_match_key
@@ -332,6 +341,7 @@ class ContentScheduler:
         expected_platform: str,
         content_type: str,
         browser_mode: str,
+        dry_run: bool = False,
     ) -> dict:
         from jvlang.agent_registry import agent_registry
         from jvlang.database import async_session
@@ -458,6 +468,7 @@ class ContentScheduler:
                 "platform_product_id": listing.platform_product_id or "",
                 "product_keyword": listing.platform_product_id or listing.sale_title or product.title or "",
                 "browser_mode": browser_mode,
+                "dry_run": dry_run,
             }
 
         result = await agent_registry.call(
@@ -475,6 +486,7 @@ class ContentScheduler:
         content_type: str,
         content_id: int | None = None,
         browser_mode: str = "foreground",
+        dry_run: bool = False,
     ):
         from jvlang.services.notify_service import notify_error
 
@@ -512,6 +524,7 @@ class ContentScheduler:
                 platform,
                 content_type,
                 browser_mode,
+                dry_run,
             )
         except Exception as e:
             logger.error(f"publish failed: {e}")
@@ -543,7 +556,14 @@ class ContentScheduler:
             scheduler.add_job(
                 self.publish_at_time,
                 trigger=DateTrigger(run_date=plan["scheduled_at"]),
-                args=[product_id, platform, content_type, content_id, plan.get("browser_mode", "foreground")],
+                args=[
+                    product_id,
+                    platform,
+                    content_type,
+                    content_id,
+                    plan.get("browser_mode", "foreground"),
+                    bool(plan.get("dry_run", False)),
+                ],
                 id=job_id,
                 replace_existing=True,
             )

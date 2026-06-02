@@ -6,9 +6,12 @@ GET  /api/jvlang/notes/status/{id} — 查询发布状态
 GET  /api/jvlang/notes/history   — 发布历史列表
 """
 
+import asyncio
 import json
 import logging
 import os
+import sys
+import threading
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -17,7 +20,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from jvlang.database import get_db
-from jvlang.models import User, Product, ProductListing, ShopAccount
+from jvlang.models import ImageTextContent, User, Product, ProductListing, ShopAccount
 from jvlang.routers.auth import get_current_user
 
 logger = logging.getLogger("jvlang.notes")
@@ -36,6 +39,11 @@ NOTE_DRAFT_KEY = "xhs_note_draft"
 MAX_IMAGE_PATH_LEN = 1024
 MAX_IMAGES_PER_NOTE = 10
 XHS_SHOP_PLATFORM_CODES = ("xhs", "xhs_note", "xiaohongshu")
+CONTENT_PLATFORM_CODES = ("doudian", "qianniu")
+NOTE_PLATFORM_CODES = (*XHS_SHOP_PLATFORM_CODES, *CONTENT_PLATFORM_CODES)
+
+CONTENT_TASK_STATUS: dict[str, dict] = {}
+CONTENT_TASK_OWNER: dict[str, int] = {}
 
 
 def _sanitize_image_paths(paths: list[str]) -> list[str]:
@@ -55,6 +63,7 @@ def _sanitize_image_paths(paths: list[str]) -> list[str]:
 
 
 class PublishNoteRequest(BaseModel):
+    platform: str = "xhs"
     product_id: int = None  # 从已有商品数据创建笔记
     shop_account_id: int = None
     title: str = ""
@@ -240,6 +249,163 @@ async def _get_user_xhs_listing(
     return rows[0]
 
 
+def _normalize_publish_platform(platform: str) -> str:
+    code = (platform or "xhs").strip().lower()
+    if code in XHS_SHOP_PLATFORM_CODES:
+        return "xhs"
+    if code in CONTENT_PLATFORM_CODES:
+        return code
+    raise HTTPException(400, f"暂不支持该内容发布平台: {platform}")
+
+
+def _platform_listing_codes(platform: str) -> tuple[str, ...]:
+    platform = _normalize_publish_platform(platform)
+    return XHS_SHOP_PLATFORM_CODES if platform == "xhs" else (platform,)
+
+
+async def _get_user_product(
+    db: AsyncSession,
+    user_id: int,
+    product_id: int,
+) -> Product:
+    product = await db.get(Product, product_id)
+    if not product or product.user_id != user_id:
+        raise HTTPException(404, "商品不存在")
+    return product
+
+
+async def _get_user_platform_listing(
+    db: AsyncSession,
+    user_id: int,
+    product_id: int,
+    platform: str,
+    shop_account_id: int | None = None,
+    require_unique_shop: bool = False,
+) -> tuple[Product, ProductListing, ShopAccount]:
+    result = await db.execute(
+        select(Product, ProductListing, ShopAccount)
+        .join(ProductListing, Product.id == ProductListing.product_id)
+        .join(ShopAccount, ProductListing.shop_account_id == ShopAccount.id)
+        .where(
+            Product.id == product_id,
+            Product.user_id == user_id,
+            ShopAccount.user_id == user_id,
+            ShopAccount.platform_code.in_(_platform_listing_codes(platform)),
+            ProductListing.platform_product_id != "",
+        )
+    )
+    rows = list(result.all())
+    if shop_account_id:
+        rows = [row for row in rows if row[2].id == shop_account_id]
+    if not rows:
+        raise HTTPException(404, "商品不存在，或尚未上架到该平台并获取商品ID")
+    shop_ids = {row[2].id for row in rows}
+    if require_unique_shop and not shop_account_id and len(shop_ids) > 1:
+        raise HTTPException(400, "该商品已上架到多个店铺，请指定 shop_account_id 后再发布内容")
+    return rows[0]
+
+
+def _update_content_task_status(
+    task_id: str,
+    message: str,
+    status: str = "running",
+    step: int = 1,
+    total: int = 2,
+    **extra,
+) -> None:
+    CONTENT_TASK_STATUS[task_id] = {
+        "task_id": task_id,
+        "status": status,
+        "step": step,
+        "total": total,
+        "message": message,
+        "updated_at": datetime.now().isoformat(),
+        **extra,
+    }
+
+
+def _execute_content_publish_background(
+    *,
+    task_id: str,
+    user_id: int,
+    product_id: int,
+    platform: str,
+    content_id: int,
+    browser_mode: str,
+    dry_run: bool,
+) -> None:
+    CONTENT_TASK_OWNER[task_id] = user_id
+    _update_content_task_status(
+        task_id,
+        "图文发布任务已创建，等待 Agent 执行",
+        platform=platform,
+        content_id=content_id,
+    )
+
+    def _target():
+        if sys.platform.startswith("win"):
+            asyncio.set_event_loop_policy(asyncio.WindowsProactorEventLoopPolicy())
+        loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(loop)
+        try:
+            async def _run():
+                from jvlang.services.content_scheduler import ContentScheduler
+
+                _update_content_task_status(
+                    task_id,
+                    "正在调用平台图文发布自动化",
+                    platform=platform,
+                    content_id=content_id,
+                )
+                result = await ContentScheduler().publish_at_time(
+                    product_id=product_id,
+                    platform=platform,
+                    content_type="image_text",
+                    content_id=content_id,
+                    browser_mode=browser_mode,
+                    dry_run=dry_run,
+                )
+                if result.get("success"):
+                    _update_content_task_status(
+                        task_id,
+                        "预览完成" if dry_run else "发布成功",
+                        status="done",
+                        step=2,
+                        total=2,
+                        platform=platform,
+                        content_id=content_id,
+                        result=result,
+                    )
+                else:
+                    _update_content_task_status(
+                        task_id,
+                        str(result.get("error") or "发布失败"),
+                        status="failed",
+                        step=2,
+                        total=2,
+                        platform=platform,
+                        content_id=content_id,
+                        result=result,
+                    )
+
+            loop.run_until_complete(_run())
+        except Exception as exc:
+            logger.exception("content publish task failed: %s", task_id)
+            _update_content_task_status(
+                task_id,
+                str(exc),
+                status="failed",
+                step=2,
+                total=2,
+                platform=platform,
+                content_id=content_id,
+            )
+        finally:
+            loop.close()
+
+    threading.Thread(target=_target, daemon=True).start()
+
+
 @router.post("/generate-images", response_model=GenerateImagesResponse)
 async def generate_images(
     body: GenerateImagesRequest,
@@ -247,7 +413,7 @@ async def generate_images(
     db: AsyncSession = Depends(get_db),
 ):
     """AI 生成模特穿搭图 — 云端构建 prompt，委派 Agent 调用 API易。"""
-    product, _, _ = await _get_user_xhs_listing(db, user.id, body.product_id)
+    product = await _get_user_product(db, user.id, body.product_id)
 
     draft = _get_note_draft(product)
     cached_urls = _draft_image_urls(draft)
@@ -369,7 +535,7 @@ async def generate_copy(
     db: AsyncSession = Depends(get_db),
 ):
     """AI 生成笔记文案 — 优先走 Agent 端（可视觉分析本地图片），Agent 不在线则云端降级。"""
-    product, _, _ = await _get_user_xhs_listing(db, user.id, body.product_id)
+    product = await _get_user_product(db, user.id, body.product_id)
 
     draft = _get_note_draft(product)
     if not body.force and (draft.get("title") or draft.get("content")):
@@ -482,7 +648,7 @@ async def get_note_draft(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    product, _, _ = await _get_user_xhs_listing(db, user.id, product_id)
+    product = await _get_user_product(db, user.id, product_id)
     draft = _get_note_draft(product)
     tags = draft.get("tags", [])
     return NoteDraftResponse(
@@ -508,48 +674,101 @@ async def create_note_publish(
     如果提供 product_id，则从商品数据自动生成文案和图片。
     否则使用传入的 title/content/images。
     """
-    task_id = f"note_{int(__import__('time').time())}"
+    platform = _normalize_publish_platform(body.platform)
+    task_id = f"note_{platform}_{int(__import__('time').time())}"
 
     # 如果指定了商品，先查商品信息
     if not body.product_id:
-        raise HTTPException(400, "请选择已在小红书店铺上架的商品后再发布笔记")
+        raise HTTPException(400, "请选择已上架到对应平台的商品后再发布内容")
 
-    product, listing, shop = await _get_user_xhs_listing(
+    if platform == "xhs":
+        product, listing, shop = await _get_user_platform_listing(
+            db,
+            user.id,
+            body.product_id,
+            platform,
+            shop_account_id=body.shop_account_id,
+            require_unique_shop=True,
+        )
+
+        # 路径在 agent 端，云端只做基础合法性校验
+        safe_images = _sanitize_image_paths(body.images or [])
+
+        # 在后台线程执行
+        from jvlang.services.note_pipeline import execute_note_task_background
+        execute_note_task_background(
+            task_id=task_id,
+            user_id=user.id,
+            product=product,
+            title=body.title,
+            content=body.content,
+            tags=body.tags,
+            images=safe_images,
+            product_name=body.product_name,
+            dry_run=body.dry_run,
+            review_seconds=body.review_seconds,
+            ref_image_base64=body.ref_image_base64,
+            shop_account_id=shop.id,
+            shop_account_name=shop.account_name,
+            product_listing_id=listing.id,
+            platform_product_id=listing.platform_product_id or "",
+            browser_mode="hidden" if body.browser_mode == "hidden" else "foreground",
+        )
+
+        return PublishNoteResponse(
+            success=True,
+            task_id=task_id,
+            message=f"笔记发布任务已创建 (task_id={task_id})",
+        )
+
+    product, listing, shop = await _get_user_platform_listing(
         db,
         user.id,
         body.product_id,
+        platform,
         shop_account_id=body.shop_account_id,
         require_unique_shop=True,
     )
+    safe_images = _sanitize_image_paths(body.images or [])[:9]
+    if not safe_images:
+        raise HTTPException(400, "请选择至少一张图片后再发布内容")
 
-    # 路径在 agent 端，云端只做基础合法性校验
-    safe_images = _sanitize_image_paths(body.images or [])
+    publish_title = (body.title or listing.sale_title or product.sale_title or product.title or "").strip()
+    publish_body = (body.content or product.title or "").strip()
+    if not publish_title or not publish_body:
+        raise HTTPException(400, "请先生成或填写标题和正文")
 
-    # 在后台线程执行
-    from jvlang.services.note_pipeline import execute_note_task_background
-    execute_note_task_background(
+    content = ImageTextContent(
+        product_id=product.id,
+        shop_account_id=shop.id,
+        product_listing_id=listing.id,
+        platform=platform,
+        title=publish_title,
+        published_title=publish_title,
+        body=publish_body,
+        tags=json.dumps(body.tags or [], ensure_ascii=False),
+        image_urls=json.dumps(safe_images, ensure_ascii=False),
+        status="pending",
+        scheduled_at=datetime.now(),
+    )
+    db.add(content)
+    await db.commit()
+    await db.refresh(content)
+
+    _execute_content_publish_background(
         task_id=task_id,
         user_id=user.id,
-        product=product,
-        title=body.title,
-        content=body.content,
-        tags=body.tags,
-        images=safe_images,
-        product_name=body.product_name,
-        dry_run=body.dry_run,
-        review_seconds=body.review_seconds,
-        ref_image_base64=body.ref_image_base64,
-        shop_account_id=shop.id,
-        shop_account_name=shop.account_name,
-        product_listing_id=listing.id,
-        platform_product_id=listing.platform_product_id or "",
+        product_id=product.id,
+        platform=platform,
+        content_id=content.id,
         browser_mode="hidden" if body.browser_mode == "hidden" else "foreground",
+        dry_run=body.dry_run,
     )
 
     return PublishNoteResponse(
         success=True,
         task_id=task_id,
-        message=f"笔记发布任务已创建 (task_id={task_id})",
+        message=f"{platform} 图文发布任务已创建 (task_id={task_id})",
     )
 
 
@@ -558,9 +777,12 @@ async def get_note_status(task_id: str, user: User = Depends(get_current_user)):
     """查询笔记发布状态（仅本人任务）。"""
     from jvlang.services.note_pipeline import get_task_status, get_task_owner
     status = get_task_status(task_id)
+    owner = get_task_owner(task_id)
+    if not status:
+        status = CONTENT_TASK_STATUS.get(task_id)
+        owner = CONTENT_TASK_OWNER.get(task_id)
     if not status:
         raise HTTPException(404, "任务不存在")
-    owner = get_task_owner(task_id)
     if owner is not None and owner != user.id:
         raise HTTPException(404, "任务不存在")  # 不暴露存在性
     return status

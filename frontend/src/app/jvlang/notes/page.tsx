@@ -67,7 +67,16 @@ import type { Product } from "@/lib/types";
 
 const NOTE_DRAFT_KEY = "jvlang:notes:draft:v1";
 
+type NotePlatformCode = "xhs" | "doudian" | "qianniu";
+
+const NOTE_PLATFORMS: { code: NotePlatformCode; label: string; description: string }[] = [
+  { code: "xhs", label: "小红书", description: "创作者中心笔记" },
+  { code: "doudian", label: "抖店", description: "图文运营" },
+  { code: "qianniu", label: "千牛", description: "内容中心图文" },
+];
+
 type NoteDraft = {
+  platform: NotePlatformCode;
   product: Product;
   generated: string[];
   refImagePreview: string;
@@ -114,6 +123,7 @@ const PREVIEWABLE_REF_IMAGE_TYPES = new Set([
 ]);
 
 export default function NotesPage() {
+  const [platform, setPlatform] = useState<NotePlatformCode>("xhs");
   const [product, setProduct] = useState<Product | null>(null);
   const [generated, setGenerated] = useState<string[]>([]);
   const [refImageFile, setRefImageFile] = useState<File | null>(null);
@@ -128,7 +138,7 @@ export default function NotesPage() {
 
   const { data: savedDraft } = useNoteDraft(product?.id ?? null);
   const { data: history, isLoading: historyLoading, isError: historyError, error: historyErr } = useNoteHistory();
-  const { data: platforms } = usePlatforms(true, ["xhs_note"]);
+  const { data: platforms } = usePlatforms(true, ["xhs_note", "doudian", "qianniu"]);
   const { data: agentStatus } = useAgentStatus();
   const triggerLogin = useTriggerLogin();
   const agentOnline = agentStatus?.connected ?? false;
@@ -141,6 +151,9 @@ export default function NotesPage() {
       if (!raw) return;
       const draft = JSON.parse(raw) as Partial<NoteDraft>;
       if (!draft.product?.id) return;
+      if (draft.platform && NOTE_PLATFORMS.some((p) => p.code === draft.platform)) {
+        setPlatform(draft.platform);
+      }
       setProduct(draft.product);
       setGenerated(Array.isArray(draft.generated) ? draft.generated : []);
       setRefImageFile(null);
@@ -159,6 +172,7 @@ export default function NotesPage() {
   useEffect(() => {
     if (!product) return;
     const draft: NoteDraft = {
+      platform,
       product,
       generated,
       refImagePreview,
@@ -169,7 +183,7 @@ export default function NotesPage() {
       dryRun,
     };
     localStorage.setItem(NOTE_DRAFT_KEY, JSON.stringify(draft));
-  }, [product, generated, refImagePreview, title, content, tagsInput, reviewMode, dryRun]);
+  }, [platform, product, generated, refImagePreview, title, content, tagsInput, reviewMode, dryRun]);
 
   useEffect(() => {
     if (!product || !savedDraft?.success) return;
@@ -299,6 +313,29 @@ export default function NotesPage() {
         </CardContent>
       </Card>
 
+      <Card>
+        <CardContent className="p-3">
+          <div className="grid gap-2 sm:grid-cols-3">
+            {NOTE_PLATFORMS.map((item) => (
+              <button
+                key={item.code}
+                type="button"
+                onClick={() => setPlatform(item.code)}
+                className={cn(
+                  "rounded-md border px-3 py-2 text-left transition-colors",
+                  platform === item.code
+                    ? "border-brand-500 bg-brand-50 text-brand-700"
+                    : "border-border bg-card text-slate-600 hover:border-slate-300"
+                )}
+              >
+                <div className="text-sm font-semibold">{item.label}</div>
+                <div className="mt-0.5 text-[11px] text-slate-500">{item.description}</div>
+              </button>
+            ))}
+          </div>
+        </CardContent>
+      </Card>
+
       <div className="grid gap-4 xl:grid-cols-[320px_minmax(0,1fr)]">
         <PickStep
           selectedProductId={product?.id ?? null}
@@ -334,6 +371,7 @@ export default function NotesPage() {
               </div>
               <div className="min-w-0 2xl:sticky 2xl:top-20 2xl:self-start">
                 <PublishStep
+                  platform={platform}
                   product={product}
                   title={title}
                   content={content}
@@ -806,6 +844,7 @@ function CopyStep({
 }
 
 function PublishStep({
+  platform,
   product,
   title,
   content,
@@ -819,6 +858,7 @@ function PublishStep({
   onReviewMode,
   onDone,
 }: {
+  platform: NotePlatformCode;
   product: Product;
   title: string;
   content: string;
@@ -835,6 +875,7 @@ function PublishStep({
   const publish = usePublishNote();
   const [polling, setPolling] = useState(false);
   const [runInBackground, setRunInBackground] = useState(false);
+  const platformMeta = NOTE_PLATFORMS.find((item) => item.code === platform) ?? NOTE_PLATFORMS[0];
 
   const productImages = (product.main_images || "")
     .split(";")
@@ -847,6 +888,7 @@ function PublishStep({
     try {
       const refBase64 = refImageFile ? await fileToBase64(refImageFile) : dataUrlToBase64(refImagePreview);
       const r = await publish.mutateAsync({
+        platform,
         product_id: product.id,
         title: title.trim(),
         content: content.trim(),
@@ -907,6 +949,7 @@ function PublishStep({
     <Card>
       <CardHeader>
         <CardTitle className="text-sm">发布</CardTitle>
+        <div className="text-xs text-slate-500">{platformMeta.label} · {platformMeta.description}</div>
       </CardHeader>
       <CardContent className="space-y-3">
         <Alert tone="info">

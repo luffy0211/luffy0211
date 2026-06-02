@@ -1,5 +1,7 @@
 import type { BrowserMode } from "./task";
 
+export type NotePublishPlatform = "xhs" | "doudian" | "qianniu";
+
 export interface NoteTaskStatus {
   task_id: string;
   status: string;
@@ -7,6 +9,8 @@ export interface NoteTaskStatus {
   total: number;
   message: string;
   updated_at: string;
+  platform?: NotePublishPlatform | string;
+  content_id?: number;
 }
 
 export interface NoteHistoryItem {
@@ -18,6 +22,8 @@ export interface NoteHistoryItem {
   url: string;
   error: string;
   published_at: string;
+  platform?: NotePublishPlatform | string;
+  platform_content_id?: string;
 }
 
 export interface NoteImageGenResult {
@@ -61,6 +67,7 @@ export interface NoteDraftResult {
 }
 
 export interface NotePublishBody {
+  platform?: NotePublishPlatform;
   product_id?: number;
   shop_account_id?: number;
   title?: string;
