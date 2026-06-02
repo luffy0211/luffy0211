@@ -46,18 +46,34 @@ async def fill_sizes_fixed(page: Page):
     sizes = ["80", "90", "100", "110", "120", "130", "140", "150"]
     logger.info(f"准备填写固定尺码: {sizes}")
 
+    async def click_with_fallback(locator, label: str):
+        await locator.wait_for(state="visible", timeout=8000)
+        try:
+            await locator.scroll_into_view_if_needed(timeout=3000)
+        except Exception:
+            pass
+        try:
+            await locator.click(timeout=5000)
+        except Exception as e:
+            logger.warning(f"{label}普通点击失败，尝试强制点击: {e}")
+            await locator.click(timeout=5000, force=True)
+
     for i, size in enumerate(sizes):
         if await is_page_closed(page):
             return False
         try:
+            try:
+                await page.keyboard.press("Escape")
+                await page.wait_for_timeout(300)
+            except Exception:
+                pass
+
             size_dropdown = page.locator('xpath=//div[@id="skuValue-尺码大小"]//input[contains(@class,"ecom-g-cascader-input-multiple")]').last
-            await size_dropdown.wait_for(state="visible", timeout=5000)
-            await size_dropdown.click()
+            await click_with_fallback(size_dropdown, f"尺码输入框({i+1}/{len(sizes)})")
             await page.wait_for_timeout(1000)
 
             create_type_btn = page.locator('xpath=(//span[contains(@class,"styles_newSKU")]//a[text()="创建类型"])[last()]').first
-            await create_type_btn.wait_for(state="visible", timeout=5000)
-            await create_type_btn.click()
+            await click_with_fallback(create_type_btn, f"创建类型({i+1}/{len(sizes)})")
             await page.wait_for_timeout(1000)
 
             await page.keyboard.type(size, delay=80)
@@ -67,7 +83,7 @@ async def fill_sizes_fixed(page: Page):
             try:
                 confirm_btn = page.locator('xpath=//div[contains(@class,"styles_popupFooter")]//button[contains(.,"确定")]')
                 if await confirm_btn.is_visible(timeout=2000):
-                    await confirm_btn.click()
+                    await click_with_fallback(confirm_btn, f"尺码确定({i+1}/{len(sizes)})")
                     await page.wait_for_timeout(1000)
             except:
                 pass
