@@ -109,10 +109,11 @@ def _extract_pinduoduo_goods_id_from_url(url: str) -> str:
     """
     if not url:
         return ""
+    id_pattern = r"([A-Za-z0-9_-]*\d[A-Za-z0-9_-]{4,})"
     patterns = (
         r"[?&](?:goods_id|goodsId)=([A-Za-z0-9_-]{5,})",
         r"[?&](?:product_id|productId|spu_id|spuId)=([A-Za-z0-9_-]{5,})",
-        r"/(?:goods|product|spu)/(?:detail/)?([A-Za-z0-9_-]{5,})(?:[/?#]|$)",
+        rf"/(?:goods|product|spu)/(?:detail/)?{id_pattern}(?:[/?#]|$)",
     )
     for pattern in patterns:
         match = re.search(pattern, url, flags=re.I)
