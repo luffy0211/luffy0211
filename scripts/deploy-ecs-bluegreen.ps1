@@ -159,6 +159,11 @@ function Convert-NotificationText {
     return ($EscapedJsonString | ConvertFrom-Json)
 }
 
+function ConvertTo-Utf8RequestBody {
+    param([string]$Text)
+    return ,([System.Text.Encoding]::UTF8.GetBytes($Text))
+}
+
 function Get-DeployNotificationStatusLabel {
     param([string]$Status)
     $labels = @{
@@ -205,10 +210,10 @@ function Send-DeployNotification {
     $statusLabel = Get-DeployNotificationStatusLabel -Status $Status
     $baseLines = @(
         $Title,
-        "状态：$statusLabel",
-        "主机：$RemoteHost",
-        "提交：$(Get-DeployCommit)",
-        "时间：$([DateTimeOffset]::Now.ToString('yyyy-MM-dd HH:mm:ss zzz'))"
+        "$(Convert-NotificationText '"\u72b6\u6001\uff1a"')$statusLabel",
+        "$(Convert-NotificationText '"\u4e3b\u673a\uff1a"')$RemoteHost",
+        "$(Convert-NotificationText '"\u63d0\u4ea4\uff1a"')$(Get-DeployCommit)",
+        "$(Convert-NotificationText '"\u65f6\u95f4\uff1a"')$([DateTimeOffset]::Now.ToString('yyyy-MM-dd HH:mm:ss zzz'))"
     )
     $text = (($baseLines + $Lines) -join "`n")
     $payload = @{
@@ -219,7 +224,8 @@ function Send-DeployNotification {
     } | ConvertTo-Json -Depth 5
 
     try {
-        $response = Invoke-RestMethod -Uri $NotifyWebhookUrl -Method Post -ContentType "application/json; charset=utf-8" -Body $payload -TimeoutSec 10
+        $payloadBody = ConvertTo-Utf8RequestBody -Text $payload
+        $response = Invoke-RestMethod -Uri $NotifyWebhookUrl -Method Post -ContentType "application/json; charset=utf-8" -Body $payloadBody -TimeoutSec 10
         $properties = if ($null -eq $response) { @() } else { @($response.PSObject.Properties.Name) }
         if ($properties -contains "code" -and [int]$response.code -ne 0) {
             throw "webhook returned code=$($response.code)"
