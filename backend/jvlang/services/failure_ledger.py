@@ -1,10 +1,12 @@
 """Failure ledger and high-value alert helpers for internal launch trials."""
 from __future__ import annotations
 
+import csv
+import io
 import json
 import logging
 from collections.abc import Mapping
-from datetime import datetime
+from datetime import datetime, time, timedelta
 from typing import Any
 
 from sqlalchemy import desc, func, select
@@ -16,6 +18,25 @@ logger = logging.getLogger("failure_ledger")
 
 
 IMMEDIATE_ALERT_CATEGORIES = {"agent_offline", "login_state"}
+CSV_COLUMNS = [
+    "id",
+    "created_at",
+    "status",
+    "platform",
+    "shop_account_name",
+    "task_type",
+    "task_id",
+    "task_item_id",
+    "product_id",
+    "product_title",
+    "failure_category",
+    "failure_detail",
+    "retry_count",
+    "retry_result",
+    "next_action",
+    "high_value",
+    "notified",
+]
 
 
 def classify_failure(message: str | None, default: str = "unknown") -> str:
@@ -231,22 +252,27 @@ async def list_failures(
     user_id: int,
     page: int = 1,
     page_size: int = 50,
+    days: int | None = None,
     status: str = "",
     platform: str = "",
     failure_category: str = "",
 ) -> dict:
     page = max(1, page)
     page_size = min(max(1, page_size), 100)
-    query = select(TaskFailure).where(TaskFailure.user_id == user_id)
-    count_query = select(func.count(TaskFailure.id)).where(TaskFailure.user_id == user_id)
-
-    filters = []
-    if status:
-        filters.append(TaskFailure.status == status)
-    if platform:
-        filters.append(TaskFailure.platform == platform)
-    if failure_category:
-        filters.append(TaskFailure.failure_category == failure_category)
+    start_at: datetime | None = None
+    end_at: datetime | None = None
+    if days is not None:
+        start_at, end_at, _safe_days = _window_bounds(days)
+    filters = _failure_filters(
+        user_id=user_id,
+        status=status,
+        platform=platform,
+        failure_category=failure_category,
+        start_at=start_at,
+        end_at=end_at,
+    )
+    query = select(TaskFailure)
+    count_query = select(func.count(TaskFailure.id))
     for clause in filters:
         query = query.where(clause)
         count_query = count_query.where(clause)
@@ -260,6 +286,148 @@ async def list_failures(
         )
     ).scalars().all()
     return {"total": total, "items": [failure_to_dict(row) for row in rows]}
+
+
+def _failure_filters(
+    *,
+    user_id: int,
+    status: str = "",
+    platform: str = "",
+    failure_category: str = "",
+    start_at: datetime | None = None,
+    end_at: datetime | None = None,
+) -> list:
+    filters = [TaskFailure.user_id == user_id]
+    if status:
+        filters.append(TaskFailure.status == status)
+    if platform:
+        filters.append(TaskFailure.platform == platform)
+    if failure_category:
+        filters.append(TaskFailure.failure_category == failure_category)
+    if start_at is not None:
+        filters.append(TaskFailure.created_at >= start_at)
+    if end_at is not None:
+        filters.append(TaskFailure.created_at <= end_at)
+    return filters
+
+
+def _window_bounds(days: int) -> tuple[datetime, datetime, int]:
+    safe_days = min(max(1, days), 30)
+    end_at = datetime.now()
+    start_date = (end_at - timedelta(days=safe_days - 1)).date()
+    start_at = datetime.combine(start_date, time.min)
+    return start_at, end_at, safe_days
+
+
+async def summarize_failures(
+    db: AsyncSession,
+    *,
+    user_id: int,
+    days: int = 1,
+    status: str = "",
+    platform: str = "",
+    failure_category: str = "",
+) -> dict:
+    start_at, end_at, safe_days = _window_bounds(days)
+    filters = _failure_filters(
+        user_id=user_id,
+        status=status,
+        platform=platform,
+        failure_category=failure_category,
+        start_at=start_at,
+        end_at=end_at,
+    )
+
+    total = await _count_failures(db, filters)
+    high_value = await _count_failures(db, [*filters, TaskFailure.high_value.is_(True)])
+    notified = await _count_failures(db, [*filters, TaskFailure.notified.is_(True)])
+    fix_rpc = await _count_failures(db, [*filters, TaskFailure.next_action == "fix_rpc"])
+    manual_recover = await _count_failures(
+        db,
+        [*filters, TaskFailure.next_action == "manual_recover"],
+    )
+
+    top_rows = (
+        await db.execute(
+            _apply_filters(select(TaskFailure), filters)
+            .order_by(desc(TaskFailure.created_at), desc(TaskFailure.id))
+            .limit(5)
+        )
+    ).scalars().all()
+
+    return {
+        "window": {
+            "days": safe_days,
+            "start_at": start_at.isoformat(),
+            "end_at": end_at.isoformat(),
+        },
+        "total": total,
+        "high_value": high_value,
+        "notified": notified,
+        "fix_rpc": fix_rpc,
+        "manual_recover": manual_recover,
+        "by_category": await _group_counts(db, filters, TaskFailure.failure_category),
+        "by_platform": await _group_counts(db, filters, TaskFailure.platform),
+        "by_next_action": await _group_counts(db, filters, TaskFailure.next_action),
+        "top_items": [failure_to_dict(row) for row in top_rows],
+    }
+
+
+async def export_failures_csv(
+    db: AsyncSession,
+    *,
+    user_id: int,
+    days: int = 1,
+    status: str = "",
+    platform: str = "",
+    failure_category: str = "",
+) -> str:
+    start_at, end_at, _safe_days = _window_bounds(days)
+    filters = _failure_filters(
+        user_id=user_id,
+        status=status,
+        platform=platform,
+        failure_category=failure_category,
+        start_at=start_at,
+        end_at=end_at,
+    )
+    rows = (
+        await db.execute(
+            _apply_filters(select(TaskFailure), filters)
+            .order_by(desc(TaskFailure.created_at), desc(TaskFailure.id))
+            .limit(5000)
+        )
+    ).scalars().all()
+
+    output = io.StringIO(newline="")
+    writer = csv.DictWriter(output, fieldnames=CSV_COLUMNS)
+    writer.writeheader()
+    for row in rows:
+        item = failure_to_dict(row)
+        writer.writerow({key: item.get(key, "") for key in CSV_COLUMNS})
+    return "\ufeff" + output.getvalue()
+
+
+def _apply_filters(query, filters: list):
+    for clause in filters:
+        query = query.where(clause)
+    return query
+
+
+async def _count_failures(db: AsyncSession, filters: list) -> int:
+    return (await db.execute(_apply_filters(select(func.count(TaskFailure.id)), filters))).scalar() or 0
+
+
+async def _group_counts(db: AsyncSession, filters: list, column) -> dict[str, int]:
+    count_expr = func.count(TaskFailure.id)
+    rows = (
+        await db.execute(
+            _apply_filters(select(column, count_expr), filters)
+            .group_by(column)
+            .order_by(desc(count_expr))
+        )
+    ).all()
+    return {str(key or "unknown"): int(count or 0) for key, count in rows}
 
 
 def failure_to_dict(row: TaskFailure) -> dict:

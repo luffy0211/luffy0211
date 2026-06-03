@@ -68,6 +68,7 @@ export interface TaskFailure {
 export interface FailureLedgerQuery {
   page?: number;
   page_size?: number;
+  days?: number;
   status?: string;
   platform?: string;
   failure_category?: string;
@@ -76,4 +77,30 @@ export interface FailureLedgerQuery {
 export interface FailureLedgerResponse {
   total: number;
   items: TaskFailure[];
+}
+
+export interface FailureLedgerWindow {
+  days: number;
+  start_at: string;
+  end_at: string;
+}
+
+export interface FailureLedgerSummary {
+  window: FailureLedgerWindow;
+  total: number;
+  high_value: number;
+  notified: number;
+  fix_rpc: number;
+  manual_recover: number;
+  by_category: Record<string, number>;
+  by_platform: Record<string, number>;
+  by_next_action: Record<string, number>;
+  top_items: TaskFailure[];
+}
+
+export interface FailureLedgerSummaryQuery {
+  days?: number;
+  status?: string;
+  platform?: string;
+  failure_category?: string;
 }
