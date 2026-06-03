@@ -70,11 +70,13 @@ export const triggerXhsContentSnapshot = (browserMode: BrowserMode = "foreground
     browser_mode: browserMode,
   });
 
-export const ignoreXhsSalesListing = (productId: number) =>
+export const ignoreXhsSalesListing = (productId: number, platform = "xhs") =>
   api.post<XhsSalesIgnoreResponse>(`/platform-monitor/products/${productId}/sales-ignore`, {
-    platform: "xhs",
+    platform,
     reason: "confirmed_missing",
   });
 
-export const restoreXhsSalesListing = (productId: number) =>
-  api.del<XhsSalesIgnoreResponse>(`/platform-monitor/products/${productId}/sales-ignore?platform=xhs`);
+export const restoreXhsSalesListing = (productId: number, platform = "xhs") =>
+  api.del<XhsSalesIgnoreResponse>(
+    `/platform-monitor/products/${productId}/sales-ignore?platform=${encodeURIComponent(platform)}`,
+  );

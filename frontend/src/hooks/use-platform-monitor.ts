@@ -105,7 +105,8 @@ export function useTriggerXhsContentSnapshot() {
 export function useIgnoreXhsSalesListing() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (productId: number) => ignoreXhsSalesListing(productId),
+    mutationFn: ({ productId, platform = "xhs" }: { productId: number; platform?: string }) =>
+      ignoreXhsSalesListing(productId, platform),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["platform-monitor"] }),
   });
 }
@@ -113,7 +114,8 @@ export function useIgnoreXhsSalesListing() {
 export function useRestoreXhsSalesListing() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (productId: number) => restoreXhsSalesListing(productId),
+    mutationFn: ({ productId, platform = "xhs" }: { productId: number; platform?: string }) =>
+      restoreXhsSalesListing(productId, platform),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["platform-monitor"] }),
   });
 }
