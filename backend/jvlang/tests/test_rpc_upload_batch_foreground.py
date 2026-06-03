@@ -172,3 +172,33 @@ async def test_extract_platform_product_id_uses_current_page_before_list(monkeyp
     assert result == "9876543210"
     current_page_id.assert_awaited_once_with(page, {"title": "Visible Product"}, "qianniu", False)
     context.new_page.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_extract_platform_product_id_pinduoduo_uses_list_page(monkeypatch):
+    page = MagicMock()
+    context = MagicMock()
+    list_page = MagicMock()
+    list_page.goto = AsyncMock()
+    list_page.wait_for_timeout = AsyncMock()
+    list_page.evaluate = AsyncMock(return_value="1054825791999")
+    list_page.close = AsyncMock()
+    context.new_page = AsyncMock(return_value=list_page)
+    current_page_id = AsyncMock(side_effect=AssertionError("pinduoduo should use goods list"))
+    monkeypatch.setattr(upload_rpc, "_extract_current_page_product_id", current_page_id)
+
+    result = await _extract_platform_product_id(
+        page,
+        context,
+        "pinduoduo_state.json",
+        "pinduoduo",
+        {"title": "PDD Product"},
+        "https://mms.pinduoduo.com/goods/goods_list",
+        None,
+    )
+
+    assert result == "1054825791999"
+    current_page_id.assert_not_awaited()
+    context.new_page.assert_awaited_once()
+    list_page.goto.assert_awaited_once()
+    list_page.close.assert_awaited_once()
