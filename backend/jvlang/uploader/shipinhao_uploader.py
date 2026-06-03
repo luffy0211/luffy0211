@@ -17,6 +17,9 @@ from jvlang.config import (
 )
 
 logger = setup_logger("shipinhao_uploader")
+SHIPINHAO_DEFAULT_STOCK = os.getenv("SHIPINHAO_DEFAULT_STOCK", "100")
+SHIPINHAO_POST_SUBMIT_SETTLE_MS = 25000
+SHIPINHAO_DEFAULT_SAFETY_LEVEL = os.getenv("SHIPINHAO_DEFAULT_SAFETY_LEVEL", "B类")
 
 # ── 登录态判断的选择器 ──
 _LOGIN_PAGE_INDICATORS = [
@@ -31,6 +34,86 @@ _ADMIN_PAGE_INDICATORS = [
     "[class*='goods']", "[class*='header']", "[class*='nav']",
     "[class*='tab']", "[class*='shop-name']",
 ]
+
+
+def _parse_raw_attrs(raw_attrs) -> dict[str, str]:
+    attrs: dict[str, str] = {}
+    if not isinstance(raw_attrs, list):
+        return attrs
+    for raw in raw_attrs:
+        text = str(raw or "").strip()
+        if not text:
+            continue
+        text = text.replace("：", ":").replace("锛?", ":")
+        if ":" not in text:
+            continue
+        key, value = text.split(":", 1)
+        key = key.strip()
+        value = value.strip()
+        if key and value:
+            attrs[key] = value
+    return attrs
+
+
+def _first_attr(attrs: dict, *names: str) -> str:
+    for name in names:
+        value = attrs.get(name)
+        if value:
+            return str(value).strip()
+    return ""
+
+
+def _as_existing_files(value) -> list[str]:
+    if isinstance(value, str):
+        values = [value]
+    elif isinstance(value, list):
+        values = value
+    else:
+        values = []
+    return [str(path) for path in values if path and os.path.isfile(str(path))]
+
+
+def _normalize_item_for_shipinhao(item: dict) -> dict:
+    """Accept both old Excel-shaped items and crawler/RPC product payloads."""
+    raw_attrs = _parse_raw_attrs(item.get("raw_attributes"))
+    attrs = {}
+    if isinstance(item.get("attrs"), dict):
+        attrs.update(item.get("attrs") or {})
+    attrs.update({k: v for k, v in raw_attrs.items() if v})
+
+    main_image_paths = _as_existing_files(item.get("main_image_paths"))
+    if not item.get("image_path") and main_image_paths:
+        item["image_path"] = os.path.dirname(main_image_paths[0])
+
+    sku_paths = _as_existing_files(item.get("sku_image_paths"))
+    if sku_paths:
+        item["sku_image_paths"] = sku_paths
+        if not item.get("color_image_paths"):
+            item["color_image_paths"] = os.path.dirname(sku_paths[0])
+
+    if not item.get("color"):
+        item["color"] = _first_attr(attrs, "颜色分类", "颜色", "棰滆壊鍒嗙被")
+    if not item.get("style"):
+        item["style"] = _first_attr(attrs, "风格", "款式", "椋庢牸")
+    if not item.get("season"):
+        item["season"] = _first_attr(attrs, "适用季节", "上市季节", "閫傜敤瀛ｈ妭")
+    if not item.get("material"):
+        item["material"] = _first_attr(
+            attrs,
+            "面料",
+            "材质成分",
+            "材质",
+            "闈㈡枡",
+            "鏉愯川鎴愬垎",
+        )
+    if not item.get("safety_level"):
+        item["safety_level"] = _first_attr(attrs, "安全等级", "瀹夊叏绛夌骇")
+    if not item.get("safety_level"):
+        item["safety_level"] = SHIPINHAO_DEFAULT_SAFETY_LEVEL
+    if not item.get("sizes"):
+        item["sizes"] = _first_attr(attrs, "身高", "尺码", "韬珮")
+    item["attrs"] = attrs
+    return item
 
 
 async def check_and_relogin(page, context) -> bool:
@@ -117,6 +200,108 @@ def _shadow_js_with_arg(script: str) -> str:
     """
 
 
+async def _first_visible(page, selectors: list[str], timeout: int = 3000):
+    for selector in selectors:
+        locator = page.locator(selector)
+        try:
+            count = await locator.count()
+        except Exception:
+            count = 0
+        for index in range(min(count, 20)):
+            candidate = locator.nth(index)
+            try:
+                if await candidate.is_visible(timeout=timeout):
+                    return candidate
+            except Exception:
+                continue
+    return None
+
+
+async def _human_type(page, locator, value: str, *, press_enter: bool = False) -> None:
+    await locator.scroll_into_view_if_needed(timeout=5000)
+    try:
+        handle = await locator.element_handle(timeout=1000)
+        if handle:
+            await page.evaluate(
+                "(el) => el.scrollIntoView({block: 'center', inline: 'nearest'})",
+                handle,
+            )
+            await page.wait_for_timeout(120)
+    except Exception:
+        pass
+    await locator.click(timeout=5000)
+    await page.wait_for_timeout(120)
+    await page.keyboard.press("Control+a")
+    await page.wait_for_timeout(80)
+    await page.keyboard.type(str(value), delay=50)
+    await page.wait_for_timeout(120)
+    if press_enter:
+        await page.keyboard.press("Enter")
+        await page.wait_for_timeout(150)
+    else:
+        await page.keyboard.press("Tab")
+        await page.wait_for_timeout(150)
+
+
+async def _click_title_recommend_use(page) -> bool:
+    selectors = [
+        'micro-app[name="goods"] [data-eleid="ai-recommend"] a',
+        'micro-app[name="goods"] [data-eleid="ai-recommend"] button',
+        'micro-app[name="goods"] a',
+        'micro-app[name="goods"] button',
+    ]
+    for selector in selectors:
+        locator = page.locator(selector)
+        try:
+            count = await locator.count()
+        except Exception:
+            count = 0
+        for index in range(min(count, 20)):
+            candidate = locator.nth(index)
+            try:
+                text = (await candidate.inner_text(timeout=800)).strip()
+                if "使用" in text and await candidate.is_visible(timeout=800):
+                    await candidate.click(timeout=3000)
+                    logger.info("已点击标题推荐「使用」")
+                    await page.wait_for_timeout(500)
+                    return True
+            except Exception:
+                continue
+    logger.info("标题推荐「使用」未出现，继续手动填写标题")
+    return False
+
+
+async def read_shipinhao_title_value(page) -> str:
+    """Read current title input after AI recommendation may have replaced it."""
+    try:
+        value = await page.evaluate(
+            """() => {
+                const roots = [document];
+                for (const app of document.querySelectorAll('micro-app')) {
+                    if (app.shadowRoot) roots.push(app.shadowRoot);
+                }
+                const selectors = [
+                    'input[data-eleid="product_title"]',
+                    'input[placeholder*="商品名称"]',
+                    'input[placeholder*="关键词"]',
+                    'input[placeholder*="商品标题"]',
+                    'input[placeholder*="标题"]'
+                ];
+                for (const root of roots) {
+                    for (const selector of selectors) {
+                        const input = root.querySelector(selector);
+                        const value = String(input?.value || '').trim();
+                        if (value) return value;
+                    }
+                }
+                return '';
+            }"""
+        )
+        return str(value or "").strip()
+    except Exception:
+        return ""
+
+
 async def upload_images(page, image_files: list[str]):
     logger.info(f"准备上传 {len(image_files)} 张图片...")
     await page.wait_for_timeout(3000)
@@ -147,6 +332,57 @@ async def upload_images(page, image_files: list[str]):
         await page.wait_for_timeout(5000)
     except Exception as e:
         logger.error(f"图片上传失败: {e}")
+
+
+async def upload_detail_images(page, image_files: list[str]) -> bool:
+    """Upload product detail images into the detail_img field."""
+    if not image_files:
+        return False
+    logger.info(f"准备上传 {len(image_files)} 张详情图...")
+    await page.wait_for_timeout(800)
+
+    input_selectors = [
+        'micro-app[name="goods"] [data-eleid="detail_img"] input[type="file"]',
+        'micro-app[name="goods"] .weui-desktop-new-upload__wrp[data-eleid="detail_img"] input[type="file"]',
+    ]
+    for selector in input_selectors:
+        locator = page.locator(selector).first
+        try:
+            await locator.wait_for(state="attached", timeout=3000)
+            await locator.set_input_files(image_files)
+            logger.info("详情图上传指令已发送")
+            await page.wait_for_timeout(5000)
+            return True
+        except Exception:
+            continue
+
+    try:
+        async with page.expect_file_chooser(timeout=10000) as fc_info:
+            await page.evaluate(_shadow_js("""
+                const detail = shadowRoot.querySelector('[data-eleid="detail_img"]');
+                if (!detail) return { success: false, reason: 'detail_img not found' };
+                const targets = detail.querySelectorAll('.picture_add_content, .icon_add, .content_add, input[type="file"]');
+                for (const el of targets) {
+                    if (el.offsetWidth > 0 && el.offsetHeight > 0) {
+                        el.click();
+                        return { success: true };
+                    }
+                }
+                const input = detail.querySelector('input[type="file"]');
+                if (input) {
+                    input.click();
+                    return { success: true };
+                }
+                return { success: false, reason: 'detail upload target not found' };
+            """))
+        file_chooser = await fc_info.value
+        await file_chooser.set_files(image_files)
+        logger.info("详情图上传指令已发送")
+        await page.wait_for_timeout(5000)
+        return True
+    except Exception as e:
+        logger.error(f"详情图上传失败: {e}")
+        return False
 
 
 async def fill_title(page, title: str):
@@ -404,9 +640,9 @@ async def select_age_multiple(page, sizes: str):
                 return [false, ''];
             }""", target)
             if result[0]:
-                logger.info(f"适用年龄 ✓ {result[1]}")
+                logger.info(f"适用年龄已选择: {result[1]}")
             else:
-                logger.warning(f"适用年龄 ✗ {target} 未找到")
+                logger.warning(f"适用年龄未找到: {target}")
 
         # ── 3. 关闭下拉 ──
         await page.keyboard.press("Escape")
@@ -512,9 +748,205 @@ async def fill_stock(page, stock: int = 10):
         logger.error(f"库存填写异常: {e}")
 
 
+async def fill_title(page, title: str):
+    try:
+        locator = await _first_visible(page, [
+            'micro-app[name="goods"] input[data-eleid="product_title"]',
+            'micro-app[name="goods"] input[placeholder*="商品名称"]',
+            'micro-app[name="goods"] input[placeholder*="关键词"]',
+            'micro-app[name="goods"] input[placeholder*="商品标题"]',
+            'micro-app[name="goods"] input[placeholder*="标题"]',
+        ])
+        if not locator:
+            logger.warning("标题填写失败: title input not found")
+            return title
+        await _human_type(page, locator, title)
+        logger.info(f"标题已模拟键盘填写: {title}")
+        await _click_title_recommend_use(page)
+        current_title = await read_shipinhao_title_value(page)
+        if current_title and current_title != title:
+            logger.info(f"标题最终使用平台推荐值: {current_title}")
+            return current_title
+        return current_title or title
+    except Exception as e:
+        logger.error(f"标题填写异常: {e}")
+        return title
+
+
+async def fill_input_field(page, placeholder_keyword: str, value: str, field_name: str):
+    try:
+        locator = await _first_visible(page, [
+            f'micro-app[name="goods"] input[placeholder*="{placeholder_keyword}"]',
+            f'micro-app[name="goods"] textarea[placeholder*="{placeholder_keyword}"]',
+            f'micro-app[name="goods"] .main-option input[placeholder*="{placeholder_keyword}"]',
+        ])
+        if not locator:
+            logger.warning(f"{field_name}填写失败: input not found")
+            return
+        await _human_type(page, locator, value)
+        logger.info(f"{field_name}已模拟键盘填写: {value}")
+    except Exception as e:
+        logger.error(f"{field_name}填写异常: {e}")
+
+
+async def select_dropdown(page, placeholder: str, value: str, field_name: str):
+    try:
+        trigger = await _first_visible(page, [
+            f'micro-app[name="goods"] input[placeholder*="{placeholder}"]',
+            f'micro-app[name="goods"] dt:has-text("{placeholder}")',
+            f'micro-app[name="goods"] div:has-text("{field_name}") input',
+        ])
+        if not trigger:
+            logger.warning(f"{field_name}选择失败: dropdown not found")
+            return
+        try:
+            current_value = (await trigger.input_value(timeout=500)).strip()
+            target_value = str(value).strip()
+            if current_value and (target_value in current_value or current_value in target_value):
+                logger.info(f"{field_name}已有匹配值: {current_value}")
+                return
+        except Exception:
+            pass
+        await trigger.scroll_into_view_if_needed(timeout=5000)
+        await trigger.click(timeout=5000)
+        await page.wait_for_timeout(1000)
+
+        choices = [str(value)]
+        if len(str(value)) > 1:
+            choices.extend([str(value)[:2], str(value)[:1]])
+        if field_name == "安全等级":
+            choices.extend(["B类", "B", "C类", "A类"])
+        if field_name not in {"适用季节", "安全等级"}:
+            choices.append("其他")
+
+        option_selectors = [
+            'micro-app[name="goods"] .weui-desktop-dropdown__list-ele',
+            'micro-app[name="goods"] .weui-desktop-dropdown__list-ele__text',
+            'micro-app[name="goods"] label',
+            'micro-app[name="goods"] li',
+            '.weui-desktop-dropdown__list-ele',
+            '.weui-desktop-dropdown__list-ele__text',
+            '[role="option"]',
+            'li',
+        ]
+        for choice in choices:
+            for selector in option_selectors:
+                options = page.locator(selector)
+                try:
+                    count = await options.count()
+                except Exception:
+                    count = 0
+                for index in range(min(count, 80)):
+                    option = options.nth(index)
+                    try:
+                        text = (await option.inner_text(timeout=500)).strip()
+                        if choice and choice in text and await option.is_visible(timeout=500):
+                            await option.scroll_into_view_if_needed(timeout=3000)
+                            await option.click(timeout=3000)
+                            logger.info(f"{field_name}已真实点击选择: {text}")
+                            await page.wait_for_timeout(500)
+                            return
+                    except Exception:
+                        continue
+
+        search = await _first_visible(page, [
+            'micro-app[name="goods"] input[placeholder*="搜索"]',
+            'micro-app[name="goods"] input[placeholder*="输入"]',
+            'micro-app[name="goods"] input[placeholder*="查找"]',
+        ], timeout=800)
+        if search:
+            await _human_type(page, search, str(value)[:1] or str(value))
+            await page.wait_for_timeout(800)
+            for choice in choices:
+                if not choice:
+                    continue
+                for selector in option_selectors:
+                    options = page.locator(selector)
+                    count = await options.count()
+                    for index in range(min(count, 80)):
+                        option = options.nth(index)
+                        try:
+                            text = (await option.inner_text(timeout=500)).strip()
+                            if choice in text and await option.is_visible(timeout=500):
+                                await option.scroll_into_view_if_needed(timeout=3000)
+                                await option.click(timeout=3000)
+                                logger.info(f"{field_name} searched and clicked matched option: {text}")
+                                await page.wait_for_timeout(500)
+                                return
+                        except Exception:
+                            continue
+
+        logger.warning(f"{field_name}选择失败: no matching option")
+    except Exception as e:
+        logger.error(f"{field_name}选择异常: {e}")
+
+
+async def fill_sku_prices_like_human(page, first_price: str, default_price: str) -> None:
+    selectors = [
+        'micro-app[name="goods"] input[placeholder*="销售价格"]',
+        'micro-app[name="goods"] input[placeholder*="售价"]',
+        'micro-app[name="goods"] input[placeholder*="价格"]',
+        'micro-app[name="goods"] input[placeholder*="閿€鍞"]',
+        'micro-app[name="goods"] input[placeholder*="浠锋牸"]',
+    ]
+    prices = None
+    count = 0
+    for selector in selectors:
+        candidate = page.locator(selector)
+        try:
+            candidate_count = await candidate.count()
+        except Exception:
+            candidate_count = 0
+        visible_count = 0
+        for index in range(min(candidate_count, 80)):
+            try:
+                if await candidate.nth(index).is_visible(timeout=300):
+                    visible_count += 1
+            except Exception:
+                continue
+        if visible_count > 0:
+            prices = candidate
+            count = candidate_count
+            break
+
+    if not prices or count <= 0:
+        logger.warning("SKU price inputs not found; batch price may already have been applied")
+        return
+
+    filled = 0
+    for index in range(count):
+        price = first_price if filled % 8 == 0 else default_price
+        locator = prices.nth(index)
+        try:
+            if not await locator.is_visible(timeout=300):
+                continue
+            await _human_type(page, locator, price)
+            filled += 1
+        except Exception as e:
+            logger.warning(f"SKU price {index + 1} fill failed: {e}")
+    logger.info(f"SKU prices typed like human: filled={filled}, first={first_price}, default={default_price}")
+
+
+async def choose_spot_sale_if_visible(page) -> bool:
+    for text in ("按商品现货", "现货", "普通发货"):
+        locator = page.locator(f'micro-app[name="goods"] >> text={text}').first
+        try:
+            if await locator.is_visible(timeout=1200):
+                await locator.click(timeout=3000)
+                logger.info(f"已选择非预售发货方式: {text}")
+                await page.wait_for_timeout(800)
+                return True
+        except Exception:
+            continue
+    logger.info("未找到现货发货方式，跳过预售选择")
+    return False
+
+
 async def click_upload_button(page) -> bool:
     """点击最终的上架/发布按钮"""
     try:
+        await page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
+        await page.wait_for_timeout(500)
         result = await page.evaluate(_shadow_js("""
             const selectors = [
                 'button.weui-desktop-btn_primary',
@@ -544,6 +976,183 @@ async def click_upload_button(page) -> bool:
     except Exception as e:
         logger.error(f"点击上架按钮异常: {e}")
         return False
+
+
+async def click_shipinhao_confirm_if_visible(page) -> bool:
+    """Choose Shipinhao post-submit background audit when the review dialog appears."""
+    deadline = asyncio.get_running_loop().time() + 12
+    while asyncio.get_running_loop().time() < deadline:
+        try:
+            result = await page.evaluate(
+                """() => {
+                    const roots = [document];
+                    for (const app of document.querySelectorAll('micro-app')) {
+                        if (app.shadowRoot) roots.push(app.shadowRoot);
+                    }
+                    const visible = (el) => {
+                        const style = window.getComputedStyle(el);
+                        const rect = el.getBoundingClientRect();
+                        return style.display !== 'none'
+                            && style.visibility !== 'hidden'
+                            && Number(style.opacity) !== 0
+                            && rect.width > 0
+                            && rect.height > 0;
+                    };
+                    const disabled = (el) => {
+                        const className = String(el.className || '').toLowerCase();
+                        return el.disabled
+                            || el.getAttribute('aria-disabled') === 'true'
+                            || className.includes('disabled');
+                    };
+                    const skipCheckWords = [
+                        '\\u8df3\\u8fc7\\u68c0\\u67e5',
+                        '\\u76f4\\u63a5\\u4e0a\\u67b6',
+                        '\\u8df3\\u8fc7\\u68c0\\u67e5\\uff0c\\u76f4\\u63a5\\u4e0a\\u67b6',
+                        '\\u8df3\\u8fc7\\u68c0\\u67e5\\uff0c\\u76f4\\u63a5\\u53d1\\u5e03'
+                    ];
+                    const confirmWords = [
+                        '\\u786e\\u8ba4',
+                        '\\u786e\\u5b9a',
+                        '\\u7ee7\\u7eed',
+                        '\\u7ee7\\u7eed\\u63d0\\u4ea4',
+                        '\\u63d0\\u4ea4'
+                    ];
+                    const busyWords = [
+                        '\\u6b63\\u5728\\u68c0\\u67e5',
+                        '\\u6b63\\u5728\\u63d0\\u4ea4',
+                        'loading'
+                    ];
+                    const findAndClick = (words, selector) => {
+                        for (const root of roots) {
+                            const dialogs = Array.from(root.querySelectorAll([
+                                '.weui-desktop-dialog',
+                                '.weui-desktop-popover',
+                                '.weui-desktop-modal',
+                                '[role="dialog"]',
+                                '[class*="dialog"]',
+                                '[class*="modal"]',
+                                '[class*="popover"]'
+                            ].join(','))).filter(visible);
+                            for (const dialog of dialogs) {
+                                const nodes = Array.from(dialog.querySelectorAll(selector));
+                                for (const node of nodes) {
+                                    const text = (node.innerText || node.textContent || '').trim();
+                                    if (!text || !visible(node) || disabled(node)) continue;
+                                    if (busyWords.some((word) => text.includes(word))) continue;
+                                    if (words.some((word) => text.includes(word))) {
+                                        node.scrollIntoView({block: 'center', inline: 'center'});
+                                        node.click();
+                                        return { success: true, text };
+                                    }
+                                }
+                            }
+                        }
+                        return { success: false };
+                    };
+                    const skip = findAndClick(skipCheckWords, 'button, a, [role="button"], div, span');
+                    if (skip.success) return {...skip, kind: 'skip_check_direct_publish'};
+                    const confirm = findAndClick(confirmWords, 'button, a, [role="button"]');
+                    if (confirm.success) return {...confirm, kind: 'confirm'};
+                    return { success: false };
+                }"""
+            )
+            if result.get("success"):
+                logger.info(f"已处理视频号提交弹窗: {result.get('kind')} {result.get('text')}")
+                await page.wait_for_timeout(1200)
+                return True
+        except Exception as e:
+            logger.info(f"视频号二次确认检查跳过: {e}")
+            return False
+        await page.wait_for_timeout(800)
+    return False
+
+
+async def wait_for_shipinhao_submit_result(page, timeout: int = 30000) -> bool:
+    """Wait until Shipinhao shows a publish result instead of treating form fill as success."""
+    deadline = asyncio.get_running_loop().time() + timeout / 1000
+    last_state = {}
+
+    while asyncio.get_running_loop().time() < deadline:
+        try:
+            last_state = await page.evaluate(
+                """() => {
+                    const roots = [document];
+                    for (const app of document.querySelectorAll('micro-app')) {
+                        if (app.shadowRoot) roots.push(app.shadowRoot);
+                    }
+                    const visible = (el) => {
+                        const style = window.getComputedStyle(el);
+                        const rect = el.getBoundingClientRect();
+                        return style.display !== 'none'
+                            && style.visibility !== 'hidden'
+                            && Number(style.opacity) !== 0
+                            && rect.width > 0
+                            && rect.height > 0;
+                    };
+                    const text = roots.map((root) => root.body?.innerText || root.textContent || '').join('\\n');
+                    const resultPageReady =
+                        (text.includes('\\u68c0\\u67e5\\u5b8c\\u6210') && text.includes('\\u5ba1\\u6838\\u4e2d'))
+                        || (text.includes('\\u8fd4\\u56de\\u5217\\u8868') && text.includes('\\u7ee7\\u7eed\\u4e0a\\u67b6'))
+                        || text.includes('\\u4e0a\\u67b6\\u6210\\u529f')
+                        || text.includes('\\u53d1\\u5e03\\u6210\\u529f')
+                        || text.includes('\\u63d0\\u4ea4\\u6210\\u529f');
+                    const errorWords = [
+                        '\\u5fc5\\u586b',
+                        '\\u4e0d\\u80fd\\u4e3a\\u7a7a',
+                        '\\u8bf7\\u5b8c\\u5584',
+                        '\\u8bf7\\u586b\\u5199',
+                        '\\u8bf7\\u9009\\u62e9',
+                        '\\u53d1\\u5e03\\u5931\\u8d25',
+                        '\\u63d0\\u4ea4\\u5931\\u8d25',
+                        '\\u4e0a\\u67b6\\u5931\\u8d25'
+                    ];
+                    let errorText = '';
+                    for (const root of roots) {
+                        const nodes = Array.from(root.querySelectorAll([
+                            '.weui-desktop-tips_warn',
+                            '.weui-desktop-form__tips',
+                            '.weui-desktop-dialog',
+                            '.weui-desktop-toast',
+                            '.weui-desktop-msg',
+                            '[class*="error"]',
+                            '[class*="Error"]',
+                            '[class*="warn"]',
+                            '[class*="Warn"]'
+                        ].join(',')));
+                        for (const node of nodes) {
+                            const nodeText = (node.innerText || node.textContent || '').trim();
+                            if (nodeText && visible(node) && errorWords.some((word) => nodeText.includes(word))) {
+                                errorText = nodeText.slice(0, 200);
+                                break;
+                            }
+                        }
+                        if (errorText) break;
+                    }
+                    const url = location.href;
+                    const success = resultPageReady;
+                    return { success, errorText, url };
+                }"""
+            )
+            if last_state.get("success"):
+                logger.info(f"视频号提交结果已确认: {last_state.get('url')}")
+                try:
+                    settle_ms = int(os.getenv("SHIPINHAO_POST_SUBMIT_SETTLE_MS", str(SHIPINHAO_POST_SUBMIT_SETTLE_MS)))
+                except ValueError:
+                    settle_ms = SHIPINHAO_POST_SUBMIT_SETTLE_MS
+                settle_ms = max(0, settle_ms)
+                if settle_ms:
+                    logger.info(f"视频号提交后等待后台同步: {settle_ms}ms")
+                    await page.wait_for_timeout(settle_ms)
+                return True
+            if last_state.get("errorText"):
+                logger.warning(f"视频号提交后出现校验错误: {last_state.get('errorText')}")
+                return False
+        except Exception as e:
+            logger.warning(f"读取视频号提交结果失败: {e}")
+        await page.wait_for_timeout(1000)
+
+    logger.warning(f"等待视频号提交结果超时: {last_state}")
+    return False
 
 
 async def upload_sku_images(page, colors: list[str], sku_files: list[str], fallback_dir: str = ""):
@@ -590,6 +1199,7 @@ async def upload_sku_images(page, colors: list[str], sku_files: list[str], fallb
 
 async def process_single_item(page, item: dict, index: int) -> bool:
     """处理单个商品上架，返回是否成功"""
+    item = _normalize_item_for_shipinhao(dict(item))
     logger.info(f"\n--- 正在处理第 {index} 条 ---")
     image_path = item.get("image_path")
     title = item.get("title")
@@ -632,7 +1242,8 @@ async def process_single_item(page, item: dict, index: int) -> bool:
     # 2. 填写标题
     final_title = ai_title or title
     if final_title:
-        await fill_title(page, final_title)
+        final_title = await fill_title(page, final_title) or final_title
+        item["_published_title"] = final_title
 
     # 3. 点击下一步 → 进入属性填写页
     if title or image_files:
@@ -667,17 +1278,18 @@ async def process_single_item(page, item: dict, index: int) -> bool:
         if material:
             await fill_input_field(page, "含量", str(material), "材质成分含量")
 
+        # 9b. 详情图是独立必填项，主图上传不会自动填充这里。
+        if image_files:
+            await upload_detail_images(page, image_files)
+
         # 10. 点击下一步 → 进入规格库存页
         await page.wait_for_timeout(2000)
         await click_next_button(page)
         await page.wait_for_timeout(3000)
 
         # ── 规格库存页 ──
-        # 11. 点击"按商品预售" + 发货天数 15
-        await page.locator("text=按商品预售").first.click(timeout=5000)
-        await page.wait_for_timeout(800)
-        await page.locator("input[placeholder='输入天数']").fill("15")
-        logger.info("已点击按商品预售，发货天数=15")
+        # 规格库存页：店铺评分不足时不能使用全款预售，优先保持/选择现货发货。
+        await choose_spot_sale_if_visible(page)
 
         # 12. Ctrl+G 一次 → 改第一个规格为颜色 → Ctrl+G 再一次
         await page.wait_for_timeout(500)
@@ -751,29 +1363,38 @@ async def process_single_item(page, item: dict, index: int) -> bool:
         if await batch_stock.is_visible(timeout=3000):
             await batch_stock.click()
             await page.keyboard.press("Control+a")
-            await page.keyboard.type(DEFAULT_STOCK, delay=20)
-            logger.info(f"批量库存已填写: {DEFAULT_STOCK}")
+            await page.keyboard.type(SHIPINHAO_DEFAULT_STOCK, delay=20)
+            logger.info(f"批量库存已填写: {SHIPINHAO_DEFAULT_STOCK}")
         set_btn = page.locator("button.weui-desktop-btn_default:has-text('设置')").first
         if await set_btn.is_visible(timeout=5000):
             await set_btn.click()
             logger.info("已点击设置按钮")
             await page.wait_for_timeout(1000)
-        # 每8个价格一组，每组第一个填首价，其余默认价
+        # 每8个价格一组，每组第一个填首价，其余默认价，逐个输入框模拟键盘填写。
         sp = DEFAULT_SKU_FIRST_PRICE
         dp = DEFAULT_SALE_PRICE
-        await page.evaluate(f"""() => {{
-            const sr = document.querySelector('micro-app[name="goods"]').shadowRoot;
-            const prices = sr.querySelectorAll('input[placeholder="输入售卖价格"]');
-            for (let i = 0; i < prices.length; i++) {{
-                prices[i].value = (i % 8 === 0) ? '{sp}' : '{dp}';
-                prices[i].dispatchEvent(new Event('input', {{bubbles:true}}));
-            }}
-        }}""")
-        logger.info(f"每个颜色首价{sp}，其余{dp}")
+        await fill_sku_prices_like_human(page, sp, dp)
 
     await page.wait_for_timeout(3000)
-    logger.info(f"第 {index} 条处理完成")
-    return True
+    if os.getenv("SHIPINHAO_DRY_RUN", "").lower() in {"1", "true", "yes"}:
+        logger.info("SHIPINHAO_DRY_RUN=1，测试模式已停在提交前")
+        return True
+    if os.getenv("SHIPINHAO_AUTO_SUBMIT", "1").lower() in {"0", "false", "no", "off"}:
+        logger.info("SHIPINHAO_AUTO_SUBMIT=0，已填写完成并停在提交前")
+        return True
+
+    logger.info("视频号填写完成，自动点击最终上架/发布按钮")
+    if not await click_upload_button(page):
+        logger.warning("视频号最终上架/发布按钮点击失败")
+        return False
+    await page.wait_for_timeout(800)
+    await click_shipinhao_confirm_if_visible(page)
+    if not await wait_for_shipinhao_submit_result(page, timeout=60000):
+        logger.warning("视频号提交后未确认上架成功")
+        return False
+
+    logger.info(f"第 {index} 条已提交上架")
+    return {"published_title": item.get("_published_title") or final_title or title}
 
 
 async def run_uploader():

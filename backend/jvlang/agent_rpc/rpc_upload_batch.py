@@ -3,8 +3,10 @@ import os
 import asyncio
 import logging
 import re
+from datetime import datetime
 
 logger = logging.getLogger("agent.rpc_upload_batch")
+SHIPINHAO_LIST_SYNC_WAIT_MS = 20000
 
 
 class DoudianSubmitBlockedError(RuntimeError):
@@ -151,6 +153,12 @@ def _clean_xhs_platform_id(raw: str) -> str:
     if tokens:
         return max(tokens, key=len)
     return text
+
+
+def _clean_shipinhao_product_id(raw: str) -> str:
+    text = str(raw or "").strip()
+    match = re.search(r"\b\d{8,}\b", text)
+    return match.group(0) if match else ""
 
 
 def _item_title_candidates(item_dict: dict) -> list[str]:
@@ -560,7 +568,7 @@ async def rpc_upload_batch(params: dict) -> dict:
                                 leave_page_open = True
                             results.append({"ok": False, "error": submit_blocked_error})
                             logger.info(f"[RPC] upload [{idx}/{len(items)}] {item_dict.get('title', '?')} → 失败 ({submit_blocked_error})")
-                        elif platform_code in {"doudian", "qianniu", "pinduoduo"} and not platform_product_id:
+                        elif platform_code in {"doudian", "qianniu", "pinduoduo", "shipinhao"} and not platform_product_id:
                             if foreground:
                                 keep_browser_open = True
                                 leave_page_open = True
@@ -568,6 +576,7 @@ async def rpc_upload_batch(params: dict) -> dict:
                                 "doudian": "抖店",
                                 "qianniu": "千牛",
                                 "pinduoduo": "拼多多",
+                                "shipinhao": "视频号",
                             }.get(platform_code, platform_code)
                             error_msg = f"{platform_label}上架后未能确认本次商品ID"
                             if foreground:
@@ -811,15 +820,88 @@ async def _extract_platform_product_id(page, context, state_file, platform: str,
             return current_page_id
 
     title_candidates = _item_title_candidates(item_dict)
+    today_text = datetime.now().strftime("%Y-%m-%d")
     if not title_candidates or not list_url:
         return ""
 
+    if platform in {"shipinhao", "weixin"}:
+        try:
+            sync_wait_ms = int(os.getenv("SHIPINHAO_LIST_SYNC_WAIT_MS", str(SHIPINHAO_LIST_SYNC_WAIT_MS)))
+        except ValueError:
+            sync_wait_ms = SHIPINHAO_LIST_SYNC_WAIT_MS
+        sync_wait_ms = max(0, sync_wait_ms)
+        if sync_wait_ms:
+            logger.info(f"[RPC] wait before opening Shipinhao list for backend sync: {sync_wait_ms}ms")
+            await page.wait_for_timeout(sync_wait_ms)
+
     list_page = await context.new_page()
+
+    async def dismiss_shipinhao_list_popups() -> bool:
+        if platform not in {"shipinhao", "weixin"}:
+            return False
+        clicked_any = False
+        for _ in range(3):
+            try:
+                result = await list_page.evaluate(
+                    """() => {
+                        const roots = [document];
+                        for (const app of document.querySelectorAll('micro-app')) {
+                            if (app.shadowRoot) roots.push(app.shadowRoot);
+                        }
+                        const visible = (el) => {
+                            const style = window.getComputedStyle(el);
+                            const rect = el.getBoundingClientRect();
+                            return style.display !== 'none'
+                                && style.visibility !== 'hidden'
+                                && Number(style.opacity) !== 0
+                                && rect.width > 0
+                                && rect.height > 0;
+                        };
+                        const words = [
+                            '\\u6211\\u77e5\\u9053\\u4e86',
+                            '\\u77e5\\u9053\\u4e86',
+                            '\\u786e\\u5b9a',
+                            '\\u5173\\u95ed'
+                        ];
+                        for (const root of roots) {
+                            const dialogs = Array.from(root.querySelectorAll([
+                                '.weui-desktop-dialog',
+                                '[role="dialog"]',
+                                '[class*="dialog"]',
+                                '[class*="modal"]'
+                            ].join(','))).filter(visible);
+                            for (const dialog of dialogs) {
+                                const nodes = Array.from(dialog.querySelectorAll('button, a, [role="button"], .weui-desktop-dialog__close-btn'));
+                                for (const node of nodes) {
+                                    const text = (node.innerText || node.textContent || '').trim();
+                                    if (!visible(node)) continue;
+                                    if (words.some((word) => text.includes(word)) || node.className.includes('close')) {
+                                        node.scrollIntoView({block: 'center', inline: 'center'});
+                                        node.click();
+                                        return {clicked: true, text: text || 'close'};
+                                    }
+                                }
+                            }
+                        }
+                        return {clicked: false};
+                    }"""
+                )
+                if not result.get("clicked"):
+                    break
+                clicked_any = True
+                logger.info(f"[RPC] dismissed Shipinhao list popup: {result.get('text')}")
+                await list_page.wait_for_timeout(800)
+            except Exception as e:
+                logger.info(f"[RPC] Shipinhao popup dismiss skipped: {e}")
+                break
+        return clicked_any
+
     try:
         if foreground:
             await _force_foreground_page(list_page, f"{platform} list page")
         await list_page.goto(list_url, wait_until="domcontentloaded", timeout=30000)
         await asyncio.sleep(3)
+        await dismiss_shipinhao_list_popups()
         if foreground:
             await _force_foreground_page(list_page, f"{platform} list page after goto")
 
@@ -1116,6 +1198,228 @@ async def _extract_platform_product_id(page, context, state_file, platform: str,
             except Exception as e:
                 logger.info(f"[RPC] Pinduoduo id scan skipped tab={tab_text}: {e}")
                 return ""
+
+        async def click_shipinhao_review_tab(tab_text: str) -> bool:
+            try:
+                return await list_page.evaluate(
+                    """(text) => {
+                        const roots = [document];
+                        for (const app of document.querySelectorAll('micro-app')) {
+                            if (app.shadowRoot) roots.push(app.shadowRoot);
+                        }
+                        const normalize = (value) => String(value || '').replace(/\\s+/g, '').trim();
+                        const target = normalize(text);
+                        const visible = (el) => {
+                            const style = window.getComputedStyle(el);
+                            const rect = el.getBoundingClientRect();
+                            return style.display !== 'none'
+                                && style.visibility !== 'hidden'
+                                && rect.width > 0
+                                && rect.height > 0;
+                        };
+                        for (const root of roots) {
+                            const nodes = Array.from(root.querySelectorAll('button, a, div, span, [role=tab], li'));
+                            const candidates = nodes
+                                .filter((el) => visible(el))
+                                .map((el) => ({el, text: normalize(el.innerText || el.textContent || '')}))
+                                .filter((item) => item.text === target || item.text.startsWith(target));
+                            const exact = candidates.find((item) => item.text === target);
+                            const node = (exact || candidates[0] || {}).el;
+                            if (node) {
+                                node.scrollIntoView({block: 'center', inline: 'center'});
+                                node.click();
+                                return true;
+                            }
+                        }
+                        return false;
+                    }""",
+                    tab_text,
+                )
+            except Exception as e:
+                logger.info(f"[RPC] Shipinhao tab click skipped tab={tab_text}: {e}")
+                return False
+
+        async def read_shipinhao_auditing_page_id(tab_text: str) -> str:
+            try:
+                product_id = await list_page.evaluate(
+                    """(targetTitles) => {
+                        const roots = [document];
+                        for (const app of document.querySelectorAll('micro-app')) {
+                            if (app.shadowRoot) roots.push(app.shadowRoot);
+                        }
+                        const normalize = (s) => String(s || '').replace(/\\s+/g, '').trim();
+                        const targets = (targetTitles || []).map(normalize).filter(Boolean);
+                        const titleMatches = (value) => {
+                            const text = normalize(value);
+                            return targets.some((target) => text.includes(target)
+                                || target.includes(text)
+                                || (text.length >= 8 && target.includes(text)));
+                        };
+                        const idFrom = (el) => {
+                            if (!el) return '';
+                            const attrs = [
+                                'data-spu-id', 'data-product-id', 'data-goods-id',
+                                'data-id', 'spu-id', 'product-id', 'goods-id',
+                                'data-sku-id', 'data-item-id'
+                            ];
+                            for (const attr of attrs) {
+                                const val = String(el.getAttribute?.(attr) || '').trim();
+                                if (/^[A-Za-z0-9_-]{5,}$/.test(val) && val.toLowerCase() !== 'javascript') return val;
+                            }
+                            const href = String(el.getAttribute?.('href') || '');
+                            const match = href.match(/[?&](?:spu_id|spuId|product_id|productId|goods_id|goodsId|id)=([A-Za-z0-9_-]{5,})/i)
+                                || href.match(/(?:spu|product|goods)[/=]([A-Za-z0-9_-]{5,})/i)
+                                || (href.toLowerCase().startsWith('javascript') ? null : href.match(/\\b([A-Za-z0-9_-]{8,})\\b/));
+                            return match && match[1] ? match[1] : '';
+                        };
+                        for (const root of roots) {
+                            const rows = Array.from(root.querySelectorAll([
+                                'tr',
+                                '[role="row"]',
+                                '[class*=table-row]',
+                                '[class*=goods]',
+                                '[class*=Goods]',
+                                '[class*=product]',
+                                '[class*=Product]',
+                                '[data-spu-id]',
+                                '[data-product-id]',
+                                '[data-goods-id]'
+                            ].join(',')));
+                            const titleEls = Array.from(root.querySelectorAll([
+                                '.goods_title_1',
+                                '[class*=goods_title]',
+                                '[class*=goods-title]',
+                                '[class*=title]',
+                                '[class*=Title]',
+                                'a[href]'
+                            ].join(',')));
+                            const seenRows = new Set(rows);
+                            for (const el of titleEls) {
+                                if (!titleMatches(el.innerText || el.textContent || '')) continue;
+                                const row = el.closest('tr') || el.closest('[role="row"]')
+                                    || el.closest('[class*=table-row]')
+                                    || el.closest('[class*=goods]') || el.closest('[class*=Goods]')
+                                    || el.closest('[class*=product]') || el.closest('[class*=Product]')
+                                    || el.closest('[data-spu-id]') || el.closest('[data-product-id]') || el.closest('[data-goods-id]')
+                                    || el.parentElement;
+                                if (row && !seenRows.has(row)) {
+                                    rows.unshift(row);
+                                    seenRows.add(row);
+                                }
+                            }
+
+                            for (const row of rows) {
+                                const rowText = normalize(row.innerText || row.textContent || '');
+                                if (!rowText || !titleMatches(rowText)) continue;
+                                for (const el of [row, ...Array.from(row.querySelectorAll('a[href], [data-id], [data-spu-id], [data-product-id], [data-goods-id]'))]) {
+                                    const id = idFrom(el);
+                                    if (id) return id;
+                                }
+                                const labelled = (row.innerText || row.textContent || '').match(/(?:商品ID|商品编号|产品ID|spu\\s*id|goods\\s*id|product\\s*id|ID)[:：\\s#-]*([A-Za-z0-9_-]{5,})/i);
+                                if (labelled) return labelled[1];
+                            }
+                        }
+                        return '';
+                    }""",
+                    title_candidates,
+                )
+                product_id = (product_id or "").strip()
+                if product_id:
+                    logger.info(f"[RPC] matched shipinhao auditing product_id={product_id} tab={tab_text}")
+                return product_id
+            except Exception as e:
+                logger.info(f"[RPC] Shipinhao auditing id scan skipped tab={tab_text}: {e}")
+                return ""
+
+        async def read_shipinhao_latest_today_id(tab_text: str) -> str:
+            if tab_text not in {"审核中", "审核待处理", "销售中", "售卖中", "全部", "审核"}:
+                return ""
+            try:
+                matched = await list_page.evaluate(
+                    """([todayText]) => {
+                        const roots = [document];
+                        for (const app of document.querySelectorAll('micro-app')) {
+                            if (app.shadowRoot) roots.push(app.shadowRoot);
+                        }
+                        const normalize = (s) => String(s || '').replace(/\\s+/g, ' ').trim();
+                        const visible = (el) => {
+                            const style = window.getComputedStyle(el);
+                            const rect = el.getBoundingClientRect();
+                            return style.display !== 'none'
+                                && style.visibility !== 'hidden'
+                                && rect.width > 0
+                                && rect.height > 0;
+                        };
+                        const labelledId = (text) => {
+                            const m = String(text || '').match(/(?:商品ID|商品编号|产品ID|ID)[:：\\s]*([A-Za-z0-9_-]{5,})/i);
+                            return m && m[1] && m[1].toLowerCase() !== 'javascript' ? m[1] : '';
+                        };
+                        for (const root of roots) {
+                            const rows = Array.from(root.querySelectorAll([
+                                'tr',
+                                '[role="row"]',
+                                '[class*=table-row]',
+                                '[class*=goods]',
+                                '[class*=Goods]',
+                                '[class*=product]',
+                                '[class*=Product]',
+                                '[data-spu-id]',
+                                '[data-product-id]',
+                                '[data-goods-id]'
+                            ].join(',')));
+                            for (const row of rows) {
+                                if (!visible(row)) continue;
+                                const text = normalize(row.innerText || row.textContent || '');
+                                if (!text || !text.includes(todayText)) continue;
+                                const id = labelledId(text);
+                                if (!id) continue;
+                                const beforeId = text.split(/ID[:：]/)[0] || '';
+                                if (beforeId.length < 6) continue;
+                                return {id, text: text.slice(0, 240)};
+                            }
+                        }
+                        return {id: '', text: ''};
+                    }""",
+                    [today_text],
+                )
+                product_id = str((matched or {}).get("id") or "").strip()
+                if product_id:
+                    logger.info(
+                        f"[RPC] fallback matched latest Shipinhao today product_id={product_id} "
+                        f"tab={tab_text} row={str((matched or {}).get('text') or '')[:120]}"
+                    )
+                return product_id
+            except Exception as e:
+                logger.info(f"[RPC] Shipinhao latest-today id scan skipped tab={tab_text}: {e}")
+                return ""
+
+        if platform in {"shipinhao", "weixin"}:
+            for tab_text in ["审核中", "审核待处理", "销售中", "售卖中", "审核", "全部"]:
+                clicked = await click_shipinhao_review_tab(tab_text)
+                if clicked:
+                    logger.info(f"[RPC] Shipinhao list tab clicked: {tab_text}")
+                    await asyncio.sleep(2)
+                    await dismiss_shipinhao_list_popups()
+
+                for _ in range(8):
+                    await list_page.wait_for_timeout(1500)
+                    product_id = await read_shipinhao_auditing_page_id(tab_text)
+                    product_id = _clean_shipinhao_product_id(product_id)
+                    if product_id:
+                        return product_id
+
+                    result = await find_current_page_product_id()
+                    if isinstance(result, dict) and result.get("found"):
+                        product_id = _clean_shipinhao_product_id(result.get("productId") or "")
+                        if product_id:
+                            logger.info(f"[RPC] matched shipinhao product_id={product_id} tab={tab_text}")
+                            return product_id
+                    product_id = await read_shipinhao_latest_today_id(tab_text)
+                    product_id = _clean_shipinhao_product_id(product_id)
+                    if product_id:
+                        return product_id
+                logger.info(f"[RPC] Shipinhao product not matched on tab: {tab_text}")
+            return ""
 
         if platform == "xhs":
             for tab_text in ["审核中", "审核", "全部", "售卖中"]:
