@@ -27,6 +27,20 @@ QIANNIU_DEFAULT_DELIVERY_WEIGHT = "1"
 QIANNIU_DEFAULT_STOCK = 100
 
 
+def _order_qianniu_main_images(image_files: list[str]) -> list[str]:
+    """Place img_06.jpg at the 5th upload slot while preserving other image order."""
+    img_06: list[str] = []
+    others: list[str] = []
+    for image_file in image_files:
+        if os.path.basename(str(image_file)).lower() == "img_06.jpg":
+            img_06.append(image_file)
+        else:
+            others.append(image_file)
+    if not img_06:
+        return image_files
+    return others[:4] + img_06[:1] + others[4:] + img_06[1:]
+
+
 async def is_page_closed(page: Page) -> bool:
     """检查页面是否已关闭"""
     try:
@@ -1159,6 +1173,40 @@ async def fill_title(page: Page, title: str):
     except Exception as e:
         logger.error(f"标题 AI 推荐失败: {e}")
         return False
+
+
+async def read_current_qianniu_title(page: Page) -> str:
+    """Return the actual title currently present in the Qianniu publish form."""
+    if await is_page_closed(page):
+        return ""
+
+    try:
+        title = await page.evaluate(
+            """() => {
+                const clean = (value) => String(value || '').replace(/\\s+/g, ' ').trim();
+                const root = document.querySelector('#sell-field-title') || document;
+                const controls = Array.from(root.querySelectorAll('input, textarea'));
+                for (const control of controls) {
+                    const value = clean(control.value || control.getAttribute('value') || '');
+                    if (value) return value;
+                }
+                const editable = root.querySelector('[contenteditable="true"]');
+                if (editable) {
+                    const value = clean(editable.innerText || editable.textContent || '');
+                    if (value) return value;
+                }
+                const titleLike = root.querySelector('[title], [class*=input], [class*=Input]');
+                if (titleLike) {
+                    const value = clean(titleLike.getAttribute('title') || titleLike.innerText || titleLike.textContent || '');
+                    if (value) return value;
+                }
+                return '';
+            }"""
+        )
+        return (title or "").strip()
+    except Exception as e:
+        logger.warning(f"读取千牛实际发布标题失败: {e}")
+        return ""
 
 
 async def _ai_optimize_title(page: Page, field_id: str, desc: str):
@@ -2295,13 +2343,9 @@ async def process_single_item(page: Page, item: dict, index: int):
     except Exception as e:
         logger.warning(f"点击以图发品失败: {e}")
 
-    # 步骤 3: 上传主图（白底图 img_06 放在第5张）
+    # 步骤 3: 上传主图（白底图 img_06.jpg 放在第5张）
     image_files = get_images_from_folder(str(image_path)) if image_path else []
-    # 白底图移到第5位（索引4）
-    white_bg = [f for f in image_files if os.path.basename(f).startswith("img_06")]
-    others = [f for f in image_files if not os.path.basename(f).startswith("img_06")]
-    if white_bg:
-        image_files = others[:4] + white_bg + others[4:]
+    image_files = _order_qianniu_main_images(image_files)
     if image_files:
         result = await upload_main_images(page, image_files)
         if not result:
@@ -2332,6 +2376,10 @@ async def process_single_item(page: Page, item: dict, index: int):
     if title:
         await fill_title(page, title)
         await wait_for_qianniu_idle(page, timeout=8000)
+    published_title = await read_current_qianniu_title(page) or (title or "")
+    if published_title:
+        item["_published_title"] = published_title
+        logger.info(f"千牛实际发布标题: {published_title}")
 
     # 步骤 7: 填写颜色 + 上传颜色图片
     if color:
@@ -2388,7 +2436,7 @@ async def process_single_item(page: Page, item: dict, index: int):
         return False
 
     logger.info(f"第 {index} 条处理完成")
-    return True
+    return {"ok": True, "published_title": published_title}
 
 
 async def run_uploader():
@@ -2447,7 +2495,7 @@ async def run_uploader():
                             logger.error(f"第 {i} 条重试 {max_retries} 次仍失败，跳过")
                             success = False
                     else:
-                        success = result
+                        success = bool(result.get("ok", True)) if isinstance(result, dict) else bool(result)
                     break
 
                 except Exception as e:
@@ -2462,6 +2510,7 @@ async def run_uploader():
                 results.append({
                     "index": i,
                     "title": item.get("title", ""),
+                    "published_title": item.get("_published_title", ""),
                     "success": success,
                 })
                 if i < len(data):
@@ -2476,6 +2525,7 @@ async def run_uploader():
             results.append({
                 "index": i,
                 "title": item.get("title", ""),
+                "published_title": item.get("_published_title", ""),
                 "success": success,
             })
 

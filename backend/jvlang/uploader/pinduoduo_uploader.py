@@ -21,7 +21,6 @@ from jvlang.utils.logger import setup_logger
 from jvlang.config import (
     PINDUODUO_STATE_FILE, BROWSER_CHANNEL,
     PINDUODUO_GOODS_URL, PINDUODUO_LOGIN_URL, DEFAULT_SALE_PRICE, DEFAULT_SKU_FIRST_PRICE,
-    DEFAULT_STOCK,
 )
 
 logger = setup_logger("pinduoduo_uploader")
@@ -29,6 +28,7 @@ logger = setup_logger("pinduoduo_uploader")
 RATE_LIMIT_DAILY = 20
 OPERATION_DELAY = (30, 60)
 FIXED_PDD_SIZES = ["80", "90", "100", "110", "120", "130", "140", "150"]
+PINDUODUO_DEFAULT_STOCK = "100"
 PDD_SIZE_CHART_TEMPLATE_FILE = r"C:\Users\郭雷A\Desktop\新建 文本文档 (6).txt"
 PDD_SIZE_CHART_DEFAULT_RANGES = {
     "80": ("75", "85"),
@@ -203,6 +203,45 @@ async def wait_for_sku_table_rows(page: Page, expected_rows: int, timeout: int =
         return False
 
 
+def _split_img_06_last(image_files: list[str]) -> tuple[list[str], list[str]]:
+    """Return upload batches with img_06.jpg isolated as the final batch."""
+    regular: list[str] = []
+    tail: list[str] = []
+    for image_file in image_files:
+        basename = os.path.basename(str(image_file)).lower()
+        if basename == "img_06.jpg":
+            tail.append(image_file)
+        else:
+            regular.append(image_file)
+    return regular, tail
+
+
+async def _set_pdd_image_files_in_order(
+    page: Page,
+    file_input,
+    image_files: list[str],
+    root_selector: str,
+    label: str,
+) -> bool:
+    """Upload images in normal order, then upload img_06.jpg last when present."""
+    regular, tail = _split_img_06_last(image_files)
+    uploaded_count = 0
+
+    if regular:
+        await file_input.set_input_files(regular)
+        uploaded_count += len(regular)
+        logger.info(f"{label}已选择 {len(regular)} 张，等待上传状态...")
+        await wait_for_upload_ready(page, root_selector, uploaded_count, label)
+
+    if tail:
+        await file_input.set_input_files(tail)
+        uploaded_count += len(tail)
+        logger.info(f"{label}已将 img_06.jpg 作为最后一批上传")
+        await wait_for_upload_ready(page, root_selector, uploaded_count, label)
+
+    return uploaded_count > 0
+
+
 async def wait_for_submit_result(page: Page, timeout: int = 30000):
     """提交后等待成功/审核/列表跳转等结果信号。"""
     try:
@@ -357,12 +396,11 @@ async def upload_main_images(page: Page, image_files: list[str]):
 
         file_input = page.locator('input[type="file"][accept*="image"]').first
         await file_input.wait_for(state="attached", timeout=8000)
-        await file_input.set_input_files(image_files)
-        logger.info(f"主图已选择 {len(image_files)} 张，等待上传状态...")
-        await wait_for_upload_ready(
+        await _set_pdd_image_files_in_order(
             page,
+            file_input,
+            image_files,
             'section[class*="goodsCarousel_uploadImgEnter"], section[class*="goodsCarousel"]',
-            len(image_files),
             "主图",
         )
         return True
@@ -392,12 +430,11 @@ async def upload_detail_images_pdd(page: Page, image_files: list[str]):
             ).first
 
         await file_input.wait_for(state="attached", timeout=10000)
-        await file_input.set_input_files(image_files)
-        logger.info(f"详情图已选择 {len(image_files)} 张（复用主图），等待上传状态...")
-        await wait_for_upload_ready(
+        await _set_pdd_image_files_in_order(
             page,
+            file_input,
+            image_files,
             '[class*="quick_decoration_v2_operateContainer"]',
-            len(image_files),
             "详情图",
         )
         return True
@@ -662,49 +699,126 @@ async def fill_size_chart_from_template(page: Page) -> bool:
 async def click_ai_use_immediately(page: Page):
     """步骤3：等待 AI 生成完成 → 点击"立即使用" """
     try:
-        btn = page.locator('xpath=//span[normalize-space(text())="立即使用"]').first
-        await btn.wait_for(state="visible", timeout=30000)
-        await btn.click()
-        logger.info("已点击「立即使用」")
-        await wait_for_pdd_idle(page, timeout=8000)
-        return True
+        try:
+            await page.wait_for_function(
+                """() => (document.body?.innerText || '').includes('立即使用')""",
+                timeout=30000,
+            )
+        except Exception:
+            pass
+
+        selectors = [
+            'button:has-text("立即使用")',
+            '[data-testid="beast-core-button"]:has-text("立即使用")',
+            'xpath=//span[normalize-space(text())="立即使用"]',
+            'xpath=//*[normalize-space(text())="立即使用"]',
+        ]
+        for selector in selectors:
+            try:
+                btn = page.locator(selector).first
+                if await btn.count() > 0 and await btn.is_visible(timeout=1200):
+                    await btn.scroll_into_view_if_needed(timeout=3000)
+                    await btn.click(timeout=3000)
+                    logger.info("已点击「立即使用」")
+                    await wait_for_pdd_idle(page, timeout=8000)
+                    return True
+            except Exception:
+                continue
+
+        clicked = await page.evaluate(
+            """() => {
+                const visible = (el) => {
+                    if (!el) return false;
+                    const style = window.getComputedStyle(el);
+                    const rect = el.getBoundingClientRect();
+                    return style.display !== 'none'
+                        && style.visibility !== 'hidden'
+                        && rect.width > 0
+                        && rect.height > 0;
+                };
+                const target = [...document.querySelectorAll('button, span, div, a')]
+                    .find((el) => visible(el) && (el.innerText || el.textContent || '').trim() === '立即使用');
+                if (!target) return false;
+                const clickable = target.closest('button, a, [role="button"]') || target;
+                clickable.scrollIntoView({ block: 'center', inline: 'center' });
+                for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) {
+                    clickable.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, view: window }));
+                }
+                return true;
+            }"""
+        )
+        if clicked:
+            logger.info("已通过 DOM 兜底点击「立即使用」")
+            await wait_for_pdd_idle(page, timeout=8000)
+            return True
     except Exception as e:
         logger.warning(f"「立即使用」未出现: {e}")
-        return False
+    return False
 
 
 async def click_next_step(page: Page):
     """步骤4：点击「下一步, 完善商品信息」"""
     try:
-        btn = page.locator('xpath=//span[normalize-space(text())="下一步, 完善商品信息"]').first
-        await btn.wait_for(state="visible", timeout=15000)
-        await btn.scroll_into_view_if_needed()
-        await page.wait_for_timeout(500)
-        # 强制点击防止遮挡
-        try:
-            await btn.click(timeout=5000)
-        except Exception:
-            await btn.click(force=True, timeout=5000)
-        logger.info("已点击「下一步, 完善商品信息」")
-        # 等待页面跳转或商品信息表单出现
-        try:
-            await page.wait_for_url("**/goods/**", timeout=8000)
-        except Exception:
-            pass
-        await wait_for_goods_form_ready(page)
-        return True
-    except Exception as e:
-        logger.warning(f"「下一步」未找到: {e}")
-        try:
-            btn2 = page.locator('xpath=//span[contains(text(),"下一步")]').first
-            if await btn2.is_visible(timeout=3000):
-                await btn2.click(force=True, timeout=5000)
-                logger.info("已点击兜底「下一步」")
+        selectors = [
+            'button:has-text("下一步, 完善商品信息")',
+            '[data-testid="beast-core-button"]:has-text("下一步, 完善商品信息")',
+            'xpath=//span[normalize-space(text())="下一步, 完善商品信息"]',
+            'xpath=//*[contains(normalize-space(.),"下一步") and contains(normalize-space(.),"完善商品信息")]',
+        ]
+        for selector in selectors:
+            try:
+                btn = page.locator(selector).first
+                if await btn.count() == 0:
+                    continue
+                await btn.wait_for(state="visible", timeout=5000)
+                await btn.scroll_into_view_if_needed(timeout=3000)
+                await page.wait_for_timeout(500)
+                try:
+                    await btn.click(timeout=5000)
+                except Exception:
+                    await btn.click(force=True, timeout=5000)
+                logger.info("已点击「下一步, 完善商品信息」")
+                try:
+                    await page.wait_for_url("**/goods/**", timeout=8000)
+                except Exception:
+                    pass
                 await wait_for_goods_form_ready(page)
                 return True
-        except Exception:
-            pass
-        return False
+            except Exception:
+                continue
+
+        clicked = await page.evaluate(
+            """() => {
+                const visible = (el) => {
+                    if (!el) return false;
+                    const style = window.getComputedStyle(el);
+                    const rect = el.getBoundingClientRect();
+                    return style.display !== 'none'
+                        && style.visibility !== 'hidden'
+                        && rect.width > 0
+                        && rect.height > 0;
+                };
+                const textOf = (el) => String(el.innerText || el.textContent || '').replace(/\\s+/g, ' ').trim();
+                const target = [...document.querySelectorAll('button, span, div, a')]
+                    .find((el) => visible(el) && textOf(el).includes('下一步') && textOf(el).includes('完善商品信息'))
+                    || [...document.querySelectorAll('button, span, div, a')]
+                        .find((el) => visible(el) && textOf(el).includes('下一步'));
+                if (!target) return false;
+                const clickable = target.closest('button, a, [role="button"]') || target;
+                clickable.scrollIntoView({ block: 'center', inline: 'center' });
+                for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) {
+                    clickable.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, view: window }));
+                }
+                return true;
+            }"""
+        )
+        if clicked:
+            logger.info("已通过 DOM 兜底点击「下一步, 完善商品信息」")
+            await wait_for_goods_form_ready(page)
+            return True
+    except Exception as e:
+        logger.warning(f"「下一步」未找到: {e}")
+    return False
 
 
 async def try_one_key_reuse(page: Page):
@@ -1056,15 +1170,15 @@ async def select_sizes_checkbox(page: Page, sizes: list[str]):
 
 
 async def fill_price_stock_pdd(page: Page):
-    """步骤10：库存0、拼单价39、单买价40"""
+    """步骤10：库存100、拼单价39、单买价40"""
     logger.info("填写价格库存...")
     try:
         stock_inp = page.locator('xpath=//input[@placeholder="库存"]').first
         if await stock_inp.is_visible(timeout=3000):
             await stock_inp.click()
             await stock_inp.fill("")
-            await page.keyboard.type(DEFAULT_STOCK, delay=30)
-            logger.info(f"  库存: {DEFAULT_STOCK}")
+            await page.keyboard.type(PINDUODUO_DEFAULT_STOCK, delay=30)
+            logger.info(f"  库存: {PINDUODUO_DEFAULT_STOCK}")
             await page.wait_for_timeout(300)
 
         group_price = page.locator('xpath=//input[@placeholder="拼单价"]').first
@@ -1157,13 +1271,14 @@ async def process_single_item(page: Page, item: dict, index: int):
         if not uploaded:
             return False
 
-    await fill_product_title(page, str(title or ""))
-
-    # 步骤3: 等待 AI 生成 → 点击「立即使用」
-    await click_ai_use_immediately(page)
+    # 步骤3: 上传完图片后优先点击「立即使用」，没有 AI 结果再手动填写标题
+    used_ai_title = await click_ai_use_immediately(page) if image_files else False
+    if not used_ai_title:
+        await fill_product_title(page, str(title or ""))
 
     # 步骤4: 点击「下一步, 完善商品信息」
-    await click_next_step(page)
+    if not await click_next_step(page):
+        return False
 
     # 步骤5: 「一键复用」— 成功则跳过属性填写
     reused = await try_one_key_reuse(page)
