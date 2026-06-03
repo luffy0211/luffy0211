@@ -32,6 +32,8 @@ _sub_id_counter = 0
 NOTIFY_FRONTEND = os.getenv("NOTIFY_FRONTEND", "true").lower() == "true"
 NOTIFY_FEISHU = os.getenv("NOTIFY_FEISHU", "true").lower() == "true"
 FEISHU_WEBHOOK_URL = os.getenv("FEISHU_WEBHOOK_URL", "")
+FEISHU_KEYWORD = os.getenv("FEISHU_KEYWORD", "Jvlang")
+FEISHU_TITLE_PREFIX = os.getenv("FEISHU_TITLE_PREFIX", FEISHU_KEYWORD)
 
 LEVEL_COLORS = {
     "info": "blue",
@@ -39,6 +41,66 @@ LEVEL_COLORS = {
     "error": "red",
     "success": "green",
 }
+
+LEVEL_LABELS = {
+    "info": "信息",
+    "warning": "警告",
+    "error": "错误",
+    "success": "成功",
+}
+
+
+def _build_feishu_payload(title: str, message: str, level: str = "info") -> dict:
+    color = LEVEL_COLORS.get(level, "blue")
+    level_label = LEVEL_LABELS.get(level, level)
+    display_title = f"{FEISHU_TITLE_PREFIX} [{level_label}] {title}"
+    display_message = (
+        f"**{FEISHU_TITLE_PREFIX} 业务告警**\n\n"
+        f"{message}\n\n"
+        f"> 时间：{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}"
+    )
+    return {
+        "msg_type": "interactive",
+        "card": {
+            "header": {
+                "title": {"tag": "plain_text", "content": display_title},
+                "template": color,
+            },
+            "elements": [
+                {
+                    "tag": "markdown",
+                    "content": display_message,
+                }
+            ],
+        },
+    }
+
+
+def _feishu_response_ok(resp: httpx.Response) -> bool:
+    if resp.status_code != 200:
+        logger.error(f"Feishu notification failed [{resp.status_code}]: {resp.text}")
+        return False
+
+    try:
+        data = resp.json()
+    except ValueError:
+        return True
+
+    for code_key in ("code", "StatusCode"):
+        if code_key not in data:
+            continue
+        raw_code = data.get(code_key)
+        try:
+            code = int(raw_code)
+        except (TypeError, ValueError):
+            code = -1
+        if code != 0:
+            msg = data.get("msg") or data.get("StatusMessage") or data.get("message") or resp.text[:200]
+            logger.error(f"Feishu notification failed: {code_key}={raw_code}, msg={msg}")
+            return False
+        return True
+
+    return True
 
 
 def _build_event(event_type: str, title: str, message: str, level: str = "info", data: Optional[dict] = None) -> dict:
@@ -84,32 +146,15 @@ async def _notify_feishu(title: str, message: str, level: str = "info") -> bool:
         logger.warning("FEISHU_WEBHOOK_URL 未配置，跳过飞书通知")
         return False
 
-    color = LEVEL_COLORS.get(level, "blue")
-    payload = {
-        "msg_type": "interactive",
-        "card": {
-            "header": {
-                "title": {"tag": "plain_text", "content": f"[{level.upper()}] {title}"},
-                "template": color,
-            },
-            "elements": [
-                {
-                    "tag": "markdown",
-                    "content": f"{message}\n\n> 时间: {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}",
-                }
-            ],
-        },
-    }
+    payload = _build_feishu_payload(title, message, level)
 
     try:
         async with httpx.AsyncClient(timeout=10) as client:
             resp = await client.post(FEISHU_WEBHOOK_URL, json=payload)
-            if resp.status_code == 200:
+            if _feishu_response_ok(resp):
                 logger.info(f"飞书通知成功: {title}")
                 return True
-            else:
-                logger.error(f"飞书通知失败 [{resp.status_code}]: {resp.text}")
-                return False
+            return False
     except Exception as e:
         logger.error(f"飞书通知异常: {e}")
         return False

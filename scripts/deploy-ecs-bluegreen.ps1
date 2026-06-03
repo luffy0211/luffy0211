@@ -154,6 +154,37 @@ function Get-DeployCommit {
     }
 }
 
+function Convert-NotificationText {
+    param([string]$EscapedJsonString)
+    return ($EscapedJsonString | ConvertFrom-Json)
+}
+
+function Get-DeployNotificationStatusLabel {
+    param([string]$Status)
+    $labels = @{
+        "success" = Convert-NotificationText '"\u6210\u529f"'
+        "rollback" = Convert-NotificationText '"\u5df2\u56de\u6eda"'
+    }
+    if ($labels.ContainsKey($Status)) {
+        return $labels[$Status]
+    }
+    return $Status
+}
+
+function Get-SmokeStatusLabel {
+    param([string]$Status)
+    $labels = @{
+        "passed" = Convert-NotificationText '"\u901a\u8fc7"'
+        "skipped-by-flag" = Convert-NotificationText '"\u5df2\u8df3\u8fc7\uff08\u624b\u52a8\u53c2\u6570\uff09"'
+        "skipped-missing-credentials" = Convert-NotificationText '"\u5df2\u8df3\u8fc7\uff08\u7f3a\u5c11\u5192\u70df\u8d26\u53f7\uff09"'
+        "not-run" = Convert-NotificationText '"\u672a\u8fd0\u884c"'
+    }
+    if ($labels.ContainsKey($Status)) {
+        return $labels[$Status]
+    }
+    return $Status
+}
+
 function Send-DeployNotification {
     param(
         [string]$Status,
@@ -171,12 +202,13 @@ function Send-DeployNotification {
         return
     }
 
+    $statusLabel = Get-DeployNotificationStatusLabel -Status $Status
     $baseLines = @(
         $Title,
-        "Status: $Status",
-        "Host: $RemoteHost",
-        "Commit: $(Get-DeployCommit)",
-        "Time: $([DateTimeOffset]::Now.ToString('yyyy-MM-dd HH:mm:ss zzz'))"
+        "状态：$statusLabel",
+        "主机：$RemoteHost",
+        "提交：$(Get-DeployCommit)",
+        "时间：$([DateTimeOffset]::Now.ToString('yyyy-MM-dd HH:mm:ss zzz'))"
     )
     $text = (($baseLines + $Lines) -join "`n")
     $payload = @{
@@ -596,11 +628,11 @@ catch {
     Switch-NginxPort -Port $activePort
     Invoke-Remote -Command "curl -fsS https://jvlangai.com/api/health && echo && curl -fsS https://jvlangai.com/api/jvlang/health" -Step "rollback public health check"
     Stop-PortServices -Port $deployPort
-    Send-DeployNotification -Status "rollback" -Title "Jvlang blue-green deploy rolled back" -Lines @(
-        "Reason: agents did not reconnect",
-        "Error: $agentSwitchError",
-        "Ports: $activePort <- $deployPort",
-        "Expected agents: $expectedAgents"
+    Send-DeployNotification -Status "rollback" -Title (Convert-NotificationText '"\u004a\u0076\u006c\u0061\u006e\u0067\u0020\u84dd\u7eff\u53d1\u5e03\u5df2\u56de\u6eda"') -Lines @(
+        (Convert-NotificationText '"\u539f\u56e0\uff1a\u0041\u0067\u0065\u006e\u0074\u0020\u672a\u6062\u590d\u8fde\u63a5"'),
+        "$(Convert-NotificationText '"\u9519\u8bef\uff1a"')$agentSwitchError",
+        "$(Convert-NotificationText '"\u7aef\u53e3\uff1a"')$activePort <- $deployPort",
+        "$(Convert-NotificationText '"\u9884\u671f\u0020\u0041\u0067\u0065\u006e\u0074\u0020\u6570\uff1a"')$expectedAgents"
     )
     throw "Blue-green deploy rolled back because agents did not reconnect to the new backend."
 }
@@ -621,11 +653,11 @@ catch {
     if (-not $SkipAgentSwitchCheck -and $expectedAgents -gt 0) {
         Wait-AgentsAfterSwitch -Port $activePort -ExpectedAgents $expectedAgents
     }
-    Send-DeployNotification -Status "rollback" -Title "Jvlang blue-green deploy rolled back" -Lines @(
-        "Reason: production smoke failed",
-        "Error: $smokeError",
-        "Ports: $activePort <- $deployPort",
-        "Expected agents: $expectedAgents"
+    Send-DeployNotification -Status "rollback" -Title (Convert-NotificationText '"\u004a\u0076\u006c\u0061\u006e\u0067\u0020\u84dd\u7eff\u53d1\u5e03\u5df2\u56de\u6eda"') -Lines @(
+        (Convert-NotificationText '"\u539f\u56e0\uff1a\u751f\u4ea7\u5192\u70df\u5931\u8d25"'),
+        "$(Convert-NotificationText '"\u9519\u8bef\uff1a"')$smokeError",
+        "$(Convert-NotificationText '"\u7aef\u53e3\uff1a"')$activePort <- $deployPort",
+        "$(Convert-NotificationText '"\u9884\u671f\u0020\u0041\u0067\u0065\u006e\u0074\u0020\u6570\uff1a"')$expectedAgents"
     )
     throw "Blue-green deploy rolled back because production smoke failed: $smokeError"
 }
@@ -645,10 +677,9 @@ else {
     Write-Host "[info] old backend on port $activePort was kept running for rollback. Use -StopOldAfterSwitch on future deploys or stop it manually after the rollback window."
 }
 Invoke-Remote -Command "systemctl --no-pager --type=service --state=running | grep -E 'ecom-backend|nginx' || true; ss -ltnp | grep -E ':$BluePort|:$GreenPort' || true" -Step "post-switch service status"
-Send-DeployNotification -Status "success" -Title "Jvlang blue-green deploy complete" -Lines @(
-    "Ports: $activePort -> $deployPort",
-    "Expected agents: $expectedAgents",
-    "Smoke: $smokeStatus"
+Send-DeployNotification -Status "success" -Title (Convert-NotificationText '"\u004a\u0076\u006c\u0061\u006e\u0067\u0020\u84dd\u7eff\u53d1\u5e03\u5b8c\u6210"') -Lines @(
+    "$(Convert-NotificationText '"\u7aef\u53e3\uff1a"')$activePort -> $deployPort",
+    "$(Convert-NotificationText '"\u9884\u671f\u0020\u0041\u0067\u0065\u006e\u0074\u0020\u6570\uff1a"')$expectedAgents",
+    "$(Convert-NotificationText '"\u751f\u4ea7\u5192\u70df\uff1a"')$(Get-SmokeStatusLabel -Status $smokeStatus)"
 )
-
 Write-Host "[ok] blue-green ECS deploy complete"
