@@ -1,4 +1,5 @@
 import json
+from datetime import datetime, timedelta
 
 import pytest
 from sqlalchemy import select
@@ -84,6 +85,165 @@ async def test_monitor_failures_endpoint_returns_user_scoped_rows(async_client, 
     data = response.json()
     assert data["total"] == 1
     assert data["items"][0]["failure_detail"] == "字段 not found"
+
+
+@pytest.mark.asyncio
+async def test_monitor_failures_endpoint_filters_by_days(async_client, auth_headers, db_session):
+    from jvlang.models import User
+
+    own_user = (await db_session.execute(select(User).where(User.username == "testuser"))).scalar_one()
+    db_session.add_all(
+        [
+            TaskFailure(
+                user_id=own_user.id,
+                task_type="upload",
+                platform="doudian",
+                failure_category="agent_offline",
+                failure_detail="today failure",
+            ),
+            TaskFailure(
+                user_id=own_user.id,
+                task_type="upload",
+                platform="doudian",
+                failure_category="agent_offline",
+                failure_detail="old failure",
+                created_at=datetime.now() - timedelta(days=2),
+            ),
+        ]
+    )
+    await db_session.commit()
+
+    response = await async_client.get(
+        "/api/jvlang/monitor/failures?days=1&platform=doudian",
+        headers=auth_headers,
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["total"] == 1
+    assert data["items"][0]["failure_detail"] == "today failure"
+
+
+@pytest.mark.asyncio
+async def test_failure_summary_is_user_scoped_and_time_windowed(async_client, auth_headers, db_session):
+    from jvlang.models import User
+
+    own_user = (await db_session.execute(select(User).where(User.username == "testuser"))).scalar_one()
+    other = User(
+        username="failure-summary-other",
+        email="failure-summary-other@example.com",
+        password_hash=_hash_password("testpass123"),
+        email_verified=True,
+        role="user",
+        is_active=True,
+    )
+    db_session.add(other)
+    await db_session.flush()
+    db_session.add_all(
+        [
+            TaskFailure(
+                user_id=own_user.id,
+                task_type="upload",
+                platform="doudian",
+                failure_category="agent_offline",
+                failure_detail="agent offline",
+                next_action="manual_recover",
+                high_value=True,
+                notified=True,
+            ),
+            TaskFailure(
+                user_id=own_user.id,
+                task_type="upload",
+                platform="xhs",
+                failure_category="unknown_field",
+                failure_detail="field not found",
+                next_action="fix_rpc",
+                created_at=datetime.now() - timedelta(days=2),
+            ),
+            TaskFailure(
+                user_id=other.id,
+                task_type="upload",
+                platform="doudian",
+                failure_category="agent_offline",
+                failure_detail="other user",
+                next_action="manual_recover",
+                high_value=True,
+            ),
+        ]
+    )
+    await db_session.commit()
+
+    response = await async_client.get(
+        "/api/jvlang/monitor/failures/summary?days=1&status=failed",
+        headers=auth_headers,
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["window"]["days"] == 1
+    assert data["total"] == 1
+    assert data["high_value"] == 1
+    assert data["notified"] == 1
+    assert data["manual_recover"] == 1
+    assert data["fix_rpc"] == 0
+    assert data["by_category"] == {"agent_offline": 1}
+    assert data["by_platform"] == {"doudian": 1}
+    assert data["top_items"][0]["failure_detail"] == "agent offline"
+
+
+@pytest.mark.asyncio
+async def test_failure_export_returns_user_scoped_csv(async_client, auth_headers, db_session):
+    from jvlang.models import User
+
+    own_user = (await db_session.execute(select(User).where(User.username == "testuser"))).scalar_one()
+    other = User(
+        username="failure-export-other",
+        email="failure-export-other@example.com",
+        password_hash=_hash_password("testpass123"),
+        email_verified=True,
+        role="user",
+        is_active=True,
+    )
+    db_session.add(other)
+    await db_session.flush()
+    db_session.add_all(
+        [
+            TaskFailure(
+                user_id=own_user.id,
+                task_type="upload",
+                platform="doudian",
+                shop_account_name="dd-main",
+                product_title="Export Product",
+                failure_category="unknown_field",
+                failure_detail="field not found",
+                next_action="fix_rpc",
+            ),
+            TaskFailure(
+                user_id=other.id,
+                task_type="upload",
+                platform="doudian",
+                product_title="Other Product",
+                failure_category="unknown_field",
+                failure_detail="other user",
+            ),
+        ]
+    )
+    await db_session.commit()
+
+    response = await async_client.get(
+        "/api/jvlang/monitor/failures/export?days=1&platform=doudian",
+        headers=auth_headers,
+    )
+
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/csv")
+    assert "failure_ledger_1d.csv" in response.headers["content-disposition"]
+    assert response.content.startswith(b"\xef\xbb\xbf")
+    text = response.content.decode("utf-8-sig")
+    assert "failure_category" in text
+    assert "Export Product" in text
+    assert "field not found" in text
+    assert "Other Product" not in text
 
 
 @pytest.mark.asyncio

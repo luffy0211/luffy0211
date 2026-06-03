@@ -1,11 +1,12 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import {
   AlertTriangle,
   Bell,
   CheckCircle2,
   ChevronDown,
+  Download,
   RefreshCw,
   RotateCcw,
   Wrench,
@@ -23,12 +24,20 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { EmptyState, ErrorState } from "@/components/jvlang/state-views";
-import { useFailures } from "@/hooks/use-monitor";
-import type { FailureLedgerQuery, TaskFailure } from "@/lib/types";
+import { useFailureSummary, useFailures } from "@/hooks/use-monitor";
+import { exportFailures } from "@/lib/api/monitor";
+import { toast } from "@/lib/toast";
+import type { FailureLedgerQuery, FailureLedgerSummaryQuery, TaskFailure } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 const ALL = "all";
 const DEFAULT_PAGE_SIZE = 50;
+
+const DATE_RANGE_OPTIONS = [
+  { value: "1", label: "今天" },
+  { value: "3", label: "近 3 天" },
+  { value: "7", label: "近 7 天" },
+];
 
 const PLATFORM_OPTIONS = [
   { value: ALL, label: "全部平台" },
@@ -116,6 +125,30 @@ function statusLabel(status: string): string {
   return STATUS_LABELS.get(status) || status || "-";
 }
 
+function actionLabel(action: string): string {
+  return nextActionLabel(action);
+}
+
+function formatDate(value: string | null | undefined): string {
+  if (!value) return "-";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return new Intl.DateTimeFormat("zh-CN", {
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).format(date);
+}
+
+function topBreakdowns(values: Record<string, number> | undefined, limit = 4) {
+  return Object.entries(values ?? {})
+    .filter(([, count]) => count > 0)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, limit);
+}
+
 function SummaryItem({
   label,
   value,
@@ -134,6 +167,33 @@ function SummaryItem({
         {value}
       </div>
       <div className="mt-1 text-[11px] text-slate-500">{sub}</div>
+    </div>
+  );
+}
+
+function BreakdownStrip({
+  label,
+  values,
+  formatLabel,
+}: {
+  label: string;
+  values: Record<string, number> | undefined;
+  formatLabel: (value: string) => string;
+}) {
+  const entries = topBreakdowns(values);
+
+  return (
+    <div className="flex min-h-8 flex-wrap items-center gap-2 rounded-md border border-slate-200 bg-white px-3 py-2">
+      <span className="text-xs font-medium text-slate-500">{label}</span>
+      {entries.length === 0 ? (
+        <span className="text-xs text-slate-400">暂无</span>
+      ) : (
+        entries.map(([key, count]) => (
+          <Badge key={key} tone="muted">
+            {formatLabel(key)} {count}
+          </Badge>
+        ))
+      )}
     </div>
   );
 }
@@ -236,21 +296,61 @@ export function FailureLedgerPanel() {
   const [status, setStatus] = useState("failed");
   const [platform, setPlatform] = useState(ALL);
   const [category, setCategory] = useState(ALL);
+  const [days, setDays] = useState("1");
+  const [isExporting, setIsExporting] = useState(false);
   const params = useMemo<FailureLedgerQuery>(
     () => ({
       page: 1,
       page_size: DEFAULT_PAGE_SIZE,
+      days: Number(days),
       status: selectValue(status),
       platform: selectValue(platform),
       failure_category: selectValue(category),
     }),
-    [category, platform, status],
+    [category, days, platform, status],
+  );
+  const summaryParams = useMemo<FailureLedgerSummaryQuery>(
+    () => ({
+      days: Number(days),
+      status: selectValue(status),
+      platform: selectValue(platform),
+      failure_category: selectValue(category),
+    }),
+    [category, days, platform, status],
   );
   const failures = useFailures(params);
+  const summary = useFailureSummary(summaryParams);
   const rows = failures.data?.items ?? [];
-  const highValueCount = rows.filter((row) => row.high_value).length;
-  const notifiedCount = rows.filter((row) => row.notified).length;
-  const fixRpcCount = rows.filter((row) => row.next_action === "fix_rpc").length;
+  const summaryData = summary.data;
+  const highValueCount = summaryData?.high_value ?? rows.filter((row) => row.high_value).length;
+  const notifiedCount = summaryData?.notified ?? rows.filter((row) => row.notified).length;
+  const fixRpcCount = summaryData?.fix_rpc ?? rows.filter((row) => row.next_action === "fix_rpc").length;
+  const manualRecoverCount =
+    summaryData?.manual_recover ?? rows.filter((row) => row.next_action === "manual_recover").length;
+  const totalCount = summaryData?.total ?? failures.data?.total ?? 0;
+  const windowLabel = summaryData?.window
+    ? `${formatDate(summaryData.window.start_at)} - ${formatDate(summaryData.window.end_at)}`
+    : "按所选时间统计";
+
+  const handleExport = useCallback(async () => {
+    setIsExporting(true);
+    try {
+      const blob = await exportFailures(summaryParams);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `失败台账_${summaryParams.days ?? 1}天_${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      toast.success("已导出失败台账");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "导出失败");
+    } finally {
+      setIsExporting(false);
+    }
+  }, [summaryParams]);
 
   return (
     <Card data-testid="failure-ledger-panel">
@@ -261,6 +361,7 @@ export function FailureLedgerPanel() {
           <span className="text-xs font-normal text-slate-400">({failures.data?.total ?? 0})</span>
         </CardTitle>
         <div className="flex flex-wrap items-center gap-2">
+          <FilterSelect label="时间范围" value={days} options={DATE_RANGE_OPTIONS} onChange={setDays} />
           <FilterSelect label="状态筛选" value={status} options={STATUS_OPTIONS} onChange={setStatus} />
           <FilterSelect label="平台筛选" value={platform} options={PLATFORM_OPTIONS} onChange={setPlatform} />
           <FilterSelect label="原因筛选" value={category} options={CATEGORY_OPTIONS} onChange={setCategory} />
@@ -268,19 +369,40 @@ export function FailureLedgerPanel() {
             type="button"
             size="sm"
             variant="outline"
-            onClick={() => failures.refetch()}
-            disabled={failures.isFetching}
+            onClick={handleExport}
+            disabled={isExporting || summary.isLoading}
           >
-            <RefreshCw className={cn("h-3.5 w-3.5", failures.isFetching && "animate-spin")} />
+            <Download className="h-3.5 w-3.5" />
+            {isExporting ? "导出中" : "导出 CSV"}
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              failures.refetch();
+              summary.refetch();
+            }}
+            disabled={failures.isFetching || summary.isFetching}
+          >
+            <RefreshCw className={cn("h-3.5 w-3.5", (failures.isFetching || summary.isFetching) && "animate-spin")} />
             刷新
           </Button>
         </div>
       </CardHeader>
       <CardContent className="space-y-4">
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5" data-testid="failure-summary">
+          <SummaryItem label="失败总数" value={totalCount} sub={windowLabel} />
           <SummaryItem label="高价值告警" value={highValueCount} sub="Agent 离线、登录态等立即处理" tone="danger" />
-          <SummaryItem label="飞书通知" value={notifiedCount} sub="当前页已触达负责人" />
+          <SummaryItem label="飞书通知" value={notifiedCount} sub="已触达负责人" />
           <SummaryItem label="待修 RPC" value={fixRpcCount} sub="未知字段、提交受阻、规格填写" />
+          <SummaryItem label="人工恢复" value={manualRecoverCount} sub="Agent、登录态、账号现场处理" />
+        </div>
+
+        <div className="grid gap-2 lg:grid-cols-3">
+          <BreakdownStrip label="原因" values={summaryData?.by_category} formatLabel={categoryLabel} />
+          <BreakdownStrip label="平台" values={summaryData?.by_platform} formatLabel={platformLabel} />
+          <BreakdownStrip label="动作" values={summaryData?.by_next_action} formatLabel={actionLabel} />
         </div>
 
         {failures.isLoading ? (
