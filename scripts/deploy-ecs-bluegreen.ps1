@@ -18,6 +18,11 @@ param(
     [switch]$Rollback,
     [switch]$StopOldAfterSwitch,
     [switch]$SkipAgentSwitchCheck,
+    [switch]$SkipSmoke,
+    [switch]$RequireSmoke,
+    [string]$SmokeBaseUrl = "https://jvlangai.com",
+    [string]$SmokeUsername = $env:ECOM_SMOKE_USER,
+    [string]$SmokePassword = $env:ECOM_SMOKE_PASSWORD,
     [int]$AgentReconnectSeconds = 45,
     [int]$TargetPort = 0
 )
@@ -53,6 +58,59 @@ function Invoke-RemotePython {
     param([string]$Script, [string]$Step)
     $payload = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes(($Script -replace "`r", "")))
     Invoke-Remote -Command "printf '%s' '$payload' | base64 -d | python3 -" -Step $Step
+}
+
+function Test-SmokeCredentialsPresent {
+    return (-not [string]::IsNullOrWhiteSpace($SmokeUsername) -and -not [string]::IsNullOrWhiteSpace($SmokePassword))
+}
+
+function Assert-SmokePreflight {
+    if ($SkipSmoke -and $RequireSmoke) {
+        throw "-SkipSmoke and -RequireSmoke cannot be used together."
+    }
+
+    if ($RequireSmoke -and -not (Test-SmokeCredentialsPresent)) {
+        throw "production smoke credentials missing: set ECOM_SMOKE_USER and ECOM_SMOKE_PASSWORD"
+    }
+}
+
+function Invoke-PostDeploySmoke {
+    if ($SkipSmoke) {
+        Write-Host "[info] production smoke skipped by -SkipSmoke"
+        return
+    }
+
+    if (-not (Test-SmokeCredentialsPresent)) {
+        Write-Host "[warn] production smoke credentials missing: set ECOM_SMOKE_USER and ECOM_SMOKE_PASSWORD; smoke skipped"
+        return
+    }
+
+    $previousUser = $env:ECOM_SMOKE_USER
+    $previousPassword = $env:ECOM_SMOKE_PASSWORD
+    try {
+        $env:ECOM_SMOKE_USER = $SmokeUsername
+        $env:ECOM_SMOKE_PASSWORD = $SmokePassword
+        Invoke-Checked -FilePath "powershell" -Arguments @(
+            "-ExecutionPolicy", "Bypass",
+            "-File", ".\scripts\smoke-prod.ps1",
+            "-BaseUrl", $SmokeBaseUrl
+        ) -Step "production smoke"
+    }
+    finally {
+        if ($null -eq $previousUser) {
+            Remove-Item Env:\ECOM_SMOKE_USER -ErrorAction SilentlyContinue
+        }
+        else {
+            $env:ECOM_SMOKE_USER = $previousUser
+        }
+
+        if ($null -eq $previousPassword) {
+            Remove-Item Env:\ECOM_SMOKE_PASSWORD -ErrorAction SilentlyContinue
+        }
+        else {
+            $env:ECOM_SMOKE_PASSWORD = $previousPassword
+        }
+    }
 }
 
 function Assert-CleanMain {
@@ -370,6 +428,7 @@ if ($Rollback) {
     exit 0
 }
 
+Assert-SmokePreflight
 Assert-NoRunningTasks
 
 if (-not $SkipGitCheck) {
@@ -448,6 +507,24 @@ catch {
     Invoke-Remote -Command "curl -fsS https://jvlangai.com/api/health && echo && curl -fsS https://jvlangai.com/api/jvlang/health" -Step "rollback public health check"
     Stop-PortServices -Port $deployPort
     throw "Blue-green deploy rolled back because agents did not reconnect to the new backend."
+}
+
+try {
+    Invoke-PostDeploySmoke
+}
+catch {
+    $smokeError = $_.Exception.Message
+    Write-Host "[fail] production smoke failed: $smokeError"
+    Write-Host "[run] starting old backend on port $activePort for rollback"
+    Start-PortService -Port $activePort
+    Test-RemoteBackend -Port $activePort -Label "rollback backend"
+    Write-Host "[run] rolling nginx back to port $activePort"
+    Switch-NginxPort -Port $activePort
+    Stop-PortServices -Port $deployPort
+    if (-not $SkipAgentSwitchCheck -and $expectedAgents -gt 0) {
+        Wait-AgentsAfterSwitch -Port $activePort -ExpectedAgents $expectedAgents
+    }
+    throw "Blue-green deploy rolled back because production smoke failed: $smokeError"
 }
 
 if ($DrainSeconds -gt 0) {
