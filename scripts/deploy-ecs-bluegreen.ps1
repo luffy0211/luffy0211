@@ -31,8 +31,33 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-if ([string]::IsNullOrWhiteSpace($NotifyWebhookUrl) -and -not [string]::IsNullOrWhiteSpace($env:FEISHU_WEBHOOK_URL)) {
-    $NotifyWebhookUrl = $env:FEISHU_WEBHOOK_URL
+function Get-ConfiguredEnvironmentValue {
+    param([string[]]$Names)
+
+    foreach ($name in $Names) {
+        foreach ($scope in @("Process", "User", "Machine")) {
+            $value = [Environment]::GetEnvironmentVariable($name, $scope)
+            if (-not [string]::IsNullOrWhiteSpace($value)) {
+                return $value
+            }
+        }
+    }
+    return ""
+}
+
+if ([string]::IsNullOrWhiteSpace($NotifyWebhookUrl)) {
+    $NotifyWebhookUrl = Get-ConfiguredEnvironmentValue -Names @("ECOM_DEPLOY_FEISHU_WEBHOOK_URL", "FEISHU_WEBHOOK_URL")
+}
+
+if ([string]::IsNullOrWhiteSpace($SmokeUsername)) {
+    $SmokeUsername = Get-ConfiguredEnvironmentValue -Names @("ECOM_SMOKE_USER")
+}
+
+if ([string]::IsNullOrWhiteSpace($SmokePassword)) {
+    $resolvedValue = Get-ConfiguredEnvironmentValue -Names @("ECOM_SMOKE_PASSWORD")
+    if (-not [string]::IsNullOrWhiteSpace($resolvedValue)) {
+        Set-Variable -Name "SmokePassword" -Value $resolvedValue -Scope Script
+    }
 }
 
 function Invoke-Checked {
