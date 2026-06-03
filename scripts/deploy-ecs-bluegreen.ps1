@@ -20,6 +20,8 @@ param(
     [switch]$SkipAgentSwitchCheck,
     [switch]$SkipSmoke,
     [switch]$RequireSmoke,
+    [switch]$SkipNotify,
+    [string]$NotifyWebhookUrl = $env:ECOM_DEPLOY_FEISHU_WEBHOOK_URL,
     [string]$SmokeBaseUrl = "https://jvlangai.com",
     [string]$SmokeUsername = $env:ECOM_SMOKE_USER,
     [string]$SmokePassword = $env:ECOM_SMOKE_PASSWORD,
@@ -28,6 +30,10 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+
+if ([string]::IsNullOrWhiteSpace($NotifyWebhookUrl) -and -not [string]::IsNullOrWhiteSpace($env:FEISHU_WEBHOOK_URL)) {
+    $NotifyWebhookUrl = $env:FEISHU_WEBHOOK_URL
+}
 
 function Invoke-Checked {
     param(
@@ -77,12 +83,12 @@ function Assert-SmokePreflight {
 function Invoke-PostDeploySmoke {
     if ($SkipSmoke) {
         Write-Host "[info] production smoke skipped by -SkipSmoke"
-        return
+        return "skipped-by-flag"
     }
 
     if (-not (Test-SmokeCredentialsPresent)) {
         Write-Host "[warn] production smoke credentials missing: set ECOM_SMOKE_USER and ECOM_SMOKE_PASSWORD; smoke skipped"
-        return
+        return "skipped-missing-credentials"
     }
 
     $previousUser = $env:ECOM_SMOKE_USER
@@ -95,6 +101,7 @@ function Invoke-PostDeploySmoke {
             "-File", ".\scripts\smoke-prod.ps1",
             "-BaseUrl", $SmokeBaseUrl
         ) -Step "production smoke"
+        return "passed"
     }
     finally {
         if ($null -eq $previousUser) {
@@ -110,6 +117,63 @@ function Invoke-PostDeploySmoke {
         else {
             $env:ECOM_SMOKE_PASSWORD = $previousPassword
         }
+    }
+}
+
+function Get-DeployCommit {
+    try {
+        return (git rev-parse --short HEAD).Trim()
+    }
+    catch {
+        return "unknown"
+    }
+}
+
+function Send-DeployNotification {
+    param(
+        [string]$Status,
+        [string]$Title,
+        [string[]]$Lines = @()
+    )
+
+    if ($SkipNotify) {
+        Write-Host "[info] deploy notification skipped by -SkipNotify"
+        return
+    }
+
+    if ([string]::IsNullOrWhiteSpace($NotifyWebhookUrl)) {
+        Write-Host "[info] deploy notification skipped: no webhook configured"
+        return
+    }
+
+    $baseLines = @(
+        $Title,
+        "Status: $Status",
+        "Host: $RemoteHost",
+        "Commit: $(Get-DeployCommit)",
+        "Time: $([DateTimeOffset]::Now.ToString('yyyy-MM-dd HH:mm:ss zzz'))"
+    )
+    $text = (($baseLines + $Lines) -join "`n")
+    $payload = @{
+        msg_type = "text"
+        content = @{
+            text = $text
+        }
+    } | ConvertTo-Json -Depth 5
+
+    try {
+        $response = Invoke-RestMethod -Uri $NotifyWebhookUrl -Method Post -ContentType "application/json; charset=utf-8" -Body $payload -TimeoutSec 10
+        $properties = if ($null -eq $response) { @() } else { @($response.PSObject.Properties.Name) }
+        if ($properties -contains "code" -and [int]$response.code -ne 0) {
+            throw "webhook returned code=$($response.code)"
+        }
+        if ($properties -contains "StatusCode" -and [int]$response.StatusCode -ne 0) {
+            throw "webhook returned StatusCode=$($response.StatusCode)"
+        }
+        Write-Host "[ok] deploy notification sent: $Status"
+    }
+    catch {
+        Write-Host "[warn] deploy notification failed: $($_.Exception.Message)"
     }
 }
 
@@ -498,7 +562,8 @@ try {
     Wait-AgentsAfterSwitch -Port $deployPort -ExpectedAgents $expectedAgents
 }
 catch {
-    Write-Host "[fail] $($_.Exception.Message)"
+    $agentSwitchError = $_.Exception.Message
+    Write-Host "[fail] $agentSwitchError"
     Write-Host "[run] starting old backend on port $activePort for rollback"
     Start-PortService -Port $activePort
     Test-RemoteBackend -Port $activePort -Label "rollback backend"
@@ -506,11 +571,18 @@ catch {
     Switch-NginxPort -Port $activePort
     Invoke-Remote -Command "curl -fsS https://jvlangai.com/api/health && echo && curl -fsS https://jvlangai.com/api/jvlang/health" -Step "rollback public health check"
     Stop-PortServices -Port $deployPort
+    Send-DeployNotification -Status "rollback" -Title "Jvlang blue-green deploy rolled back" -Lines @(
+        "Reason: agents did not reconnect",
+        "Error: $agentSwitchError",
+        "Ports: $activePort <- $deployPort",
+        "Expected agents: $expectedAgents"
+    )
     throw "Blue-green deploy rolled back because agents did not reconnect to the new backend."
 }
 
+$smokeStatus = "not-run"
 try {
-    Invoke-PostDeploySmoke
+    $smokeStatus = Invoke-PostDeploySmoke
 }
 catch {
     $smokeError = $_.Exception.Message
@@ -524,6 +596,12 @@ catch {
     if (-not $SkipAgentSwitchCheck -and $expectedAgents -gt 0) {
         Wait-AgentsAfterSwitch -Port $activePort -ExpectedAgents $expectedAgents
     }
+    Send-DeployNotification -Status "rollback" -Title "Jvlang blue-green deploy rolled back" -Lines @(
+        "Reason: production smoke failed",
+        "Error: $smokeError",
+        "Ports: $activePort <- $deployPort",
+        "Expected agents: $expectedAgents"
+    )
     throw "Blue-green deploy rolled back because production smoke failed: $smokeError"
 }
 
@@ -542,5 +620,10 @@ else {
     Write-Host "[info] old backend on port $activePort was kept running for rollback. Use -StopOldAfterSwitch on future deploys or stop it manually after the rollback window."
 }
 Invoke-Remote -Command "systemctl --no-pager --type=service --state=running | grep -E 'ecom-backend|nginx' || true; ss -ltnp | grep -E ':$BluePort|:$GreenPort' || true" -Step "post-switch service status"
+Send-DeployNotification -Status "success" -Title "Jvlang blue-green deploy complete" -Lines @(
+    "Ports: $activePort -> $deployPort",
+    "Expected agents: $expectedAgents",
+    "Smoke: $smokeStatus"
+)
 
 Write-Host "[ok] blue-green ECS deploy complete"
