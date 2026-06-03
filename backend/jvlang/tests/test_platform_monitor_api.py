@@ -123,6 +123,14 @@ async def test_platform_monitor_platforms_returns_contract(async_client, auth_he
     assert xhs["state"] == "live"
     assert "sales_monitor" in xhs["capabilities"]
     assert "content_monitor" in xhs["capabilities"]
+    doudian = next(item for item in data["items"] if item["code"] == "doudian")
+    assert doudian["state"] == "live"
+    assert "sales_monitor" in doudian["capabilities"]
+    assert "content_monitor" in doudian["capabilities"]
+    qianniu = next(item for item in data["items"] if item["code"] == "qianniu")
+    assert qianniu["state"] == "partial"
+    assert "sales_monitor" in qianniu["capabilities"]
+    assert "content_monitor" not in qianniu["capabilities"]
 
 
 @pytest.mark.asyncio
@@ -165,12 +173,57 @@ async def test_platform_monitor_triggers_generic_sales_snapshot(async_client, au
     assert legacy.json()["platform"] == "xhs"
     assert calls[-1] == {"platform": "xhs", "browser_mode": "foreground", "user_id": user.id}
 
+    qianniu = await async_client.post(
+        "/api/jvlang/platform-monitor/debug/qianniu/sales-snapshot",
+        headers=auth_headers,
+        json={"browser_mode": "hidden"},
+    )
+    assert qianniu.status_code == 200
+    assert qianniu.json()["platform"] == "qianniu"
+    assert calls[-1] == {"platform": "qianniu", "browser_mode": "hidden", "user_id": user.id}
+
     invalid = await async_client.post(
         "/api/jvlang/platform-monitor/debug/unknown/sales-snapshot",
         headers=auth_headers,
         json={"browser_mode": "foreground"},
     )
     assert invalid.status_code == 400
+
+
+@pytest.mark.asyncio
+async def test_platform_monitor_triggers_doudian_content_snapshot(async_client, auth_headers, db_session, monkeypatch):
+    from jvlang.services import content_monitor_service
+
+    user = await _current_user(db_session)
+    calls = []
+
+    async def fake_take_content_snapshot(db, platform, user_id=None, browser_mode="foreground"):
+        calls.append({"platform": platform, "browser_mode": browser_mode, "user_id": user_id})
+        return {
+            "ok": True,
+            "platform": platform,
+            "count": 2,
+            "total_snapshots": 1,
+            "snapshots_count": 1,
+            "platforms": {platform: 1},
+            "errors": [],
+            "unsupported": [],
+        }
+
+    monkeypatch.setattr(content_monitor_service, "take_content_snapshot_for_platform", fake_take_content_snapshot)
+
+    response = await async_client.post(
+        "/api/jvlang/platform-monitor/debug/doudian/content-snapshot",
+        headers=auth_headers,
+        json={"browser_mode": "hidden"},
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["ok"] is True
+    assert data["platform"] == "doudian"
+    assert data["result"]["snapshots_count"] == 1
+    assert calls == [{"platform": "doudian", "browser_mode": "hidden", "user_id": user.id}]
 
 
 @pytest.mark.asyncio
@@ -359,3 +412,69 @@ async def test_platform_products_can_ignore_and_restore_missing_listing(async_cl
     overview_visible = await async_client.get("/api/jvlang/platform-monitor/overview?platform=xhs", headers=auth_headers)
     assert overview_visible.status_code == 200
     assert overview_visible.json()["totals"]["listing_count"] == 1
+
+
+@pytest.mark.asyncio
+async def test_platform_products_can_ignore_and_restore_qianniu_listing(async_client, auth_headers, db_session):
+    user = await _current_user(db_session)
+    account = ShopAccount(user_id=user.id, platform_code="qianniu", account_name="qianniu")
+    product = Product(user_id=user.id, title="Qianniu Ignored Product", price="29.9", status="listed")
+    db_session.add_all([account, product])
+    await db_session.commit()
+    await db_session.refresh(account)
+    await db_session.refresh(product)
+    db_session.add(ProductListing(product_id=product.id, shop_account_id=account.id, sale_title="Qianniu Ignored Product"))
+    await db_session.commit()
+
+    ignore = await async_client.post(
+        f"/api/jvlang/platform-monitor/products/{product.id}/sales-ignore",
+        headers=auth_headers,
+        json={"platform": "qianniu"},
+    )
+    assert ignore.status_code == 200
+    assert ignore.json()["platform"] == "qianniu"
+    assert ignore.json()["ignored_count"] == 1
+
+    hidden = await async_client.get("/api/jvlang/platform-monitor/products?platform=qianniu", headers=auth_headers)
+    assert hidden.status_code == 200
+    assert hidden.json()["items"] == []
+
+    restored = await async_client.delete(
+        f"/api/jvlang/platform-monitor/products/{product.id}/sales-ignore?platform=qianniu",
+        headers=auth_headers,
+    )
+    assert restored.status_code == 200
+    assert restored.json()["platform"] == "qianniu"
+    assert restored.json()["restored_count"] == 1
+
+    visible = await async_client.get("/api/jvlang/platform-monitor/products?platform=qianniu", headers=auth_headers)
+    assert visible.status_code == 200
+    assert visible.json()["items"][0]["product_id"] == product.id
+
+
+@pytest.mark.asyncio
+async def test_qianniu_reconcile_skips_content_monitor_checks(async_client, auth_headers, db_session):
+    user = await _current_user(db_session)
+    account = ShopAccount(user_id=user.id, platform_code="qianniu", account_name="qianniu")
+    product = Product(user_id=user.id, title="Qianniu Sales Product", price="29.9", status="listed")
+    db_session.add_all([account, product])
+    await db_session.commit()
+    await db_session.refresh(account)
+    await db_session.refresh(product)
+    db_session.add(ProductListing(product_id=product.id, shop_account_id=account.id, sale_title="Qianniu Sales Product"))
+    await db_session.commit()
+
+    debug = await async_client.get("/api/jvlang/platform-monitor/debug/qianniu", headers=auth_headers)
+    assert debug.status_code == 200
+    assert debug.json()["platform"] == "qianniu"
+    assert debug.json()["sales"]["listings"] == 1
+
+    response = await async_client.get("/api/jvlang/platform-monitor/debug/qianniu/reconcile", headers=auth_headers)
+    assert response.status_code == 200
+    data = response.json()
+    assert data["platform"] == "qianniu"
+    assert data["sales"]["active_listings"] == 1
+    check_keys = {item["key"] for item in data["checks"]}
+    assert "sales_snapshot" in check_keys
+    assert "published_contents" not in check_keys
+    assert "content_snapshot" not in check_keys

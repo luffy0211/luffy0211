@@ -80,6 +80,7 @@ function New-DeployArchive {
         ".git", ".claude", ".codex", ".githooks", ".pytest_cache", ".ruff_cache", ".superpowers",
         ".venv", "venv", "node_modules", ".next", "dist", "build", "__pycache__",
         "*.pyc", "*.py[cod]", "*.egg-info", "*.exe", "outputs", "uploads", "data", "logs", "state", "archive",
+        "backend/jvlang/debug",
         "*.db", "*.db-journal", "*.db-wal", "*.db-shm", ".env", ".env.*", "*/.env", "*/.env.*",
         ".secret_key", "*/.secret_key", ".jvlang_token.json", "*/.jvlang_token.json",
         ".playwright-mcp", ".vscode", ".idea", "*.tar.gz", "*.zip", "*.log"
@@ -93,7 +94,7 @@ function New-DeployArchive {
 
     Invoke-Checked -FilePath "tar" -Arguments $args -Step "create deploy archive"
 
-    $matches = tar -tzf $ArchivePath | Select-String -Pattern '(^|/)\.env($|\.)|\.env\.local|\.db($|-journal$|-wal$|-shm$)|(^|/)\.secret_key$|(^|/)\.jvlang_token\.json$|node_modules|\.git/|\.next/|backend/jvlang/state'
+    $matches = tar -tzf $ArchivePath | Select-String -Pattern '(^|/)\.env($|\.)|\.env\.local|\.db($|-journal$|-wal$|-shm$)|(^|/)\.secret_key$|(^|/)\.jvlang_token\.json$|node_modules|\.git/|\.next/|backend/jvlang/state|backend/jvlang/debug'
     if ($matches) {
         Write-Host "[fail] archive contains protected paths:"
         $matches | ForEach-Object { Write-Host "  $($_.Line)" }

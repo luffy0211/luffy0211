@@ -67,9 +67,9 @@ PLATFORM_DEFINITIONS = [
     {
         "code": "doudian",
         "label": "抖店",
-        "state": "partial",
-        "summary": "商品销量与活动表现",
-        "capabilities": ["shop_account", "listing", "sales_monitor"],
+        "state": "live",
+        "summary": "商品销量、图文热度与商品承接",
+        "capabilities": ["shop_account", "listing", "sales_monitor", "content_publish", "content_monitor"],
         "primary": False,
     },
     {
@@ -91,7 +91,7 @@ PLATFORM_DEFINITIONS = [
     {
         "code": "qianniu",
         "label": "千牛",
-        "state": "placeholder",
+        "state": "partial",
         "summary": "店铺商品与订单表现",
         "capabilities": ["shop_account", "listing", "sales_monitor"],
         "primary": False,
@@ -110,7 +110,8 @@ XHS_ALIASES = {"xhs", "xhs_note", "xiaohongshu"}
 XHS_SALES_PLATFORMS = ["xhs"]
 XHS_CONTENT_PLATFORMS = ["xhs", "xhs_note"]
 XHS_SHOP_PLATFORMS = ["xhs", "xhs_note", "xiaohongshu"]
-SALES_SNAPSHOT_TRIGGER_PLATFORMS = {"xhs", "doudian"}
+SALES_SNAPSHOT_TRIGGER_PLATFORMS = {"xhs", "doudian", "qianniu"}
+CONTENT_SNAPSHOT_TRIGGER_PLATFORMS = {"xhs", "doudian"}
 
 
 class TriggerSnapshotBody(BaseModel):
@@ -124,6 +125,18 @@ class IgnoreSalesBody(BaseModel):
 
 def _canonical_platform(platform: str) -> str:
     return "xhs" if platform in XHS_ALIASES else platform
+
+
+def _platform_capabilities(platform: str) -> set[str]:
+    platform = _canonical_platform(platform)
+    for item in PLATFORM_DEFINITIONS:
+        if item["code"] == platform:
+            return set(item.get("capabilities") or [])
+    return set()
+
+
+def _has_platform_capability(platform: str, capability: str) -> bool:
+    return capability in _platform_capabilities(platform)
 
 
 def _platform_codes(platform: str, kind: str) -> list[str]:
@@ -183,6 +196,14 @@ def _platform_label(platform: str) -> str:
     if platform in XHS_ALIASES:
         return "小红书"
     return PLATFORM_LABELS.get(platform, platform or "未知平台")
+
+
+def _content_label(platform: str) -> str:
+    return "笔记" if platform in XHS_ALIASES else "图文"
+
+
+def _content_match_strategy(platform: str) -> str:
+    return "shop_title" if platform in XHS_ALIASES else "title"
 
 
 def _freshness_state(date_str: str | None) -> str:
@@ -966,6 +987,143 @@ async def xhs_monitor_debug(
     }
 
 
+@router.get("/debug/{platform}")
+async def platform_monitor_debug(
+    platform: str,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    platform = _canonical_platform((platform or "").strip())
+    if platform not in {"xhs", "doudian", "qianniu"}:
+        raise HTTPException(status_code=400, detail=f"Unsupported monitor platform: {platform}")
+
+    today = datetime.now().strftime("%Y-%m-%d")
+    sales_codes = _platform_codes(platform, "sales")
+    content_codes = _platform_codes(platform, "content")
+    shop_codes = _platform_codes(platform, "shop")
+
+    sales_total = (
+        await db.execute(
+            select(func.count(SalesSnapshot.id))
+            .join(Product, SalesSnapshot.product_id == Product.id)
+            .where(Product.user_id == user.id, SalesSnapshot.platform.in_(sales_codes))
+        )
+    ).scalar() or 0
+    latest_sales = (
+        await db.execute(
+            select(func.max(SalesSnapshot.snapshot_date))
+            .join(Product, SalesSnapshot.product_id == Product.id)
+            .where(Product.user_id == user.id, SalesSnapshot.platform.in_(sales_codes))
+        )
+    ).scalar()
+    today_sales = (
+        await db.execute(
+            select(func.count(SalesSnapshot.id))
+            .join(Product, SalesSnapshot.product_id == Product.id)
+            .where(
+                Product.user_id == user.id,
+                SalesSnapshot.platform.in_(sales_codes),
+                SalesSnapshot.snapshot_date == today,
+            )
+        )
+    ).scalar() or 0
+
+    listings = (
+        await db.execute(
+            select(func.count(ProductListing.id))
+            .join(Product, ProductListing.product_id == Product.id)
+            .join(ShopAccount, ProductListing.shop_account_id == ShopAccount.id)
+            .where(
+                Product.user_id == user.id,
+                ShopAccount.user_id == user.id,
+                ShopAccount.platform_code.in_(shop_codes),
+            )
+        )
+    ).scalar() or 0
+    ignored_listings = (
+        await db.execute(
+            select(func.count(ProductListingMonitorIgnore.id))
+            .join(Product, ProductListingMonitorIgnore.product_id == Product.id)
+            .where(
+                Product.user_id == user.id,
+                ProductListingMonitorIgnore.user_id == user.id,
+                ProductListingMonitorIgnore.platform.in_(sales_codes),
+            )
+        )
+    ).scalar() or 0
+
+    content_total = (
+        await db.execute(
+            select(func.count(ImageTextContent.id))
+            .join(Product, ImageTextContent.product_id == Product.id)
+            .where(Product.user_id == user.id, ImageTextContent.platform.in_(content_codes), *_published_content_filters())
+        )
+    ).scalar() or 0
+    content_with_remote_id = (
+        await db.execute(
+            select(func.count(ImageTextContent.id))
+            .join(Product, ImageTextContent.product_id == Product.id)
+            .where(
+                Product.user_id == user.id,
+                ImageTextContent.platform.in_(content_codes),
+                ImageTextContent.platform_content_id != "",
+                *_published_content_filters(),
+            )
+        )
+    ).scalar() or 0
+    content_with_match_key = (
+        await db.execute(
+            select(func.count(ImageTextContent.id))
+            .join(Product, ImageTextContent.product_id == Product.id)
+            .where(
+                Product.user_id == user.id,
+                ImageTextContent.platform.in_(content_codes),
+                or_(ImageTextContent.title_match_key != "", ImageTextContent.title != ""),
+                *_published_content_filters(),
+            )
+        )
+    ).scalar() or 0
+    content_snapshots = (
+        await db.execute(
+            select(func.count(ContentSnapshot.id))
+            .join(Product, ContentSnapshot.product_id == Product.id)
+            .where(Product.user_id == user.id, ContentSnapshot.platform.in_(content_codes))
+        )
+    ).scalar() or 0
+    latest_content_snapshot = (
+        await db.execute(
+            select(func.max(ContentSnapshot.snapshot_date))
+            .join(Product, ContentSnapshot.product_id == Product.id)
+            .where(Product.user_id == user.id, ContentSnapshot.platform.in_(content_codes))
+        )
+    ).scalar()
+
+    active_listings = max(0, int(listings) - int(ignored_listings))
+    return {
+        "platform": platform,
+        "sales": {
+            "rpc_method": f"{platform}_monitor",
+            "listings": active_listings,
+            "total_listings": listings,
+            "ignored_listings": ignored_listings,
+            "snapshots": sales_total,
+            "today_snapshots": today_sales,
+            "latest_snapshot_date": latest_sales,
+            "ready": active_listings > 0 and bool(latest_sales),
+        },
+        "notes": {
+            "rpc_method": "content_monitor",
+            "contents": content_total,
+            "contents_with_remote_id": content_with_remote_id,
+            "contents_with_match_key": content_with_match_key,
+            "match_strategy": _content_match_strategy(platform),
+            "snapshots": content_snapshots,
+            "latest_snapshot_date": latest_content_snapshot,
+            "ready": content_with_match_key > 0 and bool(latest_content_snapshot),
+        },
+    }
+
+
 @router.get("/debug/xhs/reconcile")
 async def xhs_monitor_reconcile(
     db: AsyncSession = Depends(get_db),
@@ -1218,6 +1376,256 @@ async def xhs_monitor_reconcile(
     }
 
 
+@router.get("/debug/{platform}/reconcile")
+async def platform_monitor_reconcile(
+    platform: str,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    platform = _canonical_platform((platform or "").strip())
+    if platform == "xhs":
+        return await xhs_monitor_reconcile(db=db, user=user)
+    if platform not in {"doudian", "qianniu"}:
+        raise HTTPException(status_code=400, detail=f"Unsupported monitor platform: {platform}")
+
+    today = datetime.now().strftime("%Y-%m-%d")
+    platform_label = _platform_label(platform)
+    content_label = _content_label(platform)
+    sales_codes = _platform_codes(platform, "sales")
+    content_codes = _platform_codes(platform, "content")
+    shop_codes = _platform_codes(platform, "shop")
+
+    account_count = (
+        await db.execute(
+            select(func.count(ShopAccount.id)).where(
+                ShopAccount.user_id == user.id,
+                ShopAccount.platform_code.in_(shop_codes),
+                ShopAccount.status == "active",
+            )
+        )
+    ).scalar() or 0
+
+    listing_rows = (
+        await db.execute(
+            select(ProductListing.id, ProductListing.product_id, ProductListing.shop_account_id)
+            .join(Product, ProductListing.product_id == Product.id)
+            .join(ShopAccount, ProductListing.shop_account_id == ShopAccount.id)
+            .where(
+                Product.user_id == user.id,
+                ShopAccount.user_id == user.id,
+                ShopAccount.platform_code.in_(shop_codes),
+            )
+        )
+    ).all()
+    listing_ids = [row.id for row in listing_rows]
+    ignored_listing_ids: set[int] = set()
+    if listing_ids:
+        ignored_listing_ids = set(
+            (
+                await db.execute(
+                    select(ProductListingMonitorIgnore.product_listing_id).where(
+                        ProductListingMonitorIgnore.user_id == user.id,
+                        ProductListingMonitorIgnore.product_listing_id.in_(listing_ids),
+                        ProductListingMonitorIgnore.platform.in_(sales_codes),
+                    )
+                )
+            ).scalars().all()
+        )
+
+    active_listing_rows = [row for row in listing_rows if row.id not in ignored_listing_ids]
+    active_listing_ids = {row.id for row in active_listing_rows}
+    active_product_ids = {row.product_id for row in active_listing_rows}
+
+    latest_sales_date = (
+        await db.execute(
+            select(func.max(SalesSnapshot.snapshot_date))
+            .join(Product, SalesSnapshot.product_id == Product.id)
+            .where(Product.user_id == user.id, SalesSnapshot.platform.in_(sales_codes))
+        )
+    ).scalar()
+    sales_snapshot_count = (
+        await db.execute(
+            select(func.count(SalesSnapshot.id))
+            .join(Product, SalesSnapshot.product_id == Product.id)
+            .where(Product.user_id == user.id, SalesSnapshot.platform.in_(sales_codes))
+        )
+    ).scalar() or 0
+    today_sales_snapshot_count = (
+        await db.execute(
+            select(func.count(SalesSnapshot.id))
+            .join(Product, SalesSnapshot.product_id == Product.id)
+            .where(
+                Product.user_id == user.id,
+                SalesSnapshot.platform.in_(sales_codes),
+                SalesSnapshot.snapshot_date == today,
+            )
+        )
+    ).scalar() or 0
+    latest_sales_product_ids: set[int] = set()
+    if latest_sales_date:
+        latest_sales_product_ids = set(
+            (
+                await db.execute(
+                    select(SalesSnapshot.product_id)
+                    .join(Product, SalesSnapshot.product_id == Product.id)
+                    .where(
+                        Product.user_id == user.id,
+                        SalesSnapshot.platform.in_(sales_codes),
+                        SalesSnapshot.snapshot_date == latest_sales_date,
+                    )
+                )
+            ).scalars().all()
+        )
+
+    content_rows = (
+        await db.execute(
+            select(ImageTextContent)
+            .join(Product, ImageTextContent.product_id == Product.id)
+            .where(
+                Product.user_id == user.id,
+                ImageTextContent.platform.in_(content_codes),
+                *_published_content_filters(),
+            )
+        )
+    ).scalars().all()
+    content_ids = [row.id for row in content_rows]
+    content_with_title = [row for row in content_rows if content_title_match_key(row)]
+    content_without_listing = [
+        row
+        for row in content_rows
+        if (
+            row.product_listing_id is not None
+            and row.product_listing_id not in active_listing_ids
+        )
+        or (
+            row.product_listing_id is None
+            and row.product_id not in active_product_ids
+        )
+    ]
+
+    latest_content_snapshot = None
+    content_snapshot_count = 0
+    content_ids_with_snapshot: set[int] = set()
+    if content_ids:
+        content_snapshot_count = (
+            await db.execute(select(func.count(ContentSnapshot.id)).where(ContentSnapshot.content_id.in_(content_ids)))
+        ).scalar() or 0
+        latest_content_snapshot = (
+            await db.execute(select(func.max(ContentSnapshot.snapshot_date)).where(ContentSnapshot.content_id.in_(content_ids)))
+        ).scalar()
+        content_ids_with_snapshot = set(
+            (
+                await db.execute(select(ContentSnapshot.content_id).where(ContentSnapshot.content_id.in_(content_ids)))
+            ).scalars().all()
+        )
+
+    active_without_latest_snapshot = active_product_ids - latest_sales_product_ids if latest_sales_date else active_product_ids
+    latest_snapshot_without_active_listing = latest_sales_product_ids - active_product_ids
+    published_without_snapshot = [row for row in content_rows if row.id not in content_ids_with_snapshot]
+    contents_without_title_count = len(content_rows) - len(content_with_title)
+
+    checks = [
+        _check(
+            "shop_accounts",
+            "店铺账号",
+            _check_status(account_count > 0),
+            f"可用{platform_label}店铺账号 {int(account_count)} 个",
+            int(account_count),
+        ),
+        _check(
+            "active_listings",
+            "有效上架",
+            _check_status(len(active_listing_rows) > 0),
+            f"有效上架 {len(active_listing_rows)} 个，忽略 {len(ignored_listing_ids)} 个",
+            len(active_listing_rows),
+        ),
+        _check(
+            "sales_snapshot",
+            "销量快照",
+            _check_status(bool(latest_sales_date), warn=len(active_listing_rows) > 0),
+            f"最新销量快照 {latest_sales_date or '无'}，今日 {int(today_sales_snapshot_count)} 条",
+            int(sales_snapshot_count),
+        ),
+        _check(
+            "sales_match",
+            "销量匹配",
+            _check_status(len(active_without_latest_snapshot) == 0, warn=bool(latest_sales_date)),
+            f"最新快照未覆盖有效上架 {len(active_without_latest_snapshot)} 个，快照中无有效上架 {len(latest_snapshot_without_active_listing)} 个",
+            len(active_without_latest_snapshot),
+        ),
+        _check(
+            "published_contents",
+            f"发布{content_label}",
+            _check_status(len(content_rows) > 0, warn=len(active_listing_rows) > 0),
+            f"已发布{content_label} {len(content_rows)} 条",
+            len(content_rows),
+        ),
+        _check(
+            "content_titles",
+            "标题匹配键",
+            _check_status(contents_without_title_count == 0, warn=len(content_rows) > 0),
+            f"缺少标题的已发布{content_label} {contents_without_title_count} 条",
+            contents_without_title_count,
+        ),
+        _check(
+            "content_listing_link",
+            f"{content_label}承接商品",
+            _check_status(len(content_without_listing) == 0, warn=len(content_rows) > 0),
+            f"没有有效上架承接的已发布{content_label} {len(content_without_listing)} 条",
+            len(content_without_listing),
+        ),
+        _check(
+            "content_snapshot",
+            f"{content_label}热度快照",
+            _check_status(len(published_without_snapshot) == 0, warn=len(content_rows) > 0),
+            f"最新热度快照 {latest_content_snapshot or '无'}，未落快照{content_label} {len(published_without_snapshot)} 条",
+            int(content_snapshot_count),
+        ),
+    ]
+    if not _has_platform_capability(platform, "content_monitor"):
+        checks = [
+            item
+            for item in checks
+            if item["key"] not in {"published_contents", "content_titles", "content_listing_link", "content_snapshot"}
+        ]
+    summary = {
+        "ok": sum(1 for item in checks if item["status"] == "ok"),
+        "warn": sum(1 for item in checks if item["status"] == "warn"),
+        "blocker": sum(1 for item in checks if item["status"] == "blocker"),
+    }
+    return {
+        "platform": platform,
+        "generated_at": datetime.now().isoformat(),
+        "summary": summary,
+        "checks": checks,
+        "sales": {
+            "shop_accounts": int(account_count),
+            "total_listings": len(listing_rows),
+            "ignored_listings": len(ignored_listing_ids),
+            "active_listings": len(active_listing_rows),
+            "active_products": len(active_product_ids),
+            "snapshots": int(sales_snapshot_count),
+            "today_snapshots": int(today_sales_snapshot_count),
+            "latest_snapshot_date": latest_sales_date,
+            "active_without_latest_snapshot": len(active_without_latest_snapshot),
+            "latest_snapshot_without_active_listing": len(latest_snapshot_without_active_listing),
+        },
+        "notes": {
+            "published_contents": len(content_rows),
+            "contents_with_title": len(content_with_title),
+            "contents_without_title": contents_without_title_count,
+            "contents_without_active_listing": len(content_without_listing),
+            "snapshots": int(content_snapshot_count),
+            "latest_snapshot_date": latest_content_snapshot,
+            "published_without_snapshot": len(published_without_snapshot),
+            "raw_metrics": 0,
+            "candidate_metrics": 0,
+            "matched_metrics": 0,
+            "match_strategy": _content_match_strategy(platform),
+        },
+    }
+
+
 @router.post("/debug/xhs/sales-snapshot")
 async def trigger_xhs_sales_snapshot(
     body: TriggerSnapshotBody = TriggerSnapshotBody(),
@@ -1260,12 +1668,47 @@ async def trigger_xhs_content_snapshot(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
+    return await _trigger_content_snapshot("xhs", body, db, user)
+
+
+@router.post("/debug/{platform}/content-snapshot")
+async def trigger_platform_content_snapshot(
+    platform: str,
+    body: TriggerSnapshotBody = TriggerSnapshotBody(),
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    return await _trigger_content_snapshot(platform, body, db, user)
+
+
+async def _trigger_content_snapshot(
+    platform: str,
+    body: TriggerSnapshotBody,
+    db: AsyncSession,
+    user: User,
+):
+    platform = _canonical_platform((platform or "").strip())
+    if platform not in CONTENT_SNAPSHOT_TRIGGER_PLATFORMS:
+        raise HTTPException(status_code=400, detail=f"Unsupported content monitor platform: {platform}")
+
+    browser_mode = "hidden" if body.browser_mode == "hidden" else "foreground"
+    if platform != "xhs":
+        from jvlang.services.content_monitor_service import take_content_snapshot_for_platform
+
+        result = await take_content_snapshot_for_platform(
+            db,
+            platform,
+            user_id=user.id,
+            browser_mode=browser_mode,
+        )
+        return {"ok": bool(result.get("ok")), "platform": platform, "result": result}
+
     from jvlang.services.xhs_note_monitor_service import trigger_xhs_note_monitor
 
     result = await trigger_xhs_note_monitor(
         db,
         user_id=user.id,
         source="all",
-        browser_mode="hidden" if body.browser_mode == "hidden" else "foreground",
+        browser_mode=browser_mode,
     )
     return {"ok": bool(result.get("ok")), "platform": "xhs", "result": result}

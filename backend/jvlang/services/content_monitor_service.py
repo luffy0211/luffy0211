@@ -237,6 +237,141 @@ async def _save_snapshots(db: AsyncSession, contents: list, scraped: list[dict],
     return count
 
 
+async def take_content_snapshot_for_platform(
+    db: AsyncSession,
+    platform: str,
+    user_id: int | None = None,
+    browser_mode: str = "foreground",
+) -> dict:
+    """Capture content metrics for one platform through Agent RPC."""
+    from jvlang.models import ImageTextContent, Product
+    from jvlang.agent_registry import agent_registry, AgentNotConnected, AgentCallError
+
+    platform = (platform or "").strip().lower()
+    if platform not in IMAGE_TEXT_PLATFORMS:
+        return {
+            "ok": False,
+            "platform": platform,
+            "total_snapshots": 0,
+            "errors": [{"platform": platform, "error": f"unsupported content monitor platform: {platform}"}],
+            "unsupported": [],
+        }
+
+    query = select(ImageTextContent).where(ImageTextContent.platform == platform, ImageTextContent.status == "published")
+    if user_id is not None:
+        query = query.join(Product).where(Product.user_id == user_id)
+    result = await db.execute(query)
+    contents = result.scalars().all()
+    content_refs = [
+        {
+            "local_id": c.id,
+            "platform_content_id": c.platform_content_id or "",
+            "title": c.title or c.published_title or "",
+        }
+        for c in contents
+        if (c.platform_content_id or c.title or c.published_title)
+    ]
+    if not content_refs:
+        return {
+            "ok": True,
+            "platform": platform,
+            "count": 0,
+            "total_snapshots": 0,
+            "platforms": {platform: 0},
+            "errors": [],
+            "unsupported": [],
+            "skipped_reason": "no_published_contents",
+        }
+
+    try:
+        conn = agent_registry.get_any_for_user(user_id) if user_id is not None else agent_registry.get_any()
+        rpc_result = await agent_registry.call(
+            conn.agent_id,
+            "content_monitor",
+            {
+                "platform": platform,
+                "content_ids": [ref["platform_content_id"] for ref in content_refs if ref["platform_content_id"]],
+                "contents": content_refs,
+                "browser_mode": "hidden" if browser_mode == "hidden" else "foreground",
+                "limit": max(50, len(content_refs)),
+            },
+            timeout=300.0,
+        )
+        if not isinstance(rpc_result, dict):
+            raise ValueError("content_monitor RPC returned invalid result")
+
+        error_msg = str(rpc_result.get("error", ""))
+        if rpc_result.get("unsupported") or _is_unsupported_rpc_error(error_msg):
+            return {
+                "ok": True,
+                "platform": platform,
+                "count": 0,
+                "total_snapshots": 0,
+                "platforms": {platform: 0},
+                "errors": [],
+                "unsupported": [{"platform": platform, "error": error_msg or "unsupported"}],
+            }
+        if not rpc_result.get("ok"):
+            raise ValueError(error_msg or "content_monitor RPC returned failure")
+
+        scraped = rpc_result.get("contents", []) or []
+        if not isinstance(scraped, list):
+            raise ValueError("content_monitor contents returned invalid result")
+        saved = await _save_snapshots(db, contents, scraped, platform)
+        await db.commit()
+        return {
+            "ok": True,
+            "platform": platform,
+            "count": int(rpc_result.get("count") or len(scraped)),
+            "total_snapshots": saved,
+            "snapshots_count": saved,
+            "platforms": {platform: saved},
+            "errors": rpc_result.get("errors", []) or [],
+            "unsupported": [],
+        }
+    except AgentNotConnected:
+        return {
+            "ok": False,
+            "platform": platform,
+            "count": 0,
+            "total_snapshots": 0,
+            "platforms": {platform: 0},
+            "errors": [{"platform": platform, "error": "Agent not connected"}],
+            "unsupported": [],
+        }
+    except AgentCallError as exc:
+        message = str(exc)
+        if _is_unsupported_rpc_error(message):
+            return {
+                "ok": True,
+                "platform": platform,
+                "count": 0,
+                "total_snapshots": 0,
+                "platforms": {platform: 0},
+                "errors": [],
+                "unsupported": [{"platform": platform, "error": message[:500]}],
+            }
+        return {
+            "ok": False,
+            "platform": platform,
+            "count": 0,
+            "total_snapshots": 0,
+            "platforms": {platform: 0},
+            "errors": [{"platform": platform, "error": message[:500]}],
+            "unsupported": [],
+        }
+    except Exception as exc:
+        return {
+            "ok": False,
+            "platform": platform,
+            "count": 0,
+            "total_snapshots": 0,
+            "platforms": {platform: 0},
+            "errors": [{"platform": platform, "error": str(exc)[:500]}],
+            "unsupported": [],
+        }
+
+
 async def check_content_thresholds(db: AsyncSession, user_id: int | None = None) -> dict:
     """热度阈值判定 — 48h 内发布的内容。
 

@@ -1,14 +1,19 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   getPlatformContents,
+  getPlatformMonitorDebug,
   getPlatformMonitorPlatforms,
+  getPlatformMonitorReconcile,
   getPlatformOverview,
   getPlatformProducts,
   getXhsMonitorDebug,
   getXhsMonitorReconcile,
   getXhsNoteMetrics,
+  ignorePlatformSalesListing,
   ignoreXhsSalesListing,
+  restorePlatformSalesListing,
   restoreXhsSalesListing,
+  triggerPlatformContentSnapshot,
   triggerPlatformSalesSnapshot,
   triggerXhsContentSnapshot,
   triggerXhsSalesSnapshot,
@@ -40,11 +45,13 @@ export function usePlatformProducts(params: PlatformMonitorParams) {
   });
 }
 
-export function usePlatformContents(params: PlatformMonitorParams) {
+export function usePlatformContents(params: PlatformMonitorParams & { enabled?: boolean }) {
+  const { enabled = true, ...queryParams } = params;
   return useQuery({
-    queryKey: ["platform-monitor", "contents", params],
-    queryFn: () => getPlatformContents(params),
-    refetchInterval: 60_000,
+    queryKey: ["platform-monitor", "contents", queryParams],
+    queryFn: () => getPlatformContents(queryParams),
+    enabled,
+    refetchInterval: enabled ? 60_000 : false,
   });
 }
 
@@ -52,6 +59,15 @@ export function useXhsMonitorDebug() {
   return useQuery({
     queryKey: ["platform-monitor", "xhs-debug"],
     queryFn: () => getXhsMonitorDebug(),
+    refetchInterval: 60_000,
+  });
+}
+
+export function usePlatformMonitorDebug(platform: string) {
+  return useQuery({
+    queryKey: ["platform-monitor", "debug", platform],
+    queryFn: () => getPlatformMonitorDebug(platform),
+    enabled: !!platform,
     refetchInterval: 60_000,
   });
 }
@@ -64,10 +80,21 @@ export function useXhsMonitorReconcile() {
   });
 }
 
-export function useXhsNoteMetrics(params: { limit?: number; offset?: number; matched_only?: boolean }) {
+export function usePlatformMonitorReconcile(platform: string) {
   return useQuery({
-    queryKey: ["platform-monitor", "xhs-note-metrics", params],
-    queryFn: () => getXhsNoteMetrics(params),
+    queryKey: ["platform-monitor", "reconcile", platform],
+    queryFn: () => getPlatformMonitorReconcile(platform),
+    enabled: !!platform,
+    refetchInterval: 60_000,
+  });
+}
+
+export function useXhsNoteMetrics(params: { limit?: number; offset?: number; matched_only?: boolean; enabled?: boolean }) {
+  const { enabled = true, ...queryParams } = params;
+  return useQuery({
+    queryKey: ["platform-monitor", "xhs-note-metrics", queryParams],
+    queryFn: () => getXhsNoteMetrics(queryParams),
+    enabled,
     refetchInterval: 60_000,
   });
 }
@@ -102,6 +129,20 @@ export function useTriggerXhsContentSnapshot() {
   });
 }
 
+export function useTriggerPlatformContentSnapshot() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      platform,
+      browserMode = "foreground",
+    }: {
+      platform: string;
+      browserMode?: BrowserMode;
+    }) => triggerPlatformContentSnapshot(platform, browserMode),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["platform-monitor"] }),
+  });
+}
+
 export function useIgnoreXhsSalesListing() {
   const qc = useQueryClient();
   return useMutation({
@@ -110,10 +151,28 @@ export function useIgnoreXhsSalesListing() {
   });
 }
 
+export function useIgnorePlatformSalesListing() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ productId, platform }: { productId: number; platform: string }) =>
+      ignorePlatformSalesListing(productId, platform),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["platform-monitor"] }),
+  });
+}
+
 export function useRestoreXhsSalesListing() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (productId: number) => restoreXhsSalesListing(productId),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["platform-monitor"] }),
+  });
+}
+
+export function useRestorePlatformSalesListing() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ productId, platform }: { productId: number; platform: string }) =>
+      restorePlatformSalesListing(productId, platform),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["platform-monitor"] }),
   });
 }

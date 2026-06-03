@@ -2,6 +2,8 @@ import { api, toQuery } from "./client";
 import type {
   BrowserMode,
   PlatformContentsResponse,
+  PlatformMonitorDebugResponse,
+  PlatformMonitorReconcileResponse,
   PlatformOverviewResponse,
   PlatformProductsResponse,
   PlatformMonitorPlatformsResponse,
@@ -38,8 +40,18 @@ export const getPlatformContents = (params?: PlatformMonitorParams) =>
     `/platform-monitor/contents${toQuery(params as Record<string, unknown>)}`,
   );
 
+export const getPlatformMonitorDebug = (platform: string) =>
+  api.get<PlatformMonitorDebugResponse>(
+    `/platform-monitor/debug/${encodeURIComponent(platform)}`,
+  );
+
 export const getXhsMonitorDebug = () =>
   api.get<XhsMonitorDebugResponse>("/platform-monitor/debug/xhs");
+
+export const getPlatformMonitorReconcile = (platform: string) =>
+  api.get<PlatformMonitorReconcileResponse>(
+    `/platform-monitor/debug/${encodeURIComponent(platform)}/reconcile`,
+  );
 
 export const getXhsMonitorReconcile = () =>
   api.get<XhsReconcileResponse>("/platform-monitor/debug/xhs/reconcile");
@@ -65,16 +77,35 @@ export const triggerPlatformSalesSnapshot = (
     },
   );
 
+export const triggerPlatformContentSnapshot = (
+  platform: string,
+  browserMode: BrowserMode = "foreground",
+) =>
+  api.post<PlatformSnapshotTriggerResponse>(
+    `/platform-monitor/debug/${encodeURIComponent(platform)}/content-snapshot`,
+    {
+      browser_mode: browserMode,
+    },
+  );
+
 export const triggerXhsContentSnapshot = (browserMode: BrowserMode = "foreground") =>
   api.post<XhsSnapshotTriggerResponse>("/platform-monitor/debug/xhs/content-snapshot", {
     browser_mode: browserMode,
   });
 
-export const ignoreXhsSalesListing = (productId: number) =>
+export const ignorePlatformSalesListing = (productId: number, platform: string) =>
   api.post<XhsSalesIgnoreResponse>(`/platform-monitor/products/${productId}/sales-ignore`, {
-    platform: "xhs",
+    platform,
     reason: "confirmed_missing",
   });
 
+export const ignoreXhsSalesListing = (productId: number) =>
+  ignorePlatformSalesListing(productId, "xhs");
+
+export const restorePlatformSalesListing = (productId: number, platform: string) =>
+  api.del<XhsSalesIgnoreResponse>(
+    `/platform-monitor/products/${productId}/sales-ignore?platform=${encodeURIComponent(platform)}`,
+  );
+
 export const restoreXhsSalesListing = (productId: number) =>
-  api.del<XhsSalesIgnoreResponse>(`/platform-monitor/products/${productId}/sales-ignore?platform=xhs`);
+  restorePlatformSalesListing(productId, "xhs");

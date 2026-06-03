@@ -133,6 +133,135 @@ def _clean_xhs_platform_id(raw: str) -> str:
     return text
 
 
+def _item_title_candidates(item_dict: dict) -> list[str]:
+    titles: list[str] = []
+    for key in ("_published_title", "published_title", "sale_title", "title", "name"):
+        value = (item_dict.get(key) or "").strip()
+        if value and value not in titles:
+            titles.append(value)
+    return titles
+
+
+async def _extract_current_page_product_id(page, item_dict: dict, platform: str, foreground: bool = False) -> str:
+    """Read a visible product id from the post-submit/current page before navigating away."""
+    title_candidates = _item_title_candidates(item_dict)
+    try:
+        await page.wait_for_timeout(3000)
+        if foreground:
+            await _force_foreground_page(page, f"{platform} post-submit page")
+
+        matched = await page.evaluate(
+            """([titleCandidates, platform]) => {
+                const normalize = (value) => String(value || '').replace(/\\s+/g, '').trim();
+                const targets = (titleCandidates || []).map(normalize).filter(Boolean);
+                const platformName = String(platform || '').toLowerCase();
+
+                const validId = (value) => {
+                    const id = String(value || '').trim();
+                    if (!id) return '';
+                    if (platformName === 'qianniu' && /^\\d{6,}$/.test(id)) return id;
+                    if (platformName === 'pinduoduo' && /^[A-Za-z0-9_-]{5,}$/.test(id)) return id;
+                    if (/^[A-Za-z0-9_-]{5,}$/.test(id)) return id;
+                    return '';
+                };
+                const explicitId = (value) => {
+                    const text = String(value || '');
+                    const patterns = [
+                        /[?&](?:goods_id|goodsId|product_id|productId|spu_id|spuId|item_id|itemId|auction_id|auctionId|id)=([A-Za-z0-9_-]{5,})/i,
+                        /\\/(?:goods|product|spu|item|auction)\\/(?:detail\\/)?([A-Za-z0-9_-]{5,})(?:[/?#]|$)/i,
+                        /\\b(?:goods_id|goodsId|product_id|productId|item_id|itemId|auction_id|auctionId)[:=]([A-Za-z0-9_-]{5,})\\b/i
+                    ];
+                    for (const pattern of patterns) {
+                        const match = text.match(pattern);
+                        const id = match && match[1] ? validId(match[1]) : '';
+                        if (id) return id;
+                    }
+                    return '';
+                };
+                const idFromElement = (el) => {
+                    if (!el) return '';
+                    const attrs = [
+                        'data-goods-id', 'data-product-id', 'data-spu-id',
+                        'data-id', 'data-item-id', 'data-itemid',
+                        'data-auction-id', 'data-auctionid',
+                        'goods-id', 'product-id', 'spu-id',
+                        'item-id', 'itemid', 'auction-id', 'auctionid',
+                    ];
+                    for (const attr of attrs) {
+                        const raw = el.getAttribute?.(attr) || '';
+                        const direct = validId(raw);
+                        if (direct) return direct;
+                        const parsed = explicitId('?' + attr + '=' + raw);
+                        if (parsed) return parsed;
+                    }
+                    return explicitId(el.getAttribute?.('href') || '');
+                };
+                const labeledId = (text) => {
+                    const match = String(text || '').match(
+                        /(?:商品ID|商品编号|商品编码|产品ID|货品ID|宝贝ID|ID|goods\\s*id|product\\s*id|item\\s*id|auction\\s*id)[:：\\s#-]*([A-Za-z0-9_-]{5,})/i
+                    );
+                    return match && match[1] ? validId(match[1]) : '';
+                };
+                const titleMatches = (text) => {
+                    if (!targets.length) return false;
+                    const normalized = normalize(text);
+                    return targets.some((target) => normalized.includes(target) || (normalized.length >= 8 && target.includes(normalized)));
+                };
+
+                const urlId = explicitId(window.location.href || '');
+                if (urlId) return {productId: urlId, source: 'url'};
+
+                const rows = Array.from(document.querySelectorAll(
+                    'tr, [role="row"], [class*=table-row], [class*=TableRow], [class*=goods], [class*=Goods], [class*=product], [class*=Product], [class*=item], [class*=Item]'
+                ));
+                const titleElements = Array.from(document.querySelectorAll(
+                    '[class*=goods-name], [class*=goodsName], [class*=GoodsName], [class*=productName], [class*=ProductName], [class*=title], [class*=Title], a[href]'
+                ));
+                const seen = new Set(rows);
+                for (const el of titleElements) {
+                    if (!titleMatches(el.innerText || el.textContent || '')) continue;
+                    const row = el.closest('tr') || el.closest('[role="row"]')
+                        || el.closest('[class*=table-row]') || el.closest('[class*=TableRow]')
+                        || el.closest('[class*=goods]') || el.closest('[class*=Goods]')
+                        || el.closest('[class*=product]') || el.closest('[class*=Product]')
+                        || el.closest('[class*=item]') || el.closest('[class*=Item]')
+                        || el.parentElement;
+                    if (row && !seen.has(row)) {
+                        rows.unshift(row);
+                        seen.add(row);
+                    }
+                }
+
+                for (const row of rows) {
+                    const rowText = row.innerText || row.textContent || '';
+                    if (!titleMatches(rowText)) continue;
+                    for (const el of [row, ...Array.from(row.querySelectorAll('a[href], [data-id], [data-product-id], [data-goods-id], [data-spu-id], [data-item-id], [data-auction-id]'))]) {
+                        const id = idFromElement(el);
+                        if (id) return {productId: id, source: 'matched-row-attr'};
+                    }
+                    const labelId = labeledId(rowText);
+                    if (labelId) return {productId: labelId, source: 'matched-row-label'};
+                }
+
+                const bodyText = document.body ? (document.body.innerText || document.body.textContent || '') : '';
+                const globalLabelId = labeledId(bodyText);
+                if (globalLabelId) return {productId: globalLabelId, source: 'global-label'};
+                return {productId: '', source: 'not-found'};
+            }""",
+            [title_candidates, platform],
+        )
+        product_id = str((matched or {}).get("productId") or "").strip()
+        if product_id:
+            source = str((matched or {}).get("source") or "").strip()
+            logger.info(f"[RPC] matched {platform} current-page product_id={product_id} source={source}")
+            return product_id
+        reason = str((matched or {}).get("source") or "").strip()
+        logger.info(f"[RPC] {platform} current-page product_id not found reason={reason}")
+    except Exception as e:
+        logger.info(f"[RPC] {platform} current-page id extraction skipped: {e}")
+    return ""
+
+
 async def _force_foreground_page(page, reason: str = ""):
     """Best-effort foreground fallback for hot-reloaded RPC modules."""
     client = None
@@ -389,6 +518,11 @@ async def rpc_upload_batch(params: dict) -> dict:
                     elif ret is False:
                         results.append({"ok": False, "error": "process_single_item 返回失败"})
                     else:
+                        publish_result = ret if isinstance(ret, dict) else {}
+                        published_title = str(publish_result.get("published_title") or "").strip()
+                        if published_title:
+                            item_dict["_published_title"] = published_title
+                            logger.info(f"[RPC] upload [{idx}] published_title={published_title}")
                         platform_product_id = ""
                         submit_blocked_error = ""
                         try:
@@ -406,17 +540,25 @@ async def rpc_upload_batch(params: dict) -> dict:
                                 leave_page_open = True
                             results.append({"ok": False, "error": submit_blocked_error})
                             logger.info(f"[RPC] upload [{idx}/{len(items)}] {item_dict.get('title', '?')} → 失败 ({submit_blocked_error})")
-                        elif platform_code == "doudian" and not platform_product_id:
+                        elif platform_code in {"doudian", "qianniu", "pinduoduo"} and not platform_product_id:
                             if foreground:
                                 keep_browser_open = True
                                 leave_page_open = True
-                            error_msg = "抖店上架后未能确认本次商品ID"
+                            platform_label = {
+                                "doudian": "抖店",
+                                "qianniu": "千牛",
+                                "pinduoduo": "拼多多",
+                            }.get(platform_code, platform_code)
+                            error_msg = f"{platform_label}上架后未能确认本次商品ID"
                             if foreground:
                                 error_msg += "，已保留浏览器待人工检查"
                             results.append({"ok": False, "error": error_msg})
                             logger.info(f"[RPC] upload [{idx}/{len(items)}] {item_dict.get('title', '?')} → 失败 ({error_msg})")
                         else:
-                            results.append({"ok": True, "platform_product_id": platform_product_id})
+                            ok_result = {"ok": True, "platform_product_id": platform_product_id}
+                            if item_dict.get("_published_title"):
+                                ok_result["published_title"] = item_dict["_published_title"]
+                            results.append(ok_result)
                             logger.info(f"[RPC] upload [{idx}/{len(items)}] {item_dict.get('title', '?')} → 成功 (product_id={platform_product_id})")
                     break
                 except Exception as e:
@@ -456,7 +598,7 @@ async def rpc_upload_batch(params: dict) -> dict:
                 await asyncio.sleep(2)
 
         if keep_browser_open:
-            logger.info("[RPC] foreground browser left open after doudian empty product_id")
+            logger.info("[RPC] foreground browser left open after empty product_id")
             await _wait_for_manual_browser_close(browser)
         else:
             await browser.close()
@@ -652,8 +794,13 @@ async def _extract_platform_product_id(page, context, state_file, platform: str,
     if platform == "doudian":
         return await _extract_doudian_current_page_product_id(page, item_dict, foreground)
 
-    item_title = (item_dict.get("title") or "").strip()
-    if not item_title or not list_url:
+    if platform == "qianniu":
+        current_page_id = await _extract_current_page_product_id(page, item_dict, platform, foreground)
+        if current_page_id:
+            return current_page_id
+
+    title_candidates = _item_title_candidates(item_dict)
+    if not title_candidates or not list_url:
         return ""
 
     list_page = await context.new_page()
@@ -674,17 +821,23 @@ async def _extract_platform_product_id(page, context, state_file, platform: str,
 
         async def find_current_page_product_id() -> dict:
             return await list_page.evaluate(
-                """([titleSel, idSel, targetTitle, microApp, attrName]) => {
+                """([titleSel, idSel, targetTitles, microApp, attrName]) => {
                     let root = document;
                     if (microApp) {
                         const ma = document.querySelector(microApp);
                         if (ma && ma.shadowRoot) root = ma.shadowRoot;
                     }
+                    const normalize = (value) => String(value || '').replace(/\\s+/g, '').trim();
+                    const targets = (targetTitles || []).map(normalize).filter(Boolean);
+                    const titleMatches = (value) => {
+                        const text = normalize(value);
+                        return targets.some((target) => text === target || text.includes(target) || (text.length >= 8 && target.includes(text)));
+                    };
                     const rows = Array.from(root.querySelectorAll(titleSel));
                     for (const row of rows) {
                         const text = (row.textContent || '').trim();
                         if (!text) continue;
-                        if (text === targetTitle || text.includes(targetTitle) || targetTitle.includes(text)) {
+                        if (titleMatches(text)) {
                             const tr = row.closest('tr') || row.closest('[class*=table]') || row.closest('[class*=item]') || row.parentElement;
                             let productId = '';
                             if (idSel) {
@@ -722,7 +875,7 @@ async def _extract_platform_product_id(page, context, state_file, platform: str,
                     const hasNext = nextBtn && !nextBtn.classList.contains('disabled') && !nextBtn.classList.contains('--color-text-disabled');
                     return {found: false, hasNext: !!hasNext};
                 }""",
-                [title_sel, id_sel, item_title, micro_app, id_attr],
+                [title_sel, id_sel, title_candidates, micro_app, id_attr],
             )
 
         async def click_tab(tab_text: str) -> bool:
@@ -747,8 +900,24 @@ async def _extract_platform_product_id(page, context, state_file, platform: str,
 
             return await list_page.evaluate(
                 """(text) => {
+                    const normalize = (value) => String(value || '').replace(/\\s+/g, '').trim();
+                    const cleanTab = (value) => normalize(value).replace(/[（(]\\d+[）)]\\s*$/, '');
+                    const target = cleanTab(text);
+                    const visible = (el) => {
+                        const style = window.getComputedStyle(el);
+                        const rect = el.getBoundingClientRect();
+                        return style.display !== 'none'
+                            && style.visibility !== 'hidden'
+                            && rect.width > 0
+                            && rect.height > 0;
+                    };
                     const nodes = Array.from(document.querySelectorAll('button, a, div, span, [role=tab]'));
-                    const node = nodes.find((el) => (el.textContent || '').trim().includes(text));
+                    const candidates = nodes
+                        .filter((el) => visible(el))
+                        .map((el) => ({el, text: cleanTab(el.textContent || '')}))
+                        .filter((item) => item.text === target || item.text.startsWith(target));
+                    const exact = candidates.find((item) => item.text === target);
+                    const node = (exact || candidates[0] || {}).el;
                     if (node) {
                         node.scrollIntoView({block: 'center', inline: 'center'});
                         node.click();
@@ -795,9 +964,13 @@ async def _extract_platform_product_id(page, context, state_file, platform: str,
         async def read_qianniu_current_page_id(tab_text: str) -> str:
             try:
                 product_id = await list_page.evaluate(
-                    """(targetTitle) => {
+                    """(targetTitles) => {
                         const normalize = (s) => String(s || '').replace(/\\s+/g, '').trim();
-                        const target = normalize(targetTitle);
+                        const targets = (targetTitles || []).map(normalize).filter(Boolean);
+                        const titleMatches = (value) => {
+                            const text = normalize(value);
+                            return targets.some((target) => text.includes(target) || (text.length >= 8 && target.includes(text)));
+                        };
                         const idFrom = (el) => {
                             if (!el) return '';
                             const attrs = [
@@ -837,7 +1010,7 @@ async def _extract_platform_product_id(page, context, state_file, platform: str,
 
                         for (const row of rows) {
                             const rowText = normalize(row.innerText || row.textContent || '');
-                            if (!rowText || !(rowText.includes(target) || target.includes(rowText))) continue;
+                            if (!rowText || !titleMatches(rowText)) continue;
 
                             const links = Array.from(row.querySelectorAll('a[href], a.title-link'));
                             for (const link of links) {
@@ -852,7 +1025,7 @@ async def _extract_platform_product_id(page, context, state_file, platform: str,
                         }
                         return '';
                     }""",
-                    item_title,
+                    title_candidates,
                 )
                 product_id = (product_id or "").strip()
                 if product_id:
@@ -860,6 +1033,77 @@ async def _extract_platform_product_id(page, context, state_file, platform: str,
                 return product_id
             except Exception as e:
                 logger.info(f"[RPC] Qianniu id scan skipped tab={tab_text}: {e}")
+                return ""
+
+        async def read_pinduoduo_current_page_id(tab_text: str) -> str:
+            try:
+                product_id = await list_page.evaluate(
+                    """(targetTitles) => {
+                        const normalize = (s) => String(s || '').replace(/\\s+/g, '').trim();
+                        const targets = (targetTitles || []).map(normalize).filter(Boolean);
+                        const titleMatches = (value) => {
+                            const text = normalize(value);
+                            return targets.some((target) => text.includes(target) || (text.length >= 8 && target.includes(text)));
+                        };
+                        const idFrom = (el) => {
+                            if (!el) return '';
+                            const attrs = [
+                                'data-goods-id', 'data-product-id', 'data-spu-id',
+                                'data-id', 'goods-id', 'product-id', 'spu-id',
+                            ];
+                            for (const attr of attrs) {
+                                const val = String(el.getAttribute?.(attr) || '').trim();
+                                if (/^[A-Za-z0-9_-]{5,}$/.test(val)) return val;
+                            }
+                            const href = String(el.getAttribute?.('href') || '');
+                            const match = href.match(/[?&](?:goods_id|goodsId|product_id|productId|spu_id|spuId|id)=([A-Za-z0-9_-]{5,})/i)
+                                || href.match(/(?:goods|product|spu)[/=]([A-Za-z0-9_-]{5,})/i)
+                                || href.match(/\\b([A-Za-z0-9_-]{8,})\\b/);
+                            return match && match[1] ? match[1] : '';
+                        };
+
+                        const rows = Array.from(document.querySelectorAll(
+                            'tr, [role="row"], [class*=table-row], [class*=TableRow], [class*=goods], [class*=Goods], [class*=product], [class*=Product], [data-goods-id], [data-product-id]'
+                        ));
+                        const titleCandidates = Array.from(document.querySelectorAll(
+                            '.goods-name, [class*=goodsName], [class*=GoodsName], [class*=goods-name], [class*=title], [class*=Title], a[href]'
+                        ));
+                        const seenRows = new Set(rows);
+                        for (const el of titleCandidates) {
+                            if (!titleMatches(el.innerText || el.textContent || '')) continue;
+                            const row = el.closest('tr') || el.closest('[role="row"]')
+                                || el.closest('[class*=table-row]') || el.closest('[class*=TableRow]')
+                                || el.closest('[class*=goods]') || el.closest('[class*=Goods]')
+                                || el.closest('[class*=product]') || el.closest('[class*=Product]')
+                                || el.closest('[data-goods-id]') || el.closest('[data-product-id]')
+                                || el.parentElement;
+                            if (row && !seenRows.has(row)) {
+                                rows.unshift(row);
+                                seenRows.add(row);
+                            }
+                        }
+
+                        for (const row of rows) {
+                            const rowText = normalize(row.innerText || row.textContent || '');
+                            if (!rowText || !titleMatches(rowText)) continue;
+
+                            for (const el of [row, ...Array.from(row.querySelectorAll('a[href], [data-id], [data-product-id], [data-goods-id], [data-spu-id]'))]) {
+                                const id = idFrom(el);
+                                if (id) return id;
+                            }
+                            const labelled = (row.innerText || row.textContent || '').match(/(?:商品ID|商品编号|产品ID|goods\\s*id|product\\s*id|spu\\s*id|ID)[:：\\s#-]*([A-Za-z0-9_-]{5,})/i);
+                            if (labelled) return labelled[1];
+                        }
+                        return '';
+                    }""",
+                    title_candidates,
+                )
+                product_id = (product_id or "").strip()
+                if product_id:
+                    logger.info(f"[RPC] matched pinduoduo product_id={product_id} tab={tab_text}")
+                return product_id
+            except Exception as e:
+                logger.info(f"[RPC] Pinduoduo id scan skipped tab={tab_text}: {e}")
                 return ""
 
         if platform == "xhs":
@@ -903,6 +1147,57 @@ async def _extract_platform_product_id(page, context, state_file, platform: str,
                             logger.info(f"[RPC] matched qianniu product_id={product_id} tab={tab_text}")
                             return product_id
                 logger.info(f"[RPC] Qianniu product not matched on tab: {tab_text}")
+            return ""
+
+        if platform == "pinduoduo":
+            for tab_text in ["", "全部", "在售中", "已售中", "已售罄", "发布中", "已驳回", "已下架"]:
+                if tab_text:
+                    clicked = await click_tab(tab_text)
+                    if clicked:
+                        logger.info(f"[RPC] Pinduoduo list tab clicked: {tab_text}")
+                        await asyncio.sleep(2)
+
+                for _ in range(10):
+                    await list_page.wait_for_timeout(1500)
+                    product_id = await read_pinduoduo_current_page_id(tab_text or "default")
+                    if product_id:
+                        return product_id
+
+                    result = await find_current_page_product_id()
+                    if isinstance(result, dict) and result.get("found"):
+                        product_id = (result.get("productId") or "").strip()
+                        if product_id:
+                            logger.info(f"[RPC] matched pinduoduo product_id={product_id} tab={tab_text or 'default'}")
+                            return product_id
+                    if not isinstance(result, dict) or not result.get("hasNext"):
+                        break
+                    await list_page.evaluate(
+                        """() => {
+                            const btns = [
+                                document.querySelector('.d-pagination-page:last-child:not(.--color-text-disabled)'),
+                                document.querySelector('li.next:not(.disabled)'),
+                                document.querySelector('[class*="next"]:not([disabled])'),
+                                ...Array.from(document.querySelectorAll('button, a, div, span'))
+                                    .filter((el) => /下一页|next/i.test(el.textContent || el.getAttribute('aria-label') || '')),
+                            ];
+                            for (const b of btns) {
+                                if (!b) continue;
+                                const style = window.getComputedStyle(b);
+                                const rect = b.getBoundingClientRect();
+                                const disabled = b.disabled
+                                    || b.getAttribute('aria-disabled') === 'true'
+                                    || /disabled|--color-text-disabled/.test(String(b.className || ''));
+                                if (!disabled && style.display !== 'none' && style.visibility !== 'hidden' && rect.width > 0 && rect.height > 0) {
+                                    b.scrollIntoView({block: 'center', inline: 'center'});
+                                    b.click();
+                                    return true;
+                                }
+                            }
+                            return false;
+                        }"""
+                    )
+                    await asyncio.sleep(2)
+                logger.info(f"[RPC] Pinduoduo product not matched on tab: {tab_text or 'default'}")
             return ""
 
         for _ in range(10):
