@@ -996,18 +996,24 @@ async def create_note_publish(
     if not safe_images:
         raise HTTPException(400, "请选择至少一张图片后再发布内容")
 
-    publish_title = (body.title or listing.sale_title or product.sale_title or product.title or "").strip()
-    publish_body = (body.content or product.title or "").strip()
-    if not publish_title or not publish_body:
-        raise HTTPException(400, "请先生成或填写标题和正文")
-    _assert_frontend_copy_quality(body.copy_quality_score)
-    note = _ensure_publishable_copy(
-        platform,
-        _product_copy_dict(product),
-        _note_payload(publish_title, publish_body, body.tags, ""),
-    )
-    publish_title = note["title"]
-    publish_body = note["content"]
+    if platform == "doudian":
+        publish_title = (body.title or listing.sale_title or product.sale_title or product.title or "抖店图文").strip()
+        publish_body = "抖店自动生成作品描述和小黄车标题"
+        note_tags: list[str] = []
+    else:
+        publish_title = (body.title or listing.sale_title or product.sale_title or product.title or "").strip()
+        publish_body = (body.content or product.title or "").strip()
+        if not publish_title or not publish_body:
+            raise HTTPException(400, "请先生成或填写标题和正文")
+        _assert_frontend_copy_quality(body.copy_quality_score)
+        note = _ensure_publishable_copy(
+            platform,
+            _product_copy_dict(product),
+            _note_payload(publish_title, publish_body, body.tags, ""),
+        )
+        publish_title = note["title"]
+        publish_body = note["content"]
+        note_tags = note["tags"] or []
 
     content = ImageTextContent(
         product_id=product.id,
@@ -1017,7 +1023,7 @@ async def create_note_publish(
         title=publish_title,
         published_title=publish_title,
         body=publish_body,
-        tags=json.dumps(note["tags"] or [], ensure_ascii=False),
+        tags=json.dumps(note_tags, ensure_ascii=False),
         image_urls=json.dumps(safe_images, ensure_ascii=False),
         status="pending",
         scheduled_at=datetime.now(),

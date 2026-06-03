@@ -74,6 +74,26 @@ async def force_page_foreground(page, reason: str = ""):
     logger.info("[browser] foreground page requested: %s", reason or "page")
 
 
+class _TaskScopedContext:
+    """Keep task contexts isolated while avoiding parallel Edge process launches."""
+
+    def __init__(self, context, foreground: bool):
+        self._context = context
+        self._foreground = foreground
+
+    async def new_page(self):
+        page = await self._context.new_page()
+        if self._foreground:
+            await force_page_foreground(page, "task context")
+        return page
+
+    async def close(self):
+        return await self._context.close()
+
+    def __getattr__(self, name):
+        return getattr(self._context, name)
+
+
 async def open_isolated_task_context(
     playwright,
     channel: str = "msedge",
@@ -83,9 +103,9 @@ async def open_isolated_task_context(
     **context_kwargs,
 ):
     """Open an isolated task context without mixing foreground pages."""
-    if foreground:
-        if playwright is None:
-            raise RuntimeError("foreground task browser requires a Playwright handle")
+    if launch_browser is None:
+        if not foreground or playwright is None:
+            raise RuntimeError("task browser requires shared browser helper")
         browser_args = list(dict.fromkeys([
             "--window-position=0,0",
             "--window-size=1920,1040",
@@ -106,16 +126,26 @@ async def open_isolated_task_context(
         if state_file:
             kwargs["storage_state"] = state_file
         context = await browser.new_context(**kwargs)
-        logger.info("[browser] foreground isolated task browser launched (channel=%s)", channel)
+        logger.info("[browser] fallback foreground task browser launched (channel=%s)", channel)
         return browser, context
 
-    if launch_browser is None:
-        raise RuntimeError("background task browser requires shared browser helper")
-    browser = await launch_browser(playwright, channel=channel, foreground=False)
+    # Use one shared Edge/CDP process and parallel isolated contexts. Passing
+    # headless=True here only disables launch_browser's "always foreground"
+    # policy; BrowserSession still starts the real Edge process headed.
+    browser = await launch_browser(
+        playwright,
+        channel=channel,
+        foreground=False,
+        headless=True,
+    )
     context = await browser.new_isolated_context(
         storage_state=state_file,
         no_viewport=no_viewport,
         **context_kwargs,
     )
-    logger.info("[browser] background isolated task context created (channel=%s)", channel)
-    return browser, context
+    logger.info(
+        "[browser] shared isolated task context created (channel=%s, foreground=%s)",
+        channel,
+        foreground,
+    )
+    return browser, _TaskScopedContext(context, foreground)

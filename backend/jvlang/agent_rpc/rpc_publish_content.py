@@ -180,7 +180,7 @@ async def rpc_publish_content(params: dict) -> dict:
         return {"success": False, "unsupported": True, "error": f"{platform} 内容发布暂未接入 Agent RPC"}
     if content_type != "image_text":
         return {"success": False, "unsupported": True, "error": f"{platform} 暂不支持 {content_type} 内容发布"}
-    if not title or not body:
+    if platform != "doudian" and (not title or not body):
         return {"success": False, "error": "缺少标题或正文"}
     if not images:
         return {"success": False, "error": "缺少图片"}
