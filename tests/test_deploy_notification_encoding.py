@@ -1,4 +1,5 @@
 import json
+import os
 import shutil
 import subprocess
 import textwrap
@@ -51,6 +52,11 @@ def test_deploy_notification_posts_utf8_json_bytes(tmp_path):
         definitions = source.split(marker, 1)[0]
 
         port = server.server_address[1]
+        ssh_mock = tmp_path / "ssh.cmd"
+        ssh_mock.write_text(
+            '@echo {"version":"2.0.66","module_version":"2.0.127","min_exe_version":"2.0.66"}\n',
+            encoding="utf-8",
+        )
         ps_script = definitions + textwrap.dedent(
             f"""
             $SkipNotify = $false
@@ -58,13 +64,14 @@ def test_deploy_notification_posts_utf8_json_bytes(tmp_path):
             $RemoteHost = Convert-NotificationText '"\\u6d4b\\u8bd5\\u4e3b\\u673a"'
             function Get-DeployCommit {{ return "abc123" }}
 
+            $lines = @(
+                "$(Convert-NotificationText '"\\u7aef\\u53e3\\uff1a"')8002 -> 8001",
+                "$(Convert-NotificationText '"\\u751f\\u4ea7\\u5192\\u70df\\uff1a"')$(Get-SmokeStatusLabel -Status "passed")"
+            ) + (Get-AgentVersionNotificationLines -Port 8001)
             Send-DeployNotification `
                 -Status "success" `
                 -Title (Convert-NotificationText '"\\u004a\\u0076\\u006c\\u0061\\u006e\\u0067\\u0020\\u84dd\\u7eff\\u53d1\\u5e03\\u5b8c\\u6210"') `
-                -Lines @(
-                    "$(Convert-NotificationText '"\\u7aef\\u53e3\\uff1a"')8002 -> 8001",
-                    "$(Convert-NotificationText '"\\u751f\\u4ea7\\u5192\\u70df\\uff1a"')$(Get-SmokeStatusLabel -Status "passed")"
-                )
+                -Lines $lines
             """
         )
         invoke_path = tmp_path / "invoke_deploy_notification.ps1"
@@ -86,6 +93,7 @@ def test_deploy_notification_posts_utf8_json_bytes(tmp_path):
             errors="replace",
             timeout=20,
             check=False,
+            env={**os.environ, "PATH": f"{tmp_path}{os.pathsep}{os.environ.get('PATH', '')}"},
         )
         assert result.returncode == 0, result.stdout + result.stderr
 
@@ -100,6 +108,9 @@ def test_deploy_notification_posts_utf8_json_bytes(tmp_path):
         assert "\u72b6\u6001\uff1a\u6210\u529f" in text
         assert "\u4e3b\u673a\uff1a\u6d4b\u8bd5\u4e3b\u673a" in text
         assert "\u751f\u4ea7\u5192\u70df\uff1a\u901a\u8fc7" in text
+        assert "EXE\u7248\u672c\uff1a2.0.66" in text
+        assert "\u70ed\u66f4\u65b0\u6a21\u5757\uff1a2.0.127" in text
+        assert "\u6700\u4f4eEXE\uff1a2.0.66" in text
     finally:
         server.shutdown()
         server.server_close()

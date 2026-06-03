@@ -438,6 +438,31 @@ function Get-RemoteAgentCount {
     return [int]$health.agents
 }
 
+function Get-AgentVersionNotificationLines {
+    param([int]$Port)
+
+    try {
+        $raw = & ssh -i $RemoteKey $RemoteHost "curl -fsS http://127.0.0.1:$Port/api/jvlang/agent/version" 2>$null
+        if (-not $raw) {
+            return @("$(Convert-NotificationText '"\u7248\u672c\u4fe1\u606f\uff1a"')$(Convert-NotificationText '"\u8bfb\u53d6\u5931\u8d25"')")
+        }
+
+        $versionInfo = ($raw -join "`n") | ConvertFrom-Json
+        $exeVersion = if ([string]::IsNullOrWhiteSpace($versionInfo.version)) { "unknown" } else { [string]$versionInfo.version }
+        $moduleVersion = if ([string]::IsNullOrWhiteSpace($versionInfo.module_version)) { "none" } else { [string]$versionInfo.module_version }
+        $minExeVersion = if ([string]::IsNullOrWhiteSpace($versionInfo.min_exe_version)) { "unknown" } else { [string]$versionInfo.min_exe_version }
+
+        return @(
+            "$(Convert-NotificationText '"\u0045\u0058\u0045\u7248\u672c\uff1a"')$exeVersion",
+            "$(Convert-NotificationText '"\u70ed\u66f4\u65b0\u6a21\u5757\uff1a"')$moduleVersion",
+            "$(Convert-NotificationText '"\u6700\u4f4e\u0045\u0058\u0045\uff1a"')$minExeVersion"
+        )
+    }
+    catch {
+        return @("$(Convert-NotificationText '"\u7248\u672c\u4fe1\u606f\uff1a"')$(Convert-NotificationText '"\u8bfb\u53d6\u5931\u8d25"')")
+    }
+}
+
 function Wait-AgentsAfterSwitch {
     param(
         [int]$Port,
@@ -634,12 +659,13 @@ catch {
     Switch-NginxPort -Port $activePort
     Invoke-Remote -Command "curl -fsS https://jvlangai.com/api/health && echo && curl -fsS https://jvlangai.com/api/jvlang/health" -Step "rollback public health check"
     Stop-PortServices -Port $deployPort
-    Send-DeployNotification -Status "rollback" -Title (Convert-NotificationText '"\u004a\u0076\u006c\u0061\u006e\u0067\u0020\u84dd\u7eff\u53d1\u5e03\u5df2\u56de\u6eda"') -Lines @(
+    $rollbackLines = @(
         (Convert-NotificationText '"\u539f\u56e0\uff1a\u0041\u0067\u0065\u006e\u0074\u0020\u672a\u6062\u590d\u8fde\u63a5"'),
         "$(Convert-NotificationText '"\u9519\u8bef\uff1a"')$agentSwitchError",
         "$(Convert-NotificationText '"\u7aef\u53e3\uff1a"')$activePort <- $deployPort",
         "$(Convert-NotificationText '"\u9884\u671f\u0020\u0041\u0067\u0065\u006e\u0074\u0020\u6570\uff1a"')$expectedAgents"
-    )
+    ) + (Get-AgentVersionNotificationLines -Port $activePort)
+    Send-DeployNotification -Status "rollback" -Title (Convert-NotificationText '"\u004a\u0076\u006c\u0061\u006e\u0067\u0020\u84dd\u7eff\u53d1\u5e03\u5df2\u56de\u6eda"') -Lines $rollbackLines
     throw "Blue-green deploy rolled back because agents did not reconnect to the new backend."
 }
 
@@ -659,12 +685,13 @@ catch {
     if (-not $SkipAgentSwitchCheck -and $expectedAgents -gt 0) {
         Wait-AgentsAfterSwitch -Port $activePort -ExpectedAgents $expectedAgents
     }
-    Send-DeployNotification -Status "rollback" -Title (Convert-NotificationText '"\u004a\u0076\u006c\u0061\u006e\u0067\u0020\u84dd\u7eff\u53d1\u5e03\u5df2\u56de\u6eda"') -Lines @(
+    $rollbackLines = @(
         (Convert-NotificationText '"\u539f\u56e0\uff1a\u751f\u4ea7\u5192\u70df\u5931\u8d25"'),
         "$(Convert-NotificationText '"\u9519\u8bef\uff1a"')$smokeError",
         "$(Convert-NotificationText '"\u7aef\u53e3\uff1a"')$activePort <- $deployPort",
         "$(Convert-NotificationText '"\u9884\u671f\u0020\u0041\u0067\u0065\u006e\u0074\u0020\u6570\uff1a"')$expectedAgents"
-    )
+    ) + (Get-AgentVersionNotificationLines -Port $activePort)
+    Send-DeployNotification -Status "rollback" -Title (Convert-NotificationText '"\u004a\u0076\u006c\u0061\u006e\u0067\u0020\u84dd\u7eff\u53d1\u5e03\u5df2\u56de\u6eda"') -Lines $rollbackLines
     throw "Blue-green deploy rolled back because production smoke failed: $smokeError"
 }
 
@@ -683,9 +710,10 @@ else {
     Write-Host "[info] old backend on port $activePort was kept running for rollback. Use -StopOldAfterSwitch on future deploys or stop it manually after the rollback window."
 }
 Invoke-Remote -Command "systemctl --no-pager --type=service --state=running | grep -E 'ecom-backend|nginx' || true; ss -ltnp | grep -E ':$BluePort|:$GreenPort' || true" -Step "post-switch service status"
-Send-DeployNotification -Status "success" -Title (Convert-NotificationText '"\u004a\u0076\u006c\u0061\u006e\u0067\u0020\u84dd\u7eff\u53d1\u5e03\u5b8c\u6210"') -Lines @(
+$successLines = @(
     "$(Convert-NotificationText '"\u7aef\u53e3\uff1a"')$activePort -> $deployPort",
     "$(Convert-NotificationText '"\u9884\u671f\u0020\u0041\u0067\u0065\u006e\u0074\u0020\u6570\uff1a"')$expectedAgents",
     "$(Convert-NotificationText '"\u751f\u4ea7\u5192\u70df\uff1a"')$(Get-SmokeStatusLabel -Status $smokeStatus)"
-)
+) + (Get-AgentVersionNotificationLines -Port $deployPort)
+Send-DeployNotification -Status "success" -Title (Convert-NotificationText '"\u004a\u0076\u006c\u0061\u006e\u0067\u0020\u84dd\u7eff\u53d1\u5e03\u5b8c\u6210"') -Lines $successLines
 Write-Host "[ok] blue-green ECS deploy complete"
