@@ -40,6 +40,72 @@ PDD_SIZE_CHART_DEFAULT_RANGES = {
     "140": ("135", "145"),
     "150": ("145", "155"),
 }
+PDD_ATTR_NAME_ALIASES = {
+    "适用季节": ["上市时节", "上市季节", "适用季节"],
+    "材质成分": ["材质", "材质成分", "面料成分"],
+    "面料": ["面料俗称", "面料", "材质"],
+    "风格": ["风格", "服装风格", "款式"],
+}
+
+
+def _dedupe_keep_order(values: list[str]) -> list[str]:
+    seen = set()
+    result: list[str] = []
+    for value in values:
+        value = str(value or "").strip()
+        if not value or value in seen:
+            continue
+        seen.add(value)
+        result.append(value)
+    return result
+
+
+def _pdd_attr_label_candidates(attr_name: str) -> list[str]:
+    """Return Pinduoduo page label candidates for a collected attribute name."""
+    return _dedupe_keep_order([attr_name, *PDD_ATTR_NAME_ALIASES.get(attr_name, [])])
+
+
+def _pdd_material_candidates(value: str) -> list[str]:
+    text = str(value or "")
+    candidates: list[str] = []
+    material_map = [
+        ("棉", "棉"),
+        ("聚酯", "涤纶（聚酯纤维）"),
+        ("涤纶", "涤纶（聚酯纤维）"),
+        ("氨纶", "氨纶"),
+        ("腈纶", "腈纶"),
+        ("粘胶", "粘胶纤维"),
+        ("莫代尔", "莫代尔纤维"),
+        ("麻", "麻"),
+    ]
+    for key, candidate in material_map:
+        if key in text:
+            candidates.append(candidate)
+    return _dedupe_keep_order([*candidates, text, "其它", "其他"])
+
+
+def _pdd_season_candidates(value: str) -> list[str]:
+    text = str(value or "")
+    candidates: list[str] = []
+    if "春" in text:
+        candidates.append("春季")
+    if "夏" in text:
+        candidates.append("夏季")
+    if "秋" in text:
+        candidates.append("秋季")
+    if "冬" in text:
+        candidates.append("冬季")
+    return _dedupe_keep_order([*candidates, text, "四季通用", "其他", "其它"])
+
+
+def _pdd_attr_value_candidates(attr_name: str, label_name: str, attr_value: str) -> list[str]:
+    """Return candidate values adjusted for Pinduoduo's select option names."""
+    label_text = f"{attr_name} {label_name}"
+    if any(key in label_text for key in ["材质", "面料"]):
+        return _pdd_material_candidates(attr_value)
+    if any(key in label_text for key in ["季节", "时节"]):
+        return _pdd_season_candidates(attr_value)
+    return _dedupe_keep_order([str(attr_value), "其他", "其它"])
 
 
 async def is_page_closed(page: Page) -> bool:
@@ -822,17 +888,29 @@ async def click_next_step(page: Page):
 
 
 async def try_one_key_reuse(page: Page):
-    """步骤5：等待「一键复用」按钮出现，存在则点击。"""
-    try:
-        btn = page.locator('xpath=//span[normalize-space(text())="一键复用"]').first
-        await btn.wait_for(state="visible", timeout=8000)
-        await btn.click()
-        logger.info("已点击「一键复用」")
-        await wait_for_pdd_idle(page, timeout=8000)
-        await wait_for_goods_form_ready(page, timeout=8000)
-        return True
-    except Exception:
-        pass
+    """步骤5：等待复用按钮出现，存在则点击。"""
+    reuse_texts = ["一键复用", "立即复用", "复用"]
+    for text in reuse_texts:
+        for selector in [
+            f'button:has-text("{text}")',
+            f'[data-testid="beast-core-button"]:has-text("{text}")',
+            f'xpath=//span[normalize-space(text())="{text}"]',
+            f'xpath=//*[normalize-space(text())="{text}"]',
+        ]:
+            try:
+                btn = page.locator(selector).first
+                if await btn.count() == 0 or not await btn.is_visible(timeout=1200):
+                    continue
+                await btn.scroll_into_view_if_needed(timeout=3000)
+                await btn.click(timeout=3000)
+                logger.info(f"已点击「{text}」")
+                await wait_for_pdd_idle(page, timeout=8000)
+                await wait_for_goods_form_ready(page, timeout=8000)
+                return True
+            except Exception:
+                continue
+
+    logger.info("未找到「一键复用/立即复用」按钮，进入手动属性填写")
     return False
 
 
@@ -854,42 +932,73 @@ async def fill_attributes_fuzzy(page: Page, attrs: dict):
         if not attr_value:
             continue
         try:
-            # 先按 label 模糊匹配，再找 input
+            # 先按采集字段和拼多多页面字段对照表匹配 label，再找 input。
             row = None
-            for sel in [
-                f'xpath=//*[contains(@class,"Form_item") or contains(@class,"form_item")][.//label[contains(.,"{attr_name}")]]//input[@data-testid]',
-                f'xpath=//label[contains(.,"{attr_name}")]/following::input[@data-testid][1]',
-                f'xpath=//*[contains(.,"{attr_name}")]/following::input[1]',
-            ]:
-                el = page.locator(sel).first
-                if await el.count() > 0:
-                    row = el
+            matched_label = ""
+            for label_name in _pdd_attr_label_candidates(str(attr_name)):
+                for sel in [
+                    f'xpath=//*[contains(@class,"Form_item") or contains(@class,"form_item")][.//label[contains(.,"{label_name}")]]//input[@data-testid or @placeholder]',
+                    f'xpath=//label[contains(.,"{label_name}")]/following::input[@data-testid or @placeholder][1]',
+                    f'xpath=//*[contains(.,"{label_name}")]/following::input[1]',
+                ]:
+                    el = page.locator(sel).first
+                    if await el.count() > 0:
+                        row = el
+                        matched_label = label_name
+                        break
+                if row:
                     break
             if not row:
-                logger.warning(f"  属性「{attr_name}」输入框未找到，跳过")
+                logger.warning(f"  属性「{attr_name}」输入框未找到，已尝试: {_pdd_attr_label_candidates(str(attr_name))}")
                 continue
 
-            # 点击输入框（force=True 防下拉弹窗遮挡）
-            try:
-                await row.click(timeout=3000)
-            except Exception:
+            filled = False
+            for value in _pdd_attr_value_candidates(str(attr_name), matched_label, str(attr_value)):
                 try:
-                    await row.click(force=True, timeout=3000)
-                except Exception:
-                    await row.evaluate("el => el.click()")
+                    await row.scroll_into_view_if_needed(timeout=3000)
+                    try:
+                        await row.click(timeout=3000)
+                    except Exception:
+                        try:
+                            await row.click(force=True, timeout=3000)
+                        except Exception:
+                            await row.evaluate("el => el.click()")
 
-            await page.wait_for_timeout(300)
-            await page.keyboard.press("Control+a")
-            await page.keyboard.press("Backspace")
-            await page.wait_for_timeout(100)
-            await page.keyboard.type(str(attr_value), delay=50)
-            await page.wait_for_timeout(300)
-            await page.keyboard.press("Enter")
-            await page.wait_for_timeout(200)
-            await page.keyboard.press("Enter")
-            await page.wait_for_timeout(200)
-            logger.info(f"  属性「{attr_name}」= {attr_value}")
-            await page.wait_for_timeout(400)
+                    await page.wait_for_timeout(300)
+                    await page.keyboard.press("Control+a")
+                    await page.keyboard.press("Backspace")
+                    await page.wait_for_timeout(100)
+                    await page.keyboard.type(str(value), delay=50)
+                    await page.wait_for_timeout(400)
+
+                    exact = page.locator(
+                        f'xpath=//li[@role="option" and not(@data-disabled="true")][.//div[normalize-space()="{value}"]]'
+                    ).first
+                    if await exact.is_visible(timeout=1000):
+                        await exact.click()
+                        filled = True
+                    else:
+                        fuzzy = page.locator(
+                            f'xpath=//li[@role="option" and not(@data-disabled="true")][.//div[contains(normalize-space(),"{value}")]]'
+                        ).first
+                        if await fuzzy.is_visible(timeout=800):
+                            await fuzzy.click()
+                            filled = True
+                        else:
+                            await page.keyboard.press("Enter")
+                            await page.wait_for_timeout(200)
+                            await page.keyboard.press("Enter")
+                            await page.wait_for_timeout(200)
+                            filled = bool((await row.input_value()).strip())
+
+                    if filled:
+                        logger.info(f"  属性「{attr_name}」按「{matched_label}」填写: {value}")
+                        await page.wait_for_timeout(400)
+                        break
+                except Exception as e:
+                    logger.warning(f"  属性「{attr_name}」候选「{value}」填写失败: {e}")
+            if not filled:
+                logger.warning(f"  属性「{attr_name}」未能按「{matched_label}」填入候选值: {_pdd_attr_value_candidates(str(attr_name), matched_label, str(attr_value))}")
         except Exception as e:
             logger.warning(f"  属性「{attr_name}」填写失败: {e}")
 
