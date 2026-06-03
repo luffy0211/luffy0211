@@ -14,6 +14,8 @@ from typing import Any
 logger = logging.getLogger("agent.rpc_content_monitor")
 
 XHS_PLATFORMS = {"xhs", "xhs_note", "xiaohongshu"}
+DOUDIAN_PLATFORMS = {"doudian", "douyin"}
+SUPPORTED_PLATFORMS = XHS_PLATFORMS | DOUDIAN_PLATFORMS
 
 
 def _safe_name(value: str | None) -> str:
@@ -144,6 +146,33 @@ def _merge_notes(ark_notes: list[dict[str, Any]], creator_notes: list[dict[str, 
     return list(rows.values())
 
 
+def _normalize_doudian_items(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    rows = []
+    for item in items:
+        title = item.get("title") or item.get("note_title") or ""
+        content_id = item.get("platform_content_id") or item.get("content_id") or ""
+        if not title and not content_id:
+            continue
+        rows.append(
+            {
+                "platform_content_id": str(content_id or ""),
+                "content_id": str(content_id or ""),
+                "title": title,
+                "note_title": title,
+                "published_at": _normalize_published_at(item.get("published_at") or item.get("published_at_text")),
+                "views": _to_int(item.get("views")),
+                "likes": _to_int(item.get("likes")),
+                "comments": _to_int(item.get("comments")),
+                "collects": _to_int(item.get("collects")),
+                "shares": _to_int(item.get("shares")),
+                "status": item.get("status") or "",
+                "pay_gmv": _to_int(item.get("pay_gmv") or item.get("direct_payment") or item.get("traffic_payment")),
+                "pay_order_count": _to_int(item.get("pay_order_count")),
+            }
+        )
+    return rows
+
+
 async def _scrape_ark(params: dict) -> dict:
     try:
         from agent_scripts.xhs_note_monitor import scrape_notes
@@ -174,10 +203,50 @@ async def _scrape_creator(params: dict) -> dict:
     )
 
 
+async def _scrape_doudian(params: dict) -> dict:
+    try:
+        from agent_scripts.doudian_image_text_monitor import scrape_doudian_image_text
+    except ImportError:
+        from jvlang.agent_scripts.doudian_image_text_monitor import scrape_doudian_image_text
+
+    return await scrape_doudian_image_text(
+        state_file=params.get("state_file") or None,
+        limit=int(params.get("limit") or 50),
+        keep_open=bool(params.get("keep_open", False)),
+        output_dir=params.get("output_dir") or None,
+    )
+
+
 async def rpc_content_monitor(params: dict) -> dict:
     platform = (params.get("platform") or "").strip().lower()
-    if platform not in XHS_PLATFORMS:
+    if platform not in SUPPORTED_PLATFORMS:
         return {"ok": False, "unsupported": True, "error": f"{platform} content monitor is not implemented"}
+
+    if platform in DOUDIAN_PLATFORMS:
+        try:
+            result = await _scrape_doudian(params)
+            items = result.get("items", []) if isinstance(result, dict) else []
+            contents = _normalize_doudian_items(items or [])
+            return {
+                "ok": bool(result.get("ok")) if isinstance(result, dict) else bool(contents),
+                "platform": "doudian",
+                "source": "management",
+                "contents": contents,
+                "sources": {"management": result},
+                "errors": [] if isinstance(result, dict) and result.get("ok") else [{"source": "management", "error": str((result or {}).get("error") or "doudian scrape failed")[:500]}],
+                "count": len(contents),
+            }
+        except Exception as exc:
+            logger.exception("[content_monitor] doudian scrape failed")
+            return {
+                "ok": False,
+                "platform": "doudian",
+                "source": "management",
+                "contents": [],
+                "sources": {"management": {"ok": False, "error": str(exc)[:500], "items": []}},
+                "errors": [{"source": "management", "error": str(exc)[:500]}],
+                "count": 0,
+            }
 
     source = (params.get("source") or "all").strip().lower()
     if source not in {"ark", "creator", "all"}:

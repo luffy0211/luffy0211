@@ -152,8 +152,8 @@ export interface XhsNoteMetricsResponse {
   offset: number;
 }
 
-export interface XhsMonitorDebugResponse {
-  platform: "xhs";
+export interface PlatformMonitorDebugResponse {
+  platform: string;
   sales: {
     rpc_method: string;
     listings: number;
@@ -176,6 +176,8 @@ export interface XhsMonitorDebugResponse {
   };
 }
 
+export type XhsMonitorDebugResponse = PlatformMonitorDebugResponse;
+
 export interface XhsReconcileCheck {
   key: string;
   label: string;
@@ -184,8 +186,8 @@ export interface XhsReconcileCheck {
   count: number | null;
 }
 
-export interface XhsReconcileResponse {
-  platform: "xhs";
+export interface PlatformMonitorReconcileResponse {
+  platform: string;
   generated_at: string;
   summary: {
     ok: number;
@@ -216,9 +218,11 @@ export interface XhsReconcileResponse {
     raw_metrics: number;
     candidate_metrics: number;
     matched_metrics: number;
-    match_strategy: "title" | "shop_title";
+    match_strategy: string;
   };
 }
+
+export type XhsReconcileResponse = PlatformMonitorReconcileResponse;
 
 export interface XhsSnapshotTriggerResponse {
   ok: boolean;

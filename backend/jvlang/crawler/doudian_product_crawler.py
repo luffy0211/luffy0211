@@ -2,6 +2,7 @@
 抖店商品列表抓取器 — 从 fxg.jinritemai.com/ffa/g/list 抓取全部商品。
 支持分页翻页 + 虚拟滚动中间位置采集 + 标题去重。
 """
+import re
 from typing import Optional
 
 from playwright.async_api import async_playwright, Page
@@ -18,6 +19,12 @@ except ImportError:
 logger = setup_logger("doudian_crawler")
 
 PRODUCT_LIST_URL = "https://fxg.jinritemai.com/ffa/g/list"
+
+_DOUDIAN_PRODUCT_ID_RE = re.compile(
+    r"(?:商品\s*ID|商品编号|商品编码|goods\s*id|product\s*id|ID|编号)[:：\s]*(\d{12,24})",
+    re.IGNORECASE,
+)
+_DOUDIAN_LONG_ID_RE = re.compile(r"(?<!\d)(\d{12,24})(?!\d)")
 
 
 class DoudianProductCrawler:
@@ -218,22 +225,31 @@ class DoudianProductCrawler:
         """从商品行提取价格、销量、库存、主图、商品ID。"""
         product = {"title": title, "sales_30d": 0, "sales_7d": 0, "price": "", "stock": 0, "image_url": "", "product_id": ""}
 
-        # 商品ID — 常见: 链接中的 product_id 参数，或 data-id 属性
+        # 商品ID优先从行属性读取，抖店虚拟表格常把商品ID放在 data-row-key。
+        for attr in ("data-row-key", "data-id", "data-product-id", "data-goods-id", "id"):
+            if product["product_id"]:
+                break
+            try:
+                value = (await row.get_attribute(attr) or "").strip()
+                product["product_id"] = DoudianProductCrawler._extract_product_id_from_text(value)
+            except Exception:
+                pass
+
+        # 链接中的 product_id/goods_id/id 参数。
         try:
             link_el = row.locator('xpath=.//a[contains(@href, "product") or contains(@href, "detail") or contains(@href, "goods")]').first
             if await link_el.is_visible(timeout=300):
                 href = (await link_el.get_attribute("href") or "").strip()
-                import re
-                m = re.search(r'(?:product_id|id|goods_id)[=/](\w+)', href)
-                if m:
-                    product["product_id"] = m.group(1)
+                if not product["product_id"]:
+                    product["product_id"] = DoudianProductCrawler._extract_product_id_from_text(href)
         except Exception:
             pass
+
+        # 兜底从整行文本提取。抖店当前列表的 ID 在标题下方普通文本节点里。
         if not product["product_id"]:
             try:
-                data_id = await row.get_attribute("data-id")
-                if data_id:
-                    product["product_id"] = data_id.strip()
+                row_text = await row.inner_text(timeout=500)
+                product["product_id"] = DoudianProductCrawler._extract_product_id_from_text(row_text)
             except Exception:
                 pass
 
@@ -316,3 +332,15 @@ class DoudianProductCrawler:
                 return int(float(nums)) if nums else 0
             except ValueError:
                 return 0
+
+    @staticmethod
+    def _extract_product_id_from_text(text: str) -> str:
+        """Extract a Doudian product ID from attributes, links, or visible row text."""
+        text = (text or "").strip()
+        if not text:
+            return ""
+        labeled = _DOUDIAN_PRODUCT_ID_RE.search(text)
+        if labeled:
+            return labeled.group(1)
+        generic = _DOUDIAN_LONG_ID_RE.search(text)
+        return generic.group(1) if generic else ""

@@ -62,7 +62,42 @@ async def test_rpc_content_monitor_merges_xhs_sources(monkeypatch):
 async def test_rpc_content_monitor_rejects_unsupported_platform():
     mod = importlib.import_module("jvlang.agent_rpc.rpc_content_monitor")
 
-    result = await mod.rpc_content_monitor({"platform": "doudian"})
+    result = await mod.rpc_content_monitor({"platform": "unknown"})
 
     assert result["ok"] is False
     assert result["unsupported"] is True
+
+
+@pytest.mark.asyncio
+async def test_rpc_content_monitor_scrapes_doudian(monkeypatch):
+    mod = importlib.import_module("jvlang.agent_rpc.rpc_content_monitor")
+
+    doudian_module = types.ModuleType("agent_scripts.doudian_image_text_monitor")
+
+    async def fake_scrape_doudian_image_text(state_file=None, limit=20, keep_open=False, output_dir=None):
+        return {
+            "ok": True,
+            "items": [
+                {
+                    "title": "Doudian note",
+                    "platform_content_id": "7380011223344556677",
+                    "published_at": "2026/06/03 12:00:00",
+                    "views": "1,234",
+                    "likes": "12",
+                    "comments": "3",
+                    "status": "published",
+                }
+            ],
+        }
+
+    doudian_module.scrape_doudian_image_text = fake_scrape_doudian_image_text
+    monkeypatch.setitem(sys.modules, "agent_scripts.doudian_image_text_monitor", doudian_module)
+
+    result = await mod.rpc_content_monitor({"platform": "doudian", "limit": 1})
+
+    assert result["ok"] is True
+    assert result["platform"] == "doudian"
+    assert result["count"] == 1
+    assert result["contents"][0]["platform_content_id"] == "7380011223344556677"
+    assert result["contents"][0]["views"] == 1234
+    assert result["contents"][0]["likes"] == 12
