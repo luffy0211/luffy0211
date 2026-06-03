@@ -29,6 +29,8 @@ RATE_LIMIT_DAILY = 20
 OPERATION_DELAY = (30, 60)
 FIXED_PDD_SIZES = ["80", "90", "100", "110", "120", "130", "140", "150"]
 PINDUODUO_DEFAULT_STOCK = "100"
+PINDUODUO_DEFAULT_CATEGORY = "童装/婴儿装/亲子装>套装>套装"
+PINDUODUO_DEFAULT_CATEGORY_KEYWORDS = ["童装", "婴儿装", "亲子装", "套装"]
 PDD_SIZE_CHART_TEMPLATE_FILE = r"C:\Users\郭雷A\Desktop\新建 文本文档 (6).txt"
 PDD_SIZE_CHART_DEFAULT_RANGES = {
     "80": ("75", "85"),
@@ -823,7 +825,30 @@ async def click_ai_use_immediately(page: Page):
 
 
 async def click_next_step(page: Page):
-    """步骤4：点击「下一步, 完善商品信息」"""
+    """步骤4：点击「下一步, 完善商品信息」，返回进入后的商品编辑页。"""
+
+    async def wait_for_goods_edit_page(before_pages: list[Page]) -> Page | None:
+        before_ids = {id(p) for p in before_pages}
+        deadline = asyncio.get_running_loop().time() + 12000 / 1000
+        while asyncio.get_running_loop().time() < deadline:
+            pages = list(page.context.pages)
+            new_pages = [p for p in pages if id(p) not in before_ids]
+            candidates = new_pages + [page]
+            for candidate in candidates:
+                try:
+                    url = candidate.url or ""
+                    if "mms.pinduoduo.com/goods/goods_add" in url or (
+                        "mms.pinduoduo.com/goods/" in url and "category" not in url
+                    ):
+                        await candidate.bring_to_front()
+                        await wait_for_goods_form_ready(candidate)
+                        logger.info(f"已进入拼多多商品编辑页: {url}")
+                        return candidate
+                except Exception:
+                    continue
+            await page.wait_for_timeout(500)
+        return None
+
     try:
         selectors = [
             'button:has-text("下一步, 完善商品信息")',
@@ -839,20 +864,23 @@ async def click_next_step(page: Page):
                 await btn.wait_for(state="visible", timeout=5000)
                 await btn.scroll_into_view_if_needed(timeout=3000)
                 await page.wait_for_timeout(500)
+                before_pages = list(page.context.pages)
                 try:
                     await btn.click(timeout=5000)
                 except Exception:
                     await btn.click(force=True, timeout=5000)
                 logger.info("已点击「下一步, 完善商品信息」")
-                try:
-                    await page.wait_for_url("**/goods/**", timeout=8000)
-                except Exception:
-                    pass
-                await wait_for_goods_form_ready(page)
-                return True
+                edit_page = await wait_for_goods_edit_page(before_pages)
+                if edit_page:
+                    return edit_page
+                if "category" in page.url:
+                    logger.warning("点击「下一步」后仍停留在分类页，也未检测到新商品编辑页")
+                    return None
+                return page
             except Exception:
                 continue
 
+        before_pages = list(page.context.pages)
         clicked = await page.evaluate(
             """() => {
                 const visible = (el) => {
@@ -880,11 +908,273 @@ async def click_next_step(page: Page):
         )
         if clicked:
             logger.info("已通过 DOM 兜底点击「下一步, 完善商品信息」")
-            await wait_for_goods_form_ready(page)
-            return True
+            edit_page = await wait_for_goods_edit_page(before_pages)
+            if edit_page:
+                return edit_page
+            if "category" in page.url:
+                logger.warning("DOM 兜底点击「下一步」后仍停留在分类页，也未检测到新商品编辑页")
+                return None
+            return page
     except Exception as e:
         logger.warning(f"「下一步」未找到: {e}")
+    return None
+
+
+async def confirm_pdd_category_selection(page: Page) -> bool:
+    """确认拼多多分类弹窗里的当前选择。"""
+    for selector in [
+        '[data-tracking-click-viewid="cate_confirm"]',
+        'button:has-text("确认")',
+        'xpath=//button[.//span[normalize-space()="确认"]]',
+    ]:
+        try:
+            btn = page.locator(selector).first
+            if await btn.count() == 0 or not await btn.is_visible(timeout=1500):
+                continue
+            await btn.scroll_into_view_if_needed(timeout=3000)
+            await btn.click(timeout=5000)
+            logger.info("已点击分类「确认」")
+            await wait_for_pdd_idle(page, timeout=8000)
+            await page.wait_for_timeout(800)
+            return True
+        except Exception:
+            continue
+
+    try:
+        clicked = await page.evaluate(
+            """() => {
+                const visible = (el) => {
+                    if (!el) return false;
+                    const style = window.getComputedStyle(el);
+                    const rect = el.getBoundingClientRect();
+                    return style.display !== 'none'
+                        && style.visibility !== 'hidden'
+                        && rect.width > 0
+                        && rect.height > 0;
+                };
+                const textOf = (el) => String(el.innerText || el.textContent || '').replace(/\\s+/g, '').trim();
+                const target = [...document.querySelectorAll('button, [role="button"]')]
+                    .find((el) => visible(el) && textOf(el) === '确认');
+                if (!target) return false;
+                target.scrollIntoView({ block: 'center', inline: 'center' });
+                for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) {
+                    target.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, view: window }));
+                }
+                return true;
+            }"""
+        )
+        if clicked:
+            logger.info("已通过 DOM 兜底点击分类「确认」")
+            await wait_for_pdd_idle(page, timeout=8000)
+            await page.wait_for_timeout(800)
+            return True
+    except Exception as e:
+        logger.warning(f"DOM 兜底点击分类「确认」失败: {e}")
+
+    logger.warning("分类「确认」按钮未找到")
     return False
+
+
+async def search_and_select_pdd_category(page: Page, category_text: str = PINDUODUO_DEFAULT_CATEGORY) -> bool:
+    """最近使用分类不存在时，通过关键词搜索并选择分类。"""
+    try:
+        search_input = page.locator(
+            'input[data-tracking-viewid="key_words_search"], input[placeholder="请输入关键词搜索分类"]'
+        ).first
+        await search_input.wait_for(state="visible", timeout=8000)
+        await search_input.click(timeout=3000)
+        await search_input.fill("")
+        await search_input.fill(category_text)
+        logger.info(f"已搜索分类: {category_text}")
+
+        await page.wait_for_function(
+            """(target) => {
+                const visible = (el) => {
+                    if (!el) return false;
+                    const style = window.getComputedStyle(el);
+                    const rect = el.getBoundingClientRect();
+                    return style.display !== 'none'
+                        && style.visibility !== 'hidden'
+                        && rect.width > 0
+                        && rect.height > 0;
+                };
+                const textOf = (el) => String(el.innerText || el.textContent || '').replace(/\\s+/g, '').trim();
+                const normalizedTarget = target.replace(/\\s+/g, '');
+                return [...document.querySelectorAll('li[class*="SPP_searchItem"], [class*="SPP_searchItem"]')]
+                    .some((el) => visible(el) && textOf(el).includes(normalizedTarget));
+            }""",
+            arg=category_text,
+            timeout=8000,
+        )
+
+        clicked = await page.evaluate(
+            """(target) => {
+                const visible = (el) => {
+                    if (!el) return false;
+                    const style = window.getComputedStyle(el);
+                    const rect = el.getBoundingClientRect();
+                    return style.display !== 'none'
+                        && style.visibility !== 'hidden'
+                        && rect.width > 0
+                        && rect.height > 0;
+                };
+                const textOf = (el) => String(el.innerText || el.textContent || '').replace(/\\s+/g, '').trim();
+                const normalizedTarget = target.replace(/\\s+/g, '');
+                const candidates = [...document.querySelectorAll('li[class*="SPP_searchItem"], [class*="SPP_searchItem"]')]
+                    .filter((el) => visible(el));
+                const targetEl = candidates.find((el) => textOf(el).includes(normalizedTarget)) || candidates[0];
+                if (!targetEl) return false;
+                targetEl.scrollIntoView({ block: 'center', inline: 'center' });
+                for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) {
+                    targetEl.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, view: window }));
+                }
+                return true;
+            }""",
+            category_text,
+        )
+        if not clicked:
+            logger.warning(f"搜索分类结果未点击成功: {category_text}")
+            return False
+
+        logger.info(f"已选择搜索分类: {category_text}")
+        return await confirm_pdd_category_selection(page)
+    except Exception as e:
+        logger.warning(f"搜索选择分类失败: {e}")
+        return False
+
+
+async def select_pdd_recent_category(page: Page, category_text: str = PINDUODUO_DEFAULT_CATEGORY) -> bool:
+    """校验/修正拼多多分类：目标必须是童装套装，不是则手动选择。"""
+    try:
+        if "category" not in page.url:
+            return True
+
+        category_state = await page.evaluate(
+            """(keywords) => {
+                const visible = (el) => {
+                    if (!el) return false;
+                    const style = window.getComputedStyle(el);
+                    const rect = el.getBoundingClientRect();
+                    return style.display !== 'none'
+                        && style.visibility !== 'hidden'
+                        && rect.width > 0
+                        && rect.height > 0;
+                };
+                const textOf = (el) => String(el.innerText || el.textContent || '').replace(/\\s+/g, '').trim();
+                const selectedRoot = document.querySelector('#selectedCateId');
+                const checked = selectedRoot?.querySelector('[class*="checked"], [data-tracking-viewid="choose_cate"]');
+                const selectedText = textOf(checked || selectedRoot || document.body);
+                const ok = keywords.every((keyword) => selectedText.includes(keyword));
+                const chooseButton = [...document.querySelectorAll('button, [role="button"]')]
+                    .some((el) => visible(el) && textOf(el).includes('选择分类'));
+                const manualButton = [...document.querySelectorAll('button, [role="button"]')]
+                    .some((el) => visible(el) && textOf(el).includes('手动选择商品分类'));
+                const viewMoreButton = [...document.querySelectorAll('button, [role="button"]')]
+                    .some((el) => visible(el) && textOf(el).includes('查看更多推荐'));
+                return { ok, selectedText, chooseButton, manualButton, viewMoreButton };
+            }""",
+            PINDUODUO_DEFAULT_CATEGORY_KEYWORDS,
+        )
+
+        selected_text = str(category_state.get("selectedText") or "")
+        if category_state.get("ok"):
+            logger.info(f"平台分类已是童装套装: {selected_text}")
+            return True
+
+        if selected_text:
+            logger.info(f"平台当前分类不是童装套装，准备手动修正: {selected_text[:120]}")
+
+        opened_modal = False
+        choose_btn = page.locator('[data-tracking-viewid="choose_cate_new"], button:has-text("选择分类")').first
+        if await choose_btn.count() > 0:
+            try:
+                if await choose_btn.is_visible(timeout=1200):
+                    await choose_btn.scroll_into_view_if_needed(timeout=3000)
+                    await choose_btn.click(timeout=5000)
+                    logger.info("已点击「选择分类」")
+                    opened_modal = True
+            except Exception as e:
+                logger.info(f"「选择分类」按钮不可用，改走推荐分类修正: {e}")
+
+        if not opened_modal:
+            view_more = page.locator('[data-tracking-viewid="view_more_recommendations"], button:has-text("查看更多推荐")').first
+            try:
+                if await view_more.count() > 0 and await view_more.is_visible(timeout=2000):
+                    await view_more.scroll_into_view_if_needed(timeout=3000)
+                    await view_more.click(timeout=5000)
+                    logger.info("已点击「查看更多推荐」")
+                    await page.wait_for_timeout(500)
+            except Exception as e:
+                logger.info(f"「查看更多推荐」点击失败或不存在: {e}")
+
+            manual_btn = page.locator(
+                '[data-tracking-viewid="manually_select_product_category"], button:has-text("手动选择商品分类")'
+            ).first
+            try:
+                await manual_btn.wait_for(state="visible", timeout=8000)
+                await manual_btn.scroll_into_view_if_needed(timeout=3000)
+                await manual_btn.click(timeout=5000)
+                logger.info("已点击「手动选择商品分类」")
+                opened_modal = True
+            except Exception as e:
+                logger.warning(f"未能打开手动分类弹窗: {e}")
+                return False
+
+        try:
+            await page.wait_for_function(
+                """(target) => {
+                    const visible = (el) => {
+                        if (!el) return false;
+                        const style = window.getComputedStyle(el);
+                        const rect = el.getBoundingClientRect();
+                        return style.display !== 'none'
+                            && style.visibility !== 'hidden'
+                            && rect.width > 0
+                            && rect.height > 0;
+                    };
+                    const textOf = (el) => String(el.innerText || el.textContent || '').replace(/\\s+/g, '').trim();
+                    return [...document.querySelectorAll('.always-use-v3 .choose-category, [data-tracking-viewid="alwaysuse"]')]
+                        .some((el) => visible(el) && textOf(el).includes(target.replace(/\\s+/g, '')));
+                }""",
+                arg=category_text,
+                timeout=3000,
+            )
+
+            clicked = await page.evaluate(
+                """(target) => {
+                    const visible = (el) => {
+                        if (!el) return false;
+                        const style = window.getComputedStyle(el);
+                        const rect = el.getBoundingClientRect();
+                        return style.display !== 'none'
+                            && style.visibility !== 'hidden'
+                            && rect.width > 0
+                            && rect.height > 0;
+                    };
+                    const textOf = (el) => String(el.innerText || el.textContent || '').replace(/\\s+/g, '').trim();
+                    const normalizedTarget = target.replace(/\\s+/g, '');
+                    const candidates = [...document.querySelectorAll('.always-use-v3 .choose-category, [data-tracking-viewid="alwaysuse"]')]
+                        .filter((el) => visible(el));
+                    const targetEl = candidates.find((el) => textOf(el).includes(normalizedTarget)) || candidates[0];
+                    if (!targetEl) return false;
+                    targetEl.scrollIntoView({ block: 'center', inline: 'center' });
+                    for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) {
+                        targetEl.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, view: window }));
+                    }
+                    return true;
+                }""",
+                category_text,
+            )
+            if clicked:
+                logger.info(f"已选择最近使用分类: {category_text}")
+                return await confirm_pdd_category_selection(page)
+        except Exception:
+            logger.info("最近使用分类不存在，改用关键词搜索分类")
+
+        return await search_and_select_pdd_category(page, category_text)
+    except Exception as e:
+        logger.warning(f"选择最近使用分类失败: {e}")
+        return False
 
 
 async def try_one_key_reuse(page: Page):
@@ -1385,9 +1675,15 @@ async def process_single_item(page: Page, item: dict, index: int):
     if not used_ai_title:
         await fill_product_title(page, str(title or ""))
 
-    # 步骤4: 点击「下一步, 完善商品信息」
-    if not await click_next_step(page):
+    # 步骤3.5: 拼多多未自动识别分类时，选择最近使用的童装套装分类
+    if not await select_pdd_recent_category(page):
         return False
+
+    # 步骤4: 点击「下一步, 完善商品信息」
+    next_page = await click_next_step(page)
+    if not next_page:
+        return False
+    page = next_page
 
     # 步骤5: 「一键复用」— 成功则跳过属性填写
     reused = await try_one_key_reuse(page)
