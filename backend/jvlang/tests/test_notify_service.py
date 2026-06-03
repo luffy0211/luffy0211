@@ -135,6 +135,22 @@ class TestFeishu:
         assert captured["url"].endswith("/test")
         assert "Jvlang" in captured["payload"]["card"]["header"]["title"]["content"]
 
+    @pytest.mark.asyncio
+    async def test_notify_error_accepts_level(self, monkeypatch):
+        calls = []
+
+        async def fake_send(event_type, title, message, level="info", data=None):
+            calls.append((event_type, title, message, level, data))
+            return {"frontend": True, "feishu": True}
+
+        monkeypatch.setattr(notify_service, "send", fake_send)
+
+        result = await notify_service.notify_error("failure_ledger", "monitor warning", level="warning")
+
+        assert result["feishu"] is True
+        assert calls[0][0] == "error"
+        assert calls[0][3] == "warning"
+
 
 class TestNotifyHelpers:
     @pytest.mark.asyncio

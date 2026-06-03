@@ -18,6 +18,36 @@ logger = logging.getLogger("failure_ledger")
 
 
 IMMEDIATE_ALERT_CATEGORIES = {"agent_offline", "login_state"}
+ALERT_DEDUPE_MINUTES_BY_CATEGORY = {
+    "agent_offline": 30,
+    "login_state": 30,
+    "unknown_field": 60,
+    "sku_fill": 60,
+    "submit_blocked": 60,
+    "content_publish": 60,
+    "image_upload": 60,
+    "monitor_match": 60,
+}
+ALERT_SEVERITY_BY_CATEGORY = {
+    "agent_offline": "critical",
+    "login_state": "critical",
+    "unknown_field": "error",
+    "sku_fill": "error",
+    "submit_blocked": "error",
+    "content_publish": "error",
+    "image_upload": "error",
+    "monitor_match": "warning",
+}
+ALERT_SEVERITY_LABELS = {
+    "critical": "紧急",
+    "error": "错误",
+    "warning": "警告",
+}
+ALERT_LEVEL_BY_SEVERITY = {
+    "critical": "error",
+    "error": "error",
+    "warning": "warning",
+}
 CSV_COLUMNS = [
     "id",
     "created_at",
@@ -73,6 +103,22 @@ def default_next_action(category: str) -> str:
     if category == "monitor_match":
         return "check_data"
     return "retry"
+
+
+def alert_dedupe_minutes(category: str) -> int:
+    return ALERT_DEDUPE_MINUTES_BY_CATEGORY.get(category, 30)
+
+
+def failure_alert_severity(category: str) -> str:
+    return ALERT_SEVERITY_BY_CATEGORY.get(category, "error")
+
+
+def failure_alert_level(category: str) -> str:
+    return ALERT_LEVEL_BY_SEVERITY.get(failure_alert_severity(category), "error")
+
+
+def failure_alert_severity_label(category: str) -> str:
+    return ALERT_SEVERITY_LABELS.get(failure_alert_severity(category), "错误")
 
 
 def _json_dumps(value: Mapping[str, Any] | None) -> str:
@@ -138,15 +184,61 @@ async def record_failure(
     await db.flush()
 
     if notify and is_high_value:
-        await notify_failure(row, context=context)
+        if await should_notify_failure(db, row):
+            await notify_failure(row, context=context)
     return row
+
+
+async def should_notify_failure(db: AsyncSession, row: TaskFailure) -> bool:
+    """Suppress repeated high-value alerts for the same failure bucket."""
+    minutes = alert_dedupe_minutes(row.failure_category or "unknown")
+    if minutes <= 0:
+        return True
+
+    created_at = row.created_at or datetime.now()
+    since = created_at - timedelta(minutes=minutes)
+    query = select(func.count(TaskFailure.id)).where(
+        TaskFailure.id != row.id,
+        TaskFailure.high_value.is_(True),
+        TaskFailure.notified.is_(True),
+        TaskFailure.created_at >= since,
+        TaskFailure.failure_category == (row.failure_category or ""),
+        TaskFailure.task_type == (row.task_type or ""),
+        TaskFailure.platform == (row.platform or ""),
+    )
+    if row.user_id is None:
+        query = query.where(TaskFailure.user_id.is_(None))
+    else:
+        query = query.where(TaskFailure.user_id == row.user_id)
+
+    if row.shop_account_id is None:
+        query = query.where(
+            TaskFailure.shop_account_id.is_(None),
+            TaskFailure.shop_account_name == (row.shop_account_name or ""),
+        )
+    else:
+        query = query.where(TaskFailure.shop_account_id == row.shop_account_id)
+
+    duplicate_count = (await db.execute(query)).scalar() or 0
+    if duplicate_count:
+        logger.info(
+            "suppressed duplicate high-value failure alert: category=%s platform=%s task_type=%s count=%s window=%sm",
+            row.failure_category,
+            row.platform,
+            row.task_type,
+            duplicate_count,
+            minutes,
+        )
+        return False
+    return True
 
 
 async def notify_failure(row: TaskFailure, context: Mapping[str, Any] | None = None) -> bool:
     from jvlang.services.notify_service import notify_error
 
     message = (
-        f"类型: {row.failure_category}\n"
+        f"严重级别: {failure_alert_severity_label(row.failure_category)}\n"
+        f"失败类型: {row.failure_category}\n"
         f"平台: {row.platform or '-'}\n"
         f"账号: {row.shop_account_name or row.shop_account_id or '-'}\n"
         f"任务: {row.task_type or '-'} #{row.task_id or '-'}\n"
@@ -165,15 +257,18 @@ async def notify_failure(row: TaskFailure, context: Mapping[str, Any] | None = N
                 "platform": row.platform,
                 "shop_account_id": row.shop_account_id,
                 "product_id": row.product_id,
+                "severity": failure_alert_severity(row.failure_category),
+                "severity_label": failure_alert_severity_label(row.failure_category),
+                "dedupe_minutes": alert_dedupe_minutes(row.failure_category),
                 "context": dict(context or {}),
             },
+            level=failure_alert_level(row.failure_category),
         )
         row.notified = bool(result.get("frontend") or result.get("feishu"))
         return row.notified
     except Exception:
         logger.exception("failed to send high-value failure notification")
         return False
-
 
 async def record_task_item_failure(
     db: AsyncSession,

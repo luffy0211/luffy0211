@@ -230,12 +230,12 @@ async def notify_delist(product_id: int, title_str: str, total_7d: int, platform
     )
 
 
-async def notify_error(module: str, error_msg: str, context: Optional[dict] = None) -> dict:
+async def notify_error(module: str, error_msg: str, context: Optional[dict] = None, *, level: str = "error") -> dict:
     return await send(
         "error",
         f"异常: {module}",
         f"模块: {module}\n错误: {error_msg}",
-        level="error",
+        level=level,
         data={"module": module, "error": error_msg, "context": context or {}},
     )
 

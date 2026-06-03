@@ -17,8 +17,8 @@ async def test_record_failure_classifies_and_notifies_high_value(db_session, mon
 
     calls = []
 
-    async def fake_notify_error(module, error_msg, context=None):
-        calls.append((module, error_msg, context))
+    async def fake_notify_error(module, error_msg, context=None, **kwargs):
+        calls.append((module, error_msg, context, kwargs))
         return {"frontend": True, "feishu": True}
 
     monkeypatch.setattr(notify_service, "notify_error", fake_notify_error)
@@ -39,6 +39,127 @@ async def test_record_failure_classifies_and_notifies_high_value(db_session, mon
     assert calls
     assert calls[0][0] == "failure_ledger"
     assert calls[0][2]["failure_id"] == row.id
+    assert calls[0][2]["severity"] == "critical"
+    assert calls[0][2]["dedupe_minutes"] == 30
+    assert calls[0][3]["level"] == "error"
+    assert "严重级别" in calls[0][1]
+
+
+@pytest.mark.asyncio
+async def test_record_failure_suppresses_duplicate_high_value_alerts(db_session, monkeypatch):
+    from jvlang.services import notify_service
+    from jvlang.services.failure_ledger import record_failure
+
+    calls = []
+
+    async def fake_notify_error(module, error_msg, context=None, **kwargs):
+        calls.append((module, error_msg, context, kwargs))
+        return {"frontend": True, "feishu": True}
+
+    monkeypatch.setattr(notify_service, "notify_error", fake_notify_error)
+
+    first = await record_failure(
+        db_session,
+        user_id=1,
+        task_type="sales_monitor",
+        platform="doudian",
+        shop_account_id=1,
+        failure_category="agent_offline",
+        failure_detail="agent offline",
+        notify=True,
+    )
+    second = await record_failure(
+        db_session,
+        user_id=1,
+        task_type="sales_monitor",
+        platform="doudian",
+        shop_account_id=1,
+        failure_category="agent_offline",
+        failure_detail="agent offline again",
+        notify=True,
+    )
+    await db_session.commit()
+
+    assert first.notified is True
+    assert second.notified is False
+    assert len(calls) == 1
+
+
+@pytest.mark.asyncio
+async def test_record_failure_dedupe_is_scoped_by_platform(db_session, monkeypatch):
+    from jvlang.services import notify_service
+    from jvlang.services.failure_ledger import record_failure
+
+    calls = []
+
+    async def fake_notify_error(module, error_msg, context=None, **kwargs):
+        calls.append((module, error_msg, context, kwargs))
+        return {"frontend": True, "feishu": True}
+
+    monkeypatch.setattr(notify_service, "notify_error", fake_notify_error)
+
+    await record_failure(
+        db_session,
+        user_id=1,
+        task_type="sales_monitor",
+        platform="doudian",
+        failure_category="agent_offline",
+        failure_detail="agent offline",
+        notify=True,
+    )
+    await record_failure(
+        db_session,
+        user_id=1,
+        task_type="sales_monitor",
+        platform="xhs",
+        failure_category="agent_offline",
+        failure_detail="agent offline",
+        notify=True,
+    )
+    await db_session.commit()
+
+    assert len(calls) == 2
+
+
+@pytest.mark.asyncio
+async def test_record_failure_notifies_after_dedupe_window(db_session, monkeypatch):
+    from jvlang.services import notify_service
+    from jvlang.services.failure_ledger import record_failure
+
+    calls = []
+
+    async def fake_notify_error(module, error_msg, context=None, **kwargs):
+        calls.append((module, error_msg, context, kwargs))
+        return {"frontend": True, "feishu": True}
+
+    monkeypatch.setattr(notify_service, "notify_error", fake_notify_error)
+    db_session.add(
+        TaskFailure(
+            user_id=1,
+            task_type="sales_monitor",
+            platform="doudian",
+            failure_category="agent_offline",
+            failure_detail="old agent offline",
+            high_value=True,
+            notified=True,
+            created_at=datetime.now() - timedelta(minutes=31),
+        )
+    )
+    await db_session.flush()
+
+    row = await record_failure(
+        db_session,
+        user_id=1,
+        task_type="sales_monitor",
+        platform="doudian",
+        failure_category="agent_offline",
+        failure_detail="agent offline after window",
+        notify=True,
+    )
+    await db_session.commit()
+
+    assert row.notified is True
+    assert len(calls) == 1
 
 
 @pytest.mark.asyncio
@@ -298,7 +419,7 @@ async def test_sales_monitor_agent_offline_writes_failure_ledger(db_session, aut
     from jvlang.services import notify_service
     from jvlang.services.sales_monitor import take_snapshot_for_platform
 
-    async def fake_notify_error(module, error_msg, context=None):
+    async def fake_notify_error(module, error_msg, context=None, **kwargs):
         return {"frontend": True, "feishu": True}
 
     monkeypatch.setattr(notify_service, "notify_error", fake_notify_error)
