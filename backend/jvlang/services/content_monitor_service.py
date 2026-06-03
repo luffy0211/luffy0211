@@ -141,6 +141,7 @@ async def take_all_content_snapshots(
             return await _save_snapshots(db, contents, scraped, platform)
         except AgentNotConnected:
             logger.warning(f"[{platform}] Agent 不在线，跳过内容快照")
+            errors.append({"platform": platform, "error": "Agent 不在线", "category": "agent_offline", "high_value": True})
             return 0
         except AgentCallError as e:
             message = str(e)
@@ -149,7 +150,7 @@ async def take_all_content_snapshots(
                 unsupported.append({"platform": platform, "error": message[:500]})
                 return 0
             logger.error(f"[{platform}] Agent RPC 快照失败: {message}")
-            errors.append({"platform": platform, "error": message[:500]})
+            errors.append({"platform": platform, "error": message[:500], "category": "content_publish"})
             return 0
         except Exception as e:
             logger.error(f"[{platform}] 快照失败: {e}")
@@ -159,6 +160,25 @@ async def take_all_content_snapshots(
     tasks = [snapshot_platform(p, cs) for p, cs in by_platform.items()]
     counts = await asyncio.wait_for(asyncio.gather(*tasks), timeout=300.0)
     total = sum(counts)
+
+    if errors:
+        from jvlang.services.failure_ledger import classify_failure, record_failure
+
+        for err in errors:
+            if err.get("partial"):
+                continue
+            detail = str(err.get("error") or "内容快照失败")
+            category = str(err.get("category") or classify_failure(detail, default="content_publish"))
+            await record_failure(
+                db,
+                user_id=user_id,
+                task_type="content_monitor",
+                platform=str(err.get("platform") or ""),
+                failure_category=category,
+                failure_detail=detail,
+                high_value=bool(err.get("high_value")) or category in {"agent_offline", "login_state"},
+                context={"browser_mode": browser_mode},
+            )
 
     await db.commit()
     logger.info(f"内容快照完成: {total} 条 ({len(errors)} 个平台失败)")

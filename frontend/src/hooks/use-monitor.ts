@@ -1,12 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   getRiskAudit,
+  listFailures,
   listDelistCandidates,
   listHotProducts,
   listMonitoredProducts,
   removeMonitoredProduct,
   runDailyBatch,
 } from "@/lib/api/monitor";
+import type { FailureLedgerQuery } from "@/lib/types";
 
 export function useRiskAudit() {
   return useQuery({
@@ -34,6 +36,14 @@ export function useMonitoredProducts() {
   return useQuery({
     queryKey: ["monitor", "monitored"],
     queryFn: () => listMonitoredProducts(),
+  });
+}
+
+export function useFailures(params: FailureLedgerQuery) {
+  return useQuery({
+    queryKey: ["monitor", "failures", params],
+    queryFn: () => listFailures(params),
+    refetchInterval: 60_000,
   });
 }
 

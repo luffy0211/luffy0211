@@ -284,6 +284,9 @@ async def _add_indexes():
         "CREATE INDEX IF NOT EXISTS ix_xhs_note_metrics_user_shop ON xhs_note_metrics(user_id, shop_account_id)",
         "CREATE INDEX IF NOT EXISTS ix_xhs_note_metrics_title_match ON xhs_note_metrics(shop_account_id, title_match_key)",
         "CREATE INDEX IF NOT EXISTS ix_xhs_note_metrics_match_status ON xhs_note_metrics(match_status)",
+        "CREATE INDEX IF NOT EXISTS ix_task_failures_user_created ON task_failures(user_id, created_at)",
+        "CREATE INDEX IF NOT EXISTS ix_task_failures_platform_category ON task_failures(platform, failure_category)",
+        "CREATE INDEX IF NOT EXISTS ix_task_failures_task_status ON task_failures(task_id, status)",
     ]
     async with engine.begin() as conn:
         for idx_sql in indexes:
@@ -372,7 +375,7 @@ async def _normalize_xhs_note_shop_accounts():
 
 
 async def init_db():
-    from jvlang.models import Product, Task, TaskItem, Platform, DevicePair, User, ShopAccount, LoginState, LoginSession, SelectionTask, BatchImageTask, SeedanceTask, PendingRegistration, SchemaVersion, ProductListingMonitorIgnore, XhsNoteMetric  # noqa: F401
+    from jvlang.models import Product, Task, TaskItem, TaskFailure, Platform, DevicePair, User, ShopAccount, LoginState, LoginSession, SelectionTask, BatchImageTask, SeedanceTask, PendingRegistration, SchemaVersion, ProductListingMonitorIgnore, XhsNoteMetric  # noqa: F401
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
 
