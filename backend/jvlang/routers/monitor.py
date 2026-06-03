@@ -1,5 +1,6 @@
 """监控 API — 风控自检 + 日度闭环触发"""
 from fastapi import APIRouter, Depends
+from fastapi import Query
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 from jvlang.database import get_db
@@ -65,6 +66,29 @@ async def get_delist_candidates(db: AsyncSession = Depends(get_db), user: User =
 async def get_monitored_products(db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
     from jvlang.services.sales_monitor import get_monitored_products as _get
     return await _get(db, user_id=user.id)
+
+
+@router.get("/failures")
+async def get_failures(
+    page: int = Query(1, ge=1),
+    page_size: int = Query(50, ge=1, le=100),
+    status: str = Query(""),
+    platform: str = Query(""),
+    failure_category: str = Query(""),
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    from jvlang.services.failure_ledger import list_failures
+
+    return await list_failures(
+        db,
+        user_id=user.id,
+        page=page,
+        page_size=page_size,
+        status=status.strip(),
+        platform=platform.strip(),
+        failure_category=failure_category.strip(),
+    )
 
 
 @router.delete("/monitored-products/{product_id}")

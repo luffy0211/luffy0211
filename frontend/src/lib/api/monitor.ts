@@ -1,4 +1,5 @@
 import { api } from "./client";
+import { toQuery } from "./client";
 import type {
   RiskAudit,
   HotProduct,
@@ -6,6 +7,8 @@ import type {
   MonitoredProduct,
   DailyBatchResult,
   BrowserMode,
+  FailureLedgerQuery,
+  FailureLedgerResponse,
 } from "@/lib/types";
 
 export const getRiskAudit = () => api.get<RiskAudit>("/monitor/risk-audit");
@@ -20,3 +23,7 @@ export const listMonitoredProducts = () =>
   api.get<MonitoredProduct[]>("/monitor/monitored-products");
 export const removeMonitoredProduct = (id: number) =>
   api.del<{ ok: boolean }>(`/monitor/monitored-products/${id}`);
+export const listFailures = (params?: FailureLedgerQuery) =>
+  api.get<FailureLedgerResponse>(
+    `/monitor/failures${toQuery(params ? { ...params } : undefined)}`,
+  );

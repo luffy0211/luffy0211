@@ -170,7 +170,7 @@ async def _record_content_publish_result(content_id: int | None, result: dict) -
         return
 
     from jvlang.database import async_session
-    from jvlang.models import ImageTextContent
+    from jvlang.models import ImageTextContent, Product
 
     try:
         async with async_session() as db:
@@ -201,6 +201,28 @@ async def _record_content_publish_result(content_id: int | None, result: dict) -
             else:
                 content.status = "failed"
                 content.error_msg = str(result.get("error") or "publish failed")[:1000]
+                product = await db.get(Product, content.product_id)
+                from jvlang.services.failure_ledger import classify_failure, record_failure
+
+                detail = content.error_msg or "publish failed"
+                category = classify_failure(detail, default="content_publish")
+                await record_failure(
+                    db,
+                    user_id=product.user_id if product else None,
+                    task_type="content_publish",
+                    platform=content.platform,
+                    shop_account_id=content.shop_account_id,
+                    product_id=content.product_id,
+                    product_title=product.title if product else "",
+                    failure_category=category,
+                    failure_detail=detail,
+                    high_value=category in {"agent_offline", "login_state"},
+                    context={
+                        "content_id": content.id,
+                        "product_listing_id": content.product_listing_id,
+                        "platform_content_id": content.platform_content_id,
+                    },
+                )
 
             await db.commit()
     except Exception:

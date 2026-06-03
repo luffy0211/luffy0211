@@ -36,3 +36,44 @@ export interface DailyBatchResult {
   archived: number;
   fallback: number;
 }
+
+export interface TaskFailure {
+  id: number;
+  user_id: number | null;
+  task_id: number | null;
+  task_item_id: number | null;
+  task_type: string;
+  platform: string;
+  shop_account_id: number | null;
+  shop_account_name: string;
+  operator_name: string;
+  product_id: number | null;
+  product_title: string;
+  status: string;
+  failure_category: string;
+  failure_detail: string;
+  retry_count: number;
+  retry_result: string;
+  owner: string;
+  manual_minutes: number;
+  screenshot_path: string;
+  log_ref: string;
+  next_action: string;
+  high_value: boolean;
+  notified: boolean;
+  fixed_at: string | null;
+  created_at: string | null;
+}
+
+export interface FailureLedgerQuery {
+  page?: number;
+  page_size?: number;
+  status?: string;
+  platform?: string;
+  failure_category?: string;
+}
+
+export interface FailureLedgerResponse {
+  total: number;
+  items: TaskFailure[];
+}

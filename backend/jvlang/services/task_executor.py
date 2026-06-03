@@ -126,20 +126,51 @@ async def run_task(task_id: int):
 
 async def _run_crawl(db, task):
     from jvlang.agent_registry import agent_registry, AgentNotConnected, AgentCallError
+    from jvlang.models import TaskItem
+    from jvlang.services.failure_ledger import record_task_item_failure
+    from sqlalchemy import select as sa_select
 
     await db.refresh(task)
     if task.status == "cancelled":
         return
+    items = (await db.execute(sa_select(TaskItem).where(TaskItem.task_id == task.id))).scalars().all()
 
     config = json.loads(task.config_json) if task.config_json else {}
     global_source = config.get("source", "")
     browser_mode = _browser_mode(config)
-    conn = agent_registry.get_any_for_user(task.user_id) if task.user_id else agent_registry.get_any()
+    try:
+        conn = agent_registry.get_any_for_user(task.user_id) if task.user_id else agent_registry.get_any()
+    except AgentNotConnected as e:
+        for item in items:
+            item.status = "failed"
+            item.error_msg = "本地代理未连接"
+            await record_task_item_failure(
+                db,
+                task=task,
+                item=item,
+                failure_detail=str(e),
+                failure_category="agent_offline",
+                context={"url": item.url, "source": global_source},
+                notify=False,
+            )
+        from jvlang.services.failure_ledger import record_task_batch_failure
+        await record_task_batch_failure(
+            db,
+            task=task,
+            platform=global_source,
+            failure_detail=str(e),
+            failure_category="agent_offline",
+            failed_count=len(items),
+            context={"browser_mode": browser_mode},
+        )
+        await db.commit()
+        return
 
-    for item in task.items:
+    for item in items:
         await db.refresh(task)
         if task.status == "cancelled":
             break
+        source = ""
         try:
             item.status = "running"
             await db.commit()
@@ -167,22 +198,44 @@ async def _run_crawl(db, task):
             logger.error(f"Agent 调用失败 [{item.url}]: {e}")
             item.status = "failed"
             item.error_msg = str(e)
+            await record_task_item_failure(
+                db,
+                task=task,
+                item=item,
+                failure_detail=str(e),
+                context={"url": item.url, "source": source},
+                notify=isinstance(e, AgentNotConnected),
+            )
         except Exception as e:
             logger.error(f"采集失败 [{item.url}]: {e}")
             item.status = "failed"
             item.error_msg = str(e)
+            await record_task_item_failure(
+                db,
+                task=task,
+                item=item,
+                failure_detail=str(e),
+                context={"url": item.url, "source": source},
+            )
         finally:
             await db.commit()
 
 
 async def _run_upload(db, task):
     from jvlang.agent_registry import agent_registry, AgentNotConnected, AgentCallError
-    from jvlang.models import Product, ShopAccount
+    from jvlang.models import Product, ShopAccount, TaskItem
     from jvlang.services.uploader_service import _build_item_dict
+    from jvlang.services.failure_ledger import (
+        classify_failure,
+        record_task_batch_failure,
+        record_task_item_failure,
+    )
+    from sqlalchemy import select as sa_select
 
     await db.refresh(task)
     if task.status == "cancelled":
         return
+    items_all = (await db.execute(sa_select(TaskItem).where(TaskItem.task_id == task.id))).scalars().all()
 
     config = json.loads(task.config_json) if task.config_json else {}
     browser_mode = _browser_mode(config, default="foreground")
@@ -198,9 +251,35 @@ async def _run_upload(db, task):
             if acct and acct.user_id == task.user_id:
                 account_names[pcode] = acct.account_name
                 account_meta[pcode] = {"shop_account_id": acct.id, "capability": "listing"}
-    conn = agent_registry.get_any_for_user(task.user_id) if task.user_id else agent_registry.get_any()
+    try:
+        conn = agent_registry.get_any_for_user(task.user_id) if task.user_id else agent_registry.get_any()
+    except AgentNotConnected as e:
+        for item in items_all:
+            item.status = "failed"
+            item.error_msg = "本地代理未连接"
+            await record_task_item_failure(
+                db,
+                task=task,
+                item=item,
+                failure_detail=str(e),
+                failure_category="agent_offline",
+                shop_account_id=account_ids.get(item.platform) if account_ids else None,
+                shop_account_name=account_names.get(item.platform, ""),
+                notify=False,
+                context={"platform": item.platform, "browser_mode": browser_mode},
+            )
+        await record_task_batch_failure(
+            db,
+            task=task,
+            failure_detail=str(e),
+            failure_category="agent_offline",
+            failed_count=len(items_all),
+            context={"browser_mode": browser_mode},
+        )
+        await db.commit()
+        return
     groups: dict[str, list] = defaultdict(list)
-    for item in task.items:
+    for item in items_all:
         if item.platform:
             groups[item.platform].append(item)
 
@@ -218,6 +297,15 @@ async def _run_upload(db, task):
             else:
                 item.status = "failed"
                 item.error_msg = f"商品 {item.product_id} 不存在"
+                await record_task_item_failure(
+                    db,
+                    task=task,
+                    item=item,
+                    failure_detail=item.error_msg,
+                    shop_account_id=account_ids.get(platform) if account_ids else None,
+                    shop_account_name=account_names.get(platform, ""),
+                    context={"platform": platform},
+                )
                 await db.commit()
 
         if not item_dicts:
@@ -244,6 +332,7 @@ async def _run_upload(db, task):
                 timeout=600.0,
             )
             results = result.get("results", []) if result else []
+            failed_by_category: dict[str, int] = defaultdict(int)
             for idx, (item, r) in enumerate(zip(items, results)):
                 if r.get("ok"):
                     item.status = "success"
@@ -284,19 +373,139 @@ async def _run_upload(db, task):
                 else:
                     item.status = "failed"
                     item.error_msg = r.get("error", "上架失败")
+                    category = classify_failure(item.error_msg)
+                    failed_by_category[category] += 1
+                    await record_task_item_failure(
+                        db,
+                        task=task,
+                        item=item,
+                        failure_detail=item.error_msg,
+                        failure_category=category,
+                        shop_account_id=account_ids.get(platform) if account_ids else None,
+                        shop_account_name=account_names.get(platform, ""),
+                        context={
+                            "platform": platform,
+                            "raw_result": r,
+                            "browser_mode": browser_mode,
+                            "workflow_source": workflow_source,
+                        },
+                    )
+            if len(results) < len(items):
+                for item in items[len(results):]:
+                    item.status = "failed"
+                    item.error_msg = "Agent 未返回上架结果"
+                    category = "unknown"
+                    failed_by_category[category] += 1
+                    await record_task_item_failure(
+                        db,
+                        task=task,
+                        item=item,
+                        failure_detail=item.error_msg,
+                        failure_category=category,
+                        shop_account_id=account_ids.get(platform) if account_ids else None,
+                        shop_account_name=account_names.get(platform, ""),
+                        context={
+                            "platform": platform,
+                            "result_count": len(results),
+                            "item_count": len(items),
+                            "browser_mode": browser_mode,
+                        },
+                    )
+            total_failed = sum(failed_by_category.values())
+            for category, count in failed_by_category.items():
+                if count >= 3 or (len(results) > 1 and count == len(results)):
+                    await record_task_batch_failure(
+                        db,
+                        task=task,
+                        platform=platform,
+                        failure_detail=f"{platform} 上架连续失败: {category} x {count}",
+                        failure_category=category,
+                        shop_account_id=account_ids.get(platform) if account_ids else None,
+                        shop_account_name=account_names.get(platform, ""),
+                        failed_count=count,
+                        context={
+                            "total_failed": total_failed,
+                            "total_results": len(results),
+                            "browser_mode": browser_mode,
+                            "workflow_source": workflow_source,
+                        },
+                    )
         except AgentNotConnected:
             for item in items:
                 item.status = "failed"
                 item.error_msg = "本地代理未连接"
+                await record_task_item_failure(
+                    db,
+                    task=task,
+                    item=item,
+                    failure_detail=item.error_msg,
+                    shop_account_id=account_ids.get(platform) if account_ids else None,
+                    shop_account_name=account_names.get(platform, ""),
+                    notify=False,
+                    context={"platform": platform, "browser_mode": browser_mode},
+                )
+            await record_task_batch_failure(
+                db,
+                task=task,
+                platform=platform,
+                failure_detail="本地代理未连接",
+                failure_category="agent_offline",
+                shop_account_id=account_ids.get(platform) if account_ids else None,
+                shop_account_name=account_names.get(platform, ""),
+                failed_count=len(items),
+                context={"browser_mode": browser_mode},
+            )
         except AgentCallError as e:
             for item in items:
                 item.status = "failed"
                 item.error_msg = str(e)
+                await record_task_item_failure(
+                    db,
+                    task=task,
+                    item=item,
+                    failure_detail=str(e),
+                    shop_account_id=account_ids.get(platform) if account_ids else None,
+                    shop_account_name=account_names.get(platform, ""),
+                    notify=False,
+                    context={"platform": platform, "browser_mode": browser_mode},
+                )
+            await record_task_batch_failure(
+                db,
+                task=task,
+                platform=platform,
+                failure_detail=str(e),
+                failure_category=classify_failure(str(e)),
+                shop_account_id=account_ids.get(platform) if account_ids else None,
+                shop_account_name=account_names.get(platform, ""),
+                failed_count=len(items),
+                context={"browser_mode": browser_mode},
+            )
         except Exception as e:
             logger.exception("upload_batch agent call error")
             for item in items:
                 item.status = "failed"
                 item.error_msg = str(e)[:300]
+                await record_task_item_failure(
+                    db,
+                    task=task,
+                    item=item,
+                    failure_detail=str(e)[:300],
+                    shop_account_id=account_ids.get(platform) if account_ids else None,
+                    shop_account_name=account_names.get(platform, ""),
+                    notify=False,
+                    context={"platform": platform, "browser_mode": browser_mode},
+                )
+            await record_task_batch_failure(
+                db,
+                task=task,
+                platform=platform,
+                failure_detail=str(e)[:300],
+                failure_category=classify_failure(str(e)),
+                shop_account_id=account_ids.get(platform) if account_ids else None,
+                shop_account_name=account_names.get(platform, ""),
+                failed_count=len(items),
+                context={"browser_mode": browser_mode},
+            )
         finally:
             await db.commit()
 
