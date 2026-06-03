@@ -6,6 +6,7 @@ import pytest
 from jvlang.agent_rpc.rpc_upload_batch import (
     _extract_current_page_product_id,
     _extract_platform_product_id,
+    _extract_pinduoduo_goods_id_from_url,
     _force_foreground_page,
     _is_3e3e_hot_item,
     _open_upload_browser,
@@ -136,6 +137,12 @@ def test_is_3e3e_hot_item_ignores_non_3e3e_items():
     })
 
 
+def test_extract_pinduoduo_goods_id_from_url_prefers_goods_id():
+    url = "https://mms.pinduoduo.com/goods/goods_add/index?type=add&id=193172284427&goods_id=962165676543"
+
+    assert _extract_pinduoduo_goods_id_from_url(url) == "962165676543"
+
+
 @pytest.mark.asyncio
 async def test_extract_current_page_product_id_returns_visible_id():
     page = MagicMock()
@@ -178,8 +185,32 @@ async def test_extract_platform_product_id_uses_current_page_before_list(monkeyp
 
 
 @pytest.mark.asyncio
-async def test_extract_platform_product_id_pinduoduo_uses_list_page(monkeypatch):
+async def test_extract_platform_product_id_pinduoduo_uses_edit_url_before_list():
     page = MagicMock()
+    page.url = "https://mms.pinduoduo.com/goods/goods_add/index?type=add&id=193172284427&goods_id=962165676543"
+    page.wait_for_timeout = AsyncMock()
+    context = MagicMock()
+    context.new_page = AsyncMock()
+
+    result = await _extract_platform_product_id(
+        page,
+        context,
+        "pinduoduo_state.json",
+        "pinduoduo",
+        {"title": "PDD Product"},
+        "https://mms.pinduoduo.com/goods/goods_list",
+        None,
+    )
+
+    assert result == "962165676543"
+    context.new_page.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_extract_platform_product_id_pinduoduo_falls_back_to_list_page():
+    page = MagicMock()
+    page.url = "https://mms.pinduoduo.com/goods/goods_add/index?type=add&id=193172284427"
+    page.wait_for_timeout = AsyncMock()
     context = MagicMock()
     list_page = MagicMock()
     list_page.goto = AsyncMock()
@@ -187,8 +218,6 @@ async def test_extract_platform_product_id_pinduoduo_uses_list_page(monkeypatch)
     list_page.evaluate = AsyncMock(return_value="1054825791999")
     list_page.close = AsyncMock()
     context.new_page = AsyncMock(return_value=list_page)
-    current_page_id = AsyncMock(side_effect=AssertionError("pinduoduo should use goods list"))
-    monkeypatch.setattr(upload_rpc, "_extract_current_page_product_id", current_page_id)
 
     result = await _extract_platform_product_id(
         page,
@@ -201,7 +230,6 @@ async def test_extract_platform_product_id_pinduoduo_uses_list_page(monkeypatch)
     )
 
     assert result == "1054825791999"
-    current_page_id.assert_not_awaited()
     context.new_page.assert_awaited_once()
     list_page.goto.assert_awaited_once()
     list_page.close.assert_awaited_once()
