@@ -91,7 +91,7 @@ PLATFORM_DEFINITIONS = [
     {
         "code": "qianniu",
         "label": "千牛",
-        "state": "placeholder",
+        "state": "partial",
         "summary": "店铺商品与订单表现",
         "capabilities": ["shop_account", "listing", "sales_monitor"],
         "primary": False,
@@ -110,7 +110,7 @@ XHS_ALIASES = {"xhs", "xhs_note", "xiaohongshu"}
 XHS_SALES_PLATFORMS = ["xhs"]
 XHS_CONTENT_PLATFORMS = ["xhs", "xhs_note"]
 XHS_SHOP_PLATFORMS = ["xhs", "xhs_note", "xiaohongshu"]
-SALES_SNAPSHOT_TRIGGER_PLATFORMS = {"xhs", "doudian"}
+SALES_SNAPSHOT_TRIGGER_PLATFORMS = {"xhs", "doudian", "qianniu"}
 
 
 class TriggerSnapshotBody(BaseModel):

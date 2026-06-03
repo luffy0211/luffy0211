@@ -3,10 +3,13 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from jvlang.agent_rpc.rpc_upload_batch import (
+    _extract_current_page_product_id,
+    _extract_platform_product_id,
     _force_foreground_page,
     _is_3e3e_hot_item,
     _open_upload_browser,
 )
+from jvlang.agent_rpc import rpc_upload_batch as upload_rpc
 
 
 @pytest.mark.asyncio
@@ -128,3 +131,74 @@ def test_is_3e3e_hot_item_ignores_non_3e3e_items():
         "source_url": "https://item.taobao.com/item.htm?id=1",
         "image_path": r"C:\tmp\taobao\abc",
     })
+
+
+@pytest.mark.asyncio
+async def test_extract_current_page_product_id_returns_visible_id():
+    page = MagicMock()
+    page.wait_for_timeout = AsyncMock()
+    page.evaluate = AsyncMock(return_value={"productId": "1234567890", "source": "global-label"})
+
+    result = await _extract_current_page_product_id(
+        page,
+        {"sale_title": "Test Sale Title", "title": "Fallback Title"},
+        "qianniu",
+    )
+
+    assert result == "1234567890"
+    page.wait_for_timeout.assert_awaited_once_with(3000)
+    args = page.evaluate.await_args.args[1]
+    assert args == [["Test Sale Title", "Fallback Title"], "qianniu"]
+
+
+@pytest.mark.asyncio
+async def test_extract_platform_product_id_uses_current_page_before_list(monkeypatch):
+    page = MagicMock()
+    context = MagicMock()
+    context.new_page = AsyncMock()
+    current_page_id = AsyncMock(return_value="9876543210")
+    monkeypatch.setattr(upload_rpc, "_extract_current_page_product_id", current_page_id)
+
+    result = await _extract_platform_product_id(
+        page,
+        context,
+        "qianniu_state.json",
+        "qianniu",
+        {"title": "Visible Product"},
+        "https://myseller.taobao.com/home.htm/SellManage/on_sale",
+        None,
+    )
+
+    assert result == "9876543210"
+    current_page_id.assert_awaited_once_with(page, {"title": "Visible Product"}, "qianniu", False)
+    context.new_page.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_extract_platform_product_id_pinduoduo_uses_list_page(monkeypatch):
+    page = MagicMock()
+    context = MagicMock()
+    list_page = MagicMock()
+    list_page.goto = AsyncMock()
+    list_page.wait_for_timeout = AsyncMock()
+    list_page.evaluate = AsyncMock(return_value="1054825791999")
+    list_page.close = AsyncMock()
+    context.new_page = AsyncMock(return_value=list_page)
+    current_page_id = AsyncMock(side_effect=AssertionError("pinduoduo should use goods list"))
+    monkeypatch.setattr(upload_rpc, "_extract_current_page_product_id", current_page_id)
+
+    result = await _extract_platform_product_id(
+        page,
+        context,
+        "pinduoduo_state.json",
+        "pinduoduo",
+        {"title": "PDD Product"},
+        "https://mms.pinduoduo.com/goods/goods_list",
+        None,
+    )
+
+    assert result == "1054825791999"
+    current_page_id.assert_not_awaited()
+    context.new_page.assert_awaited_once()
+    list_page.goto.assert_awaited_once()
+    list_page.close.assert_awaited_once()

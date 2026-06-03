@@ -123,6 +123,9 @@ async def test_platform_monitor_platforms_returns_contract(async_client, auth_he
     assert xhs["state"] == "live"
     assert "sales_monitor" in xhs["capabilities"]
     assert "content_monitor" in xhs["capabilities"]
+    qianniu = next(item for item in data["items"] if item["code"] == "qianniu")
+    assert qianniu["state"] == "partial"
+    assert "sales_monitor" in qianniu["capabilities"]
 
 
 @pytest.mark.asyncio
@@ -164,6 +167,15 @@ async def test_platform_monitor_triggers_generic_sales_snapshot(async_client, au
     assert legacy.status_code == 200
     assert legacy.json()["platform"] == "xhs"
     assert calls[-1] == {"platform": "xhs", "browser_mode": "foreground", "user_id": user.id}
+
+    qianniu = await async_client.post(
+        "/api/jvlang/platform-monitor/debug/qianniu/sales-snapshot",
+        headers=auth_headers,
+        json={"browser_mode": "hidden"},
+    )
+    assert qianniu.status_code == 200
+    assert qianniu.json()["platform"] == "qianniu"
+    assert calls[-1] == {"platform": "qianniu", "browser_mode": "hidden", "user_id": user.id}
 
     invalid = await async_client.post(
         "/api/jvlang/platform-monitor/debug/unknown/sales-snapshot",
@@ -359,3 +371,41 @@ async def test_platform_products_can_ignore_and_restore_missing_listing(async_cl
     overview_visible = await async_client.get("/api/jvlang/platform-monitor/overview?platform=xhs", headers=auth_headers)
     assert overview_visible.status_code == 200
     assert overview_visible.json()["totals"]["listing_count"] == 1
+
+
+@pytest.mark.asyncio
+async def test_platform_products_can_ignore_and_restore_qianniu_listing(async_client, auth_headers, db_session):
+    user = await _current_user(db_session)
+    account = ShopAccount(user_id=user.id, platform_code="qianniu", account_name="qianniu")
+    product = Product(user_id=user.id, title="Qianniu Ignored Product", price="29.9", status="listed")
+    db_session.add_all([account, product])
+    await db_session.commit()
+    await db_session.refresh(account)
+    await db_session.refresh(product)
+    db_session.add(ProductListing(product_id=product.id, shop_account_id=account.id, sale_title="Qianniu Ignored Product"))
+    await db_session.commit()
+
+    ignore = await async_client.post(
+        f"/api/jvlang/platform-monitor/products/{product.id}/sales-ignore",
+        headers=auth_headers,
+        json={"platform": "qianniu"},
+    )
+    assert ignore.status_code == 200
+    assert ignore.json()["platform"] == "qianniu"
+    assert ignore.json()["ignored_count"] == 1
+
+    hidden = await async_client.get("/api/jvlang/platform-monitor/products?platform=qianniu", headers=auth_headers)
+    assert hidden.status_code == 200
+    assert hidden.json()["items"] == []
+
+    restored = await async_client.delete(
+        f"/api/jvlang/platform-monitor/products/{product.id}/sales-ignore?platform=qianniu",
+        headers=auth_headers,
+    )
+    assert restored.status_code == 200
+    assert restored.json()["platform"] == "qianniu"
+    assert restored.json()["restored_count"] == 1
+
+    visible = await async_client.get("/api/jvlang/platform-monitor/products?platform=qianniu", headers=auth_headers)
+    assert visible.status_code == 200
+    assert visible.json()["items"][0]["product_id"] == product.id
