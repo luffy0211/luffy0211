@@ -83,9 +83,9 @@ PLATFORM_DEFINITIONS = [
     {
         "code": "shipinhao",
         "label": "视频号",
-        "state": "placeholder",
+        "state": "partial",
         "summary": "短视频内容与商品转化",
-        "capabilities": ["shop_account", "listing", "content_publish"],
+        "capabilities": ["shop_account", "listing", "sales_monitor", "content_publish"],
         "primary": False,
     },
     {
@@ -110,7 +110,7 @@ XHS_ALIASES = {"xhs", "xhs_note", "xiaohongshu"}
 XHS_SALES_PLATFORMS = ["xhs"]
 XHS_CONTENT_PLATFORMS = ["xhs", "xhs_note"]
 XHS_SHOP_PLATFORMS = ["xhs", "xhs_note", "xiaohongshu"]
-SALES_SNAPSHOT_TRIGGER_PLATFORMS = {"xhs", "doudian", "qianniu"}
+SALES_SNAPSHOT_TRIGGER_PLATFORMS = {"xhs", "doudian", "qianniu", "shipinhao"}
 
 
 class TriggerSnapshotBody(BaseModel):

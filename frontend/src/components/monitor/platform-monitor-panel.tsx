@@ -58,7 +58,7 @@ const FALLBACK_PLATFORM_SECTIONS: PlatformMonitorPlatformDefinition[] = [
   },
   { code: "doudian", label: "抖店", state: "partial", summary: "商品销量与活动表现", capabilities: ["shop_account", "listing", "sales_monitor"], primary: false },
   { code: "pinduoduo", label: "拼多多", state: "placeholder", summary: "价格、销量与库存变化", capabilities: ["shop_account", "listing"], primary: false },
-  { code: "shipinhao", label: "视频号", state: "placeholder", summary: "短视频内容与商品转化", capabilities: ["shop_account", "listing", "content_publish"], primary: false },
+  { code: "shipinhao", label: "视频号", state: "partial", summary: "短视频内容与商品转化", capabilities: ["shop_account", "listing", "sales_monitor", "content_publish"], primary: false },
   { code: "qianniu", label: "千牛", state: "partial", summary: "店铺商品与订单表现", capabilities: ["shop_account", "listing", "sales_monitor"], primary: false },
   { code: "taobao", label: "淘宝/天猫", state: "placeholder", summary: "货盘、流量与销售变化", capabilities: ["shop_account", "listing", "sales_monitor"], primary: false },
 ];

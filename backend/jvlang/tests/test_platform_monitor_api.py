@@ -126,6 +126,9 @@ async def test_platform_monitor_platforms_returns_contract(async_client, auth_he
     qianniu = next(item for item in data["items"] if item["code"] == "qianniu")
     assert qianniu["state"] == "partial"
     assert "sales_monitor" in qianniu["capabilities"]
+    shipinhao = next(item for item in data["items"] if item["code"] == "shipinhao")
+    assert shipinhao["state"] == "partial"
+    assert "sales_monitor" in shipinhao["capabilities"]
 
 
 @pytest.mark.asyncio
@@ -176,6 +179,15 @@ async def test_platform_monitor_triggers_generic_sales_snapshot(async_client, au
     assert qianniu.status_code == 200
     assert qianniu.json()["platform"] == "qianniu"
     assert calls[-1] == {"platform": "qianniu", "browser_mode": "hidden", "user_id": user.id}
+
+    shipinhao = await async_client.post(
+        "/api/jvlang/platform-monitor/debug/shipinhao/sales-snapshot",
+        headers=auth_headers,
+        json={"browser_mode": "hidden"},
+    )
+    assert shipinhao.status_code == 200
+    assert shipinhao.json()["platform"] == "shipinhao"
+    assert calls[-1] == {"platform": "shipinhao", "browser_mode": "hidden", "user_id": user.id}
 
     invalid = await async_client.post(
         "/api/jvlang/platform-monitor/debug/unknown/sales-snapshot",
