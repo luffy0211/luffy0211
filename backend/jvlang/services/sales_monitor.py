@@ -6,6 +6,7 @@ Sales monitor — 通过 Agent RPC 抓取抖店商品列表，匹配 DB 商品�
 """
 import asyncio
 import logging
+import unicodedata
 from datetime import datetime, timedelta
 
 from sqlalchemy import select, func, or_
@@ -33,6 +34,38 @@ _ACCOUNT_PLATFORM_ALIASES = {
 
 def _account_platform_codes(platform: str) -> tuple[str, ...]:
     return _ACCOUNT_PLATFORM_ALIASES.get(platform, (platform,))
+
+
+def _monitor_product_debug_sample(products: list[dict], account_id: int) -> list[dict]:
+    sample = []
+    for item in products[:10]:
+        sample.append({
+            "account_id": account_id,
+            "product_id": str(item.get("product_id") or "").strip(),
+            "title": str(item.get("title") or "").strip(),
+            "sales_7d": item.get("sales_7d", 0) or 0,
+            "sales_30d": item.get("sales_30d", 0) or 0,
+            "stock": item.get("stock", 0) or 0,
+        })
+    return sample
+
+
+def _listing_debug_sample(listings: list) -> list[dict]:
+    sample = []
+    for listing in listings[:10]:
+        sample.append({
+            "listing_id": listing.id,
+            "product_id": listing.product_id,
+            "shop_account_id": listing.shop_account_id,
+            "platform_product_id": (listing.platform_product_id or "").strip(),
+            "sale_title": (listing.sale_title or "").strip(),
+        })
+    return sample
+
+
+def _normalize_match_title(title: str) -> str:
+    normalized = unicodedata.normalize("NFKC", title or "")
+    return "".join(normalized.split()).lower()
 
 
 async def _fetch_products_via_agent(
@@ -144,7 +177,7 @@ async def _match_and_snapshot(db, listings: list, products: list[dict], account_
             pid_by_platform_id[ppid] = listing
         key = (listing.sale_title or "").strip()
         if key:
-            listings_by_title.setdefault(key, []).append(listing)
+            listings_by_title.setdefault(_normalize_match_title(key), []).append(listing)
 
     listing_product_ids = list({listing.product_id for listing in listings})
     listing_ids = [listing.id for listing in listings]
@@ -175,9 +208,11 @@ async def _match_and_snapshot(db, listings: list, products: list[dict], account_
         if dp_pid and dp_pid in pid_by_platform_id:
             listing = pid_by_platform_id[dp_pid]
             matched_by_id += 1
-        elif dp_title and dp_title in listings_by_title and len(listings_by_title[dp_title]) == 1:
-            listing = listings_by_title[dp_title][0]
-            matched_by_title += 1
+        elif dp_title:
+            title_key = _normalize_match_title(dp_title)
+            if title_key in listings_by_title and len(listings_by_title[title_key]) == 1:
+                listing = listings_by_title[title_key][0]
+                matched_by_title += 1
 
         if listing is None:
             continue
@@ -277,9 +312,14 @@ async def take_snapshot_for_platform(
 
     total_checked = 0
     total_snapshots = 0
+    product_debug_samples = []
     for account in accounts:
         products = await _fetch_products_via_agent(db, account, platform, browser_mode)
         if products:
+            if len(product_debug_samples) < 10:
+                product_debug_samples.extend(
+                    _monitor_product_debug_sample(products, account.id)[:10 - len(product_debug_samples)]
+                )
             account_listings = [listing for listing in all_listings if listing.shop_account_id == account.id]
             if not account_listings:
                 logger.info(f"[{platform}] [{account.id}] 没有本账号 ProductListing，跳过匹配")
@@ -303,6 +343,10 @@ async def take_snapshot_for_platform(
         result["skipped_reason"] = "rpc_no_products"
     elif total_snapshots == 0:
         result["skipped_reason"] = "no_matches"
+        result["match_debug"] = {
+            "products_sample": product_debug_samples,
+            "listings_sample": _listing_debug_sample(all_listings),
+        }
     return result
 
 

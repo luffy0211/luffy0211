@@ -75,16 +75,16 @@ PLATFORM_DEFINITIONS = [
     {
         "code": "pinduoduo",
         "label": "拼多多",
-        "state": "placeholder",
-        "summary": "价格、销量与库存变化",
-        "capabilities": ["shop_account", "listing"],
+        "state": "partial",
+        "summary": "商品销量、库存与上架承接",
+        "capabilities": ["shop_account", "listing", "sales_monitor"],
         "primary": False,
     },
     {
         "code": "shipinhao",
         "label": "视频号",
         "state": "partial",
-        "summary": "短视频内容与商品转化",
+        "summary": "商品销量、库存与视频号小店承接",
         "capabilities": ["shop_account", "listing", "sales_monitor", "content_publish"],
         "primary": False,
     },
@@ -110,7 +110,8 @@ XHS_ALIASES = {"xhs", "xhs_note", "xiaohongshu"}
 XHS_SALES_PLATFORMS = ["xhs"]
 XHS_CONTENT_PLATFORMS = ["xhs", "xhs_note"]
 XHS_SHOP_PLATFORMS = ["xhs", "xhs_note", "xiaohongshu"]
-SALES_SNAPSHOT_TRIGGER_PLATFORMS = {"xhs", "doudian", "qianniu", "shipinhao"}
+SALES_MONITOR_PLATFORMS = {"xhs", "doudian", "qianniu", "shipinhao", "pinduoduo"}
+SALES_SNAPSHOT_TRIGGER_PLATFORMS = SALES_MONITOR_PLATFORMS
 CONTENT_SNAPSHOT_TRIGGER_PLATFORMS = {"xhs", "doudian"}
 
 
@@ -994,7 +995,7 @@ async def platform_monitor_debug(
     user: User = Depends(get_current_user),
 ):
     platform = _canonical_platform((platform or "").strip())
-    if platform not in {"xhs", "doudian", "qianniu"}:
+    if platform not in SALES_MONITOR_PLATFORMS:
         raise HTTPException(status_code=400, detail=f"Unsupported monitor platform: {platform}")
 
     today = datetime.now().strftime("%Y-%m-%d")
@@ -1385,7 +1386,7 @@ async def platform_monitor_reconcile(
     platform = _canonical_platform((platform or "").strip())
     if platform == "xhs":
         return await xhs_monitor_reconcile(db=db, user=user)
-    if platform not in {"doudian", "qianniu"}:
+    if platform not in SALES_MONITOR_PLATFORMS:
         raise HTTPException(status_code=400, detail=f"Unsupported monitor platform: {platform}")
 
     today = datetime.now().strftime("%Y-%m-%d")
