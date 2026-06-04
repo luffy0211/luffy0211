@@ -1357,10 +1357,13 @@ def _pdd_important_attr_value(attr_name: str, item: dict) -> str:
             return "男"
 
     if attr_name == "件数":
-        return str(attrs.get("件数") or "其他")
+        return str(attrs.get("件数") or "两件套")
 
     if attr_name == "袖长":
-        return str(attrs.get("袖长") or "其他")
+        return str(attrs.get("袖长") or "短袖")
+
+    if attr_name == "下装长":
+        return str(attrs.get("下装长") or "短裤")
 
     if attr_name == "安全等级":
         return str(attrs.get("安全等级") or "B类")
@@ -1373,24 +1376,37 @@ async def _get_pdd_important_attr_states(page: Page) -> list[dict]:
     try:
         return await page.evaluate(
             """() => {
-                const rows = [...document.querySelectorAll('[data-testid="beast-core-form-item"], .Form_item_5-188-0, [class*="Form_item"], [class*="form_item"]')];
+                const rows = [...document.querySelectorAll('[data-testid="beast-core-form-item"]')];
                 return rows.map((row) => {
                     const rowText = (row.innerText || row.textContent || '').trim();
                     if (!rowText.includes('重要')) return null;
 
-                    const label = row.querySelector('label, [class*="Form_itemLabelContent"], [class*="label"], [class*="Label"]') || row;
+                    const label = row.querySelector('label[class*="Form_itemLabelContent"], label');
+                    if (!label) return null;
+                    const labelText = (label.innerText || label.textContent || '').replace(/\\s+/g, '').trim();
+                    if (!labelText.includes('重要')) return null;
                     const parts = [...label.querySelectorAll('span, div')]
                         .map(node => (node.innerText || node.textContent || '').trim())
                         .filter(Boolean);
                     const attrName = parts
                         .filter(text => text !== '重要' && !text.includes('重要'))
                         .find(text => text.length <= 20)
-                        || (label.innerText || label.textContent || '').replace('重要', '').trim().split(/\\s+/)[0]
+                        || labelText.replace('重要', '').trim()
                         || rowText.replace('重要', '').trim().split(/\\s+/)[0];
+                    const content = row.querySelector('[class*="Form_itemWrapper"], [class*="Form_itemContentBody"]') || row;
+                    const contentText = (content.innerText || content.textContent || '')
+                        .replace(/\\s+/g, '')
+                        .replace(labelText, '')
+                        .replace('重要', '')
+                        .trim();
                     const inputs = row ? [...row.querySelectorAll('input, textarea')] : [];
                     const values = inputs.map(input => (input.value || '').trim()).filter(Boolean);
-                    const selectedText = rowText.includes('已选择') || rowText.includes('已选');
-                    const empty = values.length === 0 && !selectedText;
+                    const placeholderOnly = !contentText
+                        || contentText === '请选择'
+                        || contentText === '请输入'
+                        || contentText === attrName
+                        || /^请选择/.test(contentText);
+                    const empty = values.length === 0 && placeholderOnly;
                     return {
                         attrName,
                         rowId: row ? row.id : '',
