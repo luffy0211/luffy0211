@@ -1465,7 +1465,7 @@ async def _extract_platform_product_id(page, context, state_file, platform: str,
             return ""
 
         if platform == "pinduoduo":
-            for tab_text in ["", "全部", "在售中", "已售中", "已售罄", "发布中", "已驳回", "已下架"]:
+            for tab_text in ["", "审核中", "待审核", "发布中", "全部", "在售中", "已售中", "已售罄", "已驳回", "已下架"]:
                 if tab_text:
                     clicked = await click_tab(tab_text)
                     if clicked:

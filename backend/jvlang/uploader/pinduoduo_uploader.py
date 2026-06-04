@@ -131,7 +131,18 @@ async def check_and_relogin(page: Page, context):
             logger.warning("检测到登录页，需重新登录")
             await page.goto(PINDUODUO_LOGIN_URL, wait_until="domcontentloaded")
             logger.info("请手动完成拼多多商家后台登录...")
-            await page.wait_for_url("**/mms.pinduoduo.com/**", timeout=300000)
+            await page.wait_for_function(
+                """() => {
+                    const url = location.href;
+                    const text = document.body?.innerText || "";
+                    return url.includes("mms.pinduoduo.com")
+                        && !url.includes("/login")
+                        && !url.includes("passport")
+                        && !text.includes("扫码登录")
+                        && !text.includes("账号登录");
+                }""",
+                timeout=300000,
+            )
             await context.storage_state(path=PINDUODUO_STATE_FILE)
             logger.info("登录状态已保存")
             return True
@@ -216,8 +227,10 @@ async def wait_for_goods_form_ready(page: Page, timeout: int = 20000):
                 const text = document.body?.innerText || "";
                 return text.includes("快捷编辑")
                     || text.includes("一键复用")
+                    || text.includes("立即复用")
+                    || document.querySelector('[data-testid="beast-core-form-item"], [class*="Form_item"], [class*="form_item"]')
                     || document.querySelector('input[placeholder="选择或输入主色"]')
-                    || document.querySelector('#submit_button');
+                    || document.querySelector('input[placeholder*="请选择"], input[placeholder*="选择或输入"], input[placeholder*="请输入"]');
             }""",
             timeout=timeout,
         )
@@ -437,7 +450,7 @@ async def click_submit_and_wait_pdd(page: Page) -> bool:
                 logger.warning(f"坐标点击「提交并上架」失败: {e}")
 
         if await wait_for_submit_result(page, timeout=15000):
-            logger.info(f"「提交并上架」已触发并检测到提交结果: {click_methods}")
+            logger.info(f"「提交并上架」已触发，平台已返回提交/审核结果: {click_methods}")
             return True
 
         logger.warning(f"点击「提交并上架」后未检测到提交结果，点击方式: {click_methods}")
@@ -1179,7 +1192,34 @@ async def select_pdd_recent_category(page: Page, category_text: str = PINDUODUO_
 
 async def try_one_key_reuse(page: Page):
     """步骤5：等待复用按钮出现，存在则点击。"""
+    await wait_for_goods_form_ready(page, timeout=30000)
     reuse_texts = ["一键复用", "立即复用", "复用"]
+    try:
+        await page.wait_for_function(
+            """() => {
+                const visible = (el) => {
+                    if (!el) return false;
+                    const style = window.getComputedStyle(el);
+                    const rect = el.getBoundingClientRect();
+                    return style.display !== 'none'
+                        && style.visibility !== 'hidden'
+                        && rect.width > 0
+                        && rect.height > 0;
+                };
+                const nodes = [...document.querySelectorAll('button, a, span, div')].filter(visible);
+                const hasReuse = nodes.some((el) => {
+                    const text = (el.innerText || el.textContent || '').replace(/\\s+/g, '').trim();
+                    return text === '一键复用' || text === '立即复用' || text === '复用';
+                });
+                const hasManualAttr = document.body?.innerText?.includes('没有合适属性值？点击反馈')
+                    || document.body?.innerText?.includes('重要安全等级');
+                return hasReuse || hasManualAttr;
+            }""",
+            timeout=45000,
+        )
+    except Exception as e:
+        logger.warning(f"等待「一键复用/商品属性」模块超时，进入手动属性填写: {e}")
+
     for text in reuse_texts:
         for selector in [
             f'button:has-text("{text}")',
@@ -1207,17 +1247,19 @@ async def try_one_key_reuse(page: Page):
 async def fill_attributes_fuzzy(page: Page, attrs: dict):
     """步骤6：Form_item 模糊匹配 label → 点击输入框 → 逐字键入 → 回车选中"""
     if not attrs:
-        return
+        return 0
 
     # 等待属性表单出现（页面可能还在渲染）
-    any_form = page.locator('xpath=//*[contains(@class,"Form_item") or contains(@class,"form_item")]').first
+    form_item_xpath = '//*[contains(@class,"Form_item") or contains(@class,"form_item") or @data-testid="beast-core-form-item"]'
+    any_form = page.locator(f'xpath={form_item_xpath}').first
     try:
         await any_form.wait_for(state="attached", timeout=8000)
     except Exception:
         logger.info("未检测到属性表单（可能已被一键复用预填充），跳过属性填写")
-        return
+        return 0
 
     logger.info(f"填写商品属性: {list(attrs.keys())}")
+    filled_count = 0
     for attr_name, attr_value in attrs.items():
         if not attr_value:
             continue
@@ -1227,8 +1269,9 @@ async def fill_attributes_fuzzy(page: Page, attrs: dict):
             matched_label = ""
             for label_name in _pdd_attr_label_candidates(str(attr_name)):
                 for sel in [
-                    f'xpath=//*[contains(@class,"Form_item") or contains(@class,"form_item")][.//label[contains(.,"{label_name}")]]//input[@data-testid or @placeholder]',
-                    f'xpath=//label[contains(.,"{label_name}")]/following::input[@data-testid or @placeholder][1]',
+                    f'xpath=({form_item_xpath})[.//*[contains(normalize-space(.),"{label_name}")]]//input[not(@type="hidden") and not(@disabled)]',
+                    f'xpath=({form_item_xpath})[.//*[contains(normalize-space(.),"{label_name}")]]//textarea[not(@disabled)]',
+                    f'xpath=//label[contains(.,"{label_name}")]/following::input[not(@type="hidden") and not(@disabled)][1]',
                     f'xpath=//*[contains(.,"{label_name}")]/following::input[1]',
                 ]:
                     el = page.locator(sel).first
@@ -1283,6 +1326,7 @@ async def fill_attributes_fuzzy(page: Page, attrs: dict):
 
                     if filled:
                         logger.info(f"  属性「{attr_name}」按「{matched_label}」填写: {value}")
+                        filled_count += 1
                         await page.wait_for_timeout(400)
                         break
                 except Exception as e:
@@ -1291,6 +1335,7 @@ async def fill_attributes_fuzzy(page: Page, attrs: dict):
                 logger.warning(f"  属性「{attr_name}」未能按「{matched_label}」填入候选值: {_pdd_attr_value_candidates(str(attr_name), matched_label, str(attr_value))}")
         except Exception as e:
             logger.warning(f"  属性「{attr_name}」填写失败: {e}")
+    return filled_count
 
 
 def _pdd_important_attr_value(attr_name: str, item: dict) -> str:
@@ -1328,24 +1373,28 @@ async def _get_pdd_important_attr_states(page: Page) -> list[dict]:
     try:
         return await page.evaluate(
             """() => {
-                const labels = [...document.querySelectorAll('label.Form_itemLabelContent_5-188-0, label[class*="Form_itemLabelContent"]')];
-                return labels.map((label) => {
-                    const parts = [...label.querySelectorAll('span')]
-                        .map(span => (span.innerText || '').trim())
-                        .filter(Boolean);
-                    if (!parts.includes('重要')) return null;
+                const rows = [...document.querySelectorAll('[data-testid="beast-core-form-item"], .Form_item_5-188-0, [class*="Form_item"], [class*="form_item"]')];
+                return rows.map((row) => {
+                    const rowText = (row.innerText || row.textContent || '').trim();
+                    if (!rowText.includes('重要')) return null;
 
-                    const attrName = parts.filter(text => text !== '重要').join('').trim()
-                        || (label.innerText || '').replace('重要', '').trim();
-                    const row = label.closest('[data-testid="beast-core-form-item"], .Form_item_5-188-0, [class*="Form_item"]');
+                    const label = row.querySelector('label, [class*="Form_itemLabelContent"], [class*="label"], [class*="Label"]') || row;
+                    const parts = [...label.querySelectorAll('span, div')]
+                        .map(node => (node.innerText || node.textContent || '').trim())
+                        .filter(Boolean);
+                    const attrName = parts
+                        .filter(text => text !== '重要' && !text.includes('重要'))
+                        .find(text => text.length <= 20)
+                        || (label.innerText || label.textContent || '').replace('重要', '').trim().split(/\\s+/)[0]
+                        || rowText.replace('重要', '').trim().split(/\\s+/)[0];
                     const inputs = row ? [...row.querySelectorAll('input, textarea')] : [];
                     const values = inputs.map(input => (input.value || '').trim()).filter(Boolean);
-                    const text = row ? (row.innerText || '') : '';
-                    const empty = values.length === 0 && !text.includes('已选择');
+                    const selectedText = rowText.includes('已选择') || rowText.includes('已选');
+                    const empty = values.length === 0 && !selectedText;
                     return {
                         attrName,
                         rowId: row ? row.id : '',
-                        text: text.slice(0, 500),
+                        text: rowText.slice(0, 500),
                         values,
                         empty,
                     };
@@ -1361,8 +1410,8 @@ async def _fill_pdd_attribute_candidates(page: Page, attr_name: str, candidates:
     """按候选值填写拼多多属性；候选都失败时选择第一个可用选项。"""
     row = None
     for sel in [
-        f'xpath=//*[contains(@class,"Form_item") or contains(@class,"form_item")][.//label[contains(.,"{attr_name}")]]',
-        f'xpath=//label[contains(.,"{attr_name}")]/ancestor::*[contains(@class,"Form_item")][1]',
+        f'xpath=//*[contains(@class,"Form_item") or contains(@class,"form_item") or @data-testid="beast-core-form-item"][.//*[contains(normalize-space(.),"{attr_name}")]]',
+        f'xpath=//label[contains(.,"{attr_name}")]/ancestor::*[contains(@class,"Form_item") or contains(@class,"form_item") or @data-testid="beast-core-form-item"][1]',
     ]:
         loc = page.locator(sel).first
         if await loc.count() > 0:
@@ -1373,7 +1422,7 @@ async def _fill_pdd_attribute_candidates(page: Page, attr_name: str, candidates:
         logger.warning(f"  重要属性「{attr_name}」行未找到")
         return False
 
-    inp = row.locator('xpath=.//input[@data-testid or @placeholder]').first
+    inp = row.locator('input:not([type="hidden"]):not([disabled]), textarea:not([disabled])').first
     if await inp.count() == 0:
         logger.warning(f"  重要属性「{attr_name}」输入框未找到")
         return False
@@ -1437,8 +1486,8 @@ async def fill_pdd_important_attributes_fallback(page: Page, item: dict):
     """一键复用不可用时，带“重要”的拼多多属性必须填；缺数据填“其他/其它”。"""
     states = await _get_pdd_important_attr_states(page)
     if not states:
-        logger.info("未检测到拼多多重要属性标签")
-        return
+        logger.warning("未检测到拼多多重要属性标签，停止提交以避免空属性商品进入审核")
+        return False
 
     logger.info(f"检测到拼多多重要属性: {[s.get('attrName') for s in states]}")
     for state in states:
@@ -1456,6 +1505,12 @@ async def fill_pdd_important_attributes_fallback(page: Page, item: dict):
             candidates.extend(["其他", "其它"])
 
         await _fill_pdd_attribute_candidates(page, attr_name, candidates)
+
+    remaining = [s for s in await _get_pdd_important_attr_states(page) if s.get("empty", True)]
+    if remaining:
+        logger.warning(f"拼多多重要属性仍未填完整，停止提交: {[s.get('attrName') for s in remaining]}")
+        return False
+    return True
 
 
 async def fill_colors_pdd(page: Page, colors: list[str]):
@@ -1690,8 +1745,13 @@ async def process_single_item(page: Page, item: dict, index: int):
 
     # 步骤6: 填写商品属性（一键复用成功则跳过）
     if not reused:
-        await fill_attributes_fuzzy(page, attrs)
-        await fill_pdd_important_attributes_fallback(page, item)
+        filled_attr_count = await fill_attributes_fuzzy(page, attrs)
+        important_ok = await fill_pdd_important_attributes_fallback(page, item)
+        if not filled_attr_count and important_ok is False:
+            logger.warning("拼多多商品属性未能填写，停止提交")
+            return False
+        if important_ok is False:
+            return False
     else:
         logger.info("一键复用已预填属性，跳过属性填写")
 
