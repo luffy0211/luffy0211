@@ -554,10 +554,27 @@ async def rpc_upload_batch(params: dict) -> dict:
                             logger.info(f"[RPC] upload [{idx}] published_title={published_title}")
                         platform_product_id = ""
                         submit_blocked_error = ""
-                        try:
-                            platform_product_id = await _extract_platform_product_id(
-                                page, context, state_file, platform_code, item_dict, list_url, micro_app, foreground
+                        platform_product_id = str(
+                            publish_result.get("platform_product_id")
+                            or publish_result.get("product_id")
+                            or ""
+                        ).strip()
+                        if platform_product_id:
+                            logger.info(
+                                f"[RPC] upload [{idx}] using returned platform_product_id={platform_product_id}"
                             )
+                        try:
+                            if not platform_product_id:
+                                if platform_code == "pinduoduo":
+                                    platform_product_id = _extract_pinduoduo_goods_id_from_url(page.url or "")
+                                    if platform_product_id:
+                                        logger.info(
+                                            f"[RPC] upload [{idx}] using pinduoduo current url goods_id={platform_product_id}"
+                                        )
+                                if not platform_product_id:
+                                    platform_product_id = await _extract_platform_product_id(
+                                        page, context, state_file, platform_code, item_dict, list_url, micro_app, foreground
+                                    )
                         except DoudianSubmitBlockedError as e:
                             submit_blocked_error = str(e)
                             logger.warning(f"[RPC] upload [{idx}] doudian submit blocked: {e}")

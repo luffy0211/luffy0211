@@ -30,7 +30,7 @@ OPERATION_DELAY = (30, 60)
 FIXED_PDD_SIZES = ["80", "90", "100", "110", "120", "130", "140", "150"]
 PINDUODUO_DEFAULT_STOCK = "100"
 PINDUODUO_DEFAULT_CATEGORY = "童装/婴儿装/亲子装>套装>套装"
-PINDUODUO_DEFAULT_CATEGORY_KEYWORDS = ["童装", "婴儿装", "亲子装", "套装"]
+PINDUODUO_DEFAULT_CATEGORY_KEYWORDS = ["童装", "婴儿装", "亲子装"]
 PDD_SIZE_CHART_TEMPLATE_FILE = r"C:\Users\郭雷A\Desktop\新建 文本文档 (6).txt"
 PDD_SIZE_CHART_DEFAULT_RANGES = {
     "80": ("75", "85"),
@@ -42,6 +42,15 @@ PDD_SIZE_CHART_DEFAULT_RANGES = {
     "140": ("135", "145"),
     "150": ("145", "155"),
 }
+
+
+def extract_pdd_goods_id_from_url(url: str) -> str:
+    if not url:
+        return ""
+    match = re.search(r"[?&](?:goods_id|goodsId)=([A-Za-z0-9_-]{5,})", url, flags=re.I)
+    return match.group(1) if match else ""
+
+
 PDD_ATTR_NAME_ALIASES = {
     "适用季节": ["上市时节", "上市季节", "适用季节"],
     "材质成分": ["材质", "材质成分", "面料成分"],
@@ -323,38 +332,103 @@ async def _set_pdd_image_files_in_order(
     return uploaded_count > 0
 
 
+async def _human_pause_ms(min_ms: int = 500, max_ms: int = 1500):
+    import random
+
+    await asyncio.sleep(random.uniform(min_ms, max_ms) / 1000)
+
+
+async def _hover_like_user(page: Page, locator):
+    import random
+
+    try:
+        await locator.scroll_into_view_if_needed(timeout=5000)
+    except Exception:
+        pass
+
+    try:
+        box = await locator.bounding_box()
+        if box:
+            await page.mouse.move(
+                box["x"] + box["width"] * random.uniform(0.25, 0.75),
+                box["y"] + box["height"] * random.uniform(0.25, 0.75),
+                steps=random.randint(8, 18),
+            )
+            await _human_pause_ms(300, 900)
+    except Exception:
+        pass
+
+    await locator.hover(timeout=5000)
+    await _human_pause_ms(700, 1600)
+
+
+async def _choose_files_from_pdd_upload_button(page: Page, upload_area, files: list[str], label: str) -> bool:
+    upload_button_selectors = [
+        'xpath=//*[contains(@class,"PP_popoverContent")]//button[.//span[normalize-space()="本地上传"]]',
+        'xpath=//button[.//span[normalize-space()="本地上传"]]',
+        'button:has-text("本地上传")',
+        '[data-tracking-click-viewid*="localfile_upload"]',
+    ]
+
+    await _hover_like_user(page, upload_area)
+
+    for selector in upload_button_selectors:
+        try:
+            upload_btn = page.locator(selector).first
+            if await upload_btn.count() == 0:
+                continue
+            if not await upload_btn.is_visible(timeout=1200):
+                continue
+            await upload_btn.scroll_into_view_if_needed(timeout=2000)
+            await _human_pause_ms(300, 900)
+            async with page.expect_file_chooser(timeout=8000) as fc:
+                await upload_btn.click(timeout=4000)
+            chooser = await fc.value
+            await _human_pause_ms(300, 900)
+            await chooser.set_files(files)
+            logger.info(f"{label}已通过点击「本地上传」选择 {len(files)} 张")
+            return True
+        except Exception as e:
+            logger.debug(f"{label}点击上传入口失败，继续尝试下一个入口: {selector} ({e})")
+
+    try:
+        async with page.expect_file_chooser(timeout=5000) as fc:
+            await upload_area.click(timeout=3000)
+        chooser = await fc.value
+        await _human_pause_ms(300, 900)
+        await chooser.set_files(files)
+        logger.info(f"{label}已通过点击主图区域选择 {len(files)} 张")
+        return True
+    except Exception as e:
+        logger.warning(f"{label}未能通过 file chooser 选择图片，将使用 input 兜底: {e}")
+        return False
+
+
+async def _upload_pdd_main_images_like_user(page: Page, upload_area, image_files: list[str]) -> bool:
+    regular, tail = _split_img_06_last(image_files)
+    root_selector = 'section[class*="goodsCarousel_uploadImgEnter"], section[class*="goodsCarousel"]'
+    uploaded_count = 0
+
+    for batch, note in ((regular, "主图"), (tail, "主图 img_06.jpg 最后一批")):
+        if not batch:
+            continue
+        if not await _choose_files_from_pdd_upload_button(page, upload_area, batch, note):
+            return False
+        uploaded_count += len(batch)
+        await wait_for_upload_ready(page, root_selector, uploaded_count, "主图")
+        await _human_pause_ms(1200, 3200)
+
+    return uploaded_count > 0
+
+
 async def wait_for_submit_result(page: Page, timeout: int = 30000):
     """提交后等待成功/审核/列表跳转等结果信号。"""
     try:
         await page.wait_for_function(
             """() => {
-                const text = document.body?.innerText || "";
                 const href = location.href || "";
                 if (href.includes("goods_list")) return true;
 
-                const successWords = [
-                    "提交成功",
-                    "发布成功",
-                    "创建成功",
-                    "已提交审核",
-                    "提交审核成功",
-                    "发布中",
-                    "待审核",
-                    "审核中"
-                ];
-                const successContainer = [
-                    ".Message",
-                    ".message",
-                    ".Toast",
-                    ".toast",
-                    ".Modal",
-                    ".modal",
-                    "[role=alert]",
-                    "[class*=message]",
-                    "[class*=toast]",
-                    "[class*=modal]",
-                    "[class*=dialog]"
-                ].flatMap((sel) => Array.from(document.querySelectorAll(sel)));
                 const visible = (el) => {
                     const style = window.getComputedStyle(el);
                     const rect = el.getBoundingClientRect();
@@ -363,12 +437,22 @@ async def wait_for_submit_result(page: Page, timeout: int = 30000):
                         && rect.width > 0
                         && rect.height > 0;
                 };
-                for (const el of successContainer) {
-                    if (!visible(el)) continue;
-                    const t = el.innerText || el.textContent || "";
-                    if (successWords.some((word) => t.includes(word))) return true;
+
+                const successPage = document.querySelector(".submit-success-tip");
+                if (successPage && visible(successPage)) {
+                    const text = successPage.innerText || successPage.textContent || "";
+                    const title = successPage.querySelector(".success-title");
+                    const titleText = title ? (title.innerText || title.textContent || "") : "";
+                    const hasSuccessTitle = titleText.includes("\\u63d0\\u4ea4\\u6210\\u529f")
+                        || text.includes("\\u63d0\\u4ea4\\u6210\\u529f");
+                    const hasSuccessActions = [
+                        "\\u53d1\\u5e03\\u65b0\\u5546\\u54c1",
+                        "\\u67e5\\u770b\\u5546\\u54c1\\u8be6\\u60c5",
+                        "\\u67e5\\u770b\\u5546\\u54c1\\u5217\\u8868"
+                    ].some((word) => text.includes(word));
+                    if (hasSuccessTitle && hasSuccessActions) return true;
                 }
-                return successWords.slice(0, 5).some((word) => text.includes(word));
+                return false;
             }""",
             timeout=timeout,
         )
@@ -499,7 +583,7 @@ async def click_submit_and_wait_pdd(page: Page) -> bool:
 # ─── 辅助函数 ──────────────────────────────────────────────
 
 async def upload_main_images(page: Page, image_files: list[str]):
-    """步骤2：上传主图。拼多多新版把本地上传按钮藏在 hover 面板里，直接设置 file input 更稳定。"""
+    """步骤2：上传主图。优先模拟人工点击「本地上传」，失败再回退到 file input。"""
     if not image_files:
         return False
     logger.info(f"准备上传 {len(image_files)} 张主图...")
@@ -508,11 +592,13 @@ async def upload_main_images(page: Page, image_files: list[str]):
             'xpath=//section[contains(@class,"goodsCarousel_uploadImgEnter")]'
         ).first
         await upload_area.wait_for(state="attached", timeout=8000)
-        await upload_area.hover()
-        await page.wait_for_timeout(500)
+
+        if await _upload_pdd_main_images_like_user(page, upload_area, image_files):
+            return True
 
         file_input = page.locator('input[type="file"][accept*="image"]').first
         await file_input.wait_for(state="attached", timeout=8000)
+        logger.warning("主图点击式上传未成功，回退到 input 方式")
         await _set_pdd_image_files_in_order(
             page,
             file_input,
@@ -1093,7 +1179,7 @@ async def search_and_select_pdd_category(page: Page, category_text: str = PINDUO
 
 
 async def select_pdd_recent_category(page: Page, category_text: str = PINDUODUO_DEFAULT_CATEGORY) -> bool:
-    """校验/修正拼多多分类：目标必须是童装套装，不是则手动选择。"""
+    """校验/修正拼多多分类：已是童装/婴儿装/亲子装大类则不修改。"""
     try:
         if "category" not in page.url:
             return True
@@ -1112,7 +1198,9 @@ async def select_pdd_recent_category(page: Page, category_text: str = PINDUODUO_
                 const textOf = (el) => String(el.innerText || el.textContent || '').replace(/\\s+/g, '').trim();
                 const selectedRoot = document.querySelector('#selectedCateId');
                 const checked = selectedRoot?.querySelector('[class*="checked"], [data-tracking-viewid="choose_cate"]');
-                const selectedText = textOf(checked || selectedRoot || document.body);
+                const selectedText = checked
+                    ? textOf(checked)
+                    : (selectedRoot && visible(selectedRoot) ? textOf(selectedRoot) : "");
                 const ok = keywords.every((keyword) => selectedText.includes(keyword));
                 const chooseButton = [...document.querySelectorAll('button, [role="button"]')]
                     .some((el) => visible(el) && textOf(el).includes('选择分类'));
@@ -1127,11 +1215,11 @@ async def select_pdd_recent_category(page: Page, category_text: str = PINDUODUO_
 
         selected_text = str(category_state.get("selectedText") or "")
         if category_state.get("ok"):
-            logger.info(f"平台分类已是童装套装: {selected_text}")
+            logger.info(f"平台分类已是童装/婴儿装/亲子装大类，无需修改: {selected_text}")
             return True
 
         if selected_text:
-            logger.info(f"平台当前分类不是童装套装，准备手动修正: {selected_text[:120]}")
+            logger.info(f"平台当前分类不是童装/婴儿装/亲子装大类，准备手动修正: {selected_text[:120]}")
 
         opened_modal = False
         choose_btn = page.locator('[data-tracking-viewid="choose_cate_new"], button:has-text("选择分类")').first
@@ -1226,6 +1314,69 @@ async def select_pdd_recent_category(page: Page, category_text: str = PINDUODUO_
         return False
 
 
+async def wait_for_one_key_reuse_applied(page: Page, timeout: int = 45000) -> bool:
+    """Wait until PDD one-key reuse has visibly finished applying attributes."""
+    try:
+        await page.wait_for_timeout(2500)
+        await page.wait_for_function(
+            """() => {
+                const visible = (el) => {
+                    if (!el) return false;
+                    const style = window.getComputedStyle(el);
+                    const rect = el.getBoundingClientRect();
+                    return style.display !== 'none'
+                        && style.visibility !== 'hidden'
+                        && rect.width > 0
+                        && rect.height > 0;
+                };
+                const textOf = (el) => String(el.innerText || el.textContent || '').replace(/\\s+/g, '').trim();
+                const nodes = [...document.querySelectorAll('button, a, [role="button"], span, div')]
+                    .filter(visible);
+                const bodyText = textOf(document.body);
+
+                const loadingWords = ['复用中', '加载中', '保存中', '处理中', '请稍候'];
+                const stillLoading = nodes.some((el) => loadingWords.some((word) => textOf(el).includes(word)));
+                if (stillLoading) return false;
+
+                const successWords = ['复用成功', '已复用', '应用成功', '预填成功', '填充成功'];
+                if (successWords.some((word) => bodyText.includes(word))) return true;
+
+                const reuseButtons = nodes.filter((el) => {
+                    const text = textOf(el);
+                    return text === '一键复用'
+                        || text === '立即复用'
+                        || text === '复用'
+                        || text.includes('一键复用')
+                        || text.includes('立即复用');
+                });
+                const activeReuseButton = reuseButtons.some((el) => {
+                    const clickable = el.closest('button,a,[role="button"]') || el;
+                    const className = String(clickable.className || '');
+                    const disabled = Boolean(clickable.disabled)
+                        || clickable.getAttribute('aria-disabled') === 'true'
+                        || /disabled|loading/.test(className.toLowerCase());
+                    return visible(clickable) && !disabled;
+                });
+
+                const formItems = [...document.querySelectorAll(
+                    '[data-testid="beast-core-form-item"], [class*="Form_item"], [class*="form_item"]'
+                )].filter(visible);
+                const filledControls = [...document.querySelectorAll('input:not([type="hidden"]), textarea')]
+                    .filter((el) => visible(el) && String(el.value || '').trim().length > 0);
+
+                if (!activeReuseButton && formItems.length >= 3) return true;
+                if (filledControls.length >= 3) return true;
+                return false;
+            }""",
+            timeout=timeout,
+        )
+        logger.info("一键复用结果已生效")
+        return True
+    except Exception as e:
+        logger.warning(f"等待一键复用结果生效超时，改走手动属性兜底: {e}")
+        return False
+
+
 async def try_one_key_reuse(page: Page):
     """步骤5：等待复用按钮出现，存在则点击。"""
     await wait_for_goods_form_ready(page, timeout=30000)
@@ -1272,8 +1423,7 @@ async def try_one_key_reuse(page: Page):
                 await btn.click(timeout=3000)
                 logger.info(f"已点击「{text}」")
                 await wait_for_pdd_idle(page, timeout=8000)
-                await wait_for_goods_form_ready(page, timeout=8000)
-                return True
+                return await wait_for_one_key_reuse_applied(page)
             except Exception:
                 continue
 
@@ -1307,8 +1457,7 @@ async def try_one_key_reuse(page: Page):
         if clicked_text:
             logger.info(f"已通过 JS 点击「{clicked_text}」")
             await wait_for_pdd_idle(page, timeout=8000)
-            await wait_for_goods_form_ready(page, timeout=8000)
-            return True
+            return await wait_for_one_key_reuse_applied(page)
     except Exception as e:
         logger.info(f"JS 点击「一键复用/立即复用」失败: {e}")
 
@@ -1891,7 +2040,16 @@ async def process_single_item(page: Page, item: dict, index: int):
         return True
 
     logger.info("填写完成，自动点击「提交并上架」")
-    return await click_submit_and_wait_pdd(page)
+    submit_ok = await click_submit_and_wait_pdd(page)
+    if not submit_ok:
+        return False
+
+    platform_product_id = extract_pdd_goods_id_from_url(page.url)
+    if platform_product_id:
+        logger.info(f"拼多多提交成功，使用当前编辑页 goods_id 作为商品ID: {platform_product_id}")
+        return {"platform_product_id": platform_product_id}
+
+    return True
 
 
 async def run_uploader():
