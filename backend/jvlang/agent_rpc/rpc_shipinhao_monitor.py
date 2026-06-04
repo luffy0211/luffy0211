@@ -45,6 +45,66 @@ async def rpc_shipinhao_monitor(params: dict) -> dict:
 
                 # 检查是否在微应用内（shadow DOM）
                 page_data = await page.evaluate("""() => {
+                    const idAttrs = [
+                        'data-spu-id', 'data-product-id', 'data-goods-id',
+                        'data-id', 'data-item-id', 'spu-id', 'product-id', 'goods-id',
+                        'spuid', 'productid', 'goodsid', 'spuId', 'productId', 'goodsId',
+                        'item-id', 'itemId'
+                    ];
+                    const idKeys = [
+                        'spuId', 'spu_id', 'productId', 'product_id', 'goodsId', 'goods_id',
+                        'id', 'itemId', 'item_id'
+                    ];
+                    const cleanId = (value) => {
+                        const text = String(value || '').trim();
+                        if (!text || /^javascript$/i.test(text)) return '';
+                        const labelled = text.match(/(?:商品ID|商品编号|产品ID|spu\\s*id|goods\\s*id|product\\s*id|ID)[:：\\s#-]*([A-Za-z0-9_-]{5,})/i);
+                        if (labelled) return labelled[1];
+                        return /^[A-Za-z0-9_-]{5,}$/.test(text) ? text : '';
+                    };
+                    const idFromObject = (obj, seen = new Set()) => {
+                        if (!obj || typeof obj !== 'object' || seen.has(obj) || seen.size > 40) return '';
+                        seen.add(obj);
+                        for (const key of idKeys) {
+                            const id = cleanId(obj[key]);
+                            if (id) return id;
+                        }
+                        for (const key of Object.keys(obj).slice(0, 80)) {
+                            if (/^(children|parent|parentNode|ownerDocument|stateNode|return|child|sibling|alternate)$/i.test(key)) continue;
+                            const value = obj[key];
+                            if (typeof value === 'string' || typeof value === 'number') {
+                                const id = cleanId(value);
+                                if (id && /(?:id|spu|goods|product|item)/i.test(key)) return id;
+                            } else if (value && typeof value === 'object' && /(?:props|data|goods|product|spu|item|record|row)/i.test(key)) {
+                                const id = idFromObject(value, seen);
+                                if (id) return id;
+                            }
+                        }
+                        return '';
+                    };
+                    const idFromElement = (el) => {
+                        if (!el) return '';
+                        for (const attr of idAttrs) {
+                            const id = cleanId(el.getAttribute?.(attr));
+                            if (id) return id;
+                        }
+                        const href = String(el.getAttribute?.('href') || el.href || '');
+                        if (href) {
+                            const match = href.match(/[?&#](?:spu_id|spuId|product_id|productId|goods_id|goodsId|item_id|itemId|id)=([A-Za-z0-9_-]{5,})/i)
+                                || href.match(/(?:spu|product|goods|item)[/=]([A-Za-z0-9_-]{5,})/i);
+                            if (match) return match[1];
+                        }
+                        for (const key of Object.keys(el).filter((k) => k.startsWith('__')).slice(0, 30)) {
+                            const id = idFromObject(el[key]);
+                            if (id) return id;
+                        }
+                        return '';
+                    };
+                    const idFromText = (el) => {
+                        const text = String(el?.innerText || el?.textContent || '');
+                        const match = text.match(/(?:商品ID|商品编号|产品ID|spu\\s*id|goods\\s*id|product\\s*id|ID)[:：\\s#-]*([A-Za-z0-9_-]{5,})/i);
+                        return match ? match[1] : '';
+                    };
                     // 先查主文档，再查 micro-app shadow DOM
                     let root = document;
                     const microApp = document.querySelector('micro-app[name="goods"]');
@@ -60,6 +120,7 @@ async def rpc_shipinhao_monitor(params: dict) -> dict:
                     }
 
                     const items = [];
+                    let rowsWithId = 0;
                     for (const row of rows) {
                         const titleEl = row.querySelector('.goods_title_1');
                         if (!titleEl) continue;
@@ -81,16 +142,25 @@ async def rpc_shipinhao_monitor(params: dict) -> dict:
 
                         // 商品ID — 视频号常见: data-spu-id / data-product-id 属性
                         let product_id = '';
-                        const spuId = row.getAttribute('data-spu-id') || titleEl.getAttribute('data-spu-id') || '';
-                        if (spuId) product_id = spuId;
-                        if (!product_id) {
-                            const productId = row.getAttribute('data-product-id') || titleEl.getAttribute('data-product-id') || '';
-                            product_id = productId;
+                        const scanEls = [
+                            row,
+                            titleEl,
+                            titleEl.closest('a[href]'),
+                            titleEl.closest('[data-spu-id], [data-product-id], [data-goods-id], [data-id]'),
+                            ...Array.from(row.querySelectorAll('a[href], [data-spu-id], [data-product-id], [data-goods-id], [data-id], [data-item-id]')).slice(0, 80)
+                        ].filter(Boolean);
+                        for (const el of scanEls) {
+                            product_id = idFromElement(el);
+                            if (product_id) break;
                         }
+                        if (!product_id) {
+                            product_id = idFromText(row);
+                        }
+                        if (product_id) rowsWithId += 1;
 
                         items.push({title, sales_30d: sales, stock, product_id});
                     }
-                    return {items, debug: {rows: rows.length, hasMicroApp: !!microApp}};
+                    return {items, debug: {rows: rows.length, rowsWithId, hasMicroApp: !!microApp}};
                 }""")
                 if isinstance(page_data, dict):
                     if "debug" in page_data:
