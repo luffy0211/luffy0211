@@ -329,10 +329,46 @@ async def wait_for_submit_result(page: Page, timeout: int = 30000):
         await page.wait_for_function(
             """() => {
                 const text = document.body?.innerText || "";
-                return text.includes("提交成功")
-                    || text.includes("发布成功")
-                    || text.includes("审核")
-                    || location.href.includes("goods_list");
+                const href = location.href || "";
+                if (href.includes("goods_list")) return true;
+
+                const successWords = [
+                    "提交成功",
+                    "发布成功",
+                    "创建成功",
+                    "已提交审核",
+                    "提交审核成功",
+                    "发布中",
+                    "待审核",
+                    "审核中"
+                ];
+                const successContainer = [
+                    ".Message",
+                    ".message",
+                    ".Toast",
+                    ".toast",
+                    ".Modal",
+                    ".modal",
+                    "[role=alert]",
+                    "[class*=message]",
+                    "[class*=toast]",
+                    "[class*=modal]",
+                    "[class*=dialog]"
+                ].flatMap((sel) => Array.from(document.querySelectorAll(sel)));
+                const visible = (el) => {
+                    const style = window.getComputedStyle(el);
+                    const rect = el.getBoundingClientRect();
+                    return style.display !== "none"
+                        && style.visibility !== "hidden"
+                        && rect.width > 0
+                        && rect.height > 0;
+                };
+                for (const el of successContainer) {
+                    if (!visible(el)) continue;
+                    const t = el.innerText || el.textContent || "";
+                    if (successWords.some((word) => t.includes(word))) return true;
+                }
+                return successWords.slice(0, 5).some((word) => text.includes(word));
             }""",
             timeout=timeout,
         )

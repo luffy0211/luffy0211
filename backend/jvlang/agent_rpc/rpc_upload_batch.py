@@ -819,33 +819,10 @@ async def _extract_doudian_current_page_product_id(page, item_dict: dict, foregr
     return ""
 
 
-async def _extract_pinduoduo_edit_page_product_id(page, foreground: bool = False) -> str:
-    """Use Pinduoduo's edit-page goods_id after a successful submit."""
-    try:
-        await page.wait_for_timeout(1000)
-        if foreground:
-            await _force_foreground_page(page, "pinduoduo post-submit edit page")
-
-        current_url = page.url or ""
-        product_id = _extract_pinduoduo_goods_id_from_url(current_url)
-        if product_id:
-            logger.info(f"[RPC] matched pinduoduo edit-url product_id={product_id}")
-            return product_id
-        logger.info(f"[RPC] pinduoduo edit-url product_id not found: {current_url}")
-    except Exception as e:
-        logger.info(f"[RPC] pinduoduo edit-url id extraction skipped: {e}")
-    return ""
-
-
 async def _extract_platform_product_id(page, context, state_file, platform: str, item_dict: dict, list_url: str, micro_app: str | None, foreground: bool = False) -> str:
     """上传成功后到商品管理页，按标题找到刚上架的商品，提取平台商品ID。"""
     if platform == "doudian":
         return await _extract_doudian_current_page_product_id(page, item_dict, foreground)
-
-    if platform == "pinduoduo":
-        current_page_id = await _extract_pinduoduo_edit_page_product_id(page, foreground)
-        if current_page_id:
-            return current_page_id
 
     if platform == "qianniu":
         current_page_id = await _extract_current_page_product_id(page, item_dict, platform, foreground)
