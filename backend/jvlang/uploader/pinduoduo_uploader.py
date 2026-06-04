@@ -1243,18 +1243,19 @@ async def try_one_key_reuse(page: Page):
                         && rect.height > 0;
                 };
                 const nodes = [...document.querySelectorAll('button, a, span, div')].filter(visible);
-                const hasReuse = nodes.some((el) => {
+                return nodes.some((el) => {
                     const text = (el.innerText || el.textContent || '').replace(/\\s+/g, '').trim();
-                    return text === '一键复用' || text === '立即复用' || text === '复用';
+                    return text === '一键复用'
+                        || text === '立即复用'
+                        || text === '复用'
+                        || text.includes('一键复用')
+                        || text.includes('立即复用');
                 });
-                const hasManualAttr = document.body?.innerText?.includes('没有合适属性值？点击反馈')
-                    || document.body?.innerText?.includes('重要安全等级');
-                return hasReuse || hasManualAttr;
             }""",
-            timeout=45000,
+            timeout=90000,
         )
     except Exception as e:
-        logger.warning(f"等待「一键复用/商品属性」模块超时，进入手动属性填写: {e}")
+        logger.warning(f"等待「一键复用/立即复用」按钮超时，进入手动属性填写: {e}")
 
     for text in reuse_texts:
         for selector in [
@@ -1275,6 +1276,41 @@ async def try_one_key_reuse(page: Page):
                 return True
             except Exception:
                 continue
+
+    try:
+        clicked_text = await page.evaluate(
+            """() => {
+                const visible = (el) => {
+                    if (!el) return false;
+                    const style = window.getComputedStyle(el);
+                    const rect = el.getBoundingClientRect();
+                    return style.display !== 'none'
+                        && style.visibility !== 'hidden'
+                        && rect.width > 0
+                        && rect.height > 0;
+                };
+                const targets = ['一键复用', '立即复用', '复用'];
+                const nodes = [...document.querySelectorAll('button, a, span, div')].filter(visible);
+                for (const node of nodes) {
+                    const text = (node.innerText || node.textContent || '').replace(/\\s+/g, '').trim();
+                    if (!targets.some((target) => text === target || text.includes(target))) continue;
+                    const clickable = node.closest('button,a,[role=button]') || node;
+                    clickable.scrollIntoView({block: 'center', inline: 'center'});
+                    for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) {
+                        clickable.dispatchEvent(new MouseEvent(type, {bubbles: true, cancelable: true, view: window}));
+                    }
+                    return text;
+                }
+                return '';
+            }"""
+        )
+        if clicked_text:
+            logger.info(f"已通过 JS 点击「{clicked_text}」")
+            await wait_for_pdd_idle(page, timeout=8000)
+            await wait_for_goods_form_ready(page, timeout=8000)
+            return True
+    except Exception as e:
+        logger.info(f"JS 点击「一键复用/立即复用」失败: {e}")
 
     logger.info("未找到「一键复用/立即复用」按钮，进入手动属性填写")
     return False
