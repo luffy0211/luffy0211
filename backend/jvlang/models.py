@@ -92,6 +92,38 @@ class TaskItem(Base):
     product: Mapped[Optional["Product"]] = relationship(back_populates="task_items")
 
 
+class TaskFailure(Base):
+    """Operational failure ledger for launch trial runs and unattended jobs."""
+    __tablename__ = "task_failures"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[Optional[int]] = mapped_column(ForeignKey("jvlang_users.id"), nullable=True, index=True)
+    task_id: Mapped[Optional[int]] = mapped_column(ForeignKey("tasks.id"), nullable=True, index=True)
+    task_item_id: Mapped[Optional[int]] = mapped_column(ForeignKey("task_items.id"), nullable=True, index=True)
+    task_type: Mapped[str] = mapped_column(String(50), default="", index=True)
+    platform: Mapped[str] = mapped_column(String(50), default="", index=True)
+    shop_account_id: Mapped[Optional[int]] = mapped_column(ForeignKey("shop_accounts.id"), nullable=True, index=True)
+    shop_account_name: Mapped[str] = mapped_column(String(100), default="")
+    operator_name: Mapped[str] = mapped_column(String(100), default="")
+    product_id: Mapped[Optional[int]] = mapped_column(ForeignKey("products.id"), nullable=True, index=True)
+    product_title: Mapped[str] = mapped_column(String(500), default="")
+    status: Mapped[str] = mapped_column(String(30), default="failed", index=True)
+    failure_category: Mapped[str] = mapped_column(String(50), default="unknown", index=True)
+    failure_detail: Mapped[str] = mapped_column(Text, default="")
+    retry_count: Mapped[int] = mapped_column(Integer, default=0)
+    retry_result: Mapped[str] = mapped_column(String(30), default="not_retried")
+    owner: Mapped[str] = mapped_column(String(100), default="")
+    manual_minutes: Mapped[int] = mapped_column(Integer, default=0)
+    screenshot_path: Mapped[str] = mapped_column(String(1000), default="")
+    log_ref: Mapped[str] = mapped_column(String(1000), default="")
+    next_action: Mapped[str] = mapped_column(String(50), default="retry")
+    high_value: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
+    notified: Mapped[bool] = mapped_column(Boolean, default=False)
+    context_json: Mapped[str] = mapped_column(Text, default="{}")
+    fixed_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now, index=True)
+
+
 class Platform(Base):
     __tablename__ = "platforms"
 

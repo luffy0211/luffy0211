@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/table";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { EmptyState, ErrorState } from "@/components/jvlang/state-views";
+import { FailureLedgerPanel } from "@/components/monitor/failure-ledger-panel";
 import {
   useDelistCandidates,
   useHotProducts,
@@ -84,6 +85,8 @@ export default function MonitorPage() {
           后台执行
         </label>
       </div>
+
+      <FailureLedgerPanel />
 
       {/* 监控列表 */}
       <Card>

@@ -43,6 +43,7 @@ async def _fetch_products_via_agent(
 ) -> list[dict]:
     """通过 Agent RPC 抓取平台商品列表"""
     from jvlang.agent_registry import agent_registry, AgentNotConnected, AgentCallError
+    from jvlang.services.failure_ledger import record_failure
 
     label = _PLATFORM_LABEL.get(platform, platform)
     rpc_method = _RPC_METHOD.get(platform)
@@ -51,6 +52,18 @@ async def _fetch_products_via_agent(
         conn = agent_registry.get_any_for_user(account.user_id)
     except AgentNotConnected:
         logger.warning(f"Agent 未连接，跳过{label}监控")
+        await record_failure(
+            db,
+            user_id=account.user_id,
+            task_type="sales_monitor",
+            platform=platform,
+            shop_account_id=account.id,
+            shop_account_name=account.account_name,
+            failure_category="agent_offline",
+            failure_detail=f"{label}监控 Agent 未连接",
+            high_value=True,
+            context={"rpc_method": rpc_method, "browser_mode": browser_mode},
+        )
         return []
 
     try:
@@ -77,9 +90,31 @@ async def _fetch_products_via_agent(
         )
     except AgentCallError as e:
         logger.error(f"Agent RPC {rpc_method} 失败: {e}")
+        await record_failure(
+            db,
+            user_id=account.user_id,
+            task_type="sales_monitor",
+            platform=platform,
+            shop_account_id=account.id,
+            shop_account_name=account.account_name,
+            failure_detail=str(e),
+            context={"rpc_method": rpc_method, "browser_mode": browser_mode},
+        )
         return []
     except RuntimeError as e:
         logger.warning(f"{label} [{account.account_name}] 登录态不可用: {e}")
+        await record_failure(
+            db,
+            user_id=account.user_id,
+            task_type="sales_monitor",
+            platform=platform,
+            shop_account_id=account.id,
+            shop_account_name=account.account_name,
+            failure_category="login_state",
+            failure_detail=str(e),
+            high_value=True,
+            context={"rpc_method": rpc_method, "browser_mode": browser_mode},
+        )
         return []
 
     if not result.get("ok"):
@@ -255,6 +290,7 @@ async def take_snapshot_for_platform(
             total_snapshots += matched
         await asyncio.sleep(3)
 
+    await db.commit()
     result = {
         "products_count": total_checked,
         "snapshots_count": total_snapshots,

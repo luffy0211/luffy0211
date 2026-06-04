@@ -55,6 +55,27 @@ description: |
 
 脚本默认要求当前 `HEAD == origin/main` 且工作树干净；需要先走 PR + CI 合并后再部署。
 
+## 部署前 GitHub 协作同步
+
+每次发布/部署/更新 exe 或热更新模块前，必须先检查 GitHub 上同事是否有更新。目标是一次部署成功，并避免两边同时更新 exe/模块互相覆盖。
+
+固定前置步骤：
+
+```powershell
+git config user.name
+git status --short --branch
+git fetch origin --prune
+git log --oneline --decorate --graph --left-right --cherry-pick HEAD...origin/main
+git branch -r --sort=-committerdate
+```
+
+执行规则：
+
+- 如果 `origin/main` 有新提交，先合并或 rebase 到本地，解决冲突并完成验证后再部署。
+- 如果看到同事新推的 `origin/fix/*`、`origin/release/*`、`origin/sync/*` 等分支，先用 `git diff --name-status main..origin/<branch>` 和 `git log --oneline main..origin/<branch>` 判断是否与本次发布相关；相关则先 review/合并/验证，再一起构建发布。
+- 如果本地有未提交 WIP，不能直接 `git pull` 覆盖；先说明状态，必要时 stash 或提交到临时分支，再拉取远端。
+- 构建 exe、热更新模块和 ECS 部署都必须基于“本地 + GitHub 同事更新已对齐”的代码，不允许只按本地旧代码打包发布。
+
 ## 触发词与对应流程
 
 | 用户说 | 执行步骤 |
@@ -75,8 +96,13 @@ cd /c/Users/Administrator/Desktop/ecom-image-optimizer
 # 认证（如果 token 过期）
 gh auth status 2>&1 | grep -q "Active account: true" || gh auth login
 
-# 拉取
-git pull origin main
+# 拉取前必须先 fetch 并检查同事更新
+git fetch origin --prune
+git log --oneline --decorate --graph --left-right --cherry-pick HEAD...origin/main
+git branch -r --sort=-committerdate
+
+# 确认没有待合入的同事更新后再拉取 main
+git pull --ff-only origin main
 ```
 
 如果有冲突：

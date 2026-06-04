@@ -6,6 +6,7 @@ import { SelectionTaskTable } from "@/components/selection/selection-task-table"
 import { SelectionReviewGrid } from "@/components/selection/selection-review-grid";
 import { useSelectionTasks } from "@/hooks/use-selection-tasks";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import type { SelectionTask } from "@/lib/types";
 
 export default function SelectionPage() {
   const [reviewId, setReviewId] = useState<number | null>(null);
@@ -22,7 +23,7 @@ export default function SelectionPage() {
 
   return (
     <div className="space-y-5">
-      <SelectionCreateForm />
+      <SelectionCreateForm onCreated={(task: SelectionTask) => setReviewId(task.id)} />
       {isError && (
         <Alert tone="danger">
           <AlertDescription>

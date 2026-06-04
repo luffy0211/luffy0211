@@ -22,6 +22,7 @@ export default function WorkflowPage() {
     return Number(sessionStorage.getItem("workflow_step")) || 1;
   });
   const [completedSteps, setCompletedSteps] = useState<Set<number>>(new Set());
+  const [hasExplicitTaskSelection, setHasExplicitTaskSelection] = useState(false);
   const [activeTaskId, setActiveTaskId] = useState<number | null>(() => {
     if (typeof window === "undefined") return null;
     const saved = Number(sessionStorage.getItem("workflow_task_id"));
@@ -36,9 +37,10 @@ export default function WorkflowPage() {
     }
   });
   const { data: selectionTasks } = useSelectionTasks({ page_size: 10 });
+  const latestTaskId = selectionTasks?.items?.[0]?.id ?? null;
   const latestDoneTaskId =
     selectionTasks?.items?.find((task) => task.status === "done")?.id ?? null;
-  const reviewTaskId = activeTaskId ?? latestDoneTaskId;
+  const reviewTaskId = activeTaskId ?? latestTaskId ?? latestDoneTaskId;
   const visibleCompletedSteps =
     reviewTaskId && !completedSteps.has(1)
       ? new Set([...completedSteps, 1])
@@ -58,6 +60,24 @@ export default function WorkflowPage() {
       JSON.stringify([...selectedIds]),
     );
   }, [selectedIds]);
+  useEffect(() => {
+    if (
+      currentStep !== 2 ||
+      hasExplicitTaskSelection ||
+      !latestTaskId
+    ) {
+      return;
+    }
+    if (!activeTaskId || latestTaskId > activeTaskId) {
+      setActiveTaskId(latestTaskId);
+      setSelectedIds(new Set());
+    }
+  }, [
+    activeTaskId,
+    currentStep,
+    hasExplicitTaskSelection,
+    latestTaskId,
+  ]);
 
   const markComplete = useCallback(
     (step: number) =>
@@ -66,6 +86,7 @@ export default function WorkflowPage() {
   );
 
   function handleTaskSelected(taskId: number) {
+    setHasExplicitTaskSelection(true);
     setActiveTaskId(taskId);
     setSelectedIds(new Set());
     markComplete(1);
@@ -102,7 +123,10 @@ export default function WorkflowPage() {
       />
 
       {currentStep === 1 && (
-        <StepSelection onTaskSelected={handleTaskSelected} />
+        <StepSelection
+          onTaskSelected={handleTaskSelected}
+          onTaskCreated={handleTaskSelected}
+        />
       )}
       {currentStep === 2 && (
         <StepReview

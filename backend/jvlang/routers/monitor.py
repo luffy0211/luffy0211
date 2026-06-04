@@ -1,5 +1,6 @@
 """监控 API — 风控自检 + 日度闭环触发"""
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Response
+from fastapi import Query
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 from jvlang.database import get_db
@@ -65,6 +66,79 @@ async def get_delist_candidates(db: AsyncSession = Depends(get_db), user: User =
 async def get_monitored_products(db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
     from jvlang.services.sales_monitor import get_monitored_products as _get
     return await _get(db, user_id=user.id)
+
+
+@router.get("/failures/summary")
+async def get_failure_summary(
+    days: int = Query(1, ge=1, le=30),
+    status: str = Query(""),
+    platform: str = Query(""),
+    failure_category: str = Query(""),
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    from jvlang.services.failure_ledger import summarize_failures
+
+    return await summarize_failures(
+        db,
+        user_id=user.id,
+        days=days,
+        status=status.strip(),
+        platform=platform.strip(),
+        failure_category=failure_category.strip(),
+    )
+
+
+@router.get("/failures/export")
+async def export_failure_ledger(
+    days: int = Query(1, ge=1, le=30),
+    status: str = Query(""),
+    platform: str = Query(""),
+    failure_category: str = Query(""),
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    from jvlang.services.failure_ledger import export_failures_csv
+
+    csv_text = await export_failures_csv(
+        db,
+        user_id=user.id,
+        days=days,
+        status=status.strip(),
+        platform=platform.strip(),
+        failure_category=failure_category.strip(),
+    )
+    filename = f"failure_ledger_{days}d.csv"
+    return Response(
+        content=csv_text,
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@router.get("/failures")
+async def get_failures(
+    page: int = Query(1, ge=1),
+    page_size: int = Query(50, ge=1, le=100),
+    days: int | None = Query(None, ge=1, le=30),
+    status: str = Query(""),
+    platform: str = Query(""),
+    failure_category: str = Query(""),
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    from jvlang.services.failure_ledger import list_failures
+
+    return await list_failures(
+        db,
+        user_id=user.id,
+        page=page,
+        page_size=page_size,
+        days=days,
+        status=status.strip(),
+        platform=platform.strip(),
+        failure_category=failure_category.strip(),
+    )
 
 
 @router.delete("/monitored-products/{product_id}")

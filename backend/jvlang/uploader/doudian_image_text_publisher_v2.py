@@ -77,7 +77,235 @@ DRAWER_FOOTER = ".auxo-drawer-footer"
 PRODUCT_SEARCH_INPUT = f'{DRAWER_FOOTER} input[placeholder*="商品"], {DRAWER_BODY} input[placeholder*="商品ID"], {DRAWER_BODY} input[placeholder*="商品"]'
 PRODUCT_CONFIRM_BTN = f'{DRAWER_FOOTER} button:has-text("确定")'
 PRODUCT_CANCEL_BTN = f'{DRAWER_FOOTER} button:has-text("取消")'
-DEFAULT_MUSIC_KEYWORD = "轻盈质感片段"
+DEFAULT_MUSIC_KEYWORD = ""
+CHILDRENSWEAR_MUSIC_KEYWORDS = [
+    "童装爆款BGM",
+    "童装带货BGM",
+    "童装展示BGM",
+    "童装上新BGM",
+    "童装穿搭BGM",
+    "儿童穿搭BGM",
+    "萌娃穿搭BGM",
+    "亲子穿搭BGM",
+    "童装卡点BGM",
+    "穿搭卡点BGM",
+    "童装走秀BGM",
+    "童装模特BGM",
+    "童装商品展示",
+    "童装挂车",
+    "童装橱窗",
+    "童装电商",
+    "童装种草",
+    "童装好物",
+    "童装推荐",
+    "童装上身",
+    "童装试穿",
+    "童装实拍",
+    "童装细节展示",
+    "童装爆款",
+    "童装穿搭",
+    "童装带货",
+    "童装展示",
+    "爆款童装",
+    "儿童服装",
+    "儿童衣服",
+    "童装套装",
+    "儿童套装",
+    "女童套装",
+    "男童套装",
+    "女童连衣裙",
+    "男童T恤",
+    "儿童T恤",
+    "儿童短裤",
+    "儿童防晒衣",
+    "儿童牛仔裤",
+    "儿童运动套装",
+    "宝宝套装",
+    "萌娃穿搭",
+    "儿童穿搭",
+    "亲子穿搭",
+    "宝宝穿搭",
+    "女童穿搭",
+    "男童穿搭",
+    "夏日童装",
+    "夏季童装",
+    "夏日穿搭",
+    "夏季穿搭",
+    "夏日清爽",
+    "夏日元气",
+    "清爽童装",
+    "春夏童装",
+    "秋季童装",
+    "秋冬童装",
+    "换季穿搭",
+    "童装上新",
+    "幼儿园穿搭",
+    "开学穿搭",
+    "开学季穿搭",
+    "校园穿搭",
+    "放学穿搭",
+    "周末出游",
+    "亲子出游",
+    "儿童出游",
+    "海边穿搭",
+    "旅行穿搭",
+    "户外穿搭",
+    "运动穿搭",
+    "休闲穿搭",
+    "日常穿搭",
+    "六一儿童节",
+    "儿童节快乐",
+    "宝贝出街",
+    "萌娃出街",
+    "童趣",
+    "萌娃",
+    "可爱宝宝",
+    "元气宝宝",
+    "阳光少年",
+    "甜美女童",
+    "活力男童",
+    "童真",
+    "童年",
+    "快乐宝贝",
+    "宝贝成长",
+    "小朋友",
+    "可爱日常",
+    "清新日常",
+    "治愈日常",
+    "元气日常",
+    "甜美日常",
+    "活力日常",
+    "宝宝日常",
+    "萌娃日常",
+    "童装日常",
+    "轻快节奏",
+    "轻快BGM",
+    "欢快BGM",
+    "可爱BGM",
+    "治愈BGM",
+    "清新BGM",
+    "元气BGM",
+    "活力BGM",
+    "甜美BGM",
+    "俏皮BGM",
+    "童趣BGM",
+    "亲子BGM",
+    "萌娃BGM",
+    "宝宝BGM",
+    "小朋友BGM",
+    "儿童BGM",
+    "快乐BGM",
+    "阳光BGM",
+    "轻松BGM",
+    "干净BGM",
+    "活力卡点",
+    "可爱卡点",
+    "童装卡点",
+    "清新卡点",
+    "甜美卡点",
+    "萌娃卡点",
+    "亲子卡点",
+    "日常卡点",
+    "上新卡点",
+    "商品卡点",
+    "带货卡点",
+    "节奏卡点",
+    "轻快卡点",
+    "亲子日常",
+    "模特穿搭",
+    "儿童模特",
+    "童模走秀",
+    "小模特",
+    "萌娃走秀",
+    "儿童走秀",
+    "穿搭走秀",
+    "商品走秀",
+    "可爱童声",
+    "甜甜童趣",
+    "轻盈质感片段",
+    "温柔质感",
+    "清新质感",
+    "高级童装",
+    "干净清爽",
+    "轻盈夏日",
+    "活力童装",
+    "甜美童装",
+    "可爱童装",
+    "元气童装",
+    "治愈童装",
+    "亲子童装",
+    "校园童装",
+    "小美好",
+    "快乐小孩",
+    "阳光正好",
+    "夏天的风",
+    "元气满满",
+    "可爱进行曲",
+    "治愈系",
+    "轻松愉快",
+    "活泼可爱",
+    "可爱轻音乐",
+    "欢快轻音乐",
+    "儿童轻音乐",
+    "治愈轻音乐",
+    "清新轻音乐",
+    "可爱纯音乐",
+    "欢快纯音乐",
+    "儿童纯音乐",
+    "治愈纯音乐",
+    "清新纯音乐",
+    "抖音热歌",
+    "抖音热门BGM",
+    "热门卡点",
+    "热门带货",
+    "爆款带货",
+    "电商带货",
+    "带货音乐",
+    "商品展示音乐",
+    "穿搭音乐",
+    "童装音乐",
+    "可爱音乐",
+    "元气音乐",
+    "亲子音乐",
+    "萌娃音乐",
+]
+
+# 2026-06-02: 抖店图文挂车抽屉的新流程。绝对 XPath 会随 body 下弹窗容器变化，
+# 这里只作为兜底；主流程优先使用可见文本/角色定位。
+LINK_CARD_XPATH = (
+    "xpath=/html/body/div[6]/div/div[2]/div/div/div[2]/div/div/div/div/"
+    "div[1]/div[2]/div[2]/div/div/div/div/div/div[1]"
+)
+PRODUCT_PICKER_BUTTON_XPATH = (
+    "xpath=/html/body/div[6]/div/div[2]/div/div/div[2]/div/div/div/div/"
+    "div[1]/div[2]/div[3]/div[3]/div/div/div/div/button"
+)
+PRODUCT_ID_INPUT_XPATH = (
+    "xpath=/html/body/div[7]/div/div/div/div/div[2]/div/div[1]/div[2]/div/form/"
+    "div[1]/div[2]/div/div/div/div/div/div/div[2]/span/span/input"
+)
+PRODUCT_QUERY_BUTTON_XPATH = (
+    "xpath=/html/body/div[7]/div/div/div/div/div[2]/div/div[1]/div[2]/div/form/"
+    "div[3]/button[1]"
+)
+PRODUCT_RADIO_XPATH = (
+    "xpath=/html/body/div[7]/div/div/div/div/div[2]/div/div[1]/div[3]/div/"
+    "div/div/label/span[1]/input"
+)
+PRODUCT_CONFIRM_BUTTON_XPATH = (
+    "xpath=/html/body/div[7]/div/div/div/div/div[3]/div/div[2]/button[1]"
+)
+IMAGE_UPLOAD_TARGET_XPATH = (
+    "xpath=/html/body/div[6]/div/div[2]/div/div/div[2]/div/div/div/div/"
+    "div[1]/div[2]/div[4]/div[3]/div/div/div/div[2]/ul/div[1]/div/label/div"
+)
+
+
+def _pick_music_keyword(keyword: str = "") -> str:
+    keyword = (keyword or "").strip()
+    if keyword:
+        return keyword
+    return random.choice(CHILDRENSWEAR_MUSIC_KEYWORDS)
 
 
 async def _navigate(page: Page) -> bool:
@@ -156,6 +384,178 @@ async def _select_nolink_card(page: Page) -> bool:
     return False
 
 
+async def _click_first_visible(page: Page, selectors: list[str], label: str, timeout: int = 4000, force: bool = False) -> bool:
+    """Click the first visible selector candidate."""
+    for sel in selectors:
+        try:
+            el = page.locator(sel).first
+            await el.wait_for(state="visible", timeout=timeout)
+            await el.click(force=force)
+            await asyncio.sleep(0.8)
+            logger.info(f"[抖店v2] 已点击{label} via {sel}")
+            return True
+        except Exception:
+            continue
+    return False
+
+
+async def _select_link_card(page: Page) -> bool:
+    """选择「挂车图文」卡片，等待小黄车商品入口出现。"""
+    try:
+        cards = page.locator(CARD_WRAPPER)
+        count = await cards.count()
+        for i in range(count):
+            card = cards.nth(i)
+            text = (await card.text_content() or "").strip()
+            if "挂车图文" not in text or "非挂车" in text:
+                continue
+            cls = (await card.get_attribute("class") or "")
+            if "cardSelected" in cls or "selected" in cls.lower():
+                logger.info("[抖店v2] 挂车图文 已选中")
+            else:
+                await card.click()
+                logger.info("[抖店v2] 已选择挂车图文")
+            await asyncio.sleep(1)
+            return True
+    except Exception as e:
+        logger.warning(f"[抖店v2] 选择挂车卡片异常: {e}")
+
+    for action in [
+        lambda: page.get_by_text("挂车图文", exact=True).click(),
+        lambda: page.locator(LINK_CARD_XPATH).first.click(force=True),
+    ]:
+        try:
+            await action()
+            await asyncio.sleep(1)
+            logger.info("[抖店v2] 已选择挂车图文(兜底)")
+            return True
+        except Exception:
+            continue
+    return False
+
+
+async def _set_product_with_picker(page: Page, product_id: str) -> bool:
+    """新图文挂车流程: 挂车图文 -> 选择商品 -> 按商品编号查询 -> 单选 -> 确定。"""
+    product_id = (product_id or "").strip()
+    if not product_id:
+        logger.warning("[抖店v2] product_id 为空，无法挂车")
+        return False
+
+    logger.info(f"[抖店v2] 挂车选择商品: {product_id}")
+    if not await _select_link_card(page):
+        logger.warning("[抖店v2] 未能选择挂车图文")
+        return False
+
+    # 已经挂上同一个商品时直接复用。
+    try:
+        if await page.locator(f"text={product_id}").count() > 0:
+            logger.info(f"[抖店v2] 商品已在抽屉中: {product_id}")
+            return True
+    except Exception:
+        pass
+
+    opened = await _click_first_visible(
+        page,
+        [
+            PRODUCT_PICKER_BUTTON_XPATH,
+            f'{DRAWER_BODY} button:has-text("选择商品")',
+            f'{DRAWER_BODY} button:has-text("更换")',
+            'button:has-text("选择商品")',
+            'button:has-text("更换")',
+        ],
+        "选择商品按钮",
+        timeout=6000,
+    )
+    if not opened:
+        logger.warning("[抖店v2] 未找到选择商品按钮")
+        return False
+
+    try:
+        await page.get_by_text("商品编号", exact=True).wait_for(state="visible", timeout=8000)
+    except Exception:
+        logger.warning("[抖店v2] 商品选择弹窗未出现")
+        return False
+
+    # 当前弹窗有两个 placeholder=请输入 的文本框：商品名称、商品编号。
+    # 商品 ID 必须填右侧「商品编号」框，避免把 ID 填进商品名称导致查询不准。
+    input_filled = False
+    for action in [
+        lambda: page.locator('input[placeholder="请输入"]').nth(1).fill(product_id),
+        lambda: page.locator(PRODUCT_ID_INPUT_XPATH).first.fill(product_id),
+    ]:
+        try:
+            await action()
+            input_filled = True
+            break
+        except Exception:
+            continue
+    if not input_filled:
+        logger.warning("[抖店v2] 未找到商品编号输入框")
+        return False
+
+    await asyncio.sleep(0.3)
+    queried = await _click_first_visible(
+        page,
+        [
+            PRODUCT_QUERY_BUTTON_XPATH,
+            'button:has-text("查询")',
+        ],
+        "商品查询按钮",
+        timeout=5000,
+    )
+    if not queried:
+        logger.warning("[抖店v2] 未找到查询按钮")
+        return False
+
+    await asyncio.sleep(1.5)
+    try:
+        await page.locator(f"text={product_id}").first.wait_for(state="visible", timeout=5000)
+    except Exception:
+        logger.warning(f"[抖店v2] 查询后未看到商品ID: {product_id}")
+        return False
+
+    checked = False
+    for action in [
+        lambda: page.get_by_role("radio", name=re.compile(re.escape(product_id))).check(force=True),
+        lambda: page.locator(f'xpath=//label[contains(., "{product_id}")]//input[@type="radio"]').first.check(force=True),
+        lambda: page.locator(PRODUCT_RADIO_XPATH).first.check(force=True),
+    ]:
+        try:
+            await action()
+            checked = True
+            break
+        except Exception:
+            continue
+    if not checked:
+        logger.warning(f"[抖店v2] 未找到商品单选项: {product_id}")
+        return False
+
+    await asyncio.sleep(0.5)
+    confirmed = await _click_first_visible(
+        page,
+        [
+            PRODUCT_CONFIRM_BUTTON_XPATH,
+            'button:has-text("确定")',
+        ],
+        "商品确定按钮",
+        timeout=5000,
+    )
+    if not confirmed:
+        logger.warning("[抖店v2] 商品弹窗确定失败")
+        return False
+
+    await asyncio.sleep(2)
+    try:
+        if await page.locator(f"text={product_id}").count() > 0:
+            logger.info(f"[抖店v2] 商品已挂车: {product_id}")
+            return True
+    except Exception:
+        pass
+
+    logger.warning(f"[抖店v2] 确定后未在抽屉中看到商品ID: {product_id}")
+    return False
+
+
 async def _upload_images(page: Page, images: list[str]) -> int:
     """上传图片到 drawer，返回成功张数。"""
     uploaded = 0
@@ -171,10 +571,21 @@ async def _upload_images(page: Page, images: list[str]) -> int:
                 await fi.set_input_files(img)
             except Exception:
                 # file_chooser 兜底: 点上传区域触发 file dialog
-                async with page.expect_file_chooser() as fc_info:
-                    await page.locator('[class*="batchImageUpload"]').first.click(timeout=3000)
-                fc = await fc_info.value
-                await fc.set_files(img)
+                for upload_sel in [
+                    IMAGE_UPLOAD_TARGET_XPATH,
+                    f'{DRAWER_BODY} [class*="batchImageUpload"]',
+                    '[class*="batchImageUpload"]',
+                ]:
+                    try:
+                        async with page.expect_file_chooser() as fc_info:
+                            await page.locator(upload_sel).first.click(timeout=3000)
+                        fc = await fc_info.value
+                        await fc.set_files(img)
+                        break
+                    except Exception:
+                        continue
+                else:
+                    raise
 
             uploaded += 1
             logger.info(f"[抖店v2] 图片 {uploaded}/{len(images)}: {os.path.basename(img)[:40]}")
@@ -205,6 +616,18 @@ async def _fill_body(page: Page, content: str):
     try:
         ed = page.locator(BODY_EDITOR).first
         await ed.wait_for(state="visible", timeout=5000)
+
+        # 选完商品后抖店会自动生成正文。对 Slate 根 contenteditable 直接 fill
+        # 比键盘 Control+A 更稳定，能一次性替换平台模板内容。
+        try:
+            await ed.fill(content)
+            await asyncio.sleep(0.5)
+            actual = (await ed.inner_text(timeout=1000) or "").strip()
+            if actual:
+                logger.info(f"[抖店v2] 正文已直接替换 ({len(content)}字)")
+                return
+        except Exception as fill_e:
+            logger.warning(f"[抖店v2] 直接替换正文失败，改用键盘输入: {fill_e}")
 
         # Slate 编辑器被 emptyWrap / contentRight 等 div 遮挡
         # 用 evaluate 直接 focus + click
@@ -345,6 +768,7 @@ async def _set_product(page: Page, keyword: str) -> bool:
 
 async def _select_music(page: Page, keyword: str = DEFAULT_MUSIC_KEYWORD) -> bool:
     """选择发布必填音乐：添加音乐 -> 更多 -> 搜索音乐 -> 选择第一个结果。"""
+    keyword = _pick_music_keyword(keyword)
     logger.info(f"[抖店v2] 选择音乐: {keyword}")
 
     async def _scroll_drawer_bottom() -> None:
@@ -463,8 +887,30 @@ async def _select_music(page: Page, keyword: str = DEFAULT_MUSIC_KEYWORD) -> boo
         logger.warning("[抖店v2] 未找到音乐搜索输入框")
         return False
 
+    async def _music_attached_to_form() -> bool:
+        try:
+            await _scroll_drawer_bottom()
+            return bool(await page.evaluate("""(drawerSelector) => {
+                const visible = (el) => {
+                    const r = el.getBoundingClientRect();
+                    const style = window.getComputedStyle(el);
+                    return r.width > 0 && r.height > 0 && style.visibility !== 'hidden' && style.display !== 'none';
+                };
+                const body = document.querySelector(drawerSelector);
+                if (!body) return false;
+                const text = body.innerText || body.textContent || '';
+                const addButtons = Array.from(body.querySelectorAll('button'))
+                    .filter((el) => visible(el) && (el.innerText || el.textContent || '').includes('添加音乐'));
+                if (addButtons.length === 0) return true;
+                return /更换音乐|删除音乐|已选择音乐|已添加音乐|音乐名称/.test(text);
+            }""", DRAWER_BODY))
+        except Exception:
+            return False
+
     async def _confirm_music_selection() -> bool:
         for sel in [
+            '.auxo-drawer-right .auxo-drawer-footer button.auxo-btn-primary:has-text("确定")',
+            '.auxo-drawer-open .auxo-drawer-footer button.auxo-btn-primary:has-text("确定")',
             '.auxo-modal button.auxo-btn-primary:has-text("确定")',
             '.auxo-modal button:has-text("确定")',
             'button.auxo-btn-primary:has-text("确定")',
@@ -473,65 +919,100 @@ async def _select_music(page: Page, keyword: str = DEFAULT_MUSIC_KEYWORD) -> boo
                 btn = page.locator(sel).last
                 await btn.wait_for(state="visible", timeout=3000)
                 await btn.click()
-                await asyncio.sleep(1)
+                await asyncio.sleep(1.5)
                 logger.info(f"[抖店v2] 已确认音乐选择 via {sel}")
-                return True
+                if await _music_attached_to_form():
+                    return True
+                logger.warning("[抖店v2] 已点击音乐确定，但表单中仍未看到已添加音乐")
+                return False
             except Exception:
                 continue
         logger.warning("[抖店v2] 已点音乐结果，但未找到音乐确认按钮")
         return False
 
-    # 4. 选择第一个搜索结果，优先点包含 keyword 的结果。
-    for sel in [
-        f'text={keyword}',
-        '[class*="music"]',
-        '[class*="Music"]',
-        '[class*="audio"]',
-        '[class*="Audio"]',
-        '[class*="song"]',
-        '[class*="Song"]',
-    ]:
-        try:
-            items = page.locator(sel)
-            count = await items.count()
-            for i in range(count):
-                item = items.nth(i)
-                if not await item.is_visible():
-                    continue
-                await item.click()
-                await asyncio.sleep(1)
-                logger.info(f"[抖店v2] 已选择音乐 via {sel}")
-                return await _confirm_music_selection()
-        except Exception:
-            continue
+    async def _click_first_music_result() -> bool:
+        result_selectors = [
+            '.auxo-drawer-right [role="list"] [role="button"]',
+            '.auxo-drawer-open [role="list"] [role="button"]',
+            '.auxo-drawer-right [class*="list"] [role="button"]',
+            '.auxo-drawer-open [class*="list"] [role="button"]',
+            '.auxo-modal [class*="musicList"] [class*="item"]',
+            '.auxo-modal [class*="MusicList"] [class*="item"]',
+            '.auxo-modal [class*="songList"] [class*="item"]',
+            '.auxo-modal [class*="SongList"] [class*="item"]',
+            '.auxo-modal [class*="audioList"] [class*="item"]',
+            '.auxo-modal [class*="AudioList"] [class*="item"]',
+            '.auxo-modal [class*="musicItem"]',
+            '.auxo-modal [class*="MusicItem"]',
+            '.auxo-modal [class*="songItem"]',
+            '.auxo-modal [class*="SongItem"]',
+            '.auxo-modal [role="listitem"]',
+            '.auxo-modal li',
+            '.auxo-modal tbody tr',
+            '.auxo-popover [class*="musicList"] [class*="item"]',
+            '.auxo-popover [class*="musicItem"]',
+            '.auxo-popover [role="listitem"]',
+        ]
+        skip_words = ("搜索", "取消", "确定", "添加音乐", "选择音乐", "更多", "发布图文")
+        for sel in result_selectors:
+            try:
+                items = page.locator(sel)
+                count = await items.count()
+                for i in range(count):
+                    item = items.nth(i)
+                    if not await item.is_visible():
+                        continue
+                    text = (await item.text_content() or "").strip()
+                    if not text or any(word in text for word in skip_words):
+                        continue
+                    await item.scroll_into_view_if_needed()
+                    await item.click()
+                    await asyncio.sleep(1)
+                    logger.info(f"[抖店v2] 已点击第一个音乐结果 via {sel}: {text[:40]}")
+                    return True
+            except Exception:
+                continue
 
-    try:
-        clicked = await page.evaluate("""(keyword) => {
-            const visible = (el) => {
-                const r = el.getBoundingClientRect();
-                return r.width > 0 && r.height > 0;
-            };
-            const containers = Array.from(document.querySelectorAll('.auxo-popover *, .auxo-modal *, .auxo-drawer-body *'))
-                .filter((el) => visible(el));
-            let target = containers.find((el) => (el.innerText || el.textContent || '').includes(keyword));
-            if (!target) {
-                target = containers.find((el) => {
-                    const text = (el.innerText || el.textContent || '').trim();
-                    return text && text.length < 120 && !['搜索', '取消', '确定'].includes(text);
-                });
-            }
-            if (target) {
-                target.click();
-                return true;
-            }
-            return false;
-        }""", keyword)
-        if clicked:
-            await asyncio.sleep(1)
-            logger.info("[抖店v2] 已选择音乐(JS兜底)")
-            return await _confirm_music_selection()
-    except Exception as e:
-        logger.warning(f"[抖店v2] 选择音乐 JS 失败: {e}")
+        try:
+            clicked = await page.evaluate("""(skipWords) => {
+                const visible = (el) => {
+                    const r = el.getBoundingClientRect();
+                    const style = window.getComputedStyle(el);
+                    return r.width > 30 && r.height > 20 && style.visibility !== 'hidden' && style.display !== 'none';
+                };
+                const roots = Array.from(document.querySelectorAll('.auxo-drawer-right, .auxo-drawer-open, .auxo-modal, .auxo-popover'))
+                    .filter(visible);
+                for (const root of roots.reverse()) {
+                    const nodes = Array.from(root.querySelectorAll(
+                        '[class*="music"],[class*="Music"],[class*="song"],[class*="Song"],[class*="audio"],[class*="Audio"],[role="listitem"],li,tr'
+                    ));
+                    const item = nodes.find((el) => {
+                        if (!visible(el)) return false;
+                        const r = el.getBoundingClientRect();
+                        if (r.height > 180 || r.width < 120) return false;
+                        const text = (el.innerText || el.textContent || '').trim();
+                        if (text.length < 2 || text.length > 220) return false;
+                        return !skipWords.some((word) => text.includes(word));
+                    });
+                    if (item) {
+                        item.scrollIntoView({block: 'center', inline: 'center'});
+                        item.click();
+                        return true;
+                    }
+                }
+                return false;
+            }""", list(skip_words))
+            if clicked:
+                await asyncio.sleep(1)
+                logger.info("[抖店v2] 已点击第一个音乐结果(JS兜底)")
+                return True
+        except Exception as e:
+            logger.warning(f"[抖店v2] 点击第一个音乐结果 JS 失败: {e}")
+        return False
+
+    # 4. 搜索完成后必须明确点击第一个音乐结果，再点击确定。
+    if await _click_first_music_result():
+        return await _confirm_music_selection()
 
     logger.warning("[抖店v2] 未能选择音乐")
     return False
@@ -545,6 +1026,7 @@ async def publish(
     product_keyword: str = "",
     music_keyword: str = DEFAULT_MUSIC_KEYWORD,
     dry_run: bool = False,
+    review_seconds: int = 0,
     browser_mode: str = "foreground",
     keep_open: bool = False,
 ) -> dict:
@@ -582,8 +1064,15 @@ async def publish(
                 await browser.close()
                 return {"ok": False, "error": "找不到「发布图文」按钮"}
 
-            # 3. 选择非挂车图文
-            await _select_nolink_card(page)
+            # 3. 选择图文类型。挂车商品必须先选商品；抖店会自动生成作品描述
+            # 和小黄车标题，本系统不再覆盖这些平台生成内容。
+            if product_keyword:
+                product_ok = await _set_product_with_picker(page, product_keyword)
+                if not product_ok:
+                    await browser.close()
+                    return {"ok": False, "error": f"承接商品选择失败: {product_keyword}"}
+            else:
+                await _select_nolink_card(page)
 
             # 4. 上传图片
             uploaded = await _upload_images(page, images)
@@ -591,37 +1080,42 @@ async def publish(
                 await browser.close()
                 return {"ok": False, "error": "所有图片上传失败"}
 
-            # 5. 填标题
-            if title:
-                await _fill_title(page, title)
-
-            # 6. 填正文
-            if content:
-                await _fill_body(page, content)
-
-            # 7. 设置承接商品（可选）
+            # 5. 填标题/正文
+            # 挂车图文选商品后，抖店会自动生成作品描述和小黄车标题；
+            # 使用平台自动生成内容，避免本系统文案覆盖或残留混入。
             if product_keyword:
-                await _set_product(page, product_keyword)
+                logger.info("[抖店v2] 挂车图文使用抖店自动生成的作品描述和小黄车标题")
+            else:
+                if title:
+                    await _fill_title(page, title)
+                if content:
+                    await _fill_body(page, content)
 
-            # 8. 选择音乐（发布必填）
-            music_ok = await _select_music(page, music_keyword)
+            # 7. 选择音乐（发布必填）
+            selected_music_keyword = _pick_music_keyword(music_keyword)
+            logger.info(f"[抖店v2] 本次音乐搜索词: {selected_music_keyword}")
+            music_ok = await _select_music(page, selected_music_keyword)
             if not music_ok:
                 logger.warning("[抖店v2] 音乐未选择，发布可能被页面拦截")
 
-            # 9. 截图
+            # 8. 截图
             os.makedirs(DEBUG_DIR, exist_ok=True)
             ss_path = os.path.join(DEBUG_DIR, f"doudian_v2_{datetime.now().strftime('%m%d_%H%M%S')}.png")
             await page.screenshot(path=ss_path, full_page=True)
 
-            if dry_run:
-                logger.info("[抖店v2] dry_run 模式, 不发布")
+            if dry_run or review_seconds > 0:
+                if review_seconds > 0:
+                    logger.info(f"[抖店v2] 审查模式: 停留 {review_seconds}s 供人工检查, 不点击发布")
+                    await asyncio.sleep(review_seconds)
+                else:
+                    logger.info("[抖店v2] dry_run 模式, 不发布")
                 if keep_open:
                     logger.info("[抖店v2] keep_open=True, 保留浏览器窗口")
                 else:
                     await browser.close()
-                return {"ok": True, "dry_run": True, "screenshot": ss_path}
+                return {"ok": True, "dry_run": True, "review_seconds": review_seconds, "screenshot": ss_path}
 
-            # 10. 点击发布
+            # 9. 点击发布
             logger.info("[抖店v2] 点击发布...")
             try:
                 # 优先用精确选择器：drawer 内 primary 按钮
@@ -646,7 +1140,7 @@ async def publish(
                     return false;
                 }""")
 
-            # 11. 等待结果
+            # 10. 等待结果
             await asyncio.sleep(3)
             logger.info("[抖店v2] 发布完成")
             if keep_open:

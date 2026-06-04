@@ -10,6 +10,13 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
+from jvlang.utils.material_claims import (
+    confirms_cotton_material,
+    is_generic_material,
+    safe_material_tag_label,
+    sanitize_cotton_claims,
+)
+
 
 MAX_TITLE_LEN = 20
 MIN_BODY_LEN = 80
@@ -184,29 +191,35 @@ def _normalize_gender(value: str) -> str:
 
 
 def _material_confirms_cotton(material: str) -> bool:
-    normalized = material.replace(" ", "").replace("（", "(").replace("）", ")").upper()
-    return any(token in normalized for token in ("纯棉", "100%棉", "棉100%", "棉(100%)", "COTTON100%"))
+    return confirms_cotton_material(material)
 
 
-def _material_copy_phrase(material: str) -> str:
+def _material_copy_phrase(material: str, fabric: str = "") -> str:
     material = _text(material)
-    if not material:
+    fabric = _text(fabric)
+    if not material and not fabric:
         return ""
-    if _material_confirms_cotton(material):
+    if confirms_cotton_material(material):
         return "棉质面料"
-    if "棉" in material:
+    label = safe_material_tag_label(material, fabric)
+    if label == "棉类面料":
+        return "棉类面料"
+    if "棉" in label:
         return "棉感面料"
-    if "聚酯" in material or "涤纶" in material:
+    source = material if material and not is_generic_material(material) else fabric
+    if "聚酯" in source or "涤纶" in source:
         return "日常好打理的面料"
-    if len(material) > 8 or re.search(r"[%()（）\d]", material):
+    if len(source) > 8 or re.search(r"[%()（）\d]", source):
         return ""
-    return material
+    return source
 
 
-def _material_tag(material: str) -> str:
-    phrase = _material_copy_phrase(material)
+def _material_tag(material: str, fabric: str = "") -> str:
+    phrase = _material_copy_phrase(material, fabric)
     if phrase == "棉质面料":
         return "棉质童装"
+    if phrase == "棉类面料":
+        return "棉类童装"
     if phrase == "棉感面料":
         return "棉感童装"
     if phrase == "日常好打理的面料":
@@ -263,6 +276,8 @@ def extract_note_facts(product: dict[str, Any], vision_brief: str = "") -> list[
     for key in ("style", "season", "material", "fabric", "color", "sizes", "gender", "safety_level"):
         value = _text(product.get(key))
         if value:
+            if key == "material" and is_generic_material(value):
+                continue
             facts.append(_normalize_gender(value) if key == "gender" else value)
 
     name = _text(product.get("name") or product.get("title"))
@@ -304,17 +319,16 @@ def _apply_risk_filters(text: str, product: dict[str, Any]) -> tuple[str, list[s
             result = result.replace(phrase, replacement)
             reasons.append(f"替换成人女装话术: {phrase}")
 
-    material = _text(product.get("material") or product.get("fabric"))
+    material = _text(product.get("material"))
+    fabric = _text(product.get("fabric"))
     safety = _text(product.get("safety_level"))
-    if "纯棉" in result and not _material_confirms_cotton(material):
-        result = result.replace("纯棉", "棉感")
-        reasons.append("纯棉未在商品字段确认")
-    if re.search(r"100\s*%\s*棉感?", result):
-        result = re.sub(r"100\s*%\s*棉感?", "棉质面料", result)
-        reasons.append("删除面料百分比表达")
-    if re.search(r"棉\s*\(\s*100\s*%\s*\)", result):
-        result = re.sub(r"棉\s*\(\s*100\s*%\s*\)", "棉质面料", result)
-        reasons.append("删除面料百分比表达")
+    result, material_reasons = sanitize_cotton_claims(
+        result,
+        material=material,
+        fabric=fabric,
+        confirmed_percent_replacement="棉质面料",
+    )
+    reasons.extend(material_reasons)
     if "A类" in result and "A" not in safety.upper() and "a" not in safety:
         result = result.replace("A类", "")
         reasons.append("A类未在安全等级确认")
@@ -388,7 +402,8 @@ def _compose_body(product: dict[str, Any], facts: list[str], raw_content: str) -
     name = _text(product.get("name") or product.get("title"))
     pattern = _contains_any("".join(facts) + name, PATTERN_WORDS)
     color = _text(product.get("color")).split("、")[0].split(",")[0]
-    material = _text(product.get("material") or product.get("fabric"))
+    material = _text(product.get("material"))
+    fabric = _text(product.get("fabric"))
     season = _text(product.get("season"))
     scene = _contains_any("".join(facts), SCENE_WORDS) or "幼儿园"
     if scene == "日常":
@@ -414,7 +429,7 @@ def _compose_body(product: dict[str, Any], facts: list[str], raw_content: str) -
     detail = []
     if color:
         detail.append(f"{color}是比较柔和的色调")
-    material_phrase = _material_copy_phrase(material)
+    material_phrase = _material_copy_phrase(material, fabric)
     if material_phrase:
         detail.append(f"{material_phrase}更适合日常穿")
     if detail:
@@ -468,7 +483,7 @@ def _clean_tag(tag: Any) -> str:
 
 
 def _tag_allowed(tag: str, product: dict[str, Any]) -> bool:
-    material = _text(product.get("material") or product.get("fabric"))
+    material = _text(product.get("material"))
     safety = _text(product.get("safety_level"))
     if tag == "纯棉" and not _material_confirms_cotton(material):
         return False
@@ -486,7 +501,8 @@ def _build_tags(product: dict[str, Any], facts: list[str], raw_tags: Any) -> lis
     season = _text(product.get("season"))
     style = _text(product.get("style"))
     pattern = _contains_any("".join(facts), PATTERN_WORDS)
-    material = _text(product.get("material") or product.get("fabric"))
+    material = _text(product.get("material"))
+    fabric = _text(product.get("fabric"))
 
     tags: list[str] = []
     if isinstance(raw_tags, str):
@@ -499,7 +515,7 @@ def _build_tags(product: dict[str, Any], facts: list[str], raw_tags: Any) -> lis
         f"{season}童装" if season else "",
         style,
         pattern,
-        _material_tag(material),
+        _material_tag(material, fabric),
         *SCENE_TAGS,
     ])
 

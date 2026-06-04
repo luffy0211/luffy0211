@@ -18,11 +18,47 @@ param(
     [switch]$Rollback,
     [switch]$StopOldAfterSwitch,
     [switch]$SkipAgentSwitchCheck,
+    [switch]$SkipSmoke,
+    [switch]$RequireSmoke,
+    [switch]$SkipNotify,
+    [string]$NotifyWebhookUrl = $env:ECOM_DEPLOY_FEISHU_WEBHOOK_URL,
+    [string]$SmokeBaseUrl = "https://jvlangai.com",
+    [string]$SmokeUsername = $env:ECOM_SMOKE_USER,
+    [string]$SmokePassword = $env:ECOM_SMOKE_PASSWORD,
     [int]$AgentReconnectSeconds = 45,
     [int]$TargetPort = 0
 )
 
 $ErrorActionPreference = "Stop"
+
+function Get-ConfiguredEnvironmentValue {
+    param([string[]]$Names)
+
+    foreach ($name in $Names) {
+        foreach ($scope in @("Process", "User", "Machine")) {
+            $value = [Environment]::GetEnvironmentVariable($name, $scope)
+            if (-not [string]::IsNullOrWhiteSpace($value)) {
+                return $value
+            }
+        }
+    }
+    return ""
+}
+
+if ([string]::IsNullOrWhiteSpace($NotifyWebhookUrl)) {
+    $NotifyWebhookUrl = Get-ConfiguredEnvironmentValue -Names @("ECOM_DEPLOY_FEISHU_WEBHOOK_URL", "FEISHU_WEBHOOK_URL")
+}
+
+if ([string]::IsNullOrWhiteSpace($SmokeUsername)) {
+    $SmokeUsername = Get-ConfiguredEnvironmentValue -Names @("ECOM_SMOKE_USER")
+}
+
+if ([string]::IsNullOrWhiteSpace($SmokePassword)) {
+    $resolvedValue = Get-ConfiguredEnvironmentValue -Names @("ECOM_SMOKE_PASSWORD")
+    if (-not [string]::IsNullOrWhiteSpace($resolvedValue)) {
+        Set-Variable -Name "SmokePassword" -Value $resolvedValue -Scope Script
+    }
+}
 
 function Invoke-Checked {
     param(
@@ -55,6 +91,155 @@ function Invoke-RemotePython {
     Invoke-Remote -Command "printf '%s' '$payload' | base64 -d | python3 -" -Step $Step
 }
 
+function Test-SmokeCredentialsPresent {
+    return (-not [string]::IsNullOrWhiteSpace($SmokeUsername) -and -not [string]::IsNullOrWhiteSpace($SmokePassword))
+}
+
+function Assert-SmokePreflight {
+    if ($SkipSmoke -and $RequireSmoke) {
+        throw "-SkipSmoke and -RequireSmoke cannot be used together."
+    }
+
+    if ($RequireSmoke -and -not (Test-SmokeCredentialsPresent)) {
+        throw "production smoke credentials missing: set ECOM_SMOKE_USER and ECOM_SMOKE_PASSWORD"
+    }
+}
+
+function Invoke-PostDeploySmoke {
+    if ($SkipSmoke) {
+        Write-Host "[info] production smoke skipped by -SkipSmoke"
+        return "skipped-by-flag"
+    }
+
+    if (-not (Test-SmokeCredentialsPresent)) {
+        Write-Host "[warn] production smoke credentials missing: set ECOM_SMOKE_USER and ECOM_SMOKE_PASSWORD; smoke skipped"
+        return "skipped-missing-credentials"
+    }
+
+    $previousUser = $env:ECOM_SMOKE_USER
+    $previousPassword = $env:ECOM_SMOKE_PASSWORD
+    try {
+        $env:ECOM_SMOKE_USER = $SmokeUsername
+        $env:ECOM_SMOKE_PASSWORD = $SmokePassword
+        Invoke-Checked -FilePath "powershell" -Arguments @(
+            "-ExecutionPolicy", "Bypass",
+            "-File", ".\scripts\smoke-prod.ps1",
+            "-BaseUrl", $SmokeBaseUrl
+        ) -Step "production smoke"
+        return "passed"
+    }
+    finally {
+        if ($null -eq $previousUser) {
+            Remove-Item Env:\ECOM_SMOKE_USER -ErrorAction SilentlyContinue
+        }
+        else {
+            $env:ECOM_SMOKE_USER = $previousUser
+        }
+
+        if ($null -eq $previousPassword) {
+            Remove-Item Env:\ECOM_SMOKE_PASSWORD -ErrorAction SilentlyContinue
+        }
+        else {
+            $env:ECOM_SMOKE_PASSWORD = $previousPassword
+        }
+    }
+}
+
+function Get-DeployCommit {
+    try {
+        return (git rev-parse --short HEAD).Trim()
+    }
+    catch {
+        return "unknown"
+    }
+}
+
+function Convert-NotificationText {
+    param([string]$EscapedJsonString)
+    return ($EscapedJsonString | ConvertFrom-Json)
+}
+
+function ConvertTo-Utf8RequestBody {
+    param([string]$Text)
+    return ,([System.Text.Encoding]::UTF8.GetBytes($Text))
+}
+
+function Get-DeployNotificationStatusLabel {
+    param([string]$Status)
+    $labels = @{
+        "success" = Convert-NotificationText '"\u6210\u529f"'
+        "rollback" = Convert-NotificationText '"\u5df2\u56de\u6eda"'
+    }
+    if ($labels.ContainsKey($Status)) {
+        return $labels[$Status]
+    }
+    return $Status
+}
+
+function Get-SmokeStatusLabel {
+    param([string]$Status)
+    $labels = @{
+        "passed" = Convert-NotificationText '"\u901a\u8fc7"'
+        "skipped-by-flag" = Convert-NotificationText '"\u5df2\u8df3\u8fc7\uff08\u624b\u52a8\u53c2\u6570\uff09"'
+        "skipped-missing-credentials" = Convert-NotificationText '"\u5df2\u8df3\u8fc7\uff08\u7f3a\u5c11\u5192\u70df\u8d26\u53f7\uff09"'
+        "not-run" = Convert-NotificationText '"\u672a\u8fd0\u884c"'
+    }
+    if ($labels.ContainsKey($Status)) {
+        return $labels[$Status]
+    }
+    return $Status
+}
+
+function Send-DeployNotification {
+    param(
+        [string]$Status,
+        [string]$Title,
+        [string[]]$Lines = @()
+    )
+
+    if ($SkipNotify) {
+        Write-Host "[info] deploy notification skipped by -SkipNotify"
+        return
+    }
+
+    if ([string]::IsNullOrWhiteSpace($NotifyWebhookUrl)) {
+        Write-Host "[info] deploy notification skipped: no webhook configured"
+        return
+    }
+
+    $statusLabel = Get-DeployNotificationStatusLabel -Status $Status
+    $baseLines = @(
+        $Title,
+        "$(Convert-NotificationText '"\u72b6\u6001\uff1a"')$statusLabel",
+        "$(Convert-NotificationText '"\u4e3b\u673a\uff1a"')$RemoteHost",
+        "$(Convert-NotificationText '"\u63d0\u4ea4\uff1a"')$(Get-DeployCommit)",
+        "$(Convert-NotificationText '"\u65f6\u95f4\uff1a"')$([DateTimeOffset]::Now.ToString('yyyy-MM-dd HH:mm:ss zzz'))"
+    )
+    $text = (($baseLines + $Lines) -join "`n")
+    $payload = @{
+        msg_type = "text"
+        content = @{
+            text = $text
+        }
+    } | ConvertTo-Json -Depth 5
+
+    try {
+        $payloadBody = ConvertTo-Utf8RequestBody -Text $payload
+        $response = Invoke-RestMethod -Uri $NotifyWebhookUrl -Method Post -ContentType "application/json; charset=utf-8" -Body $payloadBody -TimeoutSec 10
+        $properties = if ($null -eq $response) { @() } else { @($response.PSObject.Properties.Name) }
+        if ($properties -contains "code" -and [int]$response.code -ne 0) {
+            throw "webhook returned code=$($response.code)"
+        }
+        if ($properties -contains "StatusCode" -and [int]$response.StatusCode -ne 0) {
+            throw "webhook returned StatusCode=$($response.StatusCode)"
+        }
+        Write-Host "[ok] deploy notification sent: $Status"
+    }
+    catch {
+        Write-Host "[warn] deploy notification failed: $($_.Exception.Message)"
+    }
+}
+
 function Assert-CleanMain {
     git fetch origin main | Out-Host
     $head = (git rev-parse HEAD).Trim()
@@ -80,7 +265,8 @@ function New-DeployArchive {
         ".git", ".claude", ".codex", ".githooks", ".pytest_cache", ".ruff_cache", ".superpowers",
         ".venv", "venv", "node_modules", ".next", "dist", "build", "__pycache__",
         "*.pyc", "*.py[cod]", "*.egg-info", "*.exe", "outputs", "uploads", "data", "logs", "state", "archive",
-        "*.db", "*.db-journal", "*.db-wal", ".env", ".env.*", "*/.env", "*/.env.*",
+        "backend/jvlang/debug",
+        "*.db", "*.db-journal", "*.db-wal", "*.db-shm", ".env", ".env.*", "*/.env", "*/.env.*",
         ".secret_key", "*/.secret_key", ".jvlang_token.json", "*/.jvlang_token.json",
         ".playwright-mcp", ".vscode", ".idea", "*.tar.gz", "*.zip", "*.log"
     )
@@ -93,7 +279,7 @@ function New-DeployArchive {
 
     Invoke-Checked -FilePath "tar" -Arguments $args -Step "create deploy archive"
 
-    $matches = tar -tzf $ArchivePath | Select-String -Pattern '(^|/)\.env($|\.)|\.env\.local|\.db$|(^|/)\.secret_key$|(^|/)\.jvlang_token\.json$|node_modules|\.git/|\.next/|backend/jvlang/state'
+    $matches = tar -tzf $ArchivePath | Select-String -Pattern '(^|/)\.env($|\.)|\.env\.local|\.db($|-journal$|-wal$|-shm$)|(^|/)\.secret_key$|(^|/)\.jvlang_token\.json$|node_modules|\.git/|\.next/|backend/jvlang/state|backend/jvlang/debug'
     if ($matches) {
         Write-Host "[fail] archive contains protected paths:"
         $matches | ForEach-Object { Write-Host "  $($_.Line)" }
@@ -252,6 +438,31 @@ function Get-RemoteAgentCount {
     return [int]$health.agents
 }
 
+function Get-AgentVersionNotificationLines {
+    param([int]$Port)
+
+    try {
+        $raw = & ssh -i $RemoteKey $RemoteHost "curl -fsS http://127.0.0.1:$Port/api/jvlang/agent/version" 2>$null
+        if (-not $raw) {
+            return @("$(Convert-NotificationText '"\u7248\u672c\u4fe1\u606f\uff1a"')$(Convert-NotificationText '"\u8bfb\u53d6\u5931\u8d25"')")
+        }
+
+        $versionInfo = ($raw -join "`n") | ConvertFrom-Json
+        $exeVersion = if ([string]::IsNullOrWhiteSpace($versionInfo.version)) { "unknown" } else { [string]$versionInfo.version }
+        $moduleVersion = if ([string]::IsNullOrWhiteSpace($versionInfo.module_version)) { "none" } else { [string]$versionInfo.module_version }
+        $minExeVersion = if ([string]::IsNullOrWhiteSpace($versionInfo.min_exe_version)) { "unknown" } else { [string]$versionInfo.min_exe_version }
+
+        return @(
+            "$(Convert-NotificationText '"\u0045\u0058\u0045\u7248\u672c\uff1a"')$exeVersion",
+            "$(Convert-NotificationText '"\u70ed\u66f4\u65b0\u6a21\u5757\uff1a"')$moduleVersion",
+            "$(Convert-NotificationText '"\u6700\u4f4e\u0045\u0058\u0045\uff1a"')$minExeVersion"
+        )
+    }
+    catch {
+        return @("$(Convert-NotificationText '"\u7248\u672c\u4fe1\u606f\uff1a"')$(Convert-NotificationText '"\u8bfb\u53d6\u5931\u8d25"')")
+    }
+}
+
 function Wait-AgentsAfterSwitch {
     param(
         [int]$Port,
@@ -369,6 +580,7 @@ if ($Rollback) {
     exit 0
 }
 
+Assert-SmokePreflight
 Assert-NoRunningTasks
 
 if (-not $SkipGitCheck) {
@@ -399,7 +611,7 @@ Stop-PortServices -Port $deployPort
 Invoke-Checked -FilePath "scp" -Arguments @("-i", $RemoteKey, $ArchivePath, "${RemoteHost}:/tmp/ecom-deploy.tar.gz") -Step "upload archive"
 
 if ($Backup) {
-    $backupCmd = "ts=`$(date +%Y%m%d-%H%M%S); tar -czf /tmp/ecom-backup-`$ts.tar.gz -C $RemotePath --exclude='./backend/data.db' --exclude='./backend/*.db' --exclude='./backend/.venv' --exclude='./backend/jvlang/.venv' --exclude='./frontend/node_modules' --exclude='./frontend/.next' --exclude='./backend/uploads' --exclude='./backend/outputs' --exclude='./backend/logs' --exclude='./backend/jvlang/state' --exclude='./.git' . && ls -lh /tmp/ecom-backup-`$ts.tar.gz"
+    $backupCmd = "ts=`$(date +%Y%m%d-%H%M%S); tar -czf /tmp/ecom-backup-`$ts.tar.gz -C $RemotePath --exclude='./backend/data.db' --exclude='./backend/*.db' --exclude='./backend/*.db-*' --exclude='./backend/.venv' --exclude='./backend/jvlang/.venv' --exclude='./frontend/node_modules' --exclude='./frontend/.next' --exclude='./backend/uploads' --exclude='./backend/outputs' --exclude='./backend/logs' --exclude='./backend/jvlang/state' --exclude='./.git' . && ls -lh /tmp/ecom-backup-`$ts.tar.gz"
     Invoke-Remote -Command $backupCmd -Step "remote backup"
 }
 
@@ -438,7 +650,8 @@ try {
     Wait-AgentsAfterSwitch -Port $deployPort -ExpectedAgents $expectedAgents
 }
 catch {
-    Write-Host "[fail] $($_.Exception.Message)"
+    $agentSwitchError = $_.Exception.Message
+    Write-Host "[fail] $agentSwitchError"
     Write-Host "[run] starting old backend on port $activePort for rollback"
     Start-PortService -Port $activePort
     Test-RemoteBackend -Port $activePort -Label "rollback backend"
@@ -446,7 +659,40 @@ catch {
     Switch-NginxPort -Port $activePort
     Invoke-Remote -Command "curl -fsS https://jvlangai.com/api/health && echo && curl -fsS https://jvlangai.com/api/jvlang/health" -Step "rollback public health check"
     Stop-PortServices -Port $deployPort
+    $rollbackLines = @(
+        (Convert-NotificationText '"\u539f\u56e0\uff1a\u0041\u0067\u0065\u006e\u0074\u0020\u672a\u6062\u590d\u8fde\u63a5"'),
+        "$(Convert-NotificationText '"\u9519\u8bef\uff1a"')$agentSwitchError",
+        "$(Convert-NotificationText '"\u7aef\u53e3\uff1a"')$activePort <- $deployPort",
+        "$(Convert-NotificationText '"\u9884\u671f\u0020\u0041\u0067\u0065\u006e\u0074\u0020\u6570\uff1a"')$expectedAgents"
+    ) + (Get-AgentVersionNotificationLines -Port $activePort)
+    Send-DeployNotification -Status "rollback" -Title (Convert-NotificationText '"\u004a\u0076\u006c\u0061\u006e\u0067\u0020\u84dd\u7eff\u53d1\u5e03\u5df2\u56de\u6eda"') -Lines $rollbackLines
     throw "Blue-green deploy rolled back because agents did not reconnect to the new backend."
+}
+
+$smokeStatus = "not-run"
+try {
+    $smokeStatus = Invoke-PostDeploySmoke
+}
+catch {
+    $smokeError = $_.Exception.Message
+    Write-Host "[fail] production smoke failed: $smokeError"
+    Write-Host "[run] starting old backend on port $activePort for rollback"
+    Start-PortService -Port $activePort
+    Test-RemoteBackend -Port $activePort -Label "rollback backend"
+    Write-Host "[run] rolling nginx back to port $activePort"
+    Switch-NginxPort -Port $activePort
+    Stop-PortServices -Port $deployPort
+    if (-not $SkipAgentSwitchCheck -and $expectedAgents -gt 0) {
+        Wait-AgentsAfterSwitch -Port $activePort -ExpectedAgents $expectedAgents
+    }
+    $rollbackLines = @(
+        (Convert-NotificationText '"\u539f\u56e0\uff1a\u751f\u4ea7\u5192\u70df\u5931\u8d25"'),
+        "$(Convert-NotificationText '"\u9519\u8bef\uff1a"')$smokeError",
+        "$(Convert-NotificationText '"\u7aef\u53e3\uff1a"')$activePort <- $deployPort",
+        "$(Convert-NotificationText '"\u9884\u671f\u0020\u0041\u0067\u0065\u006e\u0074\u0020\u6570\uff1a"')$expectedAgents"
+    ) + (Get-AgentVersionNotificationLines -Port $activePort)
+    Send-DeployNotification -Status "rollback" -Title (Convert-NotificationText '"\u004a\u0076\u006c\u0061\u006e\u0067\u0020\u84dd\u7eff\u53d1\u5e03\u5df2\u56de\u6eda"') -Lines $rollbackLines
+    throw "Blue-green deploy rolled back because production smoke failed: $smokeError"
 }
 
 if ($DrainSeconds -gt 0) {
@@ -464,5 +710,10 @@ else {
     Write-Host "[info] old backend on port $activePort was kept running for rollback. Use -StopOldAfterSwitch on future deploys or stop it manually after the rollback window."
 }
 Invoke-Remote -Command "systemctl --no-pager --type=service --state=running | grep -E 'ecom-backend|nginx' || true; ss -ltnp | grep -E ':$BluePort|:$GreenPort' || true" -Step "post-switch service status"
-
+$successLines = @(
+    "$(Convert-NotificationText '"\u7aef\u53e3\uff1a"')$activePort -> $deployPort",
+    "$(Convert-NotificationText '"\u9884\u671f\u0020\u0041\u0067\u0065\u006e\u0074\u0020\u6570\uff1a"')$expectedAgents",
+    "$(Convert-NotificationText '"\u751f\u4ea7\u5192\u70df\uff1a"')$(Get-SmokeStatusLabel -Status $smokeStatus)"
+) + (Get-AgentVersionNotificationLines -Port $deployPort)
+Send-DeployNotification -Status "success" -Title (Convert-NotificationText '"\u004a\u0076\u006c\u0061\u006e\u0067\u0020\u84dd\u7eff\u53d1\u5e03\u5b8c\u6210"') -Lines $successLines
 Write-Host "[ok] blue-green ECS deploy complete"

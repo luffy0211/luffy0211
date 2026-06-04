@@ -1,3 +1,4 @@
+import importlib
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -11,6 +12,8 @@ from jvlang.agent_rpc.rpc_upload_batch import (
     _open_upload_browser,
 )
 from jvlang.agent_rpc import rpc_upload_batch as upload_rpc
+
+upload_rpc = importlib.import_module("jvlang.agent_rpc.rpc_upload_batch")
 
 
 @pytest.mark.asyncio

@@ -150,11 +150,17 @@ async def test_notes_publish_doudian_creates_image_text_content(
         json={
             "platform": "doudian",
             "product_id": product.id,
-            "title": "Doudian title",
-            "content": "Doudian content",
+            "title": "儿童套装 夏季幼儿园日常出门穿搭",
+            "content": (
+                "这款儿童套装适合幼儿园、日常出门，夏季穿比较实用。\n"
+                "面料信息按详情页为准，页面重点看材质、版型和细节图。\n"
+                "上下装搭在一起省心，搭配运动鞋或凉鞋都比较顺手。\n"
+                "尺码和颜色按详情页可选项为准。"
+            ),
             "tags": ["tag1"],
             "images": ["image.jpg"],
             "dry_run": True,
+            "review_seconds": 300,
             "copy_quality_score": 90,
         },
     )
@@ -164,13 +170,14 @@ async def test_notes_publish_doudian_creates_image_text_content(
     assert data["task_id"].startswith("note_doudian_")
     assert launched["platform"] == "doudian"
     assert launched["dry_run"] is True
+    assert launched["review_seconds"] == 300
 
     result = await db_session.execute(
         select(ImageTextContent).where(ImageTextContent.product_id == product.id)
     )
     content = result.scalar_one()
     assert content.platform == "doudian"
-    assert content.title == "Doudian title"
+    assert "儿童套装" in content.title
     assert content.status == "pending"
 
 
@@ -710,7 +717,10 @@ def test_doudian_copy_normalizes_material_and_preserves_size_values():
     assert note["quality_score"] == 100
     assert len(note["title"]) >= 18
     assert "其他材质" not in note["content"]
-    assert "100%棉" in note["content"]
+    combined = note["title"] + note["content"] + " ".join(note["tags"])
+    assert "100%棉" not in combined
+    assert "纯棉" not in combined
+    assert "棉类面料" in combined
     assert "90cm 100cm 110cm" in note["content"]
     assert "舒适度" not in note["content"]
 
@@ -822,7 +832,10 @@ def test_qianniu_copy_normalizes_generic_material_with_fabric():
     })
 
     assert "其他材质" not in note["content"]
-    assert "100%棉" in note["content"]
+    combined = note["title"] + note["content"] + " ".join(note["tags"])
+    assert "100%棉" not in combined
+    assert "纯棉" not in combined
+    assert "棉类面料" in combined
 
 
 @pytest.mark.asyncio
@@ -868,3 +881,85 @@ async def test_notes_draft_and_generate_images_return_saved_images(async_client,
     assert data["success"] is True
     assert data["cached"] is True
     assert data["generated"] == ["https://cdn.example/a.jpg", "https://cdn.example/b.jpg"]
+
+
+@pytest.mark.asyncio
+async def test_notes_generate_images_force_uses_unique_oss_keys(
+    async_client,
+    auth_headers,
+    db_session,
+    monkeypatch,
+):
+    from jvlang.agent_registry import agent_registry
+    from jvlang.utils import oss_upload
+
+    user = await _current_user(db_session)
+    product = await _add_product(
+        db_session,
+        user.id,
+        "Force Image Product",
+        listed=True,
+        platform_product_id="xhs-force-images",
+    )
+    product.ai_features_json = json.dumps({
+        "xhs_note_draft": {
+            "images": [
+                {"url": "https://cdn.example/old-ai-1.jpg", "created_at": "2026-05-31T12:00:00"},
+                {"url": "https://cdn.example/old-ai-2.jpg", "created_at": "2026-05-31T12:00:00"},
+                {"url": "https://cdn.example/old-ai-3.jpg", "created_at": "2026-05-31T12:00:00"},
+            ],
+        }
+    }, ensure_ascii=False)
+    await db_session.commit()
+
+    class Conn:
+        agent_id = "test-agent"
+
+    def fake_get_any_for_user(user_id):
+        assert user_id == user.id
+        return Conn()
+
+    async def fake_call(agent_id, method, params, timeout=300.0):
+        assert agent_id == "test-agent"
+        assert method == "generate_images"
+        assert timeout == 600.0
+        return {
+            "success": True,
+            "generated_b64": ["AQ==", "Ag==", "Aw=="],
+            "failed": 0,
+            "total": 3,
+        }
+
+    uploaded_suffixes = []
+
+    def fake_upload_image(local_path, product_id, suffix):
+        uploaded_suffixes.append(suffix)
+        return f"https://cdn.example/products/{product_id}/{suffix}.jpg"
+
+    monkeypatch.setattr(agent_registry, "get_any_for_user", fake_get_any_for_user)
+    monkeypatch.setattr(agent_registry, "call", fake_call)
+    monkeypatch.setattr(oss_upload, "_upload_image", fake_upload_image)
+
+    response = await async_client.post(
+        "/api/jvlang/notes/generate-images",
+        headers=auth_headers,
+        json={"product_id": product.id, "force": True},
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["success"] is True
+    assert data["cached"] is False
+    assert data["generated"] == [
+        f"https://cdn.example/products/{product.id}/{suffix}.jpg"
+        for suffix in uploaded_suffixes
+    ]
+    assert uploaded_suffixes != ["ai_1", "ai_2", "ai_3"]
+    suffix_parts = [suffix.split("_") for suffix in uploaded_suffixes]
+    assert all(parts[0] == "ai" and parts[2] in {"1", "2", "3"} for parts in suffix_parts)
+    assert len({parts[1] for parts in suffix_parts}) == 1
+
+    await db_session.refresh(product)
+    features = json.loads(product.ai_features_json)
+    saved_urls = [item["url"] for item in features["xhs_note_draft"]["images"]]
+    assert saved_urls == data["generated"]

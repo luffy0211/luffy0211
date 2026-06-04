@@ -1,6 +1,8 @@
 # -*- mode: python ; coding: utf-8 -*-
 # v1.1.0：onefile 单 exe 分发（客户双击即用）；含 VERSION；collect_submodules playwright
 
+import os
+
 from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 
 
@@ -11,6 +13,7 @@ hidden = (
     + collect_submodules("camoufox")
     + [
         "websockets", "openpyxl", "bs4", "lxml", "requests",
+        "hot_reload",
         "config",
         "utils", "utils.browser", "utils.excel", "utils.image", "utils.logger",
         "login", "login.taobao_login", "login.weixin_login", "login.shipinhao_login",
@@ -63,9 +66,10 @@ package_datas = (
 
 a = Analysis(
     ['agent_main.py'],
-    pathex=[],
+    pathex=[os.path.abspath("."), os.path.abspath("..")],
     binaries=[],
     datas=[
+        ('hot_reload.py', '.'),
         ('config.py', '.'),
         ('utils', 'utils'),
         ('login', 'login'),

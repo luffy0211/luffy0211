@@ -6,6 +6,31 @@ param(
 
 $ErrorActionPreference = "Stop"
 
+function Get-ConfiguredEnvironmentValue {
+    param([string[]]$Names)
+
+    foreach ($name in $Names) {
+        foreach ($scope in @("Process", "User", "Machine")) {
+            $value = [Environment]::GetEnvironmentVariable($name, $scope)
+            if (-not [string]::IsNullOrWhiteSpace($value)) {
+                return $value
+            }
+        }
+    }
+    return ""
+}
+
+if ([string]::IsNullOrWhiteSpace($Username)) {
+    $Username = Get-ConfiguredEnvironmentValue -Names @("ECOM_SMOKE_USER")
+}
+
+if ([string]::IsNullOrWhiteSpace($Password)) {
+    $resolvedValue = Get-ConfiguredEnvironmentValue -Names @("ECOM_SMOKE_PASSWORD")
+    if (-not [string]::IsNullOrWhiteSpace($resolvedValue)) {
+        Set-Variable -Name "Password" -Value $resolvedValue -Scope Script
+    }
+}
+
 function Get-ItemCount {
     param($Value)
 

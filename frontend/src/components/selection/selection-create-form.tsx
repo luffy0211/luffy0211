@@ -16,18 +16,24 @@ import {
 } from "@/components/ui/select";
 import { useCreateSelectionTask } from "@/hooks/use-selection-tasks";
 import { toast } from "@/lib/toast";
+import type { SelectionTask } from "@/lib/types";
 
-export function SelectionCreateForm() {
+interface SelectionCreateFormProps {
+  onCreated?: (task: SelectionTask) => void;
+}
+
+export function SelectionCreateForm({ onCreated }: SelectionCreateFormProps) {
   const [maxItems, setMaxItems] = useState("100");
   const [runInBackground, setRunInBackground] = useState(false);
   const create = useCreateSelectionTask();
 
   async function submit() {
     try {
-      await create.mutateAsync({
+      const task = await create.mutateAsync({
         max_items: Number(maxItems),
         browser_mode: runInBackground ? "hidden" : "foreground",
       });
+      onCreated?.(task);
       toast.success(`选品任务已创建 (上限 ${maxItems} 件)`);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "创建失败");

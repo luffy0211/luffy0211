@@ -7,9 +7,10 @@ import { useSelectionTasks } from "@/hooks/use-selection-tasks";
 
 interface StepSelectionProps {
   onTaskSelected: (taskId: number) => void;
+  onTaskCreated?: (taskId: number) => void;
 }
 
-export function StepSelection({ onTaskSelected }: StepSelectionProps) {
+export function StepSelection({ onTaskSelected, onTaskCreated }: StepSelectionProps) {
   const { data, isLoading, isError, error } = useSelectionTasks({ page_size: 10 });
 
   return (
@@ -32,7 +33,7 @@ export function StepSelection({ onTaskSelected }: StepSelectionProps) {
         </div>
       )}
 
-      <SelectionCreateForm />
+      <SelectionCreateForm onCreated={(task) => onTaskCreated?.(task.id)} />
 
       <SelectionTaskTable
         tasks={data?.items ?? []}

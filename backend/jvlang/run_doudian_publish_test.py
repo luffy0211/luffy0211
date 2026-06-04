@@ -59,7 +59,6 @@ async def main():
         images=test_images[:9],
         state_file=CZY_STATE,
         product_keyword="6183",
-        music_keyword="轻盈质感片段",
         dry_run=True,
         keep_open=True,
     )

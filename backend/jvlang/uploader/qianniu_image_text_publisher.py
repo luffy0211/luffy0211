@@ -393,6 +393,7 @@ async def publish_image_text(
     product_keyword: str = None,
     topic_category: str = None,
     dry_run: bool = False,
+    review_seconds: int = 0,
     browser_mode: str = "foreground",
     keep_open: bool = False,
 ) -> dict:
@@ -403,6 +404,7 @@ async def publish_image_text(
         return {"ok": False, "error": "没有图片"}
     if len(images) > 9:
         images = images[:9]
+    preview_mode = dry_run or review_seconds > 0
 
     logger.info(f"[千牛发布] 标题={title[:20]}... 图片={len(images)}张")
 
@@ -643,7 +645,7 @@ async def publish_image_text(
                         raise RuntimeError("添加话题未成功")
                 except Exception as e:
                     logger.warning(f"[千牛] 添加话题失败: {e}")
-                    if not dry_run:
+                    if not preview_mode:
                         return {"ok": False, "error": f"添加话题失败: {e}"}
 
             # ====== 7. 添加商品（可选） ======
@@ -653,22 +655,27 @@ async def publish_image_text(
                         raise RuntimeError("添加商品未成功回显")
                 except Exception as e:
                     logger.warning(f"[千牛] 添加商品失败: {e}")
-                    if not dry_run:
+                    if not preview_mode:
                         return {"ok": False, "error": f"添加商品失败: {e}"}
 
             # ====== 8. 发布 ======
-            if dry_run:
-                logger.info("[千牛] 8/8 dry_run — 截图")
+            if preview_mode:
+                if review_seconds > 0:
+                    logger.info(f"[千牛] 8/8 审查模式 — 停留 {review_seconds}s 供人工检查，不点击发布")
+                else:
+                    logger.info("[千牛] 8/8 dry_run — 截图")
                 ss_dir = os.path.join(os.path.dirname(state), "..", "data", "debug_screenshots")
                 os.makedirs(ss_dir, exist_ok=True)
                 ss = os.path.join(ss_dir, f"qianniu_{datetime.now().strftime('%m%d_%H%M%S')}.png")
                 await page.screenshot(path=ss, full_page=True)
                 logger.info(f"[千牛] 截图: {ss}")
+                if review_seconds > 0:
+                    await asyncio.sleep(review_seconds)
                 if keep_open:
                     logger.info("[千牛] keep_open=True, 保留浏览器窗口")
                 else:
                     await browser.close()
-                return {"ok": True, "dry_run": True, "screenshot": ss}
+                return {"ok": True, "dry_run": True, "review_seconds": review_seconds, "screenshot": ss}
 
             logger.info("[千牛] 8/8 点击发布")
             submit = f.locator(SEL_SUBMIT)

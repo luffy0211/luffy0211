@@ -218,6 +218,10 @@ function copyQualityPasses(quality: CopyQualityState | null): boolean {
   return Boolean(quality && quality.score >= quality.minScore);
 }
 
+function usesPlatformAutoCopy(platform: NotePlatformCode): boolean {
+  return platform === "doudian";
+}
+
 export default function NotesPage() {
   const [platform, setPlatform] = useState<NotePlatformCode>("xhs");
   const [product, setProduct] = useState<Product | null>(null);
@@ -250,6 +254,10 @@ export default function NotesPage() {
   const agentOnline = agentStatus?.connected ?? false;
   const xhsNote = (platforms ?? []).find((p) => p.code === "xhs_note");
   const xhsLogin = xhsNote?.login_active ?? false;
+  const autoCopyPlatform = usesPlatformAutoCopy(platform);
+  const flowSubtitle = autoCopyPlatform
+    ? "AI 生图 → 选商品 → 发布"
+    : "AI 生图 → 视觉分析 → 文案 → 发布";
   const availableNotePlatforms = useMemo(
     () => availableNotePlatformsForProduct(product),
     [product],
@@ -503,7 +511,7 @@ export default function NotesPage() {
             <div>
               <div className="text-sm font-semibold text-slate-700">笔记发布</div>
               <div className="text-[11px] text-slate-400">
-                AI 生图 → 视觉分析 → 文案 → 发布
+                {flowSubtitle}
               </div>
             </div>
           </div>
@@ -571,6 +579,7 @@ export default function NotesPage() {
             <div className="grid gap-4 2xl:grid-cols-[minmax(0,1fr)_380px]">
               <div className="min-w-0 space-y-4">
                 <ImageStep
+                  platform={platform}
                   product={product}
                   generated={generated}
                   setGenerated={setGenerated}
@@ -580,21 +589,23 @@ export default function NotesPage() {
                   setRefImagePreview={setRefImagePreview}
                   agentOnline={agentOnline}
                 />
-                <CopyStep
-                  platform={platform}
-                  product={product}
-                  title={title}
-                  content={content}
-                  tagsInput={tagsInput}
-                  quality={copyQuality}
-                  hasAiImages={generated.length > 0}
-                  onChange={(p) => {
-                    if (p.title !== undefined) setTitle(p.title);
-                    if (p.content !== undefined) setContent(p.content);
-                    if (p.tags !== undefined) setTagsInput(p.tags);
-                    if ("quality" in p) setCopyQuality(p.quality ?? null);
-                  }}
-                />
+                {autoCopyPlatform ? null : (
+                  <CopyStep
+                    platform={platform}
+                    product={product}
+                    title={title}
+                    content={content}
+                    tagsInput={tagsInput}
+                    quality={copyQuality}
+                    hasAiImages={generated.length > 0}
+                    onChange={(p) => {
+                      if (p.title !== undefined) setTitle(p.title);
+                      if (p.content !== undefined) setContent(p.content);
+                      if (p.tags !== undefined) setTagsInput(p.tags);
+                      if ("quality" in p) setCopyQuality(p.quality ?? null);
+                    }}
+                  />
+                )}
               </div>
               <div className="min-w-0 2xl:sticky 2xl:top-20 2xl:self-start">
                 <PublishStep
@@ -844,6 +855,7 @@ function PickStep({
 }
 
 function ImageStep({
+  platform,
   product,
   generated,
   setGenerated,
@@ -853,6 +865,7 @@ function ImageStep({
   setRefImagePreview,
   agentOnline,
 }: {
+  platform: NotePlatformCode;
   product: Product;
   generated: string[];
   setGenerated: (v: string[]) => void;
@@ -864,6 +877,7 @@ function ImageStep({
 }) {
   const gen = useGenerateImages();
   const fileRef = useRef<HTMLInputElement>(null);
+  const autoCopy = usesPlatformAutoCopy(platform);
 
   const productImages = (product.main_images || "")
     .split(";")
@@ -1008,11 +1022,15 @@ function ImageStep({
           {generated.length > 0 && (
             <span className="text-xs text-slate-500">已生成 {generated.length} 张</span>
           )}
-          {productImages.length > 0 && generated.length === 0 && (
+          {generated.length === 0 && autoCopy ? (
+            <span className="min-w-0 text-[11px] leading-relaxed text-amber-600">
+              抖店图文需要先生成 AI 图片
+            </span>
+          ) : productImages.length > 0 && generated.length === 0 ? (
             <span className="min-w-0 text-[11px] leading-relaxed text-slate-400">
               不生图也可：将用 {productImages.length} 张商品主图发布
             </span>
-          )}
+          ) : null}
         </div>
 
         {generated.length > 0 && (
@@ -1211,33 +1229,39 @@ function PublishStep({
   const [runInBackground, setRunInBackground] = useState(false);
   const platformMeta = NOTE_PLATFORMS.find((item) => item.code === platform) ?? NOTE_PLATFORMS[0];
   const qualityPasses = copyQualityPasses(quality);
+  const autoCopy = usesPlatformAutoCopy(platform);
 
   const productImages = (product.main_images || "")
     .split(";")
     .map((s) => s.trim())
     .filter(Boolean);
-  const finalImages = aiImages.length > 0 ? aiImages : productImages;
+  const finalImages = autoCopy ? aiImages : aiImages.length > 0 ? aiImages : productImages;
+  const canPublish = autoCopy ? aiImages.length > 0 : qualityPasses;
 
   async function submit() {
-    if (!title.trim()) return toast.error("请输入标题");
-    if (!qualityPasses) {
+    if (autoCopy && aiImages.length === 0) {
+      return toast.error("请先生成图片后再发布抖店图文");
+    }
+    if (!autoCopy && !title.trim()) return toast.error("请输入标题");
+    if (!autoCopy && !qualityPasses) {
       return toast.error(`文案评分未达到 ${quality?.minScore ?? DEFAULT_COPY_QUALITY_MIN_SCORE}，请重新生成后再发布`);
     }
     try {
       const refBase64 = refImageFile ? await fileToBase64(refImageFile) : dataUrlToBase64(refImagePreview);
+      const fallbackTitle = product.sale_title || product.title || getProductTitle(product);
       const r = await publish.mutateAsync({
         platform,
         product_id: product.id,
-        title: title.trim(),
-        content: content.trim(),
-        tags,
+        title: autoCopy ? fallbackTitle : title.trim(),
+        content: autoCopy ? "" : content.trim(),
+        tags: autoCopy ? [] : tags,
         images: finalImages,
-        product_name: title.trim(),
+        product_name: fallbackTitle || title.trim(),
         dry_run: dryRun,
         review_seconds: reviewMode ? 300 : 0,
         ref_image_base64: refBase64,
         browser_mode: runInBackground ? "hidden" : "foreground",
-        copy_quality_score: quality?.score ?? 0,
+        copy_quality_score: autoCopy ? DEFAULT_COPY_QUALITY_MIN_SCORE : quality?.score ?? 0,
       });
       if (!r.success) {
         toast.error(r.message || "发布失败");
@@ -1254,6 +1278,7 @@ function PublishStep({
       // poll task status
       setPolling(true);
       let attempts = 0;
+      const maxAttempts = reviewMode ? 240 : 120;
       const timer = setInterval(async () => {
         attempts++;
         try {
@@ -1267,13 +1292,13 @@ function PublishStep({
             clearInterval(timer);
             setPolling(false);
             toast.error(`发布失败：${status.message}`);
-          } else if (attempts > 120) {
+          } else if (attempts > maxAttempts) {
             clearInterval(timer);
             setPolling(false);
             toast.error("发布超时");
           }
         } catch {
-          if (attempts > 120) {
+          if (attempts > maxAttempts) {
             clearInterval(timer);
             setPolling(false);
           }
@@ -1293,33 +1318,48 @@ function PublishStep({
       <CardContent className="space-y-3">
         <Alert tone="info">
           <AlertDescription>
-            预览模式只走流程不实际发布，正式模式会调用小红书创作者中心。审查模式会在填完表单后停留 5 分钟供你检查。
+            预览模式只走流程不实际发布，正式模式会调用当前平台自动化。审查模式会在填完表单后停留 5 分钟供你检查。
           </AlertDescription>
         </Alert>
 
         <div className="rounded-md border border-border bg-card p-3 space-y-2">
-          <div className="text-sm font-medium">{title}</div>
-          <div className="text-xs text-slate-600 whitespace-pre-wrap line-clamp-6">
-            {content}
-          </div>
-          <div className="flex flex-wrap gap-1 text-xs">
-            {tags.map((t) => (
-              <Badge key={t} tone="brand">
-                #{t}
-              </Badge>
-            ))}
-          </div>
+          {autoCopy ? (
+            <>
+              <div className="text-sm font-medium">{product.sale_title || product.title}</div>
+              <div className="text-xs text-slate-600">
+                作品描述和小黄车标题由抖店自动生成。
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="text-sm font-medium">{title}</div>
+              <div className="text-xs text-slate-600 whitespace-pre-wrap line-clamp-6">
+                {content}
+              </div>
+              <div className="flex flex-wrap gap-1 text-xs">
+                {tags.map((t) => (
+                  <Badge key={t} tone="brand">
+                    #{t}
+                  </Badge>
+                ))}
+              </div>
+            </>
+          )}
           <div className="text-[11px] text-slate-500">
             {aiImages.length > 0
               ? `AI 生图 ${aiImages.length} 张`
-              : `商品主图 ${productImages.length} 张（未生图，使用商品图发布）`}
+              : autoCopy
+                ? "请先生成 AI 图片"
+                : `商品主图 ${productImages.length} 张（未生图，使用商品图发布）`}
           </div>
-          <div className="flex items-center justify-between rounded-md bg-secondary/50 px-2 py-1 text-[11px] text-slate-600">
-            <span>文案评分</span>
-            <Badge tone={qualityPasses ? "success" : "warning"}>
-              {quality ? `${quality.score}/${quality.minScore}` : `未评分/${DEFAULT_COPY_QUALITY_MIN_SCORE}`}
-            </Badge>
-          </div>
+          {autoCopy ? null : (
+            <div className="flex items-center justify-between rounded-md bg-secondary/50 px-2 py-1 text-[11px] text-slate-600">
+              <span>文案评分</span>
+              <Badge tone={qualityPasses ? "success" : "warning"}>
+                {quality ? `${quality.score}/${quality.minScore}` : `未评分/${DEFAULT_COPY_QUALITY_MIN_SCORE}`}
+              </Badge>
+            </div>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -1359,7 +1399,7 @@ function PublishStep({
           <Button
             size="sm"
             onClick={submit}
-            disabled={publish.isPending || polling || !qualityPasses}
+            disabled={publish.isPending || polling || !canPublish}
           >
             {polling ? (
               <>
