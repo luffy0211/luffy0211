@@ -47,6 +47,7 @@ import { cn } from "@/lib/utils";
 
 const DAY_OPTIONS = [7, 14, 30];
 const PRIMARY_PLATFORM = "xhs";
+const HIDDEN_PLATFORM_CODES = new Set(["taobao"]);
 
 function contentLabelForPlatform(platform: string): string {
   return platform === "xhs" ? "笔记" : "图文";
@@ -65,8 +66,13 @@ const FALLBACK_PLATFORM_SECTIONS: PlatformMonitorPlatformDefinition[] = [
   { code: "pinduoduo", label: "拼多多", state: "partial", summary: "商品销量、库存与上架承接", capabilities: ["shop_account", "listing", "sales_monitor"], primary: false },
   { code: "shipinhao", label: "视频号", state: "partial", summary: "商品销量、库存与视频号小店承接", capabilities: ["shop_account", "listing", "sales_monitor", "content_publish"], primary: false },
   { code: "qianniu", label: "千牛", state: "partial", summary: "店铺商品与订单表现", capabilities: ["shop_account", "listing", "sales_monitor"], primary: false },
-  { code: "taobao", label: "淘宝/天猫", state: "placeholder", summary: "货盘、流量与销售变化", capabilities: ["shop_account", "listing", "sales_monitor"], primary: false },
 ];
+
+export function getVisiblePlatformSections(
+  items: PlatformMonitorPlatformDefinition[] = FALLBACK_PLATFORM_SECTIONS,
+): PlatformMonitorPlatformDefinition[] {
+  return items.filter((item) => !HIDDEN_PLATFORM_CODES.has(item.code));
+}
 
 function fmtNumber(value?: number | null): string {
   return new Intl.NumberFormat("zh-CN").format(value ?? 0);
@@ -865,7 +871,10 @@ export function PlatformMonitorPanel() {
   const allOverview = usePlatformOverview({ days });
   const activeOverview = usePlatformOverview({ platform: selectedPlatform, days });
   const platformDefinitions = usePlatformMonitorPlatforms();
-  const platformItems = platformDefinitions.data?.items ?? FALLBACK_PLATFORM_SECTIONS;
+  const platformItems = useMemo(
+    () => getVisiblePlatformSections(platformDefinitions.data?.items ?? FALLBACK_PLATFORM_SECTIONS),
+    [platformDefinitions.data?.items],
+  );
   const platformLabelMap = useMemo(
     () => new Map(platformItems.map((item) => [item.code, item.label])),
     [platformItems],
