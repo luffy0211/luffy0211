@@ -1,7 +1,7 @@
 import os
 from typing import Optional
 from datetime import datetime
-from fastapi import APIRouter, Depends, Query, HTTPException
+from fastapi import APIRouter, Depends, Query, Header, HTTPException
 from fastapi.responses import FileResponse
 from sqlalchemy import select, func, desc, delete as sa_delete
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -255,9 +255,16 @@ async def batch_delete_products(
 async def product_first_image(
     product_id: int,
     token: str = Query(""),
+    authorization: str = Header("", alias="Authorization"),
     db: AsyncSession = Depends(get_db),
 ):
-    """返回商品的第一张主图（文件流）。通过 ?token=xxx 鉴权（img 标签无法传 Header）。"""
+    """返回商品的第一张主图（文件流）。
+
+    兼容旧的 ?token=xxx，并支持新前端通过 Authorization header 拉 blob，
+    避免把 access token 暴露在图片 URL 里。
+    """
+    if not token and authorization.lower().startswith("bearer "):
+        token = authorization[7:].strip()
     if not token:
         raise HTTPException(401, "未登录")
 

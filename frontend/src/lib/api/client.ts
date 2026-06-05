@@ -154,6 +154,30 @@ export async function request<T>(
   return (await r.json()) as T;
 }
 
+export async function requestBlob(path: string, retryOn401 = true): Promise<Blob> {
+  let r = await execute({ method: "GET", path });
+
+  if (r.status === 401 && retryOn401) {
+    const refreshed = await refreshSingleton();
+    if (refreshed) {
+      r = await execute({ method: "GET", path });
+    } else {
+      throw new AuthExpiredError();
+    }
+  }
+
+  if (!r.ok) {
+    const text = await r.text();
+    let detail = text;
+    try {
+      detail = JSON.parse(text).detail || text;
+    } catch {}
+    throw new ApiError(detail || `HTTP ${r.status}`, r.status);
+  }
+
+  return r.blob();
+}
+
 export const api = {
   get: <T>(path: string) => request<T>("GET", path),
   post: <T>(path: string, body?: unknown) => request<T>("POST", path, body ?? {}),

@@ -268,6 +268,23 @@ async def test_products_unauthorized(async_client):
     assert response.status_code == 401
 
 
+@pytest.mark.asyncio
+async def test_product_image_accepts_authorization_header(
+    async_client, auth_headers, db_session, tmp_path
+):
+    image_path = tmp_path / "product.jpg"
+    image_path.write_bytes(b"\xff\xd8\xff\xd9")
+    product = await _add_product(db_session, main_images=str(image_path))
+
+    response = await async_client.get(
+        f"/api/jvlang/products/images/{product.id}",
+        headers=auth_headers,
+    )
+
+    assert response.status_code == 200
+    assert response.content == b"\xff\xd8\xff\xd9"
+
+
 # ── Edge case tests ──
 
 @pytest.mark.asyncio
@@ -327,3 +344,36 @@ async def test_get_product_other_user(async_client, auth_headers, db_session):
         f"/api/jvlang/products/{product.id}", headers=auth_headers
     )
     assert response.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_product_image_keeps_query_token_compatibility(
+    async_client, auth_headers, db_session, tmp_path
+):
+    image_path = tmp_path / "product.jpg"
+    image_path.write_bytes(b"\xff\xd8\xff\xd9")
+    product = await _add_product(db_session, main_images=str(image_path))
+    token = auth_headers["Authorization"].split(" ", 1)[1]
+
+    response = await async_client.get(
+        f"/api/jvlang/products/images/{product.id}?token={token}",
+    )
+
+    assert response.status_code == 200
+    assert response.content == b"\xff\xd8\xff\xd9"
+
+
+@pytest.mark.asyncio
+async def test_product_image_rejects_invalid_bearer_token(
+    async_client, auth_headers, db_session, tmp_path
+):
+    image_path = tmp_path / "product.jpg"
+    image_path.write_bytes(b"\xff\xd8\xff\xd9")
+    product = await _add_product(db_session, main_images=str(image_path))
+
+    response = await async_client.get(
+        f"/api/jvlang/products/images/{product.id}",
+        headers={"Authorization": "Bearer invalid-token"},
+    )
+
+    assert response.status_code == 401

@@ -23,14 +23,14 @@ frontend/
 └── src/
     ├── app/jvlang/             # 页面（dashboard, products, platforms, login, users）
     ├── components/jvlang/      # Jvlang UI 组件
-    └── lib/jvlang-api.ts       # Jvlang API 客户端
+    └── lib/api/                # Jvlang API 客户端模块
 ```
 
 ## 认证
 
 - HMAC-SHA256 token，无 PyJWT 依赖
 - `/api/jvlang/auth/login` → Bearer token → `Authorization` header
-- 前端 token 存在 localStorage，`jvlang-api.ts` 自动附加
+- 前端 token 存在 localStorage，`frontend/src/lib/api/client.ts` 自动附加
 
 ## API 速查
 
@@ -130,7 +130,7 @@ npm run build    # 静态导出到 out/
 - 提交或推送前运行 `.\scripts\check-secrets.ps1`。
 - 后端 Python 文件改动后，至少运行对应 `python -m py_compile <file>`；涉及 API/数据库时优先跑相关 pytest。
 - 前端核心文件改动后运行 `cd frontend && npm run build`。
-- 涉及 `frontend/src/lib/jvlang-api.ts`、`frontend/src/app/jvlang/` 或核心组件时，优先用浏览器/Playwright 截图复现。
+- 涉及 `frontend/src/lib/api/`、`frontend/src/app/jvlang/` 或核心组件时，优先用浏览器/Playwright 截图复现。
 - 涉及部署、版本号、Agent exe、ECS 服务时，先读 `skills/ecom-deploy/SKILL.md`，优先运行 `.\scripts\deploy-ecs.ps1`，部署后运行 `.\scripts\verify-deploy.ps1` 和必要的 `.\scripts\smoke-prod.ps1`。
 
 ## Agent 打包
@@ -145,5 +145,5 @@ build_agent.bat    # PyInstaller → jvlang-agent.exe
 - 新逻辑放 `backend/jvlang/services/`，新路由放 `backend/jvlang/routers/`
 - Python 用 async/await，不阻塞 event loop
 - 跨线程 WS 调用必须走 `agent_registry.call()`，不能直接 `conn.call()`
-- 前端 API 调用集中在 `frontend/src/lib/jvlang-api.ts`
+- 前端 API 调用集中在 `frontend/src/lib/api/`，共享鉴权与请求逻辑放 `frontend/src/lib/api/client.ts`
 - 不硬编码密钥、不在日志泄露 token

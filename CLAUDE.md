@@ -133,7 +133,7 @@ git diff 对方最后一个commit..HEAD -- backend/jvlang/agent_main.py
   - `login/`：登录页
   - `users/`：用户管理（admin）
 - Jvlang 组件在 `frontend/src/components/jvlang/`
-- Jvlang API 客户端：`frontend/src/lib/jvlang-api.ts`（独立 auth token，不共享图片服务的鉴权）
+- Jvlang API 客户端：`frontend/src/lib/api/`（共享鉴权与请求逻辑在 `frontend/src/lib/api/client.ts`）
 
 ## API 速查
 
@@ -192,5 +192,5 @@ PUBLIC_BASE_URL=https://your-domain.com
 - 新逻辑放 `backend/jvlang/services/`
 - 新 API 放 `backend/jvlang/routers/`
 - Python 用 async/await，I/O 不阻塞
-- 前端 API 调用集中在 `frontend/src/lib/jvlang-api.ts`
+- 前端 API 调用集中在 `frontend/src/lib/api/`
 - 不硬编码密钥、不在日志泄露 token
