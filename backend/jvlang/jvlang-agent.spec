@@ -11,6 +11,7 @@ hidden = (
     + collect_submodules("aiohttp")
     + collect_submodules("cloakbrowser")
     + collect_submodules("camoufox")
+    + collect_submodules("PIL")
     + [
         "websockets", "openpyxl", "bs4", "lxml", "requests",
         "hot_reload",
@@ -47,7 +48,6 @@ hidden = (
         "agent_rpc.rpc_qianniu_monitor",
         "agent_rpc.rpc_pinduoduo_monitor",
         "agent_rpc.rpc_shipinhao_monitor",
-        "PIL",
         "jvlang.database",
         "jvlang.models",
         "sqlalchemy",
@@ -61,6 +61,7 @@ package_datas = (
     + collect_data_files("camoufox")
     + collect_data_files("cloakbrowser")
     + collect_data_files("language_tags")
+    + collect_data_files("PIL")
 )
 
 

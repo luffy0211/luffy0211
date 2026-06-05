@@ -958,6 +958,7 @@ if __name__ == "__main__":
             from utils.browser import BrowserSession
             import cloakbrowser  # noqa: F401
             from camoufox.async_api import AsyncCamoufox  # noqa: F401
+            from PIL import Image as PILImage  # noqa: F401
             print("OK")
         except Exception as e:
             print(f"FAIL: {e}")

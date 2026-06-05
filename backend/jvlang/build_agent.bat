@@ -31,7 +31,7 @@ if not exist "%PYTHON_EXE%" (
 )
 
 echo [1/4] Installing dependencies...
-"%PIP_EXE%" install -q pyinstaller "websockets>=12.0,<16.0" aiohttp openpyxl requests beautifulsoup4 lxml "playwright==1.45.0" "cloakbrowser==0.3.27" "camoufox==0.4.11" -i https://mirrors.aliyun.com/pypi/simple/
+"%PIP_EXE%" install -q pyinstaller "websockets>=12.0,<16.0" aiohttp openpyxl requests beautifulsoup4 lxml Pillow "playwright==1.45.0" "cloakbrowser==0.3.27" "camoufox==0.4.11" -i https://mirrors.aliyun.com/pypi/simple/
 echo   Done
 
 echo [2/4] Installing Playwright browsers...

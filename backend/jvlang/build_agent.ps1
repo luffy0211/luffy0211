@@ -22,7 +22,7 @@ if (-not (Test-Path $PYTHON_EXE)) {
 
 # Step 1: Install deps
 Write-Host "[1/4] Installing dependencies..."
-& $PIP_EXE install -q pyinstaller "websockets>=12.0,<16.0" aiohttp openpyxl requests beautifulsoup4 lxml "playwright==1.45.0" "cloakbrowser==0.3.27" "camoufox==0.4.11" -i https://mirrors.aliyun.com/pypi/simple/
+& $PIP_EXE install -q pyinstaller "websockets>=12.0,<16.0" aiohttp openpyxl requests beautifulsoup4 lxml Pillow "playwright==1.45.0" "cloakbrowser==0.3.27" "camoufox==0.4.11" -i https://mirrors.aliyun.com/pypi/simple/
 Write-Host "  Done"
 
 # Step 2: Playwright browsers
@@ -39,8 +39,8 @@ if (Test-Path $buildDir) { Remove-Item -Recurse -Force $buildDir }
 if (Test-Path $distExe) { Remove-Item -Force $distExe }
 
 # Step 3.5: Generate version.py
-# VERSION 由用户手动递增；构建只读取当前值，不自动 +1
-$VERSION_FILE = Join-Path $JVLANG_DIR "..\..\VERSION"
+# EXE_VERSION is bumped only when the frozen agent is rebuilt and uploaded.
+$VERSION_FILE = Join-Path $JVLANG_DIR "..\..\EXE_VERSION"
 if (-not (Test-Path $VERSION_FILE)) { "1" | Out-File -FilePath $VERSION_FILE -Encoding utf8 -NoNewline }
 $CURRENT_VERSION = (Get-Content $VERSION_FILE -Raw).Trim()
 $BUILD_TIME = Get-Date -Format "yyyy-MM-ddTHH:mm:ss"
@@ -76,7 +76,7 @@ if (Test-Path $output) {
     Write-Host "  Build OK! Version: $CURRENT_VERSION"
     Write-Host "  Output: dist\jvlang-agent.exe"
     Write-Host "  Size: $([math]::Round($size / 1MB, 1)) MB"
-    Write-Host "  Deploy EXE + bump VERSION to trigger updates"
+    Write-Host "  Deploy EXE + bump EXE_VERSION to trigger updates"
     Write-Host "============================================"
 } else {
     Write-Host "[ERR] Output file not found"
