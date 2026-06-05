@@ -6,8 +6,9 @@ from contextlib import suppress
 from datetime import datetime
 
 from jvlang.database import async_session
-from jvlang.models import SelectionTask
+from jvlang.models import LoginState, SelectionTask, ShopAccount
 from jvlang.agent_registry import agent_registry, AgentNotConnected
+from sqlalchemy import select
 
 logger = logging.getLogger("selection.runner")
 
@@ -70,20 +71,56 @@ def _product_has_complete_local_images(pdata: dict) -> tuple[bool, str]:
     return True, ""
 
 
-async def _call_selection_agent(conn, task, max_items: int, browser_mode: str) -> dict:
+async def _resolve_selection_account_name(user_id: int, agent_id: str) -> str | None:
+    async with async_session() as db:
+        result = await db.execute(
+            select(ShopAccount.account_name)
+            .join(LoginState, LoginState.shop_account_id == ShopAccount.id)
+            .where(
+                LoginState.user_id == user_id,
+                LoginState.platform_code == "3e3e",
+                LoginState.capability == "collect",
+                LoginState.login_status == "active",
+                LoginState.agent_id == agent_id,
+                ShopAccount.status == "active",
+            )
+            .order_by(LoginState.updated_at.desc())
+        )
+        return result.scalar_one_or_none()
+
+
+async def _call_selection_agent(
+    conn,
+    task,
+    max_items: int,
+    browser_mode: str,
+    account_name: str | None = None,
+) -> dict:
     params = {
         "max_items": max_items,
         "user_id": task.user_id,
         "browser_mode": "hidden" if browser_mode == "hidden" else "foreground",
     }
-    try:
+    if account_name:
+        params["account_name"] = account_name
+
+    async def _invoke() -> dict:
         return await agent_registry.call(conn.agent_id, "3e3e_selection", params, timeout=3600.0)
+
+    try:
+        result = await _invoke()
     except Exception as e:
         if not _is_browser_context_closed_error(e):
             raise
         logger.warning("[selection] browser context closed; retrying once: task=%s", task.id)
         await asyncio.sleep(2)
-        return await agent_registry.call(conn.agent_id, "3e3e_selection", params, timeout=3600.0)
+        return await _invoke()
+
+    if not result.get("ok") and _is_browser_context_closed_error(result.get("error", "")):
+        logger.warning("[selection] browser context closed result; retrying once: task=%s", task.id)
+        await asyncio.sleep(2)
+        return await _invoke()
+    return result
 
 
 async def run_selection(task_id: int, max_items: int = 0, browser_mode: str = "foreground"):
@@ -117,9 +154,10 @@ async def run_selection(task_id: int, max_items: int = 0, browser_mode: str = "f
             await db.commit()
         return
 
+    account_name = await _resolve_selection_account_name(task.user_id, conn.agent_id)
     progress_task = asyncio.create_task(_pace_agent_progress(task_id))
     try:
-        result = await _call_selection_agent(conn, task, max_items, browser_mode)
+        result = await _call_selection_agent(conn, task, max_items, browser_mode, account_name)
     except asyncio.CancelledError:
         async with async_session() as db:
             task = await db.get(SelectionTask, task_id)

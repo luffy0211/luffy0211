@@ -135,7 +135,7 @@ async def rpc_3e3e_selection(params: dict) -> dict:
         load_cookies, get_session, fetch_all_links, fetch_detail_playwright,
         download_images_http, download_video_http, START_URL,
     )
-    from config import E3E3_STATE_FILE, IMAGE_ROOT, BROWSER_CHANNEL
+    from config import E3E3_STATE_FILE, IMAGE_ROOT, BROWSER_CHANNEL, get_state_file
     try:
         from agent_rpc.task_browser import force_page_foreground, open_isolated_task_context
     except Exception:
@@ -143,7 +143,9 @@ async def rpc_3e3e_selection(params: dict) -> dict:
     from playwright.async_api import async_playwright
     import aiohttp
 
-    if not os.path.exists(E3E3_STATE_FILE):
+    account_name = str(params.get("account_name") or "").strip() or None
+    state_file = get_state_file("3e3e", account_name) if account_name else E3E3_STATE_FILE
+    if not os.path.exists(state_file):
         return {"ok": False, "error": "3e3e 未登录，请先在账号管理中登录"}
 
     # ── 启动时清理过期文件夹 ──
@@ -151,10 +153,15 @@ async def rpc_3e3e_selection(params: dict) -> dict:
 
     max_items = params.get("max_items", 0)
     foreground = params.get("browser_mode") != "hidden"
+    logger.info(
+        "[3e3e-selection] state selected account=%s state=%s",
+        account_name or "default",
+        state_file,
+    )
     logger.info(f"[3e3e-selection] 开始采集（上限 {max_items} 件）...")
 
     # ── 第一步：HTTP 遍历列表（同事 fetch_all_links，放线程池避免阻塞事件循环）──
-    cookies = load_cookies(E3E3_STATE_FILE)
+    cookies = load_cookies(state_file)
     session = get_session(cookies)
     loop = asyncio.get_event_loop()
     links = await loop.run_in_executor(
@@ -449,7 +456,7 @@ async def rpc_3e3e_selection(params: dict) -> dict:
 
     async with async_playwright() as p:
         browser, context = await open_isolated_task_context(
-            p, channel=BROWSER_CHANNEL, state_file=E3E3_STATE_FILE, foreground=foreground, no_viewport=True
+            p, channel=BROWSER_CHANNEL, state_file=state_file, foreground=foreground, no_viewport=True
         )
         try:
             await asyncio.gather(*[worker(i + 1, context) for i in range(WORKERS)])
@@ -464,6 +471,16 @@ async def rpc_3e3e_selection(params: dict) -> dict:
                 pass
 
     # ── 第三步：汇总结果（已在 worker 中预筛选，只处理通过项）──
+    if links and not raw_results:
+        return {
+            "ok": False,
+            "error": "Target page, context or browser has been closed: 3e3e detail collection returned no results",
+            "image_dir": base_dir,
+            "total": 0,
+            "failed_items": [],
+            "image_download_failed": 0,
+        }
+
     def _attr_val(attrs_list, key):
         for text in attrs_list:
             if key in text and "：" in text:

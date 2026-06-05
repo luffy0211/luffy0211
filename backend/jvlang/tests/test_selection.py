@@ -1,11 +1,12 @@
 """Selection API 测试"""
 import asyncio
 import json
+from contextlib import asynccontextmanager
 from types import SimpleNamespace
 
 import pytest
 from sqlalchemy import select
-from jvlang.models import SelectionTask, User
+from jvlang.models import LoginState, SelectionTask, ShopAccount, User
 
 
 async def _add_selection_task(db_session, **kwargs):
@@ -132,6 +133,106 @@ async def test_selection_agent_call_retries_closed_browser_context(monkeypatch):
     assert len(calls) == 2
     assert sleeps == [2]
     assert calls[0][2]["browser_mode"] == "foreground"
+
+
+@pytest.mark.asyncio
+async def test_selection_agent_call_passes_account_name(monkeypatch):
+    from jvlang.services.selection import runner
+
+    calls = []
+
+    class Conn:
+        agent_id = "agent-test"
+
+    async def fake_call(agent_id, method, params, timeout=0):
+        calls.append((agent_id, method, params, timeout))
+        return {"ok": True, "products": []}
+
+    monkeypatch.setattr(runner.agent_registry, "call", fake_call)
+
+    await runner._call_selection_agent(
+        Conn(),
+        SimpleNamespace(id=123, user_id=7),
+        max_items=20,
+        browser_mode="foreground",
+        account_name="czy",
+    )
+
+    assert calls[0][2]["account_name"] == "czy"
+
+
+@pytest.mark.asyncio
+async def test_selection_agent_call_retries_closed_browser_result(monkeypatch):
+    from jvlang.services.selection import runner
+
+    calls = []
+    sleeps = []
+
+    class Conn:
+        agent_id = "agent-test"
+
+    async def fake_call(agent_id, method, params, timeout=0):
+        calls.append((agent_id, method, params, timeout))
+        if len(calls) == 1:
+            return {
+                "ok": False,
+                "error": "Target page, context or browser has been closed: detail collection returned no results",
+            }
+        return {"ok": True, "products": []}
+
+    async def fake_sleep(seconds):
+        sleeps.append(seconds)
+
+    monkeypatch.setattr(runner.agent_registry, "call", fake_call)
+    monkeypatch.setattr(runner.asyncio, "sleep", fake_sleep)
+
+    result = await runner._call_selection_agent(
+        Conn(),
+        SimpleNamespace(id=123, user_id=7),
+        max_items=20,
+        browser_mode="foreground",
+    )
+
+    assert result == {"ok": True, "products": []}
+    assert len(calls) == 2
+    assert sleeps == [2]
+
+
+@pytest.mark.asyncio
+async def test_resolve_selection_account_name_for_current_agent(db_session, monkeypatch):
+    from jvlang.services.selection import runner
+
+    @asynccontextmanager
+    async def fake_session():
+        yield db_session
+
+    monkeypatch.setattr(runner, "async_session", fake_session)
+
+    user = User(username="selection-user", password_hash="x")
+    db_session.add(user)
+    await db_session.commit()
+    await db_session.refresh(user)
+    account = ShopAccount(user_id=user.id, platform_code="3e3e", account_name="czy", status="active")
+    db_session.add(account)
+    await db_session.commit()
+    await db_session.refresh(account)
+
+    db_session.add(
+        LoginState(
+            user_id=user.id,
+            shop_account_id=account.id,
+            platform_code="3e3e",
+            capability="collect",
+            scope="collector",
+            agent_id="agent-test",
+            state_key="3e3e:czy",
+            login_status="active",
+        )
+    )
+    await db_session.commit()
+
+    assert await runner._resolve_selection_account_name(user.id, "agent-test") == "czy"
+    assert await runner._resolve_selection_account_name(user.id, "other-agent") is None
 
 
 @pytest.mark.asyncio
