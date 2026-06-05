@@ -46,14 +46,12 @@ async def run_batch_image(task_id: int):
 
     params = {
         "clothing_folder": config.get("clothing_folder", ""),
-        "model_path": config.get("model_path", ""),
         "ref_folder": config.get("ref_folder", ""),
+        "output_dir": config.get("output_dir", ""),
         "prompt": config.get("prompt", ""),
-        "all_refs": config.get("all_refs", False),
-        "per_item": config.get("per_item", 1),
-        "concurrency": config.get("concurrency", 5),
+        "concurrency": 5,
         "retries": config.get("retries", 2),
-        "timeout": config.get("timeout", 180),
+        "timeout": config.get("timeout", 240),
         "api_key": OPENAI_API_KEY,
         "api_base": OPENAI_BASE_URL,
         "model": OPENAI_IMAGE_MODEL,
@@ -97,6 +95,7 @@ async def run_batch_image(task_id: int):
             "total": result.get("total", 0),
             "success": result.get("success_count", 0),
             "failed": result.get("failed_count", 0),
+            "output_dir": result.get("output_dir", ""),
             "jobs": result.get("jobs", []),
         }, ensure_ascii=False)
         task.finished_at = datetime.now()

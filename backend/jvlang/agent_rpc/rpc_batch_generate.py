@@ -1,7 +1,10 @@
-"""Agent RPC: rpc_batch_generate — 批量 AI 模特生图（衣服换到模特+场景）"""
+"""Agent RPC: batch_generate - outfit anchors + reference photos."""
+from __future__ import annotations
+
 import asyncio
 import base64
 import logging
+import mimetypes
 import os
 import sys
 import time
@@ -10,21 +13,39 @@ from pathlib import Path
 
 logger = logging.getLogger("agent.rpc_batch_generate")
 
-if getattr(sys, 'frozen', False):
+if getattr(sys, "frozen", False):
     BASE_DIR = os.path.dirname(sys.executable)
 else:
     BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
 SUPPORTED_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".bmp"}
+TOP_KEYWORDS = ("上衣", "top", "shirt", "blouse", "vest", "sleeveless")
+PANTS_KEYWORDS = ("裤", "pants", "trouser", "bottom")
+FIXED_CONCURRENCY = 5
+
+DEFAULT_PROMPT = (
+    "IMAGE 1 is the exact top garment anchor. IMAGE 2 is the exact pants garment anchor. "
+    "IMAGE 3 is the reference photo with the model and scene. "
+    "Put the exact top from IMAGE 1 and the exact pants from IMAGE 2 onto the model in IMAGE 3. "
+    "Do not change any clothing details from IMAGE 1 or IMAGE 2: keep identical colors, patterns, "
+    "fabric texture, collar, straps, lace, embroidery, ruffles, waist, pant length, hems, seams, "
+    "proportions, and silhouette. Treat the two garment anchor images as the source of truth. "
+    "Completely remove and ignore the original outfit from IMAGE 3. The generated model must wear only "
+    "the top from IMAGE 1 and the pants from IMAGE 2. "
+    "Keep everything else from IMAGE 3 unchanged: the same model identity, face, hair, body shape, "
+    "pose, camera angle, framing, background, lighting, shadows, and color tone. "
+    "Only replace the clothing. Photorealistic real e-commerce fashion photo. "
+    "No text, no watermark, no logo, no CGI, no extra accessories, no outfit redesign."
+)
 
 
 def _find_images(folder: str) -> list[str]:
-    folder = Path(folder)
-    if not folder.is_dir():
+    folder_path = Path(folder)
+    if not folder_path.is_dir():
         return []
     return sorted(
-        str(p) for p in folder.iterdir()
-        if p.suffix.lower() in SUPPORTED_EXTS
+        str(p) for p in folder_path.iterdir()
+        if p.is_file() and p.suffix.lower() in SUPPORTED_EXTS
     )
 
 
@@ -37,53 +58,87 @@ def _find_ref_images(ref_path: str) -> list[str]:
     if p.is_dir():
         return sorted(
             str(f) for f in p.iterdir()
-            if f.suffix.lower() in SUPPORTED_EXTS
+            if f.is_file() and f.suffix.lower() in SUPPORTED_EXTS
         )
     return []
 
 
-def _build_jobs(clothes: list[str], refs: list[str], all_refs: bool, per_item: int) -> list[dict]:
+def _select_by_keywords(images: list[str], keywords: tuple[str, ...]) -> str:
+    for image in images:
+        stem = Path(image).stem.lower()
+        if any(keyword.lower() in stem for keyword in keywords):
+            return image
+    return ""
+
+
+def _resolve_clothing_anchors(clothing_folder: str) -> tuple[str, str, list[str]]:
+    images = _find_images(clothing_folder)
+    if len(images) < 2:
+        return "", "", images
+
+    top = _select_by_keywords(images, TOP_KEYWORDS)
+    pants = _select_by_keywords(images, PANTS_KEYWORDS)
+
+    if not top:
+        top = next((image for image in images if image != pants), images[0])
+    if not pants:
+        pants = next((image for image in images if image != top), "")
+    if top == pants:
+        pants = next((image for image in images if image != top), "")
+
+    return top, pants, images
+
+
+def _build_jobs(top_path: str, pants_path: str, refs: list[str]) -> list[dict]:
     jobs = []
-    for cloth in clothes:
-        cname = Path(cloth).stem
-        if all_refs:
-            for ref in refs:
-                rname = Path(ref).stem
-                jobs.append({"cloth": cloth, "ref": ref, "name": f"{cname}__{rname}"})
-        else:
-            for ni in range(per_item):
-                ref = refs[ni % len(refs)]
-                rname = Path(ref).stem
-                suffix = f"__{rname}_{ni+1:02d}" if per_item > 1 else f"__{rname}" if len(refs) > 1 else ""
-                name = f"{cname}{suffix}" if suffix else cname
-                jobs.append({"cloth": cloth, "ref": ref, "name": name})
+    for index, ref in enumerate(refs, start=1):
+        jobs.append({
+            "top": top_path,
+            "pants": pants_path,
+            "ref": ref,
+            "name": f"{index:02d}_{Path(ref).stem}",
+        })
     return jobs
 
 
-def _read_file(path: str) -> tuple[bytes, str]:
+def _default_output_dir(ref_folder: str) -> str:
+    p = Path(ref_folder)
+    base = p if p.is_dir() else p.parent
+    stamp = time.strftime("%Y%m%d_%H%M%S")
+    return str(base / f"gpt_processed_{stamp}")
+
+
+def _read_file(path: str) -> tuple[bytes, str, str]:
     with open(path, "rb") as f:
-        return f.read(), os.path.basename(path)
+        data = f.read()
+    mime = mimetypes.guess_type(path)[0] or "image/jpeg"
+    return data, os.path.basename(path), mime
 
 
-def _call_apiyi_sync(clothing_path: str, model_path: str, ref_path: str,
-                     prompt: str, api_base: str, api_key: str, model: str,
-                     timeout: int) -> dict | None:
-    """同步调用 API易 images/edits，返回 {"b64_json": ...} 或 None"""
+def _call_apiyi_sync(
+    top_path: str,
+    pants_path: str,
+    ref_path: str,
+    prompt: str,
+    api_base: str,
+    api_key: str,
+    model: str,
+    timeout: int,
+) -> dict | None:
+    """Call images/edits and return {"b64_json": ...} on success."""
     import requests
 
     api_url = f"{api_base}/images/edits"
 
     try:
-        cloth_data, cloth_name = _read_file(clothing_path)
-        files = [("image", (cloth_name, cloth_data, "image/jpeg"))]
-
-        if model_path and os.path.exists(model_path):
-            model_data, model_name = _read_file(model_path)
-            files.append(("image", (model_name, model_data, "image/png")))
-
-        if ref_path and os.path.exists(ref_path):
-            ref_data, ref_name = _read_file(ref_path)
-            files.append(("image", (ref_name, ref_data, "image/png")))
+        top_data, top_name, top_mime = _read_file(top_path)
+        pants_data, pants_name, pants_mime = _read_file(pants_path)
+        ref_data, ref_name, ref_mime = _read_file(ref_path)
+        files = [
+            ("image", (top_name, top_data, top_mime)),
+            ("image", (pants_name, pants_data, pants_mime)),
+            ("image", (ref_name, ref_data, ref_mime)),
+        ]
 
         form = {
             "model": (None, model),
@@ -100,7 +155,7 @@ def _call_apiyi_sync(clothing_path: str, model_path: str, ref_path: str,
         )
 
         if resp.status_code != 200:
-            logger.warning(f"[batch_gen] HTTP {resp.status_code}: {resp.text[:200]}")
+            logger.warning("[batch_gen] HTTP %s: %s", resp.status_code, resp.text[:200])
             return None
 
         result = resp.json()
@@ -112,7 +167,7 @@ def _call_apiyi_sync(clothing_path: str, model_path: str, ref_path: str,
         return {"b64_json": b64}
 
     except Exception as e:
-        logger.warning(f"[batch_gen] API 调用失败: {e}")
+        logger.warning("[batch_gen] API call failed: %s", e)
         return None
 
 
@@ -122,9 +177,8 @@ def _save_image(b64: str, output_dir: str, name: str) -> str:
     except ImportError:
         PILImage = None
 
-    subdir = os.path.join(output_dir, "gpt_processed")
-    os.makedirs(subdir, exist_ok=True)
-    filepath = os.path.join(subdir, f"{name}.jpg")
+    os.makedirs(output_dir, exist_ok=True)
+    filepath = os.path.join(output_dir, f"{name}.jpg")
 
     b64_padded = b64 + "=" * ((4 - len(b64) % 4) % 4)
     img_bytes = base64.b64decode(b64_padded)
@@ -139,89 +193,114 @@ def _save_image(b64: str, output_dir: str, name: str) -> str:
     return filepath
 
 
-def _do_one_job(job: dict, model_path: str, prompt: str, output_dir: str,
-                api_base: str, api_key: str, model: str,
-                retries: int, timeout: int) -> dict:
-    """执行单个 job，返回 {cloth, ref, name, ok, output_path, error}。纯同步，线程安全。"""
-    cloth = job["cloth"]
-    ref = job["ref"]
+def _do_one_job(
+    job: dict,
+    prompt: str,
+    output_dir: str,
+    api_base: str,
+    api_key: str,
+    model: str,
+    retries: int,
+    timeout: int,
+) -> dict:
+    """Run one image job and return {top, pants, ref, name, ok, output_path, error}."""
+    top_path = job["top"]
+    pants_path = job["pants"]
+    ref_path = job["ref"]
     name = job["name"]
 
     for attempt in range(retries + 1):
-        result = _call_apiyi_sync(cloth, model_path, ref, prompt, api_base, api_key, model, timeout)
+        result = _call_apiyi_sync(top_path, pants_path, ref_path, prompt, api_base, api_key, model, timeout)
         if result and result.get("b64_json"):
             path = _save_image(result["b64_json"], output_dir, name)
-            return {"cloth": cloth, "ref": ref, "name": name, "ok": True, "output_path": path}
+            return {
+                "top": top_path,
+                "pants": pants_path,
+                "ref": ref_path,
+                "name": name,
+                "ok": True,
+                "output_path": path,
+            }
         if attempt < retries:
             time.sleep(3 * (2 ** attempt))
 
-    return {"cloth": cloth, "ref": ref, "name": name, "ok": False, "output_path": "", "error": "API 调用失败"}
+    return {
+        "top": top_path,
+        "pants": pants_path,
+        "ref": ref_path,
+        "name": name,
+        "ok": False,
+        "output_path": "",
+        "error": "API 调用失败",
+    }
 
 
 async def rpc_batch_generate(params: dict) -> dict:
-    """Agent 本地批量生成模特穿搭图。
-
-    params:
-      clothing_folder: str
-      model_path: str
-      ref_folder: str
-      prompt: str
-      all_refs: bool
-      per_item: int
-      concurrency: int
-      retries: int
-      timeout: int
-      api_base: str
-      api_key: str
-      model: str
-    """
+    """Generate one output per reference image using top/pants garment anchors."""
     clothing_folder = params.get("clothing_folder", "")
-    model_path = params.get("model_path", "")
     ref_folder = params.get("ref_folder", "")
-    prompt = params.get("prompt", "")
-    all_refs = params.get("all_refs", False)
-    per_item = params.get("per_item", 1)
-    concurrency = params.get("concurrency", 5)
+    output_dir = params.get("output_dir", "")
+    prompt = params.get("prompt") or DEFAULT_PROMPT
     retries = params.get("retries", 2)
-    timeout = params.get("timeout", 180)
+    timeout = params.get("timeout", 240)
     api_base = params.get("api_base", "https://api.apiyi.com/v1")
     api_key = params.get("api_key", "")
     model = params.get("model", "gpt-image-2-all")
+    concurrency = FIXED_CONCURRENCY
 
     if not api_key:
         return {"success": False, "error": "缺少 api_key"}
     if not clothing_folder or not os.path.isdir(clothing_folder):
-        return {"success": False, "error": f"衣服文件夹不存在: {clothing_folder}"}
-    if not model_path or not os.path.exists(model_path):
-        return {"success": False, "error": f"模特图不存在: {model_path}"}
+        return {"success": False, "error": f"服装锚点文件夹不存在: {clothing_folder}"}
+    if not ref_folder or not os.path.exists(ref_folder):
+        return {"success": False, "error": f"参考图文件夹不存在: {ref_folder}"}
 
-    clothes = _find_images(clothing_folder)
-    refs = _find_ref_images(ref_folder) if ref_folder else []
-    if not clothes:
-        return {"success": False, "error": "衣服文件夹中没有图片"}
+    top_path, pants_path, clothing_images = _resolve_clothing_anchors(clothing_folder)
+    if not top_path or not pants_path:
+        return {
+            "success": False,
+            "error": f"服装锚点文件夹至少需要 2 张图片，当前找到 {len(clothing_images)} 张",
+        }
+
+    refs = _find_ref_images(ref_folder)
     if not refs:
         return {"success": False, "error": "没有找到参考图"}
 
-    jobs = _build_jobs(clothes, refs, all_refs, per_item)
-    output_dir = os.path.join(clothing_folder, "gpt_processed")
+    output_dir = output_dir or _default_output_dir(ref_folder)
+    jobs = _build_jobs(top_path, pants_path, refs)
     total = len(jobs)
 
-    logger.info(f"[batch_gen] 开始: {len(clothes)}件衣服 × {len(refs)}场景 = {total}张, 并发{concurrency}")
+    logger.info(
+        "[batch_gen] start: top=%s pants=%s refs=%s total=%s concurrency=%s output=%s",
+        top_path,
+        pants_path,
+        len(refs),
+        total,
+        concurrency,
+        output_dir,
+    )
 
     jobs_result: list[dict] = []
     success_count = 0
     failed_count = 0
     lock = asyncio.Lock()
     loop = asyncio.get_running_loop()
-
     sem = asyncio.Semaphore(concurrency)
 
     async def _run_one(job: dict):
         nonlocal success_count, failed_count
         async with sem:
             result = await loop.run_in_executor(
-                None, _do_one_job, job, model_path, prompt, output_dir,
-                api_base, api_key, model, retries, timeout
+                None,
+                _do_one_job,
+                job,
+                prompt,
+                output_dir,
+                api_base,
+                api_key,
+                model,
+                retries,
+                timeout,
             )
         async with lock:
             jobs_result.append(result)
@@ -231,11 +310,15 @@ async def rpc_batch_generate(params: dict) -> dict:
                 failed_count += 1
 
     await asyncio.gather(*[_run_one(j) for j in jobs])
+    jobs_result.sort(key=lambda item: item.get("name", ""))
 
     return {
         "success": success_count > 0,
         "total": total,
         "success_count": success_count,
         "failed_count": failed_count,
+        "output_dir": output_dir,
+        "top_anchor": top_path,
+        "pants_anchor": pants_path,
         "jobs": jobs_result,
     }

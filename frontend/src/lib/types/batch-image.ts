@@ -12,7 +12,9 @@ export interface BatchImageTask {
 }
 
 export interface BatchImageJob {
-  cloth: string;
+  top?: string;
+  pants?: string;
+  cloth?: string;
   ref: string;
   name: string;
   ok: boolean;
@@ -22,12 +24,9 @@ export interface BatchImageJob {
 
 export interface CreateBatchImageBody {
   clothing_folder: string;
-  model_path: string;
-  ref_folder?: string;
+  ref_folder: string;
+  output_dir?: string;
   prompt?: string;
-  all_refs?: boolean;
-  per_item?: number;
-  concurrency?: number;
   retries?: number;
   timeout?: number;
 }

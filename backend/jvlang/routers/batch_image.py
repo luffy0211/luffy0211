@@ -1,4 +1,4 @@
-"""批量 AI 模特生图 REST API"""
+"""批量 AI 模特生图 REST API."""
 import asyncio
 import json
 
@@ -10,29 +10,31 @@ from jvlang.database import get_db
 from jvlang.models import BatchImageTask, User
 from jvlang.routers.auth import get_current_user
 from jvlang.routers._task_helpers import (
-    check_concurrency, list_tasks, get_one, delete_one, cancel_one,
+    check_concurrency,
+    list_tasks,
+    get_one,
+    delete_one,
+    cancel_one,
 )
 from jvlang.schemas.common import BaseTaskOut as TaskOut, TaskListOut
 
-# Concrete type for FastAPI response_model
+
 BatchImageTaskListOut = TaskListOut[TaskOut]
 
 router = APIRouter()
 
 MAX_CONCURRENT = 3
+BATCH_IMAGE_CONCURRENCY = 5
 _running_tasks: dict[int, asyncio.Task] = {}
 
 
 class CreateTaskBody(BaseModel):
     clothing_folder: str
-    model_path: str
-    ref_folder: str = ""
+    ref_folder: str
+    output_dir: str = ""
     prompt: str = ""
-    all_refs: bool = False
-    per_item: int = 1
-    concurrency: int = 5
     retries: int = 2
-    timeout: int = 180
+    timeout: int = 240
 
 
 @router.post("/tasks", response_model=TaskOut, status_code=201)
@@ -43,20 +45,23 @@ async def create_task(
 ):
     await check_concurrency(db, user.id, BatchImageTask, MAX_CONCURRENT)
     if not body.clothing_folder:
-        raise HTTPException(400, "请填写衣服图片文件夹路径")
-    if not body.model_path:
-        raise HTTPException(400, "请填写模特图路径")
+        raise HTTPException(400, "请填写服装锚点文件夹路径")
+    if not body.ref_folder:
+        raise HTTPException(400, "请填写参考图文件夹路径")
 
+    config = body.model_dump()
+    config["concurrency"] = BATCH_IMAGE_CONCURRENCY
     task = BatchImageTask(
         user_id=user.id,
         status="pending",
-        config_json=json.dumps(body.model_dump(), ensure_ascii=False),
+        config_json=json.dumps(config, ensure_ascii=False),
     )
     db.add(task)
     await db.commit()
     await db.refresh(task)
 
     from jvlang.services.batch_image_runner import run_batch_image
+
     bg_task = asyncio.create_task(run_batch_image(task.id))
     _running_tasks[task.id] = bg_task
     bg_task.add_done_callback(lambda _t: _running_tasks.pop(task.id, None))
@@ -73,7 +78,8 @@ async def list_tasks_route(
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
     status: str = Query(""),
-    db=Depends(get_db), user=Depends(get_current_user),
+    db=Depends(get_db),
+    user=Depends(get_current_user),
 ):
     total, rows = await list_tasks(db, user.id, BatchImageTask, page, page_size, status)
     return TaskListOut(total=total, items=list(rows))

@@ -37,8 +37,17 @@ class TestRpcSchemas:
         with pytest.raises(Exception):
             validate_rpc("batch_generate", {
                 "clothing_folder": "/tmp",
-                "model_path": "/tmp/model.png",
+                "ref_folder": "/tmp/refs",
             })
+
+    def test_batch_generate_uses_fixed_concurrency(self):
+        result = validate_rpc("batch_generate", {
+            "clothing_folder": "/tmp/clothes",
+            "ref_folder": "/tmp/refs",
+            "api_key": "test-key",
+        })
+        assert result["concurrency"] == 5
+        assert result["output_dir"] == ""
 
     def test_seedance_defaults(self):
         result = validate_rpc("seedance_video", {

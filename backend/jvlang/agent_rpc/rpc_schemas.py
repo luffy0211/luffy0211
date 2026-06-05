@@ -77,14 +77,12 @@ else:
 
     class BatchGenerateParams(BaseModel):
         clothing_folder: str
-        model_path: str
-        ref_folder: str = ""
+        ref_folder: str
+        output_dir: str = ""
         prompt: str = ""
-        all_refs: bool = False
-        per_item: int = Field(default=1, ge=1, le=50)
-        concurrency: int = Field(default=5, ge=1, le=20)
+        concurrency: int = Field(default=5, ge=5, le=5)
         retries: int = Field(default=2, ge=0, le=10)
-        timeout: int = Field(default=180, ge=30, le=600)
+        timeout: int = Field(default=240, ge=30, le=600)
         api_base: str = "https://api.apiyi.com/v1"
         api_key: str
         model: str = "gpt-image-2-all"
