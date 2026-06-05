@@ -22,3 +22,11 @@ def test_agent_check_validates_pillow_import():
     agent_main = (ROOT / "backend" / "jvlang" / "agent_main.py").read_text(encoding="utf-8")
 
     assert "from PIL import Image" in agent_main
+
+
+def test_agent_startup_does_not_block_on_browser_warmup():
+    agent_main = (ROOT / "backend" / "jvlang" / "agent_main.py").read_text(encoding="utf-8")
+
+    assert "asyncio.create_task(_warmup_browser_background())" in agent_main
+    assert "Browser warmup will run in background" in agent_main
+    assert "BrowserSession.get(), timeout=90" not in agent_main

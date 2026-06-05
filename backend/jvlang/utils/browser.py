@@ -85,6 +85,9 @@ DEFAULT_USER_AGENT = (
     "Chrome/120.0.0.0 Safari/537.36"
 )
 
+CDP_CONNECT_TIMEOUT_SECONDS = float(os.getenv("JVLANG_CDP_CONNECT_TIMEOUT", "12"))
+CDP_CONNECT_POLL_SECONDS = 0.5
+
 
 # ═══════════════════════════════════════════════════════════════
 # Section 1 — Edge 工具函数（进程查找 / 端口 / 前台激活）
@@ -503,6 +506,13 @@ class BrowserSession:
         edge_exe = _find_edge_exe()
         if not edge_exe:
             raise RuntimeError("未找到 msedge.exe，请安装 Microsoft Edge")
+        owners = self._check_profile_owners()
+        if owners:
+            logger.warning(
+                f"[browser] profile occupied before CDP launch, cleaning stale Edge: {owners}"
+            )
+            await self._force_kill_profile_owners()
+            await _kill_port_owner(9222)
         port = _pick_free_port(default=9222)
         cdp_args = [
             edge_exe,
@@ -528,8 +538,9 @@ class BrowserSession:
         subprocess.Popen(cdp_args, **cdp_kwargs)
 
         last_err: Optional[Exception] = None
-        for _ in range(60):
-            await asyncio.sleep(1)
+        deadline = time.monotonic() + CDP_CONNECT_TIMEOUT_SECONDS
+        while time.monotonic() < deadline:
+            await asyncio.sleep(CDP_CONNECT_POLL_SECONDS)
             try:
                 browser = await self._pw.chromium.connect_over_cdp(
                     f"http://127.0.0.1:{port}"
@@ -557,7 +568,9 @@ class BrowserSession:
             except Exception as e:
                 last_err = e
                 continue
-        raise RuntimeError(f"CDP fallback 连接超时: {last_err!r}")
+        raise RuntimeError(
+            f"CDP fallback 连接超时({CDP_CONNECT_TIMEOUT_SECONDS:.0f}s): {last_err!r}"
+        )
 
     _restarting = False
     _restart_done: Optional[asyncio.Event] = None

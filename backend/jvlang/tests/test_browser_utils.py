@@ -10,6 +10,7 @@ from jvlang.utils.browser import (
     check_login_state,
     DEFAULT_BROWSER_ARGS,
     BROWSER_ARGS_SAFE,
+    CDP_CONNECT_TIMEOUT_SECONDS,
     DEFAULT_USER_AGENT,
     _CompatBrowser,
     _CompatContext,
@@ -40,6 +41,35 @@ async def test_browser_session_get_returns_singleton():
     assert s1.context is fake_ctx
     assert s1.mode == "persistent"
     BrowserSession._instance = None
+
+
+@pytest.mark.asyncio
+async def test_fallback_cdp_cleans_profile_owners_before_launch():
+    session = BrowserSession()
+    fake_ctx = MagicMock()
+    fake_browser = MagicMock()
+    fake_browser.contexts = [fake_ctx]
+    fake_chromium = MagicMock()
+    fake_chromium.connect_over_cdp = AsyncMock(return_value=fake_browser)
+    session._pw = MagicMock()
+    session._pw.chromium = fake_chromium
+    session._check_profile_owners = MagicMock(return_value=["1234"])
+    session._force_kill_profile_owners = AsyncMock()
+    session._attach_death_watch = MagicMock()
+
+    with patch("jvlang.utils.browser._find_edge_exe", return_value="C:/Edge/msedge.exe"), \
+         patch("jvlang.utils.browser._pick_free_port", return_value=12345), \
+         patch("jvlang.utils.browser._kill_port_owner", AsyncMock()) as kill_port, \
+         patch("jvlang.utils.browser.subprocess.Popen"), \
+         patch("jvlang.utils.browser.asyncio.sleep", AsyncMock()), \
+         patch.dict("jvlang.utils.browser.os.environ", {"JVLANG_SHOW_BROWSER": "1"}):
+        await session._fallback_cdp()
+
+    session._force_kill_profile_owners.assert_awaited_once()
+    kill_port.assert_awaited_once_with(9222)
+    fake_chromium.connect_over_cdp.assert_awaited_once_with("http://127.0.0.1:12345")
+    assert session.context is fake_ctx
+    assert session.mode == "cdp"
 
 
 # ── launch_browser shim ──
@@ -505,6 +535,10 @@ def test_default_browser_args_alias_still_exported():
 def test_default_user_agent():
     assert isinstance(DEFAULT_USER_AGENT, str)
     assert "Chrome" in DEFAULT_USER_AGENT
+
+
+def test_cdp_connect_timeout_is_short_for_agent_startup():
+    assert CDP_CONNECT_TIMEOUT_SECONDS <= 15
 
 
 # ── 工具函数 ──

@@ -763,6 +763,39 @@ async def perform_self_update(download_url: str):
     os._exit(0)
 
 
+_browser_warmup_task: asyncio.Task | None = None
+
+
+async def _warmup_browser_background():
+    """Warm BrowserSession without blocking WebSocket startup."""
+    t_browser = time.time()
+    timeout = float(os.getenv("JVLANG_BROWSER_WARMUP_TIMEOUT", "35"))
+    try:
+        from utils.browser import BrowserSession
+
+        logger.info("[main] browser warmup started in background")
+        await asyncio.wait_for(BrowserSession.get(), timeout=timeout)
+        elapsed = time.time() - t_browser
+        logger.info("[main] browser warmup complete (%.0fs)", elapsed)
+    except asyncio.TimeoutError:
+        logger.warning(
+            "[main] browser warmup timed out after %.0fs; first browser RPC will retry",
+            timeout,
+        )
+    except Exception as e:
+        logger.warning(
+            "[main] browser warmup failed; first browser RPC will retry: %s",
+            e,
+        )
+
+
+def _start_browser_warmup_background():
+    global _browser_warmup_task
+    if _browser_warmup_task is not None and not _browser_warmup_task.done():
+        return
+    _browser_warmup_task = asyncio.create_task(_warmup_browser_background())
+
+
 # ---------- 入口 ----------
 
 
@@ -787,41 +820,7 @@ async def main():
         _set_console_title("检查更新...")
         await check_for_update(force=force_update)
 
-    # [2/4] 浏览器预热
-    print("[2/4] 预热浏览器（首次约 10-30 秒）...", end="", flush=True)
-    _set_console_title("预热浏览器...")
-    t_browser = time.time()
-    try:
-        from utils.browser import BrowserSession
-
-        async def _warmup_with_dots():
-            """后台打点，让用户知道没卡死"""
-            dots = 0
-            while not _warmup_done:
-                await asyncio.sleep(2)
-                if not _warmup_done:
-                    dots = (dots + 1) % 4
-                    print(".", end="", flush=True)
-        _warmup_done = False
-        dot_task = asyncio.create_task(_warmup_with_dots())
-        try:
-            await asyncio.wait_for(BrowserSession.get(), timeout=90)
-        finally:
-            _warmup_done = True
-            dot_task.cancel()
-            try:
-                await dot_task
-            except asyncio.CancelledError:
-                pass
-        elapsed = time.time() - t_browser
-        print(f" 完成 ({elapsed:.0f}s)")
-        logger.info(f"[main] 浏览器预热完成 ({elapsed:.0f}s)")
-    except asyncio.TimeoutError:
-        print(" 超时")
-        logger.warning("[main] 浏览器预热 90 秒超时，RPC 时会自动重试")
-    except Exception as e:
-        print(f" 失败")
-        logger.warning(f"[main] 浏览器预热失败（RPC 时会自动重试）: {e}")
+    print("[2/4] Browser warmup will run in background after modules load")
 
     _first_loop = True
     while True:
@@ -906,6 +905,9 @@ async def main():
                         sys.meta_path.pop(i)
                         break
                 from agent_rpc import RPC_METHODS  # noqa: E402
+
+            if _first_loop:
+                _start_browser_warmup_background()
 
             # 第四步：WebSocket 长连接
             if _first_loop:
