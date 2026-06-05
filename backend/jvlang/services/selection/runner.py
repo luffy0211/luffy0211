@@ -89,6 +89,19 @@ async def _resolve_selection_account_name(user_id: int, agent_id: str) -> str | 
         return result.scalar_one_or_none()
 
 
+async def _resolve_selection_connection(user_id: int):
+    conns = agent_registry.connections_for_user(user_id)
+    if not conns:
+        raise AgentNotConnected(f"no agent connected for user {user_id}")
+
+    first_conn = conns[0]
+    for conn in conns:
+        account_name = await _resolve_selection_account_name(user_id, conn.agent_id)
+        if account_name:
+            return conn, account_name
+    return first_conn, None
+
+
 async def _call_selection_agent(
     conn,
     task,
@@ -144,7 +157,7 @@ async def run_selection(task_id: int, max_items: int = 0, browser_mode: str = "f
         return
 
     try:
-        conn = agent_registry.get_any_for_user(task.user_id)
+        conn, account_name = await _resolve_selection_connection(task.user_id)
     except AgentNotConnected:
         async with async_session() as db:
             task = await db.get(SelectionTask, task_id)
@@ -154,7 +167,28 @@ async def run_selection(task_id: int, max_items: int = 0, browser_mode: str = "f
             await db.commit()
         return
 
-    account_name = await _resolve_selection_account_name(task.user_id, conn.agent_id)
+    if not account_name:
+        logger.warning(
+            "[selection] no active 3e3e collect login for connected agents: task=%s user=%s agents=%s",
+            task_id,
+            task.user_id,
+            [c.agent_id for c in agent_registry.connections_for_user(task.user_id)],
+        )
+        async with async_session() as db:
+            task = await db.get(SelectionTask, task_id)
+            task.status = "failed"
+            task.error_msg = "3e3e 未登录，请先在账号管理中登录"
+            task.finished_at = datetime.now()
+            await db.commit()
+        return
+
+    logger.info(
+        "[selection] resolved 3e3e account: task=%s user=%s agent=%s account=%s",
+        task_id,
+        task.user_id,
+        conn.agent_id,
+        account_name,
+    )
     progress_task = asyncio.create_task(_pace_agent_progress(task_id))
     try:
         result = await _call_selection_agent(conn, task, max_items, browser_mode, account_name)

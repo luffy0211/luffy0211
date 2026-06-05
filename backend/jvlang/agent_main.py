@@ -115,6 +115,7 @@ if getattr(sys, "frozen", False):
 else:
     BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
+os.environ.setdefault("JVLANG_AGENT_BASE_DIR", BASE_DIR)
 sys.path.insert(0, BASE_DIR)
 # 同时加入上级目录，使 login/uploader 模块的 `from jvlang.xxx` 导入也能在 agent 内正常工作
 _parent = os.path.dirname(BASE_DIR)

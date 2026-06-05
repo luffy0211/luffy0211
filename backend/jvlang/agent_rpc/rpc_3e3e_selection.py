@@ -3,6 +3,7 @@ import os
 import shutil
 import asyncio
 import logging
+import glob
 
 logger = logging.getLogger("agent.rpc_3e3e_selection")
 
@@ -135,7 +136,7 @@ async def rpc_3e3e_selection(params: dict) -> dict:
         load_cookies, get_session, fetch_all_links, fetch_detail_playwright,
         download_images_http, download_video_http, START_URL,
     )
-    from config import E3E3_STATE_FILE, IMAGE_ROOT, BROWSER_CHANNEL, get_state_file
+    from config import E3E3_STATE_FILE, IMAGE_ROOT, BROWSER_CHANNEL, STATE_DIR, get_state_file
     try:
         from agent_rpc.task_browser import force_page_foreground, open_isolated_task_context
     except Exception:
@@ -146,7 +147,24 @@ async def rpc_3e3e_selection(params: dict) -> dict:
     account_name = str(params.get("account_name") or "").strip() or None
     state_file = get_state_file("3e3e", account_name) if account_name else E3E3_STATE_FILE
     if not os.path.exists(state_file):
-        return {"ok": False, "error": "3e3e 未登录，请先在账号管理中登录"}
+        if account_name:
+            logger.warning(
+                "[3e3e-selection] account state missing account=%s state=%s",
+                account_name,
+                state_file,
+            )
+        else:
+            state_files = sorted(glob.glob(os.path.join(STATE_DIR, "3e3e_*_state.json")))
+            if len(state_files) == 1:
+                state_file = state_files[0]
+                account_name = "auto"
+                logger.info("[3e3e-selection] using only discovered account state: %s", state_file)
+            elif len(state_files) > 1:
+                logger.warning("[3e3e-selection] multiple account states found, account_name required: %s", state_files)
+                return {"ok": False, "error": "检测到多个 3e3e 登录态，请选择采集账号"}
+        if not os.path.exists(state_file):
+            logger.warning("[3e3e-selection] state not found account=%s state=%s", account_name or "-", state_file)
+            return {"ok": False, "error": "3e3e 未登录，请先在账号管理中登录"}
 
     # ── 启动时清理过期文件夹 ──
     _cleanup_old_3e3e_dirs(IMAGE_ROOT)

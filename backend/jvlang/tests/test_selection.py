@@ -236,6 +236,51 @@ async def test_resolve_selection_account_name_for_current_agent(db_session, monk
 
 
 @pytest.mark.asyncio
+async def test_resolve_selection_connection_prefers_logged_in_agent(db_session, monkeypatch):
+    from jvlang.services.selection import runner
+
+    @asynccontextmanager
+    async def fake_session():
+        yield db_session
+
+    monkeypatch.setattr(runner, "async_session", fake_session)
+
+    user = User(username="selection-agent-user", password_hash="x")
+    db_session.add(user)
+    await db_session.commit()
+    await db_session.refresh(user)
+    account = ShopAccount(user_id=user.id, platform_code="3e3e", account_name="czy", status="active")
+    db_session.add(account)
+    await db_session.commit()
+    await db_session.refresh(account)
+
+    db_session.add(
+        LoginState(
+            user_id=user.id,
+            shop_account_id=account.id,
+            platform_code="3e3e",
+            capability="collect",
+            scope="collector",
+            agent_id="agent-with-login",
+            state_key="3e3e:czy",
+            login_status="active",
+        )
+    )
+    await db_session.commit()
+
+    conns = [
+        SimpleNamespace(agent_id="agent-without-login"),
+        SimpleNamespace(agent_id="agent-with-login"),
+    ]
+    monkeypatch.setattr(runner.agent_registry, "connections_for_user", lambda user_id: conns)
+
+    conn, account_name = await runner._resolve_selection_connection(user.id)
+
+    assert conn.agent_id == "agent-with-login"
+    assert account_name == "czy"
+
+
+@pytest.mark.asyncio
 async def test_delete_task(async_client, auth_headers, db_session):
     t = await _add_selection_task(db_session, status="done")
 

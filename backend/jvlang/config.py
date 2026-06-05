@@ -5,12 +5,30 @@ from pathlib import Path
 # ==================== 路径配置 ====================
 DESKTOP_PATH = str(Path.home() / "Desktop")
 
+
+def _is_hot_reload_module_dir(path: str) -> bool:
+    normalized = os.path.normpath(path).replace("\\", "/").lower()
+    return "/jvlang/modules/" in normalized
+
+
+def _resolve_project_dir() -> str:
+    env_base = os.getenv("JVLANG_AGENT_BASE_DIR")
+    if env_base:
+        return os.path.abspath(env_base)
+
+    if getattr(sys, "frozen", False):
+        return os.path.dirname(sys.executable)
+
+    module_dir = os.path.dirname(os.path.abspath(__file__))
+    if _is_hot_reload_module_dir(module_dir):
+        cwd = os.getcwd()
+        if os.path.isdir(os.path.join(cwd, "state")) or os.path.isfile(os.path.join(cwd, "jvlang-agent.exe")):
+            return os.path.abspath(cwd)
+    return module_dir
+
 # PyInstaller 打包后 __file__ 指向临时解压目录，重启即丢失
 # agent 已通过 sys._MEIPASS 加载模块，此处用 exe 所在目录确保持久化
-if getattr(sys, "frozen", False):
-    _BASE = os.path.dirname(sys.executable)
-else:
-    _BASE = os.path.dirname(os.path.abspath(__file__))
+_BASE = _resolve_project_dir()
 PROJECT_DIR = _BASE
 STATE_DIR = os.path.join(PROJECT_DIR, "state")
 

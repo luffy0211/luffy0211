@@ -1,15 +1,16 @@
 """
 采集服务 — 封装现有 crawler 模块，返回结构化数据供 task_executor 入库。
 """
-import asyncio
-import random
 import os
+import asyncio
+import glob
+import random
 
 
 from playwright.async_api import async_playwright
 from jvlang.utils.image import download_images_batch, sanitize_filename, download_image
 from jvlang.config import (
-    TAOBAO_STATE_FILE, E3E3_STATE_FILE,
+    TAOBAO_STATE_FILE, E3E3_STATE_FILE, STATE_DIR, get_state_file,
     BROWSER_CHANNEL,
     IMAGE_ROOT, TMALL_SELECTORS, PARAM_FIELDS,
     DOWNLOAD_HEADERS, MAX_CONCURRENT_DOWNLOADS,
@@ -39,12 +40,17 @@ def detect_source(url: str) -> str:
     return "tmall"
 
 
-async def crawl_single_url(url: str, source: str = "", browser_mode: str = "foreground") -> dict:
+async def crawl_single_url(
+    url: str,
+    source: str = "",
+    browser_mode: str = "foreground",
+    account_name: str | None = None,
+) -> dict:
     """采集单个 URL，根据 source 分发到不同采集逻辑；source 为空时自动识别"""
     if not source:
         source = detect_source(url)
     if source == "3e3e":
-        return await crawl_3e3e_url(url, browser_mode=browser_mode)
+        return await crawl_3e3e_url(url, browser_mode=browser_mode, account_name=account_name)
     else:
         return await crawl_tmall_url(url, source, browser_mode=browser_mode)
 
@@ -120,9 +126,34 @@ async def crawl_tmall_url(url: str, source: str = "tmall", browser_mode: str = "
                 pass
 
 
-async def crawl_3e3e_url(url: str, browser_mode: str = "foreground") -> dict:
+def _resolve_3e3e_state_file(account_name: str | None = None) -> str | None:
+    account_name = str(account_name or "").strip()
+    if account_name:
+        account_state = get_state_file("3e3e", account_name)
+        if os.path.exists(account_state):
+            return account_state
+        logger.warning("[3e3e] account state missing: account=%s state=%s", account_name, account_state)
+
+    if os.path.exists(E3E3_STATE_FILE):
+        return E3E3_STATE_FILE
+
+    state_files = sorted(glob.glob(os.path.join(STATE_DIR, "3e3e_*_state.json")))
+    if len(state_files) == 1:
+        logger.info("[3e3e] using only discovered account state: %s", state_files[0])
+        return state_files[0]
+    if len(state_files) > 1:
+        logger.warning("[3e3e] multiple account states found, account_name required: %s", state_files)
+    return None
+
+
+async def crawl_3e3e_url(
+    url: str,
+    browser_mode: str = "foreground",
+    account_name: str | None = None,
+) -> dict:
     """采集 3e3e 平台商品"""
-    state_file = E3E3_STATE_FILE if os.path.exists(E3E3_STATE_FILE) else None
+    state_file = _resolve_3e3e_state_file(account_name)
+    logger.info("[3e3e] crawl state selected account=%s state=%s", account_name or "auto", state_file or "")
     if not state_file:
         raise RuntimeError("3e3e 未登录，请先在平台管理中完成 3e3e 登录")
 

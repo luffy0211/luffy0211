@@ -17,6 +17,7 @@ else:
     class CrawlUrlParams(BaseModel):
         url: str
         source: str = ""
+        account_name: str = ""
         browser_mode: str = "foreground"
 
     # ── upload_batch ──
@@ -32,6 +33,7 @@ else:
     class SelectionParams(BaseModel):
         max_items: int = Field(default=0, ge=0)
         user_id: int | None = None
+        account_name: str = ""
         browser_mode: str = "foreground"
 
     # ── publish_content ──

@@ -186,6 +186,9 @@ class AgentRegistry:
                 return conn
         raise AgentNotConnected(f'no agent connected for user {user_id}')
 
+    def connections_for_user(self, user_id: int) -> list[AgentConnection]:
+        return [conn for conn in self._agents.values() if conn.user_id == user_id]
+
 
 agent_registry = AgentRegistry()
 

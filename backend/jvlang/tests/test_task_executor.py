@@ -4,7 +4,7 @@ import time
 
 import pytest
 
-from jvlang.models import Task, TaskItem
+from jvlang.models import LoginState, ShopAccount, Task, TaskItem, User
 
 
 @pytest.mark.asyncio
@@ -106,3 +106,68 @@ async def test_exclusive_agent_rpc_methods_are_serialized():
 
     assert len(sent_at) == 2
     assert sent_at[1] - sent_at[0] >= 0.04
+
+
+@pytest.mark.asyncio
+async def test_run_crawl_passes_3e3e_account_name(db_session, monkeypatch):
+    from jvlang.agent_registry import agent_registry
+    from jvlang.services.task_executor import _run_crawl
+
+    user = User(username="crawl-user", password_hash="x")
+    db_session.add(user)
+    await db_session.commit()
+    await db_session.refresh(user)
+    task = Task(
+        user_id=user.id,
+        type="crawl",
+        status="running",
+        config_json=json.dumps({"source": "3e3e", "browser_mode": "foreground"}),
+    )
+    db_session.add(task)
+    await db_session.commit()
+    await db_session.refresh(task)
+
+    item = TaskItem(task_id=task.id, url="https://www.3e3e.cn/product/cikeckc.html", status="pending")
+    account = ShopAccount(user_id=user.id, platform_code="3e3e", account_name="czy", status="active")
+    db_session.add_all([item, account])
+    await db_session.commit()
+    await db_session.refresh(account)
+
+    db_session.add(
+        LoginState(
+            user_id=user.id,
+            shop_account_id=account.id,
+            platform_code="3e3e",
+            capability="collect",
+            scope="collector",
+            agent_id="agent-test",
+            state_key="3e3e:czy",
+            login_status="active",
+        )
+    )
+    await db_session.commit()
+
+    class Conn:
+        agent_id = "agent-test"
+
+    calls = []
+
+    monkeypatch.setattr(agent_registry, "get_any_for_user", lambda user_id: Conn())
+
+    async def fake_call(agent_id, method, params, timeout=0):
+        calls.append((agent_id, method, params, timeout))
+        return {
+            "title": "test product",
+            "price": "1",
+            "main_images": "",
+            "sku_images": "",
+        }
+
+    monkeypatch.setattr(agent_registry, "call", fake_call)
+
+    await _run_crawl(db_session, task)
+    await db_session.refresh(item)
+
+    assert calls[0][1] == "crawl_url"
+    assert calls[0][2]["account_name"] == "czy"
+    assert item.status == "success"

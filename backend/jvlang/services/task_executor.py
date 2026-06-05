@@ -99,6 +99,35 @@ async def _require_current_agent_login_state(
     )
 
 
+async def _resolve_collect_account_name_for_agent(
+    db,
+    *,
+    user_id: int | None,
+    platform_code: str,
+    agent_id: str,
+) -> str | None:
+    if not user_id:
+        return None
+
+    from jvlang.models import LoginState, ShopAccount
+    from sqlalchemy import select as sa_select
+
+    result = await db.execute(
+        sa_select(ShopAccount.account_name)
+        .join(LoginState, LoginState.shop_account_id == ShopAccount.id)
+        .where(
+            LoginState.user_id == user_id,
+            LoginState.platform_code == platform_code,
+            LoginState.capability == "collect",
+            LoginState.login_status == "active",
+            LoginState.agent_id == agent_id,
+            ShopAccount.status == "active",
+        )
+        .order_by(LoginState.updated_at.desc())
+    )
+    return result.scalar_one_or_none()
+
+
 def execute_task_background(task_id: int):
     def _target():
         if sys.platform.startswith("win"):
@@ -233,10 +262,28 @@ async def _run_crawl(db, task):
             await db.commit()
 
             source = global_source or detect_source(item.url)
+            rpc_params = {"url": item.url, "source": source, "browser_mode": browser_mode}
+            if source == "3e3e":
+                account_name = await _resolve_collect_account_name_for_agent(
+                    db,
+                    user_id=task.user_id,
+                    platform_code="3e3e",
+                    agent_id=conn.agent_id,
+                )
+                if not account_name:
+                    raise RuntimeError("3e3e 未登录，请先在账号管理中登录")
+                rpc_params["account_name"] = account_name
+                logger.info(
+                    "[crawl] resolved 3e3e account: task=%s item=%s agent=%s account=%s",
+                    task.id,
+                    item.id,
+                    conn.agent_id,
+                    account_name,
+                )
             product_data = await agent_registry.call(
                 conn.agent_id,
                 "crawl_url",
-                {"url": item.url, "source": source, "browser_mode": browser_mode},
+                rpc_params,
                 timeout=120.0,
             )
 

@@ -5,9 +5,10 @@ from jvlang.agent_rpc.rpc_schemas import validate_rpc, SCHEMA_MAP
 
 class TestRpcSchemas:
     def test_crawl_url_valid(self):
-        result = validate_rpc("crawl_url", {"url": "https://example.com"})
+        result = validate_rpc("crawl_url", {"url": "https://example.com", "account_name": "czy"})
         assert result["url"] == "https://example.com"
         assert result["source"] == ""
+        assert result["account_name"] == "czy"
         assert result["browser_mode"] == "foreground"
 
     def test_crawl_url_missing_url(self):
@@ -28,7 +29,8 @@ class TestRpcSchemas:
         assert result["browser_mode"] == "foreground"
 
     def test_selection_defaults_foreground(self):
-        result = validate_rpc("3e3e_selection", {})
+        result = validate_rpc("3e3e_selection", {"account_name": "czy"})
+        assert result["account_name"] == "czy"
         assert result["browser_mode"] == "foreground"
 
     def test_batch_generate_missing_key(self):
