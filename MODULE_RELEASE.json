@@ -1,6 +1,6 @@
 {
-  "module_version": "2.0.139",
-  "module_url": "https://jvlangai-downloads.oss-cn-hangzhou.aliyuncs.com/modules/module-2.0.139.zip",
-  "module_sha256": "5c321b6ca86ba676277cd39579caf2654909e231c9c6ca388d04c793e7939eaf",
+  "module_version": "2.0.140",
+  "module_url": "https://jvlangai-downloads.oss-cn-hangzhou.aliyuncs.com/modules/module-2.0.140.zip",
+  "module_sha256": "48ca8c5e48939cc9f686c1b0fea474e0fd0bd119608724dbb9ace29c59dbc62d",
   "min_exe_version": "2.0.69"
 }
