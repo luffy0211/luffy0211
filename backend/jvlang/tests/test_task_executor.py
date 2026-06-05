@@ -81,6 +81,68 @@ async def test_after_sale_query_ok_false_marks_task_failed(db_session, monkeypat
 
 
 @pytest.mark.asyncio
+async def test_after_sale_query_releases_transaction_before_agent_call(db_session, monkeypatch):
+    from jvlang.agent_registry import agent_registry
+    from jvlang.services.task_executor import _run_after_sale_query
+
+    task = Task(
+        type="after-sale-query",
+        status="running",
+        config_json=json.dumps({"keywords": ["x"], "browser_mode": "foreground"}),
+    )
+    db_session.add(task)
+    await db_session.commit()
+
+    class Conn:
+        agent_id = "agent-test"
+
+    in_transaction_at_call = []
+
+    monkeypatch.setattr(agent_registry, "get_any", lambda: Conn())
+
+    async def fake_call(agent_id, method, params, timeout=0):
+        in_transaction_at_call.append(db_session.in_transaction())
+        return {"ok": True, "matched": []}
+
+    monkeypatch.setattr(agent_registry, "call", fake_call)
+
+    await _run_after_sale_query(db_session, task)
+
+    assert in_transaction_at_call == [False]
+
+
+@pytest.mark.asyncio
+async def test_tracking_export_releases_transaction_before_agent_call(db_session, monkeypatch):
+    from jvlang.agent_registry import agent_registry
+    from jvlang.services.task_executor import _run_tracking_export
+
+    task = Task(
+        type="tracking-export",
+        status="running",
+        config_json=json.dumps({"browser_mode": "foreground"}),
+    )
+    db_session.add(task)
+    await db_session.commit()
+
+    class Conn:
+        agent_id = "agent-test"
+
+    in_transaction_at_call = []
+
+    monkeypatch.setattr(agent_registry, "get_any", lambda: Conn())
+
+    async def fake_call(agent_id, method, params, timeout=0):
+        in_transaction_at_call.append(db_session.in_transaction())
+        return {"ok": True, "total_new": 0}
+
+    monkeypatch.setattr(agent_registry, "call", fake_call)
+
+    await _run_tracking_export(db_session, task)
+
+    assert in_transaction_at_call == [False]
+
+
+@pytest.mark.asyncio
 async def test_exclusive_agent_rpc_methods_are_serialized():
     from jvlang.agent_registry import AgentConnection
 

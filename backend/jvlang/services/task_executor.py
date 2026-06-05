@@ -38,6 +38,12 @@ def _rpc_result_failed(result) -> bool:
     return isinstance(result, dict) and result.get("ok") is False
 
 
+async def _release_open_transaction(db) -> None:
+    """Close read transactions before long Agent RPC calls to reduce SQLite lock pressure."""
+    if db.in_transaction():
+        await db.rollback()
+
+
 async def _finalize_item_task_status(db, task) -> None:
     from jvlang.models import TaskItem
     from sqlalchemy import select as sa_select
@@ -152,7 +158,8 @@ def _mark_task_failed_sync(task_id: int):
     from datetime import datetime
     try:
         db_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data.db")
-        conn = sqlite3.connect(db_path)
+        conn = sqlite3.connect(db_path, timeout=30)
+        conn.execute("PRAGMA busy_timeout=30000")
         conn.execute(
             "UPDATE tasks SET status = 'failed', result_json = ?, finished_at = ? WHERE id = ?",
             (json.dumps({"error": "任务执行器内部异常"}, ensure_ascii=False),
@@ -618,6 +625,8 @@ async def _run_tracking_export(db, task):
     from jvlang.agent_registry import agent_registry, AgentNotConnected, AgentCallError
     from jvlang.models import ShopAccount
 
+    task_model = type(task)
+    task_id = task.id
     await db.refresh(task)
     if task.status == "cancelled":
         return
@@ -650,22 +659,35 @@ async def _run_tracking_export(db, task):
         if shop_account_id:
             params["shop_account_id"] = shop_account_id
             params["capability"] = "after_sale"
+        await _release_open_transaction(db)
         result = await agent_registry.call(
             conn.agent_id,
             "tracking_export",
             params,
             timeout=TRACKING_EXPORT_TIMEOUT_SECONDS,
         )
+        task = await db.get(task_model, task_id)
+        if not task:
+            return
         if task.status != "cancelled":
             task.status = "failed" if _rpc_result_failed(result) else "done"
             task.result_json = json.dumps(result, ensure_ascii=False)
     except AgentNotConnected:
+        task = await db.get(task_model, task_id)
+        if not task:
+            return
         task.status = "failed"
         task.result_json = json.dumps({"error": "本地代理未连接"}, ensure_ascii=False)
     except AgentCallError as e:
+        task = await db.get(task_model, task_id)
+        if not task:
+            return
         task.status = "failed"
         task.result_json = json.dumps({"error": str(e)}, ensure_ascii=False)
     except Exception as e:
+        task = await db.get(task_model, task_id)
+        if not task:
+            return
         task.status = "failed"
         task.result_json = json.dumps({"error": str(e)[:500]}, ensure_ascii=False)
     task.finished_at = datetime.now()
@@ -677,6 +699,8 @@ async def _run_after_sale_query(db, task):
     from jvlang.agent_registry import agent_registry, AgentNotConnected, AgentCallError
     from jvlang.models import ShopAccount
 
+    task_model = type(task)
+    task_id = task.id
     await db.refresh(task)
     if task.status == "cancelled":
         return
@@ -710,22 +734,35 @@ async def _run_after_sale_query(db, task):
         if shop_account_id:
             params["shop_account_id"] = shop_account_id
             params["capability"] = "after_sale"
+        await _release_open_transaction(db)
         result = await agent_registry.call(
             conn.agent_id,
             "after_sale_query",
             params,
             timeout=AFTER_SALE_QUERY_TIMEOUT_SECONDS,
         )
+        task = await db.get(task_model, task_id)
+        if not task:
+            return
         if task.status != "cancelled":
             task.status = "failed" if _rpc_result_failed(result) else "done"
             task.result_json = json.dumps(result, ensure_ascii=False)
     except AgentNotConnected:
+        task = await db.get(task_model, task_id)
+        if not task:
+            return
         task.status = "failed"
         task.result_json = json.dumps({"error": "本地代理未连接"}, ensure_ascii=False)
     except AgentCallError as e:
+        task = await db.get(task_model, task_id)
+        if not task:
+            return
         task.status = "failed"
         task.result_json = json.dumps({"error": str(e)}, ensure_ascii=False)
     except Exception as e:
+        task = await db.get(task_model, task_id)
+        if not task:
+            return
         task.status = "failed"
         task.result_json = json.dumps({"error": str(e)[:500]}, ensure_ascii=False)
     task.finished_at = datetime.now()

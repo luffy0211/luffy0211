@@ -1,11 +1,29 @@
 import os
+from sqlalchemy import event
 from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker, AsyncSession
 from sqlalchemy.orm import DeclarativeBase
 
 DB_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data.db")
 DATABASE_URL = f"sqlite+aiosqlite:///{DB_PATH}"
+SQLITE_TIMEOUT_SECONDS = 30
+SQLITE_BUSY_TIMEOUT_MS = SQLITE_TIMEOUT_SECONDS * 1000
 
-engine = create_async_engine(DATABASE_URL, echo=False)
+engine = create_async_engine(
+    DATABASE_URL,
+    echo=False,
+    connect_args={"timeout": SQLITE_TIMEOUT_SECONDS},
+)
+
+
+@event.listens_for(engine.sync_engine, "connect")
+def _set_sqlite_pragmas(dbapi_connection, _connection_record):
+    cursor = dbapi_connection.cursor()
+    try:
+        cursor.execute(f"PRAGMA busy_timeout={SQLITE_BUSY_TIMEOUT_MS}")
+    finally:
+        cursor.close()
+
+
 async_session = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
 
 
@@ -74,7 +92,8 @@ async def _ensure_columns():
         ("xhs_note_metrics", "updated_at", "DATETIME", ""),
     ]
 
-    async with aiosqlite.connect(DB_PATH) as db:
+    async with aiosqlite.connect(DB_PATH, timeout=SQLITE_TIMEOUT_SECONDS) as db:
+        await db.execute(f"PRAGMA busy_timeout={SQLITE_BUSY_TIMEOUT_MS}")
         for table, column, sqltype, default in targets:
             cur = await db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name = ?", (table,))
             table_exists = await cur.fetchone()
@@ -149,7 +168,8 @@ async def _ensure_sales_snapshot_contract():
                 (listing_id, shop_account_id, product_id, platform),
             )
 
-    async with aiosqlite.connect(DB_PATH) as db:
+    async with aiosqlite.connect(DB_PATH, timeout=SQLITE_TIMEOUT_SECONDS) as db:
+        await db.execute(f"PRAGMA busy_timeout={SQLITE_BUSY_TIMEOUT_MS}")
         cur = await db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name = 'sales_snapshots'")
         table_exists = await cur.fetchone()
         await cur.close()
@@ -253,7 +273,8 @@ async def _track_schema_version():
 async def _enable_wal():
     """Enable WAL mode for better concurrent read/write performance."""
     import aiosqlite
-    async with aiosqlite.connect(DB_PATH) as db:
+    async with aiosqlite.connect(DB_PATH, timeout=SQLITE_TIMEOUT_SECONDS) as db:
+        await db.execute(f"PRAGMA busy_timeout={SQLITE_BUSY_TIMEOUT_MS}")
         await db.execute("PRAGMA journal_mode=WAL")
 
 
@@ -302,7 +323,8 @@ async def _normalize_xhs_note_shop_accounts():
     """
     import aiosqlite
 
-    async with aiosqlite.connect(DB_PATH) as db:
+    async with aiosqlite.connect(DB_PATH, timeout=SQLITE_TIMEOUT_SECONDS) as db:
+        await db.execute(f"PRAGMA busy_timeout={SQLITE_BUSY_TIMEOUT_MS}")
         cur = await db.execute(
             "SELECT id, user_id, account_name FROM shop_accounts WHERE platform_code = 'xhs_note'"
         )
