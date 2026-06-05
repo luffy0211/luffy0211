@@ -47,8 +47,15 @@ PDD_SIZE_CHART_DEFAULT_RANGES = {
 def extract_pdd_goods_id_from_url(url: str) -> str:
     if not url:
         return ""
-    match = re.search(r"[?&](?:goods_id|goodsId)=([A-Za-z0-9_-]{5,})", url, flags=re.I)
-    return match.group(1) if match else ""
+    patterns = [
+        r"[?&](?:goods_id|goodsId)=([A-Za-z0-9_-]{5,})",
+        r"[?&](?:product_id|productId|spu_id|spuId)=([A-Za-z0-9_-]{5,})",
+    ]
+    for pattern in patterns:
+        match = re.search(pattern, url, flags=re.I)
+        if match:
+            return match.group(1)
+    return ""
 
 
 PDD_ATTR_NAME_ALIASES = {
@@ -228,6 +235,36 @@ async def wait_for_upload_ready(
         return False
 
 
+async def get_pdd_uploaded_image_count(page: Page, root_selector: str) -> int:
+    """读取上传区域当前已上传图片数量；失败时返回 0。"""
+    try:
+        return int(
+            await page.evaluate(
+                """(selector) => {
+                    const root = document.querySelector(selector);
+                    if (!root) return 0;
+
+                    const text = root.innerText || "";
+                    const counters = [...text.matchAll(/已上传\\s*(\\d+)\\s*\\/\\s*\\d+\\s*张/g)]
+                        .map(match => Number(match[1]))
+                        .filter(Number.isFinite);
+                    if (counters.length) return Math.max(...counters);
+
+                    const imgs = [...root.querySelectorAll("img")].filter((img) => {
+                        const src = img.currentSrc || img.src || "";
+                        const rect = img.getBoundingClientRect();
+                        return src && rect.width > 20 && rect.height > 20;
+                    });
+                    return imgs.length;
+                }""",
+                root_selector,
+            )
+            or 0
+        )
+    except Exception:
+        return 0
+
+
 async def wait_for_goods_form_ready(page: Page, timeout: int = 20000):
     """等待进入完善商品信息页后的关键表单出现。"""
     try:
@@ -306,16 +343,22 @@ def _split_img_06_last(image_files: list[str]) -> tuple[list[str], list[str]]:
     return regular, tail
 
 
+def _ordered_pdd_image_files(image_files: list[str]) -> list[str]:
+    regular, tail = _split_img_06_last(image_files)
+    return regular + tail
+
+
 async def _set_pdd_image_files_in_order(
     page: Page,
     file_input,
     image_files: list[str],
     root_selector: str,
     label: str,
+    initial_count: int = 0,
 ) -> bool:
     """Upload images in normal order, then upload img_06.jpg last when present."""
     regular, tail = _split_img_06_last(image_files)
-    uploaded_count = 0
+    uploaded_count = initial_count
 
     if regular:
         await file_input.set_input_files(regular)
@@ -329,7 +372,7 @@ async def _set_pdd_image_files_in_order(
         logger.info(f"{label}已将 img_06.jpg 作为最后一批上传")
         await wait_for_upload_ready(page, root_selector, uploaded_count, label)
 
-    return uploaded_count > 0
+    return uploaded_count > initial_count
 
 
 async def _human_pause_ms(min_ms: int = 500, max_ms: int = 1500):
@@ -419,6 +462,15 @@ async def _upload_pdd_main_images_like_user(page: Page, upload_area, image_files
         await _human_pause_ms(1200, 3200)
 
     return uploaded_count > 0
+
+
+def _remaining_pdd_upload_files(image_files: list[str], uploaded_delta: int) -> list[str]:
+    ordered = _ordered_pdd_image_files(image_files)
+    if uploaded_delta <= 0:
+        return ordered
+    if uploaded_delta >= len(ordered):
+        return []
+    return ordered[uploaded_delta:]
 
 
 async def wait_for_submit_result(page: Page, timeout: int = 30000):
@@ -592,19 +644,32 @@ async def upload_main_images(page: Page, image_files: list[str]):
             'xpath=//section[contains(@class,"goodsCarousel_uploadImgEnter")]'
         ).first
         await upload_area.wait_for(state="attached", timeout=8000)
+        root_selector = 'section[class*="goodsCarousel_uploadImgEnter"], section[class*="goodsCarousel"]'
+        before_count = await get_pdd_uploaded_image_count(page, root_selector)
 
         if await _upload_pdd_main_images_like_user(page, upload_area, image_files):
             return True
 
+        current_count = await get_pdd_uploaded_image_count(page, root_selector)
+        uploaded_delta = max(0, current_count - before_count)
+        remaining_files = _remaining_pdd_upload_files(image_files, uploaded_delta)
+        if not remaining_files:
+            logger.info(f"主图点击式上传已检测到 {current_count} 张，无需 input 兜底重传")
+            return True
+        if uploaded_delta > 0:
+            logger.warning(f"主图点击式上传已成功 {uploaded_delta} 张，仅用 input 方式重试剩余 {len(remaining_files)} 张")
+        else:
+            logger.warning("主图点击式上传未成功，回退到 input 方式")
+
         file_input = page.locator('input[type="file"][accept*="image"]').first
         await file_input.wait_for(state="attached", timeout=8000)
-        logger.warning("主图点击式上传未成功，回退到 input 方式")
         await _set_pdd_image_files_in_order(
             page,
             file_input,
-            image_files,
-            'section[class*="goodsCarousel_uploadImgEnter"], section[class*="goodsCarousel"]',
+            remaining_files,
+            root_selector,
             "主图",
+            initial_count=current_count,
         )
         return True
     except Exception as e:
@@ -1597,24 +1662,56 @@ async def _get_pdd_important_attr_states(page: Page) -> list[dict]:
     try:
         return await page.evaluate(
             """() => {
-                const rows = [...document.querySelectorAll('[data-testid="beast-core-form-item"]')];
+                const rowSelectors = [
+                    '[data-testid="beast-core-form-item"]',
+                    '[class*="Form_item"]',
+                    '[class*="form_item"]'
+                ];
+                const seen = new Set();
+                const rows = [];
+                const isFormRow = (el) => {
+                    if (!el) return false;
+                    if (el.getAttribute?.('data-testid') === 'beast-core-form-item') return true;
+                    const cls = String(el.className || '');
+                    if (!/(Form_item|form_item)/.test(cls)) return false;
+                    return !/(Form_itemLabel|Form_itemWrapper|Form_itemContent|Form_itemExtra|Form_itemError|form_item_label|form_item_wrapper|form_item_content)/.test(cls);
+                };
+                const nearestFormRow = (el) => {
+                    let cur = el;
+                    while (cur && cur !== document.body) {
+                        if (isFormRow(cur)) return cur;
+                        cur = cur.parentElement;
+                    }
+                    return el;
+                };
+                for (const selector of rowSelectors) {
+                    for (const candidate of document.querySelectorAll(selector)) {
+                        const row = nearestFormRow(candidate);
+                        if (seen.has(row)) continue;
+                        seen.add(row);
+                        rows.push(row);
+                    }
+                }
                 return rows.map((row) => {
                     const rowText = (row.innerText || row.textContent || '').trim();
                     if (!rowText.includes('重要')) return null;
 
-                    const label = row.querySelector('label[class*="Form_itemLabelContent"], label');
-                    if (!label) return null;
-                    const labelText = (label.innerText || label.textContent || '').replace(/\\s+/g, '').trim();
-                    if (!labelText.includes('重要')) return null;
-                    const parts = [...label.querySelectorAll('span, div')]
+                    const label = row.querySelector('label[class*="Form_itemLabelContent"], [class*="Form_itemLabelContent"], [class*="Form_itemLabel"], label');
+                    const labelText = label
+                        ? (label.innerText || label.textContent || '').replace(/\\s+/g, '').trim()
+                        : '';
+                    const importantText = labelText || rowText.replace(/\\s+/g, '');
+                    if (!importantText.includes('重要')) return null;
+                    const labelRoot = label || row;
+                    const parts = [...labelRoot.querySelectorAll('span, div')]
                         .map(node => (node.innerText || node.textContent || '').trim())
                         .filter(Boolean);
                     const attrName = parts
                         .filter(text => text !== '重要' && !text.includes('重要'))
                         .find(text => text.length <= 20)
-                        || labelText.replace('重要', '').trim()
+                        || importantText.replace('重要', '').trim()
                         || rowText.replace('重要', '').trim().split(/\\s+/)[0];
-                    const content = row.querySelector('[class*="Form_itemWrapper"], [class*="Form_itemContentBody"]') || row;
+                    const content = row.querySelector('[class*="Form_itemWrapper"], [class*="Form_itemContentBody"], [class*="Form_itemContent"], [class*="form_item_content"]') || row;
                     const contentText = (content.innerText || content.textContent || '')
                         .replace(/\\s+/g, '')
                         .replace(labelText, '')
@@ -1723,8 +1820,8 @@ async def fill_pdd_important_attributes_fallback(page: Page, item: dict):
     """一键复用不可用时，带“重要”的拼多多属性必须填；缺数据填“其他/其它”。"""
     states = await _get_pdd_important_attr_states(page)
     if not states:
-        logger.warning("未检测到拼多多重要属性标签，停止提交以避免空属性商品进入审核")
-        return False
+        logger.warning("未检测到拼多多重要属性标签，按当前类目无需重要属性处理并继续提交")
+        return True
 
     logger.info(f"检测到拼多多重要属性: {[s.get('attrName') for s in states]}")
     for state in states:
