@@ -178,6 +178,22 @@ beforeEach(() => {
 });
 
 describe("SelectionTaskDetail", () => {
+  it("renders a readable task error state", () => {
+    mocks.useSelectionTask.mockReturnValue({
+      data: null,
+      error: new Error("任务不存在"),
+      isError: true,
+      isFetching: false,
+      isLoading: false,
+    });
+    const { container } = render(<SelectionTaskDetail taskId="42" />);
+
+    expect(screen.getByText("选品任务加载失败")).toBeInTheDocument();
+    expect(screen.getByText("任务不存在")).toBeInTheDocument();
+    expect(screen.getByText("返回选品列表")).toBeInTheDocument();
+    expect(container.textContent).not.toMatch(/閫|杩|鍔犺浇/);
+  });
+
   it("loads local product images through the authenticated blob API", async () => {
     const { container } = render(<SelectionTaskDetail taskId="42" />);
 

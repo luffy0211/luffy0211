@@ -12,8 +12,13 @@ import {
   getSelectionTaskProducts,
   listSelectionTasks,
 } from "@/lib/api/selection";
+import { ApiError } from "@/lib/api/client";
 
 const ACTIVE = ["pending", "running"];
+
+export function shouldRetrySelectionTask(failureCount: number, error: unknown) {
+  return !(error instanceof ApiError && error.status === 404) && failureCount < 2;
+}
 
 export function useSelectionTasks(params?: {
   page?: number;
@@ -38,6 +43,7 @@ export function useSelectionTask(id: number | null) {
     queryKey: ["selection", "task", id],
     queryFn: () => getSelectionTask(id!),
     enabled,
+    retry: shouldRetrySelectionTask,
     refetchInterval: (query) => {
       const status = query.state.data?.status;
       return status && ACTIVE.includes(status) ? 3_000 : false;
