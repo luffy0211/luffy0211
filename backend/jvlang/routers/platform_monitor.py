@@ -50,9 +50,6 @@ PLATFORM_ORDER = [
     "pinduoduo",
     "shipinhao",
     "qianniu",
-    "taobao",
-    "tmall",
-    "weixin",
 ]
 
 PLATFORM_DEFINITIONS = [
@@ -93,14 +90,6 @@ PLATFORM_DEFINITIONS = [
         "label": "千牛",
         "state": "partial",
         "summary": "店铺商品与订单表现",
-        "capabilities": ["shop_account", "listing", "sales_monitor"],
-        "primary": False,
-    },
-    {
-        "code": "taobao",
-        "label": "淘宝/天猫",
-        "state": "placeholder",
-        "summary": "货盘、流量与销售变化",
         "capabilities": ["shop_account", "listing", "sales_monitor"],
         "primary": False,
     },

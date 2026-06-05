@@ -98,6 +98,15 @@ async def test_platform_monitor_overview_aggregates_existing_tables(async_client
     xhs = next(item for item in data["platforms"] if item["platform"] == "xhs")
     assert xhs["listing_count"] == 1
     assert xhs["interactions"] == 16
+    assert [item["platform"] for item in data["platforms"]] == [
+        "xhs",
+        "doudian",
+        "pinduoduo",
+        "shipinhao",
+        "qianniu",
+    ]
+    assert "taobao" not in [item["platform"] for item in data["platforms"]]
+    assert "tmall" not in [item["platform"] for item in data["platforms"]]
 
     filtered = await async_client.get("/api/jvlang/platform-monitor/overview?platform=xhs", headers=auth_headers)
     assert filtered.status_code == 200
@@ -119,6 +128,10 @@ async def test_platform_monitor_platforms_returns_contract(async_client, auth_he
     assert response.status_code == 200
     data = response.json()
     assert data["primary_platform"] == "xhs"
+    codes = [item["code"] for item in data["items"]]
+    assert codes == ["xhs", "doudian", "pinduoduo", "shipinhao", "qianniu"]
+    assert "taobao" not in codes
+    assert all(item["state"] != "placeholder" for item in data["items"])
     xhs = next(item for item in data["items"] if item["code"] == "xhs")
     assert xhs["state"] == "live"
     assert "sales_monitor" in xhs["capabilities"]
