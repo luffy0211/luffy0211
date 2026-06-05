@@ -12,6 +12,7 @@ from jvlang.routers.auth import get_current_user
 from jvlang.routers._task_helpers import (
     check_concurrency, list_tasks, get_one, delete_one, cancel_one,
 )
+from jvlang.services.capability_service import get_limit, require_feature
 from jvlang.schemas.common import BaseTaskOut as TaskOut, TaskListOut
 
 SeedanceTaskListOut = TaskListOut[TaskOut]
@@ -38,7 +39,9 @@ async def create_task(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    await check_concurrency(db, user.id, SeedanceTask, MAX_CONCURRENT)
+    await require_feature(db, user, "seedance")
+    max_concurrent = await get_limit(db, user, "seedance.max_concurrent", MAX_CONCURRENT)
+    await check_concurrency(db, user.id, SeedanceTask, max_concurrent)
     if not body.model_image_path:
         raise HTTPException(400, "请填写模特图路径")
     if not body.dance_video_path:

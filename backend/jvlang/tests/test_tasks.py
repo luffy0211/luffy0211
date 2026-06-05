@@ -2,6 +2,12 @@ import pytest
 import json
 from datetime import datetime, timedelta
 
+from sqlalchemy import select
+
+from jvlang.models import User
+from jvlang.services.app_config_service import default_tenant_config
+from jvlang.services.tenant_service import get_or_create_default_tenant
+
 FUTURE = (datetime.utcnow() + timedelta(days=30)).isoformat()
 
 
@@ -49,6 +55,17 @@ async def _add_task_via_api(async_client, auth_headers, task_type="crawl", **kwa
         return await async_client.post(
             "/api/jvlang/tasks/after-sale-query", headers=auth_headers, json=defaults
         )
+
+
+async def _update_app_config(db_session, mutator):
+    result = await db_session.execute(select(User).where(User.username == "testuser"))
+    user = result.scalars().first()
+    assert user is not None
+    tenant, _member = await get_or_create_default_tenant(db_session, user)
+    config = default_tenant_config()
+    mutator(config)
+    tenant.app_config_json = json.dumps(config, ensure_ascii=False)
+    await db_session.commit()
 
 
 # -- List tests --
@@ -141,6 +158,84 @@ async def test_create_tracking_export_task(async_client, auth_headers):
     data = response.json()
     assert data["type"] == "tracking-export"
     assert data["status"] == "pending"
+
+
+@pytest.mark.asyncio
+async def test_tracking_export_does_not_require_after_sale_query_feature(
+    async_client,
+    auth_headers,
+    db_session,
+):
+    await _update_app_config(
+        db_session,
+        lambda config: config["features"].update({"tasks.after_sale_query": False}),
+    )
+
+    response = await _add_task_via_api(async_client, auth_headers, "tracking-export")
+
+    assert response.status_code == 200
+    assert response.json()["type"] == "tracking-export"
+
+
+@pytest.mark.asyncio
+async def test_after_sale_query_feature_can_be_disabled(
+    async_client,
+    auth_headers,
+    db_session,
+):
+    await _update_app_config(
+        db_session,
+        lambda config: config["features"].update({"tasks.after_sale_query": False}),
+    )
+
+    response = await _add_task_via_api(async_client, auth_headers, "after-sale-query")
+
+    assert response.status_code == 403
+    assert "tasks.after_sale_query" in response.json()["detail"]
+
+
+@pytest.mark.asyncio
+async def test_crawl_task_respects_tenant_url_limit(
+    async_client,
+    auth_headers,
+    db_session,
+):
+    await _update_app_config(
+        db_session,
+        lambda config: config["limits"].update({"tasks.crawl.max_urls": 1}),
+    )
+
+    response = await _add_task_via_api(
+        async_client,
+        auth_headers,
+        "crawl",
+        urls=["https://example.com/item1", "https://example.com/item2"],
+    )
+
+    assert response.status_code == 400
+    assert "URL" in response.json()["detail"]
+
+
+@pytest.mark.asyncio
+async def test_upload_task_respects_tenant_platform_limit(
+    async_client,
+    auth_headers,
+    db_session,
+):
+    await _update_app_config(
+        db_session,
+        lambda config: config["limits"].update({"tasks.upload.max_platforms": 1}),
+    )
+
+    response = await _add_task_via_api(
+        async_client,
+        auth_headers,
+        "upload",
+        platforms=["tmall", "doudian"],
+    )
+
+    assert response.status_code == 400
+    assert "平台数量" in response.json()["detail"]
 
 
 @pytest.mark.asyncio

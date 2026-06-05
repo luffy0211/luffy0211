@@ -2,58 +2,25 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Bell, LogOut, Download } from "lucide-react";
+import { Bell, Download, LogOut } from "lucide-react";
 import { AgentStatusBadge } from "@/components/shared/agent-status-badge";
-import { useAuth } from "@/providers/auth-provider";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
+import { useEffectiveAppConfig } from "@/hooks/use-app-config";
+import { getVisibleNavGroups } from "@/lib/app-config";
+import { DEFAULT_APP_CONFIG } from "@/lib/app-config-defaults";
 import { AGENT_DOWNLOAD_URL } from "@/lib/constants";
+import type { AppConfigNavGroup } from "@/lib/types/app-config";
+import { useAuth } from "@/providers/auth-provider";
 import { cn } from "@/lib/utils";
 
-export interface TopNavTab {
-  key: string;
-  label: string;
-  paths: string[];
-  defaultPath: string;
-}
+export const TOP_NAV_TABS: AppConfigNavGroup[] = DEFAULT_APP_CONFIG.nav_groups;
 
-export const TOP_NAV_TABS: TopNavTab[] = [
-  {
-    key: "products",
-    label: "商品运营",
-    paths: [
-      "/jvlang/dashboard",
-      "/jvlang/products",
-      "/jvlang/tasks",
-      "/jvlang/selection",
-      "/jvlang/workflow",
-      "/jvlang/manual-workflow",
-      "/jvlang/notes",
-    ],
-    defaultPath: "/jvlang/workflow",
-  },
-  {
-    key: "monitor",
-    label: "运营监控",
-    paths: ["/jvlang/platform-monitor", "/jvlang/kpi", "/jvlang/monitor", "/jvlang/content-monitor", "/jvlang/after-sales"],
-    defaultPath: "/jvlang/platform-monitor",
-  },
-  {
-    key: "ai",
-    label: "AI 工具",
-    paths: ["/jvlang/batch-image", "/jvlang/seedance"],
-    defaultPath: "/jvlang/batch-image",
-  },
-  {
-    key: "settings",
-    label: "系统设置",
-    paths: ["/jvlang/platforms", "/jvlang/accounts", "/jvlang/users"],
-    defaultPath: "/jvlang/platforms",
-  },
-];
-
-export function getActiveTab(pathname: string): string | null {
-  for (const tab of TOP_NAV_TABS) {
+export function getActiveTab(
+  pathname: string,
+  tabs: AppConfigNavGroup[] = TOP_NAV_TABS,
+): string | null {
+  for (const tab of tabs) {
     if (tab.paths.some((p) => pathname === p || pathname.startsWith(p + "/"))) {
       return tab.key;
     }
@@ -65,28 +32,31 @@ export function TopNav() {
   const pathname = usePathname();
   const router = useRouter();
   const { user, logout } = useAuth();
-  const activeTab = getActiveTab(pathname);
+  const { config } = useEffectiveAppConfig();
+  const tabs = getVisibleNavGroups(config, user?.role);
+  const activeTab = getActiveTab(pathname, tabs);
+  const brand = config.brand ?? DEFAULT_APP_CONFIG.brand;
 
   return (
     <header className="h-12 shrink-0 flex items-center justify-between gap-2 border-b border-border bg-card px-3 sm:px-4">
       <div className="flex min-w-0 flex-1 items-center">
         <Link href="/jvlang/dashboard" className="mr-3 flex shrink-0 items-center gap-2 sm:mr-6">
           <div className="h-6 w-6 rounded-md bg-brand-500 flex items-center justify-center text-white text-xs font-semibold">
-            J
+            {brand.logo_text || "J"}
           </div>
-          <span className="text-sm font-semibold text-slate-900">Jvlang</span>
+          <span className="text-sm font-semibold text-slate-900">{brand.name || "Jvlang"}</span>
         </Link>
         <nav className="-mb-px flex min-w-0 items-center gap-1 overflow-x-auto">
-          {TOP_NAV_TABS.map((tab) => (
+          {tabs.map((tab) => (
             <button
               key={tab.key}
               type="button"
-              onClick={() => router.push(tab.defaultPath)}
+              onClick={() => router.push(tab.default_path)}
               className={cn(
                 "h-12 shrink-0 px-3 text-sm font-medium border-b-2 transition-colors",
                 activeTab === tab.key
                   ? "border-brand-600 text-brand-700"
-                  : "border-transparent text-slate-500 hover:text-slate-700 hover:bg-slate-50"
+                  : "border-transparent text-slate-500 hover:text-slate-700 hover:bg-slate-50",
               )}
             >
               {tab.label}
@@ -123,7 +93,7 @@ export function TopNav() {
               )}
             </div>
             <div className="text-[11px] text-slate-400 truncate">
-              {user?.email || "—"}
+              {user?.email || "-"}
             </div>
           </div>
           <a

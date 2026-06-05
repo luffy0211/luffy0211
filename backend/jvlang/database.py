@@ -47,6 +47,65 @@ async def _migrate_db():
             await session.commit()
 
 
+async def _ensure_default_tenants():
+    """Create a default tenant membership for existing users.
+
+    The current product is still primarily isolated by user_id. Tenant records
+    are added as a compatibility layer for customization without changing old
+    queries in the same release.
+    """
+    from sqlalchemy import select
+    from jvlang.models import Tenant, TenantMember, User
+    from jvlang.services.app_config_service import make_default_tenant_config_json
+
+    async with async_session() as session:
+        users = (await session.execute(select(User).order_by(User.id))).scalars().all()
+        changed = False
+        for user in users:
+            existing = (
+                await session.execute(
+                    select(Tenant, TenantMember)
+                    .join(TenantMember, TenantMember.tenant_id == Tenant.id)
+                    .where(
+                        TenantMember.user_id == user.id,
+                        TenantMember.status == "active",
+                        Tenant.status == "active",
+                    )
+                    .order_by(TenantMember.is_default.desc(), TenantMember.id)
+                    .limit(1)
+                )
+            ).first()
+            if existing:
+                tenant, member = existing[0], existing[1]
+                if tenant.slug == f"user-{user.id}" and member.is_default and member.role == "member":
+                    member.role = "owner"
+                    changed = True
+                continue
+
+            tenant = Tenant(
+                name=f"{user.username} workspace",
+                slug=f"user-{user.id}",
+                status="active",
+                plan="default",
+                agent_channel="stable",
+                app_config_json=make_default_tenant_config_json(),
+            )
+            session.add(tenant)
+            await session.flush()
+            session.add(
+                TenantMember(
+                    tenant_id=tenant.id,
+                    user_id=user.id,
+                    role="owner",
+                    status="active",
+                    is_default=True,
+                )
+            )
+            changed = True
+        if changed:
+            await session.commit()
+
+
 async def _ensure_columns():
     """Add missing columns that exist in models but not in the DB.
 
@@ -308,6 +367,8 @@ async def _add_indexes():
         "CREATE INDEX IF NOT EXISTS ix_task_failures_user_created ON task_failures(user_id, created_at)",
         "CREATE INDEX IF NOT EXISTS ix_task_failures_platform_category ON task_failures(platform, failure_category)",
         "CREATE INDEX IF NOT EXISTS ix_task_failures_task_status ON task_failures(task_id, status)",
+        "CREATE INDEX IF NOT EXISTS ix_tenant_members_user_default ON tenant_members(user_id, is_default)",
+        "CREATE INDEX IF NOT EXISTS ix_tenant_members_tenant_status ON tenant_members(tenant_id, status)",
     ]
     async with engine.begin() as conn:
         for idx_sql in indexes:
@@ -397,7 +458,7 @@ async def _normalize_xhs_note_shop_accounts():
 
 
 async def init_db():
-    from jvlang.models import Product, Task, TaskItem, TaskFailure, Platform, DevicePair, User, ShopAccount, LoginState, LoginSession, SelectionTask, BatchImageTask, SeedanceTask, PendingRegistration, SchemaVersion, ProductListingMonitorIgnore, XhsNoteMetric  # noqa: F401
+    from jvlang.models import Product, Task, TaskItem, TaskFailure, Platform, DevicePair, User, Tenant, TenantMember, ShopAccount, LoginState, LoginSession, SelectionTask, BatchImageTask, SeedanceTask, PendingRegistration, SchemaVersion, ProductListingMonitorIgnore, XhsNoteMetric  # noqa: F401
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
 
@@ -408,6 +469,7 @@ async def init_db():
     await _track_schema_version()
     await _add_indexes()
     await _migrate_db()
+    await _ensure_default_tenants()
 
     async with async_session() as session:
         from sqlalchemy import select

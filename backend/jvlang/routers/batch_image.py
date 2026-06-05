@@ -16,6 +16,7 @@ from jvlang.routers._task_helpers import (
     delete_one,
     cancel_one,
 )
+from jvlang.services.capability_service import get_limit, require_feature
 from jvlang.schemas.common import BaseTaskOut as TaskOut, TaskListOut
 
 
@@ -43,14 +44,17 @@ async def create_task(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    await check_concurrency(db, user.id, BatchImageTask, MAX_CONCURRENT)
+    await require_feature(db, user, "batch_image")
+    max_concurrent = await get_limit(db, user, "batch_image.max_concurrent", MAX_CONCURRENT)
+    worker_concurrency = await get_limit(db, user, "batch_image.worker_concurrency", BATCH_IMAGE_CONCURRENCY)
+    await check_concurrency(db, user.id, BatchImageTask, max_concurrent)
     if not body.clothing_folder:
         raise HTTPException(400, "请填写服装锚点文件夹路径")
     if not body.ref_folder:
         raise HTTPException(400, "请填写参考图文件夹路径")
 
     config = body.model_dump()
-    config["concurrency"] = BATCH_IMAGE_CONCURRENCY
+    config["concurrency"] = worker_concurrency
     task = BatchImageTask(
         user_id=user.id,
         status="pending",

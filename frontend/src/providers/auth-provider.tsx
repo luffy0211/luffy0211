@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useSyncExternalStore } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { me as fetchMe } from "@/lib/api/auth";
 import {
@@ -21,20 +21,40 @@ interface AuthContextValue {
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
+const AUTH_CHANGED_EVENT = "jvlang-auth-changed";
+
+function getHasTokenSnapshot() {
+  return typeof window !== "undefined" && Boolean(getToken());
+}
+
+function getServerHasTokenSnapshot() {
+  return false;
+}
+
+function subscribeAuthTokenChange(callback: () => void) {
+  if (typeof window === "undefined") return () => {};
+  const sync = () => callback();
+  window.addEventListener("storage", sync);
+  window.addEventListener(AUTH_CHANGED_EVENT, sync);
+  return () => {
+    window.removeEventListener("storage", sync);
+    window.removeEventListener(AUTH_CHANGED_EVENT, sync);
+  };
+}
+
+function notifyAuthChanged() {
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event(AUTH_CHANGED_EVENT));
+  }
+}
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const qc = useQueryClient();
-  const [hasToken, setHasToken] = useState<boolean>(false);
-  const [hydrated, setHydrated] = useState(false);
-
-  useEffect(() => {
-    setHasToken(!!getToken());
-    setHydrated(true);
-    if (typeof window === "undefined") return;
-    const sync = () => setHasToken(!!getToken());
-    window.addEventListener("storage", sync);
-    return () => window.removeEventListener("storage", sync);
-  }, []);
+  const hasToken = useSyncExternalStore(
+    subscribeAuthTokenChange,
+    getHasTokenSnapshot,
+    getServerHasTokenSnapshot,
+  );
 
   const query = useQuery({
     queryKey: ["auth", "me"],
@@ -50,8 +70,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (query.error instanceof AuthExpiredError) {
       clearAuth();
-      setHasToken(false);
       qc.removeQueries({ queryKey: ["auth", "me"] });
+      qc.removeQueries({ queryKey: ["app-config"] });
+      notifyAuthChanged();
     }
   }, [query.error, qc]);
 
@@ -59,8 +80,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     (user: UserInfo, accessToken: string, refreshToken?: string) => {
       setToken(accessToken);
       if (refreshToken) setRefreshToken(refreshToken);
+      qc.removeQueries({ queryKey: ["app-config"] });
       qc.setQueryData(["auth", "me"], user);
-      setHasToken(true);
+      notifyAuthChanged();
     },
     [qc],
   );
@@ -74,7 +96,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
     qc.removeQueries({ queryKey: ["auth", "me"] });
     qc.clear();
-    setHasToken(false);
+    notifyAuthChanged();
   }, [qc]);
 
   const refresh = useCallback(async () => {
@@ -84,12 +106,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const value = useMemo<AuthContextValue>(
     () => ({
       user: query.data ?? null,
-      isLoading: !hydrated || (hasToken && query.isLoading),
+      isLoading: hasToken && query.isLoading,
       setSession,
       logout,
       refresh,
     }),
-    [query.data, query.isLoading, hydrated, hasToken, setSession, logout, refresh],
+    [query.data, query.isLoading, hasToken, setSession, logout, refresh],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

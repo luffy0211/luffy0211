@@ -13,3 +13,4 @@ export * from "./content-monitor";
 export * from "./platform-monitor";
 export * from "./notes";
 export * from "./pricing";
+export * from "./app-config";
