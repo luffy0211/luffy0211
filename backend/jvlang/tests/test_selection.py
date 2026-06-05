@@ -1,6 +1,8 @@
 """Selection API 测试"""
 import asyncio
 import json
+from types import SimpleNamespace
+
 import pytest
 from sqlalchemy import select
 from jvlang.models import SelectionTask, User
@@ -94,6 +96,42 @@ async def test_create_selection_task_passes_browser_mode(async_client, auth_head
     assert calls
     assert calls[0]["max_items"] == 50
     assert calls[0]["browser_mode"] == "foreground"
+
+
+@pytest.mark.asyncio
+async def test_selection_agent_call_retries_closed_browser_context(monkeypatch):
+    from jvlang.agent_registry import AgentCallError
+    from jvlang.services.selection import runner
+
+    calls = []
+    sleeps = []
+
+    class Conn:
+        agent_id = "agent-test"
+
+    async def fake_call(agent_id, method, params, timeout=0):
+        calls.append((agent_id, method, params, timeout))
+        if len(calls) == 1:
+            raise AgentCallError("Browser.new_context: Target page, context or browser has been closed")
+        return {"ok": True, "products": []}
+
+    async def fake_sleep(seconds):
+        sleeps.append(seconds)
+
+    monkeypatch.setattr(runner.agent_registry, "call", fake_call)
+    monkeypatch.setattr(runner.asyncio, "sleep", fake_sleep)
+
+    result = await runner._call_selection_agent(
+        Conn(),
+        SimpleNamespace(id=123, user_id=7),
+        max_items=20,
+        browser_mode="foreground",
+    )
+
+    assert result == {"ok": True, "products": []}
+    assert len(calls) == 2
+    assert sleeps == [2]
+    assert calls[0][2]["browser_mode"] == "foreground"
 
 
 @pytest.mark.asyncio

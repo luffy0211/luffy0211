@@ -182,22 +182,22 @@ async def test_notes_publish_doudian_creates_image_text_content(
 
 
 @pytest.mark.asyncio
-async def test_notes_publish_rejects_low_quality_copy(async_client, auth_headers, db_session):
+async def test_notes_publish_rejects_low_quality_xhs_copy(async_client, auth_headers, db_session):
     user = await _current_user(db_session)
     product = await _add_product(
         db_session,
         user.id,
-        "Low Quality Copy Product",
+        "Low Quality XHS Copy Product",
         listed=True,
-        platform_product_id="dd-low-quality",
-        platform_code="doudian",
+        platform_product_id="xhs-low-quality",
+        platform_code="xhs",
     )
 
     response = await async_client.post(
         "/api/jvlang/notes/publish",
         headers=auth_headers,
         json={
-            "platform": "doudian",
+            "platform": "xhs",
             "product_id": product.id,
             "title": "bad title",
             "content": "bad content",

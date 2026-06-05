@@ -846,6 +846,12 @@ async def _extract_platform_product_id(page, context, state_file, platform: str,
         if current_page_id:
             return current_page_id
 
+    if platform == "pinduoduo":
+        current_page_id = _extract_pinduoduo_goods_id_from_url(page.url or "")
+        if current_page_id:
+            logger.info(f"[RPC] pinduoduo current url goods_id={current_page_id}")
+            return current_page_id
+
     title_candidates = _item_title_candidates(item_dict)
     today_text = datetime.now().strftime("%Y-%m-%d")
     if not title_candidates or not list_url:

@@ -17,6 +17,14 @@ from fastapi import WebSocket
 logger = logging.getLogger("jvlang.agent_registry")
 logger.setLevel(logging.INFO)
 
+EXCLUSIVE_RPC_METHODS = {
+    "3e3e_selection",
+    "after_sale_query",
+    "crawl_url",
+    "tracking_export",
+    "upload_batch",
+}
+
 
 class AgentNotConnected(Exception):
     pass
@@ -34,10 +42,23 @@ class AgentConnection:
         self._pending: dict[int, asyncio.Future] = {}
         self._req_id_iter = itertools.count(1)
         self._send_lock = asyncio.Lock()
+        self._exclusive_call_lock = asyncio.Lock()
         # WS 始终在主事件循环里,跨线程调用要 schedule 回这个 loop
         self.loop = asyncio.get_running_loop()
 
     async def call(self, method: str, params: dict[str, Any], timeout: float = 300.0) -> Any:
+        if method in EXCLUSIVE_RPC_METHODS:
+            if self._exclusive_call_lock.locked():
+                logger.info(
+                    "[rpc-queue] method=%s agent=%s waiting for exclusive browser slot",
+                    method,
+                    self.agent_id,
+                )
+            async with self._exclusive_call_lock:
+                return await self._call_once(method, params, timeout)
+        return await self._call_once(method, params, timeout)
+
+    async def _call_once(self, method: str, params: dict[str, Any], timeout: float = 300.0) -> Any:
         req_id = next(self._req_id_iter)
         loop = asyncio.get_running_loop()
         fut: asyncio.Future = loop.create_future()

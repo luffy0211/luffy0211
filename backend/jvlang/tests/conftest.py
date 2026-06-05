@@ -6,7 +6,21 @@ from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker, Asyn
 
 os.environ.setdefault("JVLANG_SECRET_KEY", "test-secret-key-ralph-test-suite")
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+BACKEND_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+BACKEND_MAIN = os.path.join(BACKEND_ROOT, "main.py")
+
+
+def _ensure_backend_main_import_path():
+    while BACKEND_ROOT in sys.path:
+        sys.path.remove(BACKEND_ROOT)
+    sys.path.insert(0, BACKEND_ROOT)
+    loaded_main = sys.modules.get("main")
+    loaded_path = os.path.abspath(getattr(loaded_main, "__file__", "")) if loaded_main else ""
+    if loaded_path and loaded_path != os.path.abspath(BACKEND_MAIN):
+        sys.modules.pop("main", None)
+
+
+_ensure_backend_main_import_path()
 
 from jvlang.database import Base, get_db
 from jvlang.models import User
@@ -33,6 +47,7 @@ async def db_session(db_engine):
 
 @pytest_asyncio.fixture(scope="function")
 async def async_client(db_session):
+    _ensure_backend_main_import_path()
     from main import app
 
     async def override_get_db():

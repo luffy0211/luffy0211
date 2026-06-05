@@ -3,7 +3,6 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from jvlang.agent_rpc.task_browser import (
-    DEFAULT_USER_AGENT,
     force_page_foreground,
     open_isolated_task_context,
 )
@@ -41,14 +40,16 @@ async def test_task_browser_force_page_foreground_moves_exact_window():
 
 
 @pytest.mark.asyncio
-async def test_task_browser_foreground_uses_dedicated_browser():
+async def test_task_browser_foreground_uses_shared_isolated_context():
     context = MagicMock()
+    shared_browser = MagicMock()
+    shared_browser.new_isolated_context = AsyncMock(return_value=context)
     browser = MagicMock()
     browser.new_context = AsyncMock(return_value=context)
     playwright = MagicMock()
     playwright.chromium.launch = AsyncMock(return_value=browser)
 
-    with patch("jvlang.agent_rpc.task_browser.launch_browser", AsyncMock()) as shared_launch:
+    with patch("jvlang.agent_rpc.task_browser.launch_browser", AsyncMock(return_value=shared_browser)) as shared_launch:
         result = await open_isolated_task_context(
             playwright,
             channel="msedge",
@@ -57,17 +58,17 @@ async def test_task_browser_foreground_uses_dedicated_browser():
             no_viewport=True,
         )
 
-    assert result == (browser, context)
-    playwright.chromium.launch.assert_awaited_once()
-    launch_kwargs = playwright.chromium.launch.await_args.kwargs
-    assert launch_kwargs["channel"] == "msedge"
-    assert launch_kwargs["headless"] is False
-    assert "--window-position=0,0" in launch_kwargs["args"]
-    browser.new_context.assert_awaited_once_with(
+    assert result[0] is shared_browser
+    assert result[1]._context is context
+    assert result[1]._foreground is True
+    playwright.chromium.launch.assert_not_awaited()
+    shared_launch.assert_awaited_once_with(
+        playwright,
+        channel="msedge",
+        foreground=False,
+        headless=True,
+    )
+    shared_browser.new_isolated_context.assert_awaited_once_with(
         no_viewport=True,
-        locale="zh-CN",
-        timezone_id="Asia/Shanghai",
-        user_agent=DEFAULT_USER_AGENT,
         storage_state="state.json",
     )
-    shared_launch.assert_not_awaited()

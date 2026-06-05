@@ -52,18 +52,21 @@ async def test_launch_browser_returns_compat_wrapper():
     fake_session.context = MagicMock()
     fake_session.mode = "persistent"
     fake_session.ensure_alive = AsyncMock()
+    fake_session.show = AsyncMock()
+    fake_session.hide = AsyncMock()
     fake_session.hide = AsyncMock()
 
     with patch(
         "jvlang.utils.browser.BrowserSession.get", AsyncMock(return_value=fake_session)
-    ):
+    ), patch("jvlang.utils.browser.asyncio.sleep", AsyncMock()):
         result = await launch_browser(None, channel="msedge")
 
     assert isinstance(result, _CompatBrowser)
     assert len(result.contexts) == 1
     assert isinstance(result.contexts[0], _CompatContext)
     fake_session.ensure_alive.assert_awaited_once()
-    fake_session.hide.assert_awaited_once()
+    fake_session.show.assert_awaited_once()
+    fake_session.hide.assert_not_awaited()
 
 
 @pytest.mark.asyncio
@@ -73,17 +76,19 @@ async def test_launch_browser_close_is_noop():
     fake_session.context = MagicMock()
     fake_session.mode = "persistent"
     fake_session.ensure_alive = AsyncMock()
+    fake_session.show = AsyncMock()
     fake_session.hide = AsyncMock()
 
     with patch(
         "jvlang.utils.browser.BrowserSession.get", AsyncMock(return_value=fake_session)
-    ):
+    ), patch("jvlang.utils.browser.asyncio.sleep", AsyncMock()):
         browser = await launch_browser()
 
     await browser.close()
     fake_session._teardown = AsyncMock()
     fake_session._teardown.assert_not_called()
-    fake_session.hide.assert_awaited_once()
+    fake_session.show.assert_awaited_once()
+    fake_session.hide.assert_not_awaited()
 
 
 @pytest.mark.asyncio
@@ -112,6 +117,7 @@ async def test_launch_browser_non_headless_defaults_to_foreground():
     fake_session.mode = "persistent"
     fake_session.ensure_alive = AsyncMock()
     fake_session.show = AsyncMock()
+    fake_session.hide = AsyncMock()
 
     with patch(
         "jvlang.utils.browser.BrowserSession.get", AsyncMock(return_value=fake_session)
@@ -129,6 +135,7 @@ async def test_launch_browser_headless_does_not_force_foreground():
     fake_session.mode = "persistent"
     fake_session.ensure_alive = AsyncMock()
     fake_session.show = AsyncMock()
+    fake_session.hide = AsyncMock()
 
     with patch(
         "jvlang.utils.browser.BrowserSession.get", AsyncMock(return_value=fake_session)
@@ -137,6 +144,7 @@ async def test_launch_browser_headless_does_not_force_foreground():
 
     assert fake_session._foreground_requested is False
     fake_session.show.assert_not_awaited()
+    fake_session.hide.assert_awaited_once()
 
 
 @pytest.mark.asyncio

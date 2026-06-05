@@ -12,6 +12,15 @@ from jvlang.agent_registry import agent_registry, AgentNotConnected
 logger = logging.getLogger("selection.runner")
 
 
+def _is_browser_context_closed_error(error: Exception | str) -> bool:
+    text = str(error).lower()
+    return (
+        "target page, context or browser has been closed" in text
+        or "browser.new_context" in text
+        or "browser has been closed" in text
+    )
+
+
 async def _advance_progress(task_id: int, pct: int) -> None:
     async with async_session() as db:
         task = await db.get(SelectionTask, task_id)
@@ -61,6 +70,22 @@ def _product_has_complete_local_images(pdata: dict) -> tuple[bool, str]:
     return True, ""
 
 
+async def _call_selection_agent(conn, task, max_items: int, browser_mode: str) -> dict:
+    params = {
+        "max_items": max_items,
+        "user_id": task.user_id,
+        "browser_mode": "hidden" if browser_mode == "hidden" else "foreground",
+    }
+    try:
+        return await agent_registry.call(conn.agent_id, "3e3e_selection", params, timeout=3600.0)
+    except Exception as e:
+        if not _is_browser_context_closed_error(e):
+            raise
+        logger.warning("[selection] browser context closed; retrying once: task=%s", task.id)
+        await asyncio.sleep(2)
+        return await agent_registry.call(conn.agent_id, "3e3e_selection", params, timeout=3600.0)
+
+
 async def run_selection(task_id: int, max_items: int = 0, browser_mode: str = "foreground"):
     """后台执行 3e3e 选品：调 agent RPC 爬取 → 入库。max_items=0 表示不限制。"""
     async with async_session() as db:
@@ -94,16 +119,7 @@ async def run_selection(task_id: int, max_items: int = 0, browser_mode: str = "f
 
     progress_task = asyncio.create_task(_pace_agent_progress(task_id))
     try:
-        result = await agent_registry.call(
-            conn.agent_id,
-            "3e3e_selection",
-            {
-                "max_items": max_items,
-                "user_id": task.user_id,
-                "browser_mode": "hidden" if browser_mode == "hidden" else "foreground",
-            },
-            timeout=3600.0,
-        )
+        result = await _call_selection_agent(conn, task, max_items, browser_mode)
     except asyncio.CancelledError:
         async with async_session() as db:
             task = await db.get(SelectionTask, task_id)
@@ -125,8 +141,6 @@ async def run_selection(task_id: int, max_items: int = 0, browser_mode: str = "f
         with suppress(asyncio.CancelledError):
             await progress_task
 
-    await _advance_progress(task_id, 72)
-
     if not result.get("ok"):
         async with async_session() as db:
             task = await db.get(SelectionTask, task_id)
@@ -135,6 +149,8 @@ async def run_selection(task_id: int, max_items: int = 0, browser_mode: str = "f
             task.finished_at = datetime.now()
             await db.commit()
         return
+
+    await _advance_progress(task_id, 72)
 
     products_data = result.get("products", [])
     agent_failed_items = result.get("failed_items", []) or []

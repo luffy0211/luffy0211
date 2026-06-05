@@ -24,6 +24,60 @@ def _browser_mode(config: dict, default: str = "foreground") -> str:
     return "hidden" if mode == "hidden" else "foreground"
 
 
+def _json_object(raw: str | None) -> dict:
+    if not raw:
+        return {}
+    try:
+        parsed = json.loads(raw)
+    except (TypeError, json.JSONDecodeError):
+        return {}
+    return parsed if isinstance(parsed, dict) else {}
+
+
+def _rpc_result_failed(result) -> bool:
+    return isinstance(result, dict) and result.get("ok") is False
+
+
+async def _finalize_item_task_status(db, task) -> None:
+    from jvlang.models import TaskItem
+    from sqlalchemy import select as sa_select
+
+    if task.status in ("failed", "cancelled"):
+        return
+
+    items = (await db.execute(sa_select(TaskItem).where(TaskItem.task_id == task.id))).scalars().all()
+    total = len(items)
+    if total == 0:
+        task.status = "done"
+        return
+
+    success_count = sum(1 for item in items if item.status in ("success", "done", "completed"))
+    failed_count = sum(1 for item in items if item.status == "failed")
+    pending_count = total - success_count - failed_count
+
+    if success_count == total:
+        final_status = "done"
+    elif success_count == 0:
+        final_status = "failed"
+    else:
+        final_status = "partial"
+
+    payload = _json_object(task.result_json)
+    payload["summary"] = {
+        "total_items": total,
+        "success_count": success_count,
+        "failed_count": failed_count,
+        "pending_count": pending_count,
+    }
+    if final_status == "failed":
+        payload.setdefault("error", "all task items failed")
+    elif final_status == "partial":
+        payload.setdefault("warning", "partial task items failed")
+
+    task.status = final_status
+    task.result_json = json.dumps(payload, ensure_ascii=False)
+
+
 async def _require_current_agent_login_state(
     db,
     *,
@@ -114,7 +168,10 @@ async def run_task(task_id: int):
             # 重新加载状态 — 子函数可能因 cancel 提前返回，或被其他 session 取消
             await db.refresh(task)
             if task.status not in ("failed", "cancelled"):
-                task.status = "done"
+                if task.type in ("crawl", "upload"):
+                    await _finalize_item_task_status(db, task)
+                else:
+                    task.status = "done"
         except Exception as e:
             logger.exception(f"任务 {task_id} 执行失败")
             task.status = "failed"
@@ -553,7 +610,7 @@ async def _run_tracking_export(db, task):
             timeout=TRACKING_EXPORT_TIMEOUT_SECONDS,
         )
         if task.status != "cancelled":
-            task.status = "done"
+            task.status = "failed" if _rpc_result_failed(result) else "done"
             task.result_json = json.dumps(result, ensure_ascii=False)
     except AgentNotConnected:
         task.status = "failed"
@@ -613,7 +670,7 @@ async def _run_after_sale_query(db, task):
             timeout=AFTER_SALE_QUERY_TIMEOUT_SECONDS,
         )
         if task.status != "cancelled":
-            task.status = "done"
+            task.status = "failed" if _rpc_result_failed(result) else "done"
             task.result_json = json.dumps(result, ensure_ascii=False)
     except AgentNotConnected:
         task.status = "failed"
