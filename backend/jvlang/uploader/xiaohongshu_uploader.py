@@ -12,11 +12,12 @@ from jvlang.utils.image import get_images_from_folder
 from jvlang.utils.logger import setup_logger
 from jvlang.config import (
     XHS_STATE_FILE, BROWSER_CHANNEL,
-    DEFAULT_SALE_PRICE, DEFAULT_SKU_FIRST_PRICE, DEFAULT_STOCK,
+    DEFAULT_SALE_PRICE, DEFAULT_SKU_FIRST_PRICE,
     XHS_GOODS_URL,
 )
 
 logger = setup_logger("xhs_uploader")
+XHS_DEFAULT_STOCK = int(os.getenv("XHS_DEFAULT_STOCK", "100"))
 
 
 async def is_page_closed(page: Page) -> bool:
@@ -861,7 +862,7 @@ async def process_single_item(page: Page, item: dict, index: int):
 
     # 14. 批量填写价格库存
     if sale_price:
-        await batch_fill_price_stock(page, DEFAULT_SALE_PRICE, DEFAULT_SALE_PRICE, int(DEFAULT_STOCK))
+        await batch_fill_price_stock(page, DEFAULT_SALE_PRICE, DEFAULT_SALE_PRICE, XHS_DEFAULT_STOCK)
 
     # 13. 按颜色逐个SKU调价：第1个→29，其他不变
     if colors:
