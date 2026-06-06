@@ -423,17 +423,18 @@ class TestDispatchFallback:
 
 class TestTaskLoginStateGuard:
     @pytest.mark.asyncio
-    async def test_missing_login_state_allows_legacy_account(self, db_session):
+    async def test_missing_login_state_rejects_legacy_account(self, db_session):
         from jvlang.services.task_executor import _require_current_agent_login_state
 
-        await _require_current_agent_login_state(
-            db_session,
-            user_id=1,
-            shop_account_id=999,
-            platform_code="doudian",
-            capability="after_sale",
-            agent_id="agent-a",
-        )
+        with pytest.raises(RuntimeError):
+            await _require_current_agent_login_state(
+                db_session,
+                user_id=1,
+                shop_account_id=999,
+                platform_code="doudian",
+                capability="after_sale",
+                agent_id="agent-a",
+            )
 
     @pytest.mark.asyncio
     async def test_login_state_rejects_other_agent(self, db_session):
@@ -464,12 +465,15 @@ class TestTaskLoginStateGuard:
 
     @pytest.mark.asyncio
     async def test_login_state_accepts_matching_agent(self, db_session):
-        from jvlang.models import LoginState
+        from jvlang.models import LoginState, ShopAccount
         from jvlang.services.login_state_service import require_current_agent_login_state
 
+        account = ShopAccount(user_id=1, platform_code="xhs", account_name="xhs-content")
+        db_session.add(account)
+        await db_session.flush()
         db_session.add(LoginState(
             user_id=1,
-            shop_account_id=999,
+            shop_account_id=account.id,
             platform_code="xhs",
             capability="content",
             scope="shop",
@@ -482,7 +486,7 @@ class TestTaskLoginStateGuard:
         state = await require_current_agent_login_state(
             db_session,
             user_id=1,
-            shop_account_id=999,
+            shop_account_id=account.id,
             platform_code="xhs_note",
             capability="content",
             agent_id="agent-a",
@@ -493,12 +497,15 @@ class TestTaskLoginStateGuard:
 
     @pytest.mark.asyncio
     async def test_login_state_rejects_inactive_state(self, db_session):
-        from jvlang.models import LoginState
+        from jvlang.models import LoginState, ShopAccount
         from jvlang.services.login_state_service import require_current_agent_login_state
 
+        account = ShopAccount(user_id=1, platform_code="shipinhao", account_name="shipinhao-shop")
+        db_session.add(account)
+        await db_session.flush()
         db_session.add(LoginState(
             user_id=1,
-            shop_account_id=999,
+            shop_account_id=account.id,
             platform_code="shipinhao",
             capability="listing",
             scope="shop",
@@ -512,9 +519,104 @@ class TestTaskLoginStateGuard:
             await require_current_agent_login_state(
                 db_session,
                 user_id=1,
-                shop_account_id=999,
+                shop_account_id=account.id,
                 platform_code="shipinhao",
                 capability="listing",
+                agent_id="agent-a",
+            )
+
+    @pytest.mark.asyncio
+    async def test_login_state_rejects_empty_agent_id(self, db_session):
+        from jvlang.models import LoginState, ShopAccount
+        from jvlang.services.login_state_service import require_current_agent_login_state
+
+        account = ShopAccount(user_id=1, platform_code="doudian", account_name="empty-agent-shop")
+        db_session.add(account)
+        await db_session.flush()
+        db_session.add(LoginState(
+            user_id=1,
+            shop_account_id=account.id,
+            platform_code="doudian",
+            capability="after_sale",
+            scope="shop",
+            agent_id="",
+            state_key="doudian:empty-agent-shop:after_sale",
+            login_status="active",
+        ))
+        await db_session.commit()
+
+        with pytest.raises(RuntimeError):
+            await require_current_agent_login_state(
+                db_session,
+                user_id=1,
+                shop_account_id=account.id,
+                platform_code="doudian",
+                capability="after_sale",
+                agent_id="agent-a",
+            )
+
+    @pytest.mark.asyncio
+    async def test_login_state_rejects_missing_current_agent_id(self, db_session):
+        from jvlang.models import LoginState, ShopAccount
+        from jvlang.services.login_state_service import require_current_agent_login_state
+
+        account = ShopAccount(user_id=1, platform_code="doudian", account_name="missing-current-agent")
+        db_session.add(account)
+        await db_session.flush()
+        db_session.add(LoginState(
+            user_id=1,
+            shop_account_id=account.id,
+            platform_code="doudian",
+            capability="after_sale",
+            scope="shop",
+            agent_id="",
+            state_key="doudian:missing-current-agent:after_sale",
+            login_status="active",
+        ))
+        await db_session.commit()
+
+        with pytest.raises(RuntimeError):
+            await require_current_agent_login_state(
+                db_session,
+                user_id=1,
+                shop_account_id=account.id,
+                platform_code="doudian",
+                capability="after_sale",
+                agent_id="",
+            )
+
+    @pytest.mark.asyncio
+    async def test_login_state_rejects_disabled_account(self, db_session):
+        from jvlang.models import LoginState, ShopAccount
+        from jvlang.services.login_state_service import require_current_agent_login_state
+
+        account = ShopAccount(
+            user_id=1,
+            platform_code="doudian",
+            account_name="disabled-shop",
+            status="disabled",
+        )
+        db_session.add(account)
+        await db_session.flush()
+        db_session.add(LoginState(
+            user_id=1,
+            shop_account_id=account.id,
+            platform_code="doudian",
+            capability="after_sale",
+            scope="shop",
+            agent_id="agent-a",
+            state_key="doudian:disabled-shop:after_sale",
+            login_status="active",
+        ))
+        await db_session.commit()
+
+        with pytest.raises(RuntimeError):
+            await require_current_agent_login_state(
+                db_session,
+                user_id=1,
+                shop_account_id=account.id,
+                platform_code="doudian",
+                capability="after_sale",
                 agent_id="agent-a",
             )
 

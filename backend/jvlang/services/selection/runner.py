@@ -72,6 +72,8 @@ def _product_has_complete_local_images(pdata: dict) -> tuple[bool, str]:
 
 
 async def _resolve_selection_account_name(user_id: int, agent_id: str) -> str | None:
+    if not user_id or not agent_id:
+        return None
     async with async_session() as db:
         result = await db.execute(
             select(ShopAccount.account_name)
@@ -82,6 +84,8 @@ async def _resolve_selection_account_name(user_id: int, agent_id: str) -> str | 
                 LoginState.capability == "collect",
                 LoginState.login_status == "active",
                 LoginState.agent_id == agent_id,
+                ShopAccount.user_id == user_id,
+                ShopAccount.platform_code == "3e3e",
                 ShopAccount.status == "active",
             )
             .order_by(LoginState.updated_at.desc())

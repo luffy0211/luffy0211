@@ -119,6 +119,8 @@ const shopAccount: ShopAccount = {
   platform_code: "doudian",
   account_name: "Main Store",
   login_active: true,
+  login_capabilities: { listing: true, after_sale: false },
+  supported_capabilities: ["after_sale", "listing"],
   last_login: "2026-06-05T09:00:00",
   created_at: "2026-06-05T08:00:00",
 };
@@ -127,6 +129,15 @@ const secondShopAccount: ShopAccount = {
   ...shopAccount,
   id: 8,
   account_name: "Second Store",
+};
+
+const xhsShopAccount: ShopAccount = {
+  ...shopAccount,
+  id: 9,
+  platform_code: "xhs",
+  account_name: "XHS Store",
+  login_capabilities: { listing: true, content: false },
+  supported_capabilities: ["listing", "content"],
 };
 
 beforeEach(() => {
@@ -207,7 +218,7 @@ describe("SelectionTaskDetail", () => {
     expect(container.querySelector('img[src*="/products/images/101"]')).toBeNull();
   });
 
-  it("opens the publish dialog and submits selected products to the default doudian account", async () => {
+  it("opens the publish dialog and submits selected products to the selected doudian account", async () => {
     render(<SelectionTaskDetail taskId="42" />);
 
     fireEvent.click(screen.getByLabelText("select product 101"));
@@ -219,6 +230,8 @@ describe("SelectionTaskDetail", () => {
     fireEvent.click(screen.getByLabelText("select platform doudian"));
 
     expect(screen.getByText("Main Store")).toBeInTheDocument();
+    expect(confirmButton).toBeDisabled();
+    fireEvent.click(screen.getByLabelText("toggle shop account 7"));
     expect(confirmButton).toBeEnabled();
 
     fireEvent.click(confirmButton);
@@ -245,7 +258,7 @@ describe("SelectionTaskDetail", () => {
       isLoading: false,
     });
     mocks.useShopAccounts.mockReturnValue({
-      data: [shopAccount, secondShopAccount],
+      data: [shopAccount, secondShopAccount, xhsShopAccount],
       error: null,
       isError: false,
       isFetching: false,
@@ -258,6 +271,10 @@ describe("SelectionTaskDetail", () => {
     fireEvent.click(screen.getByLabelText("select platform doudian"));
     fireEvent.click(screen.getByLabelText("select platform xhs"));
     fireEvent.click(screen.getByLabelText("run upload in background"));
+    expect(screen.getByLabelText("confirm publish")).toBeDisabled();
+    fireEvent.click(screen.getByLabelText("toggle shop account 7"));
+    fireEvent.click(screen.getByLabelText("toggle shop account 8"));
+    fireEvent.change(screen.getByDisplayValue("请选择店铺"), { target: { value: "9" } });
     fireEvent.click(screen.getByLabelText("confirm publish"));
 
     await waitFor(() => {
@@ -268,10 +285,10 @@ describe("SelectionTaskDetail", () => {
       expect.objectContaining({
         product_ids: [101],
         platforms: ["xhs"],
+        account_ids: { xhs: 9 },
         browser_mode: "hidden",
       }),
     );
-    expect(mocks.createUploadTask.mock.calls[0][0]).not.toHaveProperty("account_ids");
     expect(mocks.createUploadTask).toHaveBeenNthCalledWith(
       2,
       expect.objectContaining({

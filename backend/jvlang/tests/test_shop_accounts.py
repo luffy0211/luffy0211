@@ -4,7 +4,7 @@ import json
 import pytest
 from sqlalchemy import select
 
-from jvlang.models import ShopAccount, User
+from jvlang.models import LoginState, ShopAccount, User
 from jvlang.services.app_config_service import default_tenant_config
 from jvlang.services.tenant_service import get_or_create_default_tenant
 
@@ -183,7 +183,7 @@ async def test_create_account_rejects_disabled_platform(async_client, auth_heade
 
 
 @pytest.mark.asyncio
-async def test_list_accounts_filters_disabled_platform_virtual_state(
+async def test_list_accounts_ignores_legacy_virtual_state(
     async_client,
     auth_headers,
     db_session,
@@ -216,9 +216,137 @@ async def test_list_accounts_filters_disabled_platform_virtual_state(
     r = await async_client.get("/api/jvlang/shop-accounts", headers=auth_headers)
 
     assert r.status_code == 200
-    names = {item["account_name"] for item in r.json()}
-    assert "blocked-state" not in names
-    assert {"visible-state", "visible-note-state"} <= names
+    assert r.json() == []
+
+
+@pytest.mark.asyncio
+async def test_list_accounts_uses_only_db_login_state(async_client, auth_headers, db_session):
+    user = await _current_user(db_session)
+    xhs_account = ShopAccount(
+        user_id=user.id,
+        platform_code="xhs",
+        account_name="xhs-shop",
+        status="active",
+    )
+    db_session.add(xhs_account)
+    await db_session.commit()
+    await db_session.refresh(xhs_account)
+
+    r = await async_client.get("/api/jvlang/shop-accounts?platform_code=xhs", headers=auth_headers)
+
+    assert r.status_code == 200
+    data = r.json()
+    assert len(data) == 1
+    assert data[0]["login_active"] is False
+    assert data[0]["login_capabilities"] == {"listing": False, "content": False}
+
+    db_session.add(
+        LoginState(
+            user_id=user.id,
+            shop_account_id=xhs_account.id,
+            platform_code="xhs",
+            capability="content",
+            scope="shop",
+            agent_id="agent-test",
+            state_key="xhs_note:xhs-shop",
+            login_status="active",
+        )
+    )
+    await db_session.commit()
+
+    r = await async_client.get("/api/jvlang/shop-accounts?platform_code=xhs", headers=auth_headers)
+
+    assert r.status_code == 200
+    data = r.json()
+    assert len(data) == 1
+    assert data[0]["login_active"] is True
+    assert data[0]["login_capabilities"] == {"listing": False, "content": True}
+
+
+@pytest.mark.asyncio
+async def test_list_accounts_ignores_wrong_platform_or_unsupported_login_state(
+    async_client,
+    auth_headers,
+    db_session,
+):
+    user = await _current_user(db_session)
+    xhs_account = ShopAccount(
+        user_id=user.id,
+        platform_code="xhs",
+        account_name="xhs-wrong-state",
+        status="active",
+    )
+    db_session.add(xhs_account)
+    await db_session.flush()
+    db_session.add_all([
+        LoginState(
+            user_id=user.id,
+            shop_account_id=xhs_account.id,
+            platform_code="doudian",
+            capability="after_sale",
+            scope="shop",
+            agent_id="agent-test",
+            state_key="doudian:xhs-wrong-state:after_sale",
+            login_status="active",
+        ),
+        LoginState(
+            user_id=user.id,
+            shop_account_id=xhs_account.id,
+            platform_code="xhs",
+            capability="after_sale",
+            scope="shop",
+            agent_id="agent-test",
+            state_key="xhs:xhs-wrong-state:after_sale",
+            login_status="active",
+        ),
+    ])
+    await db_session.commit()
+
+    r = await async_client.get("/api/jvlang/shop-accounts?platform_code=xhs", headers=auth_headers)
+
+    assert r.status_code == 200
+    data = r.json()
+    assert len(data) == 1
+    assert data[0]["login_active"] is False
+    assert data[0]["login_capabilities"] == {"listing": False, "content": False}
+
+
+@pytest.mark.asyncio
+async def test_list_accounts_ignores_active_state_without_agent_id(
+    async_client,
+    auth_headers,
+    db_session,
+):
+    user = await _current_user(db_session)
+    account = ShopAccount(
+        user_id=user.id,
+        platform_code="xhs",
+        account_name="xhs-empty-agent",
+        status="active",
+    )
+    db_session.add(account)
+    await db_session.flush()
+    db_session.add(
+        LoginState(
+            user_id=user.id,
+            shop_account_id=account.id,
+            platform_code="xhs",
+            capability="content",
+            scope="shop",
+            agent_id="",
+            state_key="xhs_note:xhs-empty-agent:content",
+            login_status="active",
+        )
+    )
+    await db_session.commit()
+
+    r = await async_client.get("/api/jvlang/shop-accounts?platform_code=xhs", headers=auth_headers)
+
+    assert r.status_code == 200
+    data = r.json()
+    assert len(data) == 1
+    assert data[0]["login_active"] is False
+    assert data[0]["login_capabilities"] == {"listing": False, "content": False}
 
 
 @pytest.mark.asyncio

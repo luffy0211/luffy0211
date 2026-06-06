@@ -21,7 +21,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from jvlang.database import get_db
-from jvlang.models import ImageTextContent, User, Product, ProductListing, ShopAccount
+from jvlang.models import ImageTextContent, LoginState, User, Product, ProductListing, ShopAccount
 from jvlang.routers.auth import get_current_user
 from jvlang.services.capability_service import require_feature, require_platform
 
@@ -407,6 +407,40 @@ def _normalize_publish_platform(platform: str) -> str:
 def _platform_listing_codes(platform: str) -> tuple[str, ...]:
     platform = _normalize_publish_platform(platform)
     return XHS_SHOP_PLATFORM_CODES if platform == "xhs" else (platform,)
+
+
+def _publish_login_capability(platform: str) -> str:
+    return "content" if _normalize_publish_platform(platform) == "xhs" else "listing"
+
+
+async def _require_note_publish_login_state(
+    db: AsyncSession,
+    user: User,
+    *,
+    platform: str,
+    shop: ShopAccount,
+) -> None:
+    platform = _normalize_publish_platform(platform)
+    if shop.user_id != user.id or shop.platform_code not in _platform_listing_codes(platform):
+        raise HTTPException(400, "店铺账号与内容发布平台不匹配")
+    if (shop.status or "active") != "active":
+        raise HTTPException(400, f"店铺账号已停用: {shop.account_name}")
+
+    capability = _publish_login_capability(platform)
+    result = await db.execute(
+        select(LoginState.id)
+        .where(
+            LoginState.user_id == user.id,
+            LoginState.shop_account_id == shop.id,
+            LoginState.platform_code == platform,
+            LoginState.capability == capability,
+            LoginState.login_status == "active",
+            LoginState.agent_id != "",
+        )
+        .limit(1)
+    )
+    if result.scalar_one_or_none() is None:
+        raise HTTPException(400, f"{platform} 店铺未登录，请先在账号管理完成 {capability} 登录")
 
 
 async def _get_user_product(
@@ -953,6 +987,7 @@ async def create_note_publish(
             shop_account_id=body.shop_account_id,
             require_unique_shop=True,
         )
+        await _require_note_publish_login_state(db, user, platform=platform, shop=shop)
         _assert_frontend_copy_quality(body.copy_quality_score)
         note = _ensure_publishable_copy(
             platform,
@@ -998,6 +1033,7 @@ async def create_note_publish(
         shop_account_id=body.shop_account_id,
         require_unique_shop=True,
     )
+    await _require_note_publish_login_state(db, user, platform=platform, shop=shop)
     safe_images = _sanitize_image_paths(body.images or [])[:9]
     if not safe_images:
         raise HTTPException(400, "请选择至少一张图片后再发布内容")
@@ -1104,6 +1140,22 @@ async def republish_note_content(
     if not _safe_json_list(content.image_urls):
         raise HTTPException(400, "发布记录缺少图片，不能重发")
 
+    if content.shop_account_id:
+        shop = await db.get(ShopAccount, content.shop_account_id)
+        if not shop:
+            raise HTTPException(400, "发布记录缺少有效店铺账号，不能重发")
+    else:
+        _product, listing, shop = await _get_user_platform_listing(
+            db,
+            user.id,
+            product.id,
+            platform,
+            require_unique_shop=True,
+        )
+        content.shop_account_id = shop.id
+        content.product_listing_id = listing.id
+    await _require_note_publish_login_state(db, user, platform=platform, shop=shop)
+
     content.status = "pending"
     content.error_msg = ""
     content.platform_content_id = ""
@@ -1167,6 +1219,7 @@ async def get_note_history(
             "task_id": f"content_{content.id}",
             "platform": content.platform,
             "product_id": content.product_id,
+            "shop_account_id": content.shop_account_id,
             "product_title": product.title if product else "",
             "success": success,
             "status": content.status,

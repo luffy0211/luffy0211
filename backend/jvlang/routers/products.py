@@ -46,6 +46,7 @@ class ProductOut(BaseModel):
     crawled_at: Optional[datetime]
     created_at: datetime
     listed_note_platforms: list[str] = Field(default_factory=list)
+    listed_note_shop_account_ids: dict[str, list[int]] = Field(default_factory=dict)
 
     model_config = {"from_attributes": True}
 
@@ -74,12 +75,12 @@ async def _listed_note_platforms_by_product(
     db: AsyncSession,
     user_id: int,
     product_ids: list[int],
-) -> dict[int, list[str]]:
+) -> tuple[dict[int, list[str]], dict[int, dict[str, list[int]]]]:
     if not product_ids:
-        return {}
+        return {}, {}
     rows = (
         await db.execute(
-            select(ProductListing.product_id, ShopAccount.platform_code)
+            select(ProductListing.product_id, ShopAccount.platform_code, ShopAccount.id)
             .join(ShopAccount, ProductListing.shop_account_id == ShopAccount.id)
             .where(
                 ProductListing.product_id.in_(product_ids),
@@ -90,14 +91,19 @@ async def _listed_note_platforms_by_product(
         )
     ).all()
     by_product: dict[int, set[str]] = {}
-    for product_id, platform_code in rows:
+    account_ids_by_product: dict[int, dict[str, list[int]]] = {}
+    for product_id, platform_code, shop_account_id in rows:
         note_platform = _note_platform_from_shop_code(platform_code)
         if note_platform:
             by_product.setdefault(product_id, set()).add(note_platform)
-    return {
+            ids = account_ids_by_product.setdefault(product_id, {}).setdefault(note_platform, [])
+            if shop_account_id not in ids:
+                ids.append(shop_account_id)
+    platforms_by_product = {
         product_id: [code for code in NOTE_PLATFORM_ORDER if code in platforms]
         for product_id, platforms in by_product.items()
     }
+    return platforms_by_product, account_ids_by_product
 
 
 @router.get("", response_model=ProductListOut)
@@ -158,9 +164,14 @@ async def list_products(
             .limit(page_size)
         )
     ).scalars().all()
-    note_platforms = await _listed_note_platforms_by_product(db, user.id, [item.id for item in items])
+    note_platforms, note_shop_account_ids = await _listed_note_platforms_by_product(
+        db,
+        user.id,
+        [item.id for item in items],
+    )
     for item in items:
         item.listed_note_platforms = note_platforms.get(item.id, [])
+        item.listed_note_shop_account_ids = note_shop_account_ids.get(item.id, {})
 
     return ProductListOut(total=total, items=items)
 
@@ -170,8 +181,9 @@ async def get_product(product_id: int, db: AsyncSession = Depends(get_db), user:
     product = await db.get(Product, product_id)
     if not product or product.user_id != user.id:
         raise HTTPException(404, "商品不存在")
-    note_platforms = await _listed_note_platforms_by_product(db, user.id, [product.id])
+    note_platforms, note_shop_account_ids = await _listed_note_platforms_by_product(db, user.id, [product.id])
     product.listed_note_platforms = note_platforms.get(product.id, [])
+    product.listed_note_shop_account_ids = note_shop_account_ids.get(product.id, {})
     return product
 
 

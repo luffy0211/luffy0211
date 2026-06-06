@@ -16,6 +16,12 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useCreateCrawlTask } from "@/hooks/use-tasks";
+import { useShopAccounts } from "@/hooks/use-shop-accounts";
+import {
+  activeAccountsForPlatform,
+  collectLoginPlatformLabel,
+  crawlCollectLoginPlatform,
+} from "@/lib/platform-login";
 import { toast } from "@/lib/toast";
 
 export function TaskCrawlForm() {
@@ -25,20 +31,31 @@ export function TaskCrawlForm() {
   const [scheduledAt, setScheduledAt] = useState("");
   const [runInBackground, setRunInBackground] = useState(false);
   const create = useCreateCrawlTask();
+  const { data: shopAccounts } = useShopAccounts();
+  const urlList = urls.split(/\s+/).map((s) => s.trim()).filter(Boolean);
+  const collectLoginPlatform = crawlCollectLoginPlatform(source, urlList);
+  const hasCollectLogin =
+    !collectLoginPlatform ||
+    activeAccountsForPlatform(shopAccounts, collectLoginPlatform, "collect").length > 0;
+  const missingCollectLoginLabel = collectLoginPlatform
+    ? collectLoginPlatformLabel(collectLoginPlatform)
+    : "";
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    const list = urls.split(/\s+/).map((s) => s.trim()).filter(Boolean);
-    if (list.length === 0) return toast.error("请输入至少一个商品 URL");
+    if (urlList.length === 0) return toast.error("请输入至少一个商品 URL");
+    if (!hasCollectLogin) {
+      return toast.error(`请先在账号管理登录 ${missingCollectLoginLabel} 采集账号`);
+    }
     try {
       await create.mutateAsync({
-        urls: list,
+        urls: urlList,
         source: source === "auto" ? undefined : source,
         browser_mode: runInBackground ? "hidden" : "foreground",
         schedule_type: scheduleType,
         ...(scheduleType === "once" ? { scheduled_at: scheduledAt } : {}),
       });
-      toast.success(`已创建采集任务 (${list.length} 条)`);
+      toast.success(`已创建采集任务 (${urlList.length} 条)`);
       setUrls("");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "创建失败");
@@ -107,7 +124,7 @@ export function TaskCrawlForm() {
               {runInBackground ? "后台执行" : "前台运行"}
             </Badge>
           </label>
-          <Button type="submit" size="sm" disabled={create.isPending}>
+          <Button type="submit" size="sm" disabled={create.isPending || !hasCollectLogin}>
             {create.isPending ? "创建中…" : "创建采集任务"}
           </Button>
         </form>

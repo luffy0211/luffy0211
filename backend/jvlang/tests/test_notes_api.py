@@ -4,7 +4,7 @@ from datetime import datetime
 import pytest
 from sqlalchemy import select
 
-from jvlang.models import ImageTextContent, Product, ProductListing, ShopAccount, User
+from jvlang.models import ImageTextContent, LoginState, Product, ProductListing, ShopAccount, User
 
 
 async def _current_user(db_session):
@@ -19,6 +19,7 @@ async def _add_product(
     listed: bool,
     platform_product_id: str = "",
     platform_code: str = "xhs",
+    login_capability: str | None = None,
 ) -> Product:
     product = Product(
         user_id=user_id,
@@ -47,6 +48,19 @@ async def _add_product(
             sale_price="39.9",
             platform_product_id=platform_product_id,
         ))
+        if login_capability:
+            db_session.add(LoginState(
+                user_id=user_id,
+                shop_account_id=account.id,
+                platform_code="xhs" if platform_code in {"xhs", "xhs_note", "xiaohongshu"} else platform_code,
+                capability=login_capability,
+                scope="shop",
+                agent_id="agent-test",
+                state_key=f"{platform_code}:{account.account_name}:{login_capability}",
+                login_status="active",
+                last_login_at=datetime.now(),
+                last_verified_at=datetime.now(),
+            ))
 
     await db_session.commit()
     await db_session.refresh(product)
@@ -136,6 +150,7 @@ async def test_notes_publish_doudian_creates_image_text_content(
         listed=True,
         platform_product_id="dd-123",
         platform_code="doudian",
+        login_capability="listing",
     )
     launched = {}
 
@@ -191,6 +206,7 @@ async def test_notes_publish_rejects_low_quality_xhs_copy(async_client, auth_hea
         listed=True,
         platform_product_id="xhs-low-quality",
         platform_code="xhs",
+        login_capability="content",
     )
 
     response = await async_client.post(
@@ -209,6 +225,37 @@ async def test_notes_publish_rejects_low_quality_xhs_copy(async_client, auth_hea
     )
     assert response.status_code == 400
     assert "文案评分未达到" in response.json()["detail"]
+
+
+@pytest.mark.asyncio
+async def test_notes_publish_requires_login_state(async_client, auth_headers, db_session):
+    user = await _current_user(db_session)
+    product = await _add_product(
+        db_session,
+        user.id,
+        "No Login Note Product",
+        listed=True,
+        platform_product_id="xhs-no-login",
+        platform_code="xhs",
+    )
+
+    response = await async_client.post(
+        "/api/jvlang/notes/publish",
+        headers=auth_headers,
+        json={
+            "platform": "xhs",
+            "product_id": product.id,
+            "title": "儿童套装 夏季幼儿园日常穿搭",
+            "content": "这款儿童套装适合幼儿园日常出门穿，面料信息按详情页为准。",
+            "tags": ["tag1"],
+            "images": ["image.jpg"],
+            "dry_run": True,
+            "copy_quality_score": 90,
+        },
+    )
+
+    assert response.status_code == 400
+    assert "未登录" in response.json()["detail"]
 
 
 @pytest.mark.asyncio
@@ -435,6 +482,7 @@ async def test_notes_republish_failed_content_uses_existing_content_record(
         listed=True,
         platform_product_id="qn-retry-1",
         platform_code="qianniu",
+        login_capability="listing",
     )
     content = ImageTextContent(
         product_id=product.id,
@@ -478,6 +526,40 @@ async def test_notes_republish_failed_content_uses_existing_content_record(
     assert content.error_msg == ""
     assert content.platform_content_id == ""
     assert content.published_at is None
+
+
+@pytest.mark.asyncio
+async def test_notes_republish_requires_login_state(async_client, auth_headers, db_session):
+    user = await _current_user(db_session)
+    product = await _add_product(
+        db_session,
+        user.id,
+        "Republish No Login Product",
+        listed=True,
+        platform_product_id="qn-no-login",
+        platform_code="qianniu",
+    )
+    content = ImageTextContent(
+        product_id=product.id,
+        platform="qianniu",
+        title="Retry title",
+        body="Retry body",
+        tags=json.dumps(["#retry"], ensure_ascii=False),
+        image_urls=json.dumps(["retry.jpg"], ensure_ascii=False),
+        status="failed",
+    )
+    db_session.add(content)
+    await db_session.commit()
+    await db_session.refresh(content)
+
+    response = await async_client.post(
+        f"/api/jvlang/notes/history/{content.id}/republish",
+        headers=auth_headers,
+        json={"dry_run": True},
+    )
+
+    assert response.status_code == 400
+    assert "未登录" in response.json()["detail"]
 
 
 @pytest.mark.asyncio

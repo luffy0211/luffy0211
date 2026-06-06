@@ -1,21 +1,63 @@
 import pytest
 import json
 from datetime import datetime, timedelta
+from uuid import uuid4
 
 from sqlalchemy import select
 
-from jvlang.models import User
+from jvlang.models import LoginState, ShopAccount, User
 from jvlang.services.app_config_service import default_tenant_config
 from jvlang.services.tenant_service import get_or_create_default_tenant
 
 FUTURE = (datetime.utcnow() + timedelta(days=30)).isoformat()
 
 
-async def _add_task_via_api(async_client, auth_headers, task_type="crawl", **kwargs):
+async def _current_user(db_session) -> User:
+    result = await db_session.execute(select(User).where(User.username == "testuser"))
+    user = result.scalars().first()
+    assert user is not None
+    return user
+
+
+async def _create_logged_in_account(
+    db_session,
+    platform: str = "doudian",
+    capability: str = "listing",
+) -> ShopAccount:
+    user = await _current_user(db_session)
+    suffix = uuid4().hex[:8]
+    account = ShopAccount(
+        user_id=user.id,
+        platform_code=platform,
+        account_name=f"{platform}-{capability}-{suffix}",
+        status="active",
+    )
+    db_session.add(account)
+    await db_session.flush()
+    db_session.add(
+        LoginState(
+            user_id=user.id,
+            shop_account_id=account.id,
+            platform_code=platform,
+            capability=capability,
+            scope="collector" if capability == "collect" else "shop",
+            agent_id="agent-test",
+            state_key=f"{platform}:{account.account_name}:{capability}",
+            login_status="active",
+            last_login_at=datetime.utcnow(),
+            last_verified_at=datetime.utcnow(),
+        )
+    )
+    await db_session.commit()
+    await db_session.refresh(account)
+    return account
+
+
+async def _add_task_via_api(async_client, auth_headers, task_type="crawl", db_session=None, **kwargs):
     if task_type == "crawl":
         defaults = {
             "urls": ["https://example.com/item1"],
-            "source": "tmall",
+            "source": "",
             "schedule_type": "once",
             "scheduled_at": FUTURE,
         }
@@ -31,6 +73,9 @@ async def _add_task_via_api(async_client, auth_headers, task_type="crawl", **kwa
             "scheduled_at": FUTURE,
         }
         defaults.update(kwargs)
+        if "account_ids" not in defaults and db_session is not None:
+            account = await _create_logged_in_account(db_session, "doudian", "listing")
+            defaults["account_ids"] = {"doudian": account.id}
         return await async_client.post(
             "/api/jvlang/tasks/upload", headers=auth_headers, json=defaults
         )
@@ -38,9 +83,11 @@ async def _add_task_via_api(async_client, auth_headers, task_type="crawl", **kwa
         defaults = {
             "schedule_type": "once",
             "scheduled_at": FUTURE,
-            "account_id": 1,
         }
         defaults.update(kwargs)
+        if "account_id" not in defaults and db_session is not None:
+            account = await _create_logged_in_account(db_session, "doudian", "after_sale")
+            defaults["account_id"] = account.id
         return await async_client.post(
             "/api/jvlang/tasks/tracking-export", headers=auth_headers, json=defaults
         )
@@ -49,9 +96,11 @@ async def _add_task_via_api(async_client, auth_headers, task_type="crawl", **kwa
             "keywords": ["test"],
             "schedule_type": "once",
             "scheduled_at": FUTURE,
-            "account_id": 1,
         }
         defaults.update(kwargs)
+        if "account_id" not in defaults and db_session is not None:
+            account = await _create_logged_in_account(db_session, "doudian", "after_sale")
+            defaults["account_id"] = account.id
         return await async_client.post(
             "/api/jvlang/tasks/after-sale-query", headers=auth_headers, json=defaults
         )
@@ -81,9 +130,9 @@ async def test_list_tasks_empty(async_client, auth_headers):
 
 
 @pytest.mark.asyncio
-async def test_list_tasks_filter_type(async_client, auth_headers):
+async def test_list_tasks_filter_type(async_client, auth_headers, db_session):
     await _add_task_via_api(async_client, auth_headers, "crawl")
-    await _add_task_via_api(async_client, auth_headers, "upload")
+    await _add_task_via_api(async_client, auth_headers, "upload", db_session=db_session)
 
     response = await async_client.get(
         "/api/jvlang/tasks?type=crawl", headers=auth_headers
@@ -95,9 +144,9 @@ async def test_list_tasks_filter_type(async_client, auth_headers):
 
 
 @pytest.mark.asyncio
-async def test_list_tasks_filter_status(async_client, auth_headers):
+async def test_list_tasks_filter_status(async_client, auth_headers, db_session):
     await _add_task_via_api(async_client, auth_headers, "crawl")
-    await _add_task_via_api(async_client, auth_headers, "upload")
+    await _add_task_via_api(async_client, auth_headers, "upload", db_session=db_session)
 
     response = await async_client.get(
         "/api/jvlang/tasks?status=pending", headers=auth_headers
@@ -110,9 +159,14 @@ async def test_list_tasks_filter_status(async_client, auth_headers):
 
 
 @pytest.mark.asyncio
-async def test_list_tasks_pagination(async_client, auth_headers):
+async def test_list_tasks_pagination(async_client, auth_headers, db_session):
     for i in range(25):
-        await _add_task_via_api(async_client, auth_headers, "tracking-export")
+        await _add_task_via_api(
+            async_client,
+            auth_headers,
+            "tracking-export",
+            db_session=db_session,
+        )
 
     response = await async_client.get("/api/jvlang/tasks", headers=auth_headers)
     assert response.status_code == 200
@@ -143,12 +197,134 @@ async def test_create_crawl_task(async_client, auth_headers):
 
 
 @pytest.mark.asyncio
-async def test_create_upload_task(async_client, auth_headers):
-    response = await _add_task_via_api(async_client, auth_headers, "upload")
+async def test_create_crawl_task_requires_3e3e_collect_login_for_source(async_client, auth_headers):
+    response = await _add_task_via_api(
+        async_client,
+        auth_headers,
+        "crawl",
+        source="3e3e",
+        urls=["https://www.3e3e.cn/product/cikeckc.html"],
+    )
+
+    assert response.status_code == 400
+    assert "3e3e" in response.json()["detail"]
+
+
+@pytest.mark.asyncio
+async def test_create_crawl_task_requires_3e3e_collect_login_for_auto_url(async_client, auth_headers):
+    response = await _add_task_via_api(
+        async_client,
+        auth_headers,
+        "crawl",
+        source="",
+        urls=["https://www.3e3e.cn/product/cikeckc.html"],
+    )
+
+    assert response.status_code == 400
+    assert "3e3e" in response.json()["detail"]
+
+
+@pytest.mark.asyncio
+async def test_create_crawl_task_requires_taobao_collect_login_for_source(async_client, auth_headers):
+    response = await _add_task_via_api(
+        async_client,
+        auth_headers,
+        "crawl",
+        source="taobao",
+        urls=["https://item.taobao.com/item.htm?id=123"],
+    )
+
+    assert response.status_code == 400
+    assert "taobao" in response.json()["detail"]
+
+
+@pytest.mark.asyncio
+async def test_create_crawl_task_requires_taobao_collect_login_for_auto_url(async_client, auth_headers):
+    response = await _add_task_via_api(
+        async_client,
+        auth_headers,
+        "crawl",
+        source="",
+        urls=["https://detail.tmall.com/item.htm?id=123"],
+    )
+
+    assert response.status_code == 400
+    assert "taobao" in response.json()["detail"]
+
+
+@pytest.mark.asyncio
+async def test_create_crawl_task_stores_taobao_collect_account_for_tmall_source(
+    async_client,
+    auth_headers,
+    db_session,
+):
+    account = await _create_logged_in_account(db_session, "taobao", "collect")
+
+    response = await _add_task_via_api(
+        async_client,
+        auth_headers,
+        "crawl",
+        source="tmall",
+        urls=["https://detail.tmall.com/item.htm?id=123"],
+    )
+
+    assert response.status_code == 200
+    config = json.loads(response.json()["config_json"])
+    assert config["source"] == "tmall"
+    assert config["collect_platform"] == "taobao"
+    assert config["collect_shop_account_id"] == account.id
+    assert config["collect_account_name"] == account.account_name
+
+
+@pytest.mark.asyncio
+async def test_create_upload_task(async_client, auth_headers, db_session):
+    response = await _add_task_via_api(
+        async_client,
+        auth_headers,
+        "upload",
+        db_session=db_session,
+    )
     assert response.status_code == 200
     data = response.json()
     assert data["type"] == "upload"
     assert data["status"] == "pending"
+
+
+@pytest.mark.asyncio
+async def test_create_upload_task_requires_logged_in_account(async_client, auth_headers):
+    response = await _add_task_via_api(async_client, auth_headers, "upload")
+
+    assert response.status_code == 400
+    assert "店铺" in response.json()["detail"]
+
+
+@pytest.mark.asyncio
+async def test_create_upload_task_rejects_account_without_login_state(
+    async_client,
+    auth_headers,
+    db_session,
+):
+    user = await _current_user(db_session)
+    account = ShopAccount(
+        user_id=user.id,
+        platform_code="doudian",
+        account_name="not-logged-in",
+        status="active",
+    )
+    db_session.add(account)
+    await db_session.commit()
+    await db_session.refresh(account)
+
+    response = await _add_task_via_api(
+        async_client,
+        auth_headers,
+        "upload",
+        platforms=["doudian"],
+        account_ids={"doudian": account.id},
+    )
+
+    assert response.status_code == 400
+    assert "未登录" in response.json()["detail"]
 
 
 @pytest.mark.asyncio
@@ -166,12 +342,30 @@ async def test_create_upload_task_rejects_default_hidden_tmall(async_client, aut
 
 
 @pytest.mark.asyncio
-async def test_create_tracking_export_task(async_client, auth_headers):
-    response = await _add_task_via_api(async_client, auth_headers, "tracking-export")
+async def test_create_tracking_export_task(async_client, auth_headers, db_session):
+    response = await _add_task_via_api(
+        async_client,
+        auth_headers,
+        "tracking-export",
+        db_session=db_session,
+    )
     assert response.status_code == 200
     data = response.json()
     assert data["type"] == "tracking-export"
     assert data["status"] == "pending"
+
+
+@pytest.mark.asyncio
+async def test_tracking_export_requires_logged_in_account(async_client, auth_headers):
+    response = await _add_task_via_api(
+        async_client,
+        auth_headers,
+        "tracking-export",
+        account_id=None,
+    )
+
+    assert response.status_code == 400
+    assert "店铺" in response.json()["detail"]
 
 
 @pytest.mark.asyncio
@@ -185,7 +379,12 @@ async def test_tracking_export_does_not_require_after_sale_query_feature(
         lambda config: config["features"].update({"tasks.after_sale_query": False}),
     )
 
-    response = await _add_task_via_api(async_client, auth_headers, "tracking-export")
+    response = await _add_task_via_api(
+        async_client,
+        auth_headers,
+        "tracking-export",
+        db_session=db_session,
+    )
 
     assert response.status_code == 200
     assert response.json()["type"] == "tracking-export"
@@ -274,11 +473,12 @@ async def test_crawl_task_browser_mode_defaults_foreground(async_client, auth_he
 
 
 @pytest.mark.asyncio
-async def test_upload_task_respects_hidden_browser_mode(async_client, auth_headers):
+async def test_upload_task_respects_hidden_browser_mode(async_client, auth_headers, db_session):
     response = await _add_task_via_api(
         async_client,
         auth_headers,
         "upload",
+        db_session=db_session,
         browser_mode="hidden",
     )
     assert response.status_code == 200
@@ -287,11 +487,12 @@ async def test_upload_task_respects_hidden_browser_mode(async_client, auth_heade
 
 
 @pytest.mark.asyncio
-async def test_upload_task_defaults_foreground_browser(async_client, auth_headers):
+async def test_upload_task_defaults_foreground_browser(async_client, auth_headers, db_session):
     response = await _add_task_via_api(
         async_client,
         auth_headers,
         "upload",
+        db_session=db_session,
     )
     assert response.status_code == 200
     config = json.loads(response.json()["config_json"])
@@ -299,11 +500,12 @@ async def test_upload_task_defaults_foreground_browser(async_client, auth_header
 
 
 @pytest.mark.asyncio
-async def test_upload_task_stores_workflow_source(async_client, auth_headers):
+async def test_upload_task_stores_workflow_source(async_client, auth_headers, db_session):
     response = await _add_task_via_api(
         async_client,
         auth_headers,
         "upload",
+        db_session=db_session,
         workflow_source="hot",
     )
     assert response.status_code == 200
@@ -312,11 +514,12 @@ async def test_upload_task_stores_workflow_source(async_client, auth_headers):
 
 
 @pytest.mark.asyncio
-async def test_upload_task_infers_hot_workflow_from_legacy_flags(async_client, auth_headers):
+async def test_upload_task_infers_hot_workflow_from_legacy_flags(async_client, auth_headers, db_session):
     response = await _add_task_via_api(
         async_client,
         auth_headers,
         "upload",
+        db_session=db_session,
         auto_pricing=False,
         auto_title=False,
     )
@@ -326,17 +529,19 @@ async def test_upload_task_infers_hot_workflow_from_legacy_flags(async_client, a
 
 
 @pytest.mark.asyncio
-async def test_tracking_and_after_sale_browser_mode(async_client, auth_headers):
+async def test_tracking_and_after_sale_browser_mode(async_client, auth_headers, db_session):
     tracking = await _add_task_via_api(
         async_client,
         auth_headers,
         "tracking-export",
+        db_session=db_session,
         browser_mode="foreground",
     )
     refund = await _add_task_via_api(
         async_client,
         auth_headers,
         "after-sale-query",
+        db_session=db_session,
         browser_mode="foreground",
     )
 
@@ -416,9 +621,14 @@ async def test_create_crawl_task_url_too_long(async_client, auth_headers):
 
 
 @pytest.mark.asyncio
-async def test_list_tasks_large_page(async_client, auth_headers):
+async def test_list_tasks_large_page(async_client, auth_headers, db_session):
     for i in range(3):
-        await _add_task_via_api(async_client, auth_headers, "tracking-export")
+        await _add_task_via_api(
+            async_client,
+            auth_headers,
+            "tracking-export",
+            db_session=db_session,
+        )
 
     response = await async_client.get(
         "/api/jvlang/tasks?page=99999", headers=auth_headers

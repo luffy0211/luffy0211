@@ -10,6 +10,7 @@ import { batchDeleteProducts, getProductImageBlob } from "@/lib/api/products";
 import { usePlatforms } from "@/hooks/use-platforms";
 import { useSelectionTask, useSelectionTaskProducts } from "@/hooks/use-selection-tasks";
 import { useShopAccounts } from "@/hooks/use-shop-accounts";
+import { activeAccountsForPlatform } from "@/lib/platform-login";
 import type { Product, Platform, ShopAccount } from "@/lib/types";
 import { statusBadge } from "@/lib/task-utils";
 import { EmptyState, ErrorState } from "@/components/jvlang/state-views";
@@ -111,8 +112,12 @@ function SelectionTaskDetailContent({
   const productsLoading = productsQuery.isLoading || productsQuery.isFetching;
   const platformsQuery = usePlatforms(false);
   const platforms = platformsQuery.data ?? EMPTY_PLATFORMS;
-  const shopAccountsQuery = useShopAccounts("doudian");
+  const shopAccountsQuery = useShopAccounts();
   const shopAccounts = shopAccountsQuery.data ?? EMPTY_SHOP_ACCOUNTS;
+  const doudianAccounts = useMemo(
+    () => activeAccountsForPlatform(shopAccounts, "doudian", "listing"),
+    [shopAccounts],
+  );
 
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [showPublish, setShowPublish] = useState(false);
@@ -123,18 +128,24 @@ function SelectionTaskDetailContent({
   const [autoTitle, setAutoTitle] = useState(false);
   const [runInBackground, setRunInBackground] = useState(false);
   const [selectedAccountIds, setSelectedAccountIds] = useState<Set<number>>(new Set());
-  const [selectedAccountSourceKey, setSelectedAccountSourceKey] = useState("");
-  const shopAccountIdsKey = useMemo(
-    () => shopAccounts.map((account) => account.id).join(","),
-    [shopAccounts],
-  );
-  const effectiveSelectedAccountIds = useMemo(
-    () =>
-      selectedAccountSourceKey === shopAccountIdsKey
-        ? selectedAccountIds
-        : new Set(shopAccounts.map((account) => account.id)),
-    [selectedAccountIds, selectedAccountSourceKey, shopAccountIdsKey, shopAccounts],
-  );
+  const [selectedPlatformAccountKeys, setSelectedPlatformAccountKeys] = useState<Record<string, string>>({});
+  const effectiveSelectedAccountIds = selectedAccountIds;
+  const selectedPlatformsReady = useMemo(() => {
+    if (selectedPlatforms.size === 0) return false;
+    return Array.from(selectedPlatforms).every((platform) => {
+      const activeAccounts = activeAccountsForPlatform(shopAccounts, platform, "listing");
+      if (activeAccounts.length === 0) return false;
+      if (platform === "doudian" && effectiveSelectedAccountIds.size === 0) return false;
+      if (platform !== "doudian") {
+        const selectedKey = selectedPlatformAccountKeys[platform];
+        return Boolean(
+          selectedKey &&
+            activeAccounts.some((account) => account.id === Number(selectedKey)),
+        );
+      }
+      return true;
+    });
+  }, [effectiveSelectedAccountIds, selectedPlatformAccountKeys, selectedPlatforms, shopAccounts]);
 
   const toggleSelect = (productId: number) => {
     setSelected(prev => {
@@ -146,12 +157,8 @@ function SelectionTaskDetailContent({
   };
 
   const toggleShopAccount = (accountId: number) => {
-    setSelectedAccountSourceKey(shopAccountIdsKey);
     setSelectedAccountIds(prev => {
-      const next =
-        selectedAccountSourceKey === shopAccountIdsKey
-          ? new Set(prev)
-          : new Set(shopAccounts.map((account) => account.id));
+      const next = new Set(prev);
       if (next.has(accountId)) next.delete(accountId);
       else next.add(accountId);
       return next;
@@ -173,8 +180,22 @@ function SelectionTaskDetailContent({
     const doudianShopIds = doudianSelected ? Array.from(effectiveSelectedAccountIds) : [];
     const nonDoudianPlatforms = platformCodes.filter((platform) => platform !== "doudian");
     if (doudianSelected && doudianShopIds.length === 0) {
-      toast.error("Select at least one doudian account.");
+      toast.error("请至少选择一个抖店店铺账号");
       return;
+    }
+    const nonDoudianAccountIds: Record<string, number> = {};
+    for (const platform of nonDoudianPlatforms) {
+      const selectedKey = selectedPlatformAccountKeys[platform];
+      const account = selectedKey
+        ? activeAccountsForPlatform(shopAccounts, platform, "listing").find(
+            (item) => item.id === Number(selectedKey),
+          )
+        : undefined;
+      if (!account) {
+        toast.error("请选择每个平台的店铺账号");
+        return;
+      }
+      nonDoudianAccountIds[platform] = account.id;
     }
     try {
       const baseTask = {
@@ -190,6 +211,7 @@ function SelectionTaskDetailContent({
         await createUploadTask({
           ...baseTask,
           platforms: nonDoudianPlatforms,
+          account_ids: nonDoudianAccountIds,
         });
         createdCount += 1;
       }
@@ -205,7 +227,7 @@ function SelectionTaskDetailContent({
       setSelected(new Set());
       setSelectedPlatforms(new Set());
       setSelectedAccountIds(new Set());
-      setSelectedAccountSourceKey("");
+      setSelectedPlatformAccountKeys({});
       setAutoPricing(false);
       setAutoTitle(false);
       setRunInBackground(false);
@@ -429,7 +451,7 @@ function SelectionTaskDetailContent({
                   <label className="block text-sm font-medium text-gray-700 mb-3">目标平台</label>
                   <div className="grid grid-cols-2 gap-3">
                     {platforms.filter(p => ["shipinhao", "xhs", "doudian", "qianniu", "pinduoduo"].includes(p.code)).map(p => {
-                      const disabled = !p.login_active;
+                      const disabled = activeAccountsForPlatform(shopAccounts, p.code, "listing").length === 0;
                       const checked = selectedPlatforms.has(p.code);
                       return (
                         <label
@@ -451,8 +473,14 @@ function SelectionTaskDetailContent({
                               if (disabled) return;
                               setSelectedPlatforms(prev => {
                                 const n = new Set(prev);
-                                if (n.has(p.code)) n.delete(p.code);
-                                else n.add(p.code);
+                                if (n.has(p.code)) {
+                                  n.delete(p.code);
+                                  setSelectedPlatformAccountKeys((prevKeys) => {
+                                    const next = { ...prevKeys };
+                                    delete next[p.code];
+                                    return next;
+                                  });
+                                } else n.add(p.code);
                                 return n;
                               });
                             }}
@@ -467,11 +495,11 @@ function SelectionTaskDetailContent({
                     })}
                   </div>
                 </div>
-                {selectedPlatforms.has("doudian") && shopAccounts.length > 0 && (
+                {selectedPlatforms.has("doudian") && doudianAccounts.length > 0 && (
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-2">抖店店铺</label>
                     <div className="flex flex-wrap gap-2">
-                      {shopAccounts.map(s => {
+                      {doudianAccounts.map(s => {
                         const sel = effectiveSelectedAccountIds.has(s.id);
                         return (
                           <button
@@ -491,6 +519,35 @@ function SelectionTaskDetailContent({
                     </div>
                   </div>
                 )}
+                {Array.from(selectedPlatforms)
+                  .filter((platform) => platform !== "doudian")
+                  .map((platform) => {
+                    const accounts = activeAccountsForPlatform(shopAccounts, platform, "listing");
+                    if (accounts.length === 0) return null;
+                    const label = platforms.find((item) => item.code === platform)?.name || platform;
+                    return (
+                      <div key={platform}>
+                        <label className="block text-sm font-medium text-gray-700 mb-2">{label} 店铺</label>
+                        <select
+                          value={selectedPlatformAccountKeys[platform] || ""}
+                          onChange={(event) =>
+                            setSelectedPlatformAccountKeys((prev) => ({
+                              ...prev,
+                              [platform]: event.target.value,
+                            }))
+                          }
+                          className="dd-select w-full px-4 text-sm"
+                        >
+                          <option value="">请选择店铺</option>
+                          {accounts.map((account) => (
+                            <option key={account.id} value={String(account.id)}>
+                              {account.account_name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    );
+                  })}
                 <div className="space-y-3">
                   <label className="flex items-center gap-3 cursor-pointer">
                     <input
@@ -555,11 +612,11 @@ function SelectionTaskDetailContent({
               <div className="flex justify-end gap-3 border-t border-[rgba(199,210,254,0.55)] bg-white/70 px-6 py-4">
                 <button onClick={() => setShowPublish(false)} className="dd-button-soft">取消</button>
                 <button
-                  aria-label="confirm publish"
-                  onClick={handlePublish}
-                  disabled={selectedPlatforms.size === 0}
-                  className="dd-button disabled:opacity-50"
-                >
+	                  aria-label="confirm publish"
+	                  onClick={handlePublish}
+	                  disabled={!selectedPlatformsReady}
+	                  className="dd-button disabled:opacity-50"
+	                >
                   确认上架
                 </button>
               </div>

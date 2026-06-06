@@ -24,27 +24,14 @@ import {
 import { usePlatforms } from "@/hooks/use-platforms";
 import { useShopAccounts } from "@/hooks/use-shop-accounts";
 import { useCreateUploadTask } from "@/hooks/use-tasks";
-import { createShopAccount } from "@/lib/api/shop-accounts";
+import { activeAccountsForPlatform } from "@/lib/platform-login";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
 const PUBLISHABLE = ["shipinhao", "xiaohongshu", "xhs", "doudian", "qianniu", "pinduoduo"];
 
-function accKey(a: { id: number; account_name: string; platform_code: string }): string {
-  return a.id !== 0 ? String(a.id) : `v:${a.platform_code}:${a.account_name}`;
-}
-
-function parseAccKey(key: string): { id: number; platform_code: string; account_name: string } | null {
-  if (key.startsWith("v:")) {
-    const parts = key.split(":");
-    if (parts.length >= 3) {
-      return { id: 0, platform_code: parts[1], account_name: parts.slice(2).join(":") };
-    }
-    return null;
-  }
-  const num = Number(key);
-  if (isNaN(num)) return null;
-  return { id: num, platform_code: "", account_name: "" };
+function accKey(a: { id: number }): string {
+  return String(a.id);
 }
 
 export function ProductPublishDialog({
@@ -69,6 +56,15 @@ export function ProductPublishDialog({
   const [scheduleMode, setScheduleMode] = useState("immediate");
   const [scheduledAt, setScheduledAt] = useState("");
   const [runInBackground, setRunInBackground] = useState(false);
+  const selectedAllLoggedIn =
+    selected.size > 0 &&
+    Array.from(selected).every((code) => {
+      const activeAccounts = activeAccountsForPlatform(shopAccounts, code, "listing");
+      const selectedKey = selectedKeys[code];
+      if (activeAccounts.length === 0) return false;
+      if (!selectedKey) return false;
+      return activeAccounts.some((account) => account.id === Number(selectedKey));
+    });
 
   const togglePlatform = (code: string) => {
     setSelected((prev) => {
@@ -85,16 +81,23 @@ export function ProductPublishDialog({
     if (selected.size === 0) return;
     try {
       const accountIds: Record<string, number> = {};
+      const accounts = shopAccounts ?? [];
 
-      for (const [pcode, key] of Object.entries(selectedKeys)) {
-        const parsed = parseAccKey(key);
-        if (!parsed) continue;
-        if (parsed.id > 0) {
-          accountIds[pcode] = parsed.id;
-        } else {
-          const created = await createShopAccount(parsed.platform_code, parsed.account_name);
-          accountIds[pcode] = created.id;
+      for (const pcode of selected) {
+        const key = selectedKeys[pcode];
+        const activeAccounts = activeAccountsForPlatform(accounts, pcode, "listing");
+        if (!key) {
+          toast.error("请选择每个平台的店铺账号");
+          return;
         }
+        const selectedId = Number(key || 0);
+        const selectedAccount = activeAccounts.find((item) => item.id === selectedId);
+        const account = selectedAccount;
+        if (!account) {
+          toast.error("所选店铺登录态已失效，请重新选择");
+          return;
+        }
+        accountIds[pcode] = account.id;
       }
 
       await createTask.mutateAsync({
@@ -135,7 +138,7 @@ export function ProductPublishDialog({
             <Label>目标分发平台（多选）</Label>
             <div className="mt-2 grid grid-cols-2 gap-2">
               {list.map((p) => {
-                const disabled = !p.login_active;
+                const disabled = activeAccountsForPlatform(shopAccounts, p.code, "listing").length === 0;
                 const checked = selected.has(p.code);
                 return (
                   <label
@@ -165,7 +168,7 @@ export function ProductPublishDialog({
           </div>
 
           {shopAccounts && shopAccounts.length > 0 && Array.from(selected).map((platformCode) => {
-            const platformAccounts = shopAccounts.filter((s) => s.platform_code === platformCode);
+            const platformAccounts = activeAccountsForPlatform(shopAccounts, platformCode, "listing");
             if (platformAccounts.length === 0) return null;
             const platformName = list.find((p) => p.code === platformCode)?.name || platformCode;
             return (
@@ -257,7 +260,7 @@ export function ProductPublishDialog({
           <Button
             size="sm"
             onClick={handleSubmit}
-            disabled={selected.size === 0 || createTask.isPending}
+            disabled={!selectedAllLoggedIn || createTask.isPending}
           >
             {createTask.isPending ? "提交中…" : "确认上架"}
           </Button>

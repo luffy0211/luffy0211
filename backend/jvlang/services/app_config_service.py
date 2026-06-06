@@ -131,11 +131,11 @@ DEFAULT_PLATFORMS: list[dict[str, Any]] = [
     },
     {
         "code": "taobao",
-        "label": "淘宝",
+        "label": "淘宝 / 天猫",
         "category": "collect",
         "enabled": True,
-        "visible": False,
-        "capabilities": ["collect"],
+        "visible": True,
+        "capabilities": ["login", "collect"],
     },
 ]
 
@@ -260,6 +260,35 @@ def normalize_config_platforms(value: Any) -> list[dict[str, Any]]:
     return platforms
 
 
+def apply_required_platform_defaults(platforms: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Backfill defaults that changed after tenants had already saved config JSON."""
+    result = copy.deepcopy(platforms)
+    by_code = {
+        item.get("code"): item
+        for item in result
+        if isinstance(item, dict) and isinstance(item.get("code"), str)
+    }
+    defaults_by_code = {item["code"]: item for item in DEFAULT_PLATFORMS}
+
+    taobao = by_code.get("taobao")
+    if taobao is None:
+        result.append(copy.deepcopy(defaults_by_code["taobao"]))
+    elif taobao.get("enabled", True):
+        taobao["label"] = defaults_by_code["taobao"]["label"]
+        taobao["category"] = defaults_by_code["taobao"]["category"]
+        taobao["visible"] = True
+        capabilities = normalize_platform_capabilities(taobao.get("capabilities", []))
+        for capability in ("login", "collect"):
+            if capability not in capabilities:
+                capabilities.append(capability)
+        taobao["capabilities"] = capabilities
+
+    if "tmall" not in by_code:
+        result.append(copy.deepcopy(defaults_by_code["tmall"]))
+
+    return result
+
+
 def load_tenant_config(tenant: Tenant) -> dict[str, Any]:
     config = default_tenant_config()
     raw = (tenant.app_config_json or "").strip()
@@ -273,6 +302,7 @@ def load_tenant_config(tenant: Tenant) -> dict[str, Any]:
         return config
     config = _deep_merge(config, loaded)
     config["platforms"] = normalize_config_platforms(config.get("platforms"))
+    config["platforms"] = apply_required_platform_defaults(config["platforms"])
     return config
 
 

@@ -13,6 +13,7 @@ import { TaskTable } from "@/components/tasks/task-table";
 import { useShopAccounts } from "@/hooks/use-shop-accounts";
 import { useTasks } from "@/hooks/use-tasks";
 import { exportTracking as exportTrackingApi, afterSaleQuery as afterSaleApi } from "@/lib/api/tasks";
+import { hasCapability } from "@/lib/platform-login";
 import { toast } from "@/lib/toast";
 
 const PAGE_SIZE = 20;
@@ -36,9 +37,8 @@ function presetLabel(batch: string): string {
   return `${names[0]} ${names[1]} 等${names.length}人`;
 }
 
-// virtual accounts (id=0) share the same id, so use platform:name as key
-function accKey(a: { id: number; account_name: string; platform_code: string }): string {
-  return a.id !== 0 ? String(a.id) : `${a.platform_code}:${a.account_name}`;
+function accKey(a: { id: number }): string {
+  return String(a.id);
 }
 
 export default function AfterSalesPage() {
@@ -65,9 +65,12 @@ export default function AfterSalesPage() {
   }, [tracking.data, refund.data]);
 
   const accountList = accounts ?? [];
-  const selectedCount = selectedKeys.size;
+  const activeAccountList = accountList.filter((account) => hasCapability(account, "after_sale"));
+  const selectedCount = activeAccountList.filter((account) => selectedKeys.has(accKey(account))).length;
 
   function toggleAccount(key: string) {
+    const account = activeAccountList.find((item) => accKey(item) === key);
+    if (!account) return;
     setSelectedKeys((prev) => {
       const next = new Set(prev);
       if (next.has(key)) next.delete(key);
@@ -77,11 +80,11 @@ export default function AfterSalesPage() {
   }
 
   function toggleAll() {
-    if (accountList.length === 0) return;
-    if (selectedKeys.size === accountList.length) {
+    if (activeAccountList.length === 0) return;
+    if (selectedCount === activeAccountList.length) {
       setSelectedKeys(new Set());
     } else {
-      setSelectedKeys(new Set(accountList.map((a) => accKey(a))));
+      setSelectedKeys(new Set(activeAccountList.map((a) => accKey(a))));
     }
   }
 
@@ -117,7 +120,7 @@ export default function AfterSalesPage() {
 
   function selectedAccounts(): Array<{ id: number; name: string }> {
     const result: Array<{ id: number; name: string }> = [];
-    for (const a of accountList) {
+    for (const a of activeAccountList) {
       if (selectedKeys.has(accKey(a))) {
         result.push({ id: a.id, name: a.account_name });
       }
@@ -131,11 +134,10 @@ export default function AfterSalesPage() {
     setSubmitting("export");
     try {
       await Promise.all(selected.map((a) =>
-        exportTrackingApi(
-          a.id !== 0
-            ? { account_id: a.id, browser_mode: runInBackground ? "hidden" : "foreground" }
-            : { account_name: a.name, browser_mode: runInBackground ? "hidden" : "foreground" },
-        )
+        exportTrackingApi({
+          account_id: a.id,
+          browser_mode: runInBackground ? "hidden" : "foreground",
+        })
       ));
       toast.success(`已创建 ${selected.length} 个物流导出任务`);
       tracking.refetch();
@@ -158,11 +160,11 @@ export default function AfterSalesPage() {
     setSubmitting("refund");
     try {
       await Promise.all(selected.map((a) =>
-        afterSaleApi(
-          a.id !== 0
-            ? { account_id: a.id, keywords, browser_mode: runInBackground ? "hidden" : "foreground" }
-            : { account_name: a.name, keywords, browser_mode: runInBackground ? "hidden" : "foreground" }
-        )
+        afterSaleApi({
+          account_id: a.id,
+          keywords,
+          browser_mode: runInBackground ? "hidden" : "foreground",
+        })
       ));
       toast.success(`已创建 ${selected.length} 个退款任务`);
       tracking.refetch();
@@ -174,7 +176,7 @@ export default function AfterSalesPage() {
     }
   }
 
-  const allSelected = accountList.length > 0 && selectedKeys.size === accountList.length;
+  const allSelected = activeAccountList.length > 0 && selectedCount === activeAccountList.length;
 
   return (
     <div className="space-y-5">
@@ -208,15 +210,20 @@ export default function AfterSalesPage() {
                 </div>
                 {accountList.map((a) => {
                   const k = accKey(a);
+                  const activeAfterSale = hasCapability(a, "after_sale");
                   return (
                     <div
                       key={k}
-                      className="flex items-center gap-2 text-sm px-3 py-1.5 cursor-pointer hover:bg-slate-50"
+                      className={`flex items-center gap-2 text-sm px-3 py-1.5 ${
+                        activeAfterSale
+                          ? "cursor-pointer hover:bg-slate-50"
+                          : "cursor-not-allowed opacity-60"
+                      }`}
                       onClick={() => toggleAccount(k)}
                     >
-                      <Checkbox checked={selectedKeys.has(k)} className="pointer-events-none" />
+                      <Checkbox checked={activeAfterSale && selectedKeys.has(k)} className="pointer-events-none" />
                       <span className="flex-1 truncate">{a.account_name}</span>
-                      {!a.login_active && (
+                      {!activeAfterSale && (
                         <span className="text-[11px] text-amber-600 shrink-0">未登录</span>
                       )}
                     </div>

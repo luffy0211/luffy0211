@@ -5,7 +5,7 @@ import pytest
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
-from jvlang.models import Product, ShopAccount, Task, TaskFailure, TaskItem
+from jvlang.models import LoginState, Product, ShopAccount, Task, TaskFailure, TaskItem
 from jvlang.models import ProductListing
 from jvlang.routers.auth import _hash_password
 
@@ -384,9 +384,31 @@ async def test_upload_failure_writes_failure_ledger(db_session, auth_headers, mo
         main_images="local.jpg",
     )
     account = ShopAccount(user_id=user.id, platform_code="doudian", account_name="dd-main")
-    task = Task(user_id=user.id, type="upload", status="running", config_json=json.dumps({"browser_mode": "foreground"}))
+    db_session.add_all([product, account])
+    await db_session.flush()
+    db_session.add(
+        LoginState(
+            user_id=user.id,
+            shop_account_id=account.id,
+            platform_code="doudian",
+            capability="listing",
+            scope="shop",
+            agent_id="agent-test",
+            state_key="doudian:dd-main:listing",
+            login_status="active",
+        )
+    )
+    task = Task(
+        user_id=user.id,
+        type="upload",
+        status="running",
+        config_json=json.dumps({
+            "browser_mode": "foreground",
+            "account_ids": {"doudian": account.id},
+        }),
+    )
     task.items.append(TaskItem(product=product, platform="doudian", status="pending"))
-    db_session.add_all([product, account, task])
+    db_session.add(task)
     await db_session.commit()
     task = (
         await db_session.execute(

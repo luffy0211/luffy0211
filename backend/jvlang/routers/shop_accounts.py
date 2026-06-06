@@ -146,56 +146,19 @@ async def list_accounts(
         if canonical_shop_platform(account.platform_code) in allowed_platforms
     ]
 
-    # 收集已有的 DB 账号名（用于去重）
-    db_keys: set[str] = set()
-    for a in accounts:
-        canonical = canonical_shop_platform(a.platform_code)
-        db_keys.add(f"{a.platform_code}_{a.account_name}")
-        db_keys.add(f"{canonical}_{a.account_name}")
-        if canonical == "xhs":
-            db_keys.add(f"xhs_note_{a.account_name}")
-            db_keys.add(f"xiaohongshu_{a.account_name}")
-
-    # 查询 agent 获取登录状态 + 发现 state 文件中的账号
-    login_status: dict[str, bool] = {}
-    discovered: dict[str, list[str]] = {}
-    try:
-        from jvlang.agent_registry import agent_registry
-        conn = agent_registry.get_any_for_user(user.id) if user.id else agent_registry.get_any()
-        verify_live = bool(platform_code and canonical_shop_platform(platform_code) == "xhs")
-        account_names_by_platform: dict[str, list[str]] = {}
-        for a in accounts:
-            for capability in supported_capabilities(a.platform_code):
-                state_platform = state_platform_for_capability(a.platform_code, capability)
-                account_names_by_platform.setdefault(state_platform, []).append(a.account_name)
-        rpc_params = {"account_names": account_names_by_platform, "discover": True}
-        if verify_live:
-            rpc_params["verify"] = True
-            rpc_params["platforms"] = ["xhs", "xhs_note"]
-            rpc_params["verify_platforms"] = False
-        result_rpc = await agent_registry.call(
-            conn.agent_id,
-            "get_login_status",
-            rpc_params,
-            timeout=45.0 if verify_live else 5.0,
-        )
-        if isinstance(result_rpc, dict):
-            discovered = result_rpc.pop("_discovered", {})
-            login_status = {k: bool(v) for k, v in result_rpc.items()}
-    except Exception:
-        verify_live = False
-        pass
-
+    # Account management only exposes DB-backed accounts and LoginState metadata.
+    # Legacy Agent state files are intentionally ignored so old cookies cannot
+    # make a task button appear usable.
     state_rows = {}
     if accounts:
         state_result = await db.execute(
             select(LoginState).where(
                 LoginState.user_id == user.id,
                 LoginState.shop_account_id.in_([a.id for a in accounts]),
-            )
+            ).order_by(LoginState.updated_at.desc())
         )
         for row in state_result.scalars().all():
-            state_rows[(row.shop_account_id, row.capability)] = row
+            state_rows.setdefault((row.shop_account_id, row.capability), row)
 
     latest_sessions = {}
     if accounts:
@@ -212,20 +175,27 @@ async def list_accounts(
     # DB 中的账号
     for a in accounts:
         canonical = canonical_shop_platform(a.platform_code)
-        capabilities = {}
-        for capability in supported_capabilities(canonical):
-            state_platform = state_platform_for_capability(canonical, capability)
-            state_key_name = f"{state_platform}_{a.account_name}"
-            capabilities[capability] = bool(login_status.get(state_key_name, False))
-
-        if not verify_live:
-            for capability, state in state_rows.items():
-                state_account_id, state_capability = capability
-                if state_account_id == a.id and state.login_status == "active":
-                    capabilities[state_capability] = True
+        capabilities = {capability: False for capability in supported_capabilities(canonical)}
+        for capability, state in state_rows.items():
+            state_account_id, state_capability = capability
+            if (
+                state_account_id == a.id
+                and state.platform_code == canonical
+                and state_capability in capabilities
+                and state.login_status == "active"
+                and state.agent_id
+            ):
+                capabilities[state_capability] = True
 
         latest_session = latest_sessions.get(a.id)
-        last_state = state_rows.get((a.id, "listing")) or state_rows.get((a.id, "content"))
+        last_state = next(
+            (
+                state_rows.get((a.id, capability))
+                for capability in supported_capabilities(canonical)
+                if state_rows.get((a.id, capability))
+            ),
+            None,
+        )
         login_active = any(capabilities.values())
         login_status_value = "active" if login_active else (
             latest_session.status if latest_session and latest_session.status not in {"success"} else "unknown"
@@ -240,33 +210,6 @@ async def list_accounts(
                 (latest_session.error_msg if latest_session else "") or (last_state.last_error if last_state else "")
             ),
         ))
-
-    # state 文件中发现但 DB 中没有的账号（虚拟账号，id=0）
-    from datetime import datetime as _dt
-    now = _dt.now()
-    filter_codes = set(_platform_filter_codes(platform_code)) if platform_code else set()
-    for code, names in discovered.items():
-        if filter_codes and code not in filter_codes:
-            continue
-        canonical_code = canonical_shop_platform(code)
-        if canonical_code not in allowed_platforms:
-            continue
-        for name in names:
-            key = f"{code}_{name}"
-            if key in db_keys:
-                continue
-            legacy_active = bool(login_status.get(key, False if verify_live else True))
-            out.append(ShopAccountOut(
-                id=0,
-                platform_code=canonical_shop_platform(code),
-                account_name=name,
-                login_active=legacy_active,
-                login_status="legacy_state",
-                login_capabilities={default_capability(code): legacy_active},
-                supported_capabilities=list(supported_capabilities(code)),
-                capability_labels=capability_labels(code),
-                created_at=now,
-            ))
 
     return out
 

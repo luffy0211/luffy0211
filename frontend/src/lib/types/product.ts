@@ -22,6 +22,7 @@ export interface Product {
   crawled_at: string | null;
   created_at: string;
   listed_note_platforms?: string[];
+  listed_note_shop_account_ids?: Record<string, number[]>;
 }
 
 export interface ProductListResponse {

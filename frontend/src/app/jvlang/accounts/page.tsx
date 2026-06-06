@@ -20,11 +20,6 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { EmptyState, ErrorState } from "@/components/jvlang/state-views";
 import {
-  usePlatforms,
-  useTriggerLogin,
-  useTriggerLogout,
-} from "@/hooks/use-platforms";
-import {
   useCreateShopAccount,
   useDeleteShopAccount,
   useLoginShopAccount,
@@ -32,7 +27,7 @@ import {
 } from "@/hooks/use-shop-accounts";
 import { useAgentStatus } from "@/hooks/use-devices";
 import { useEffectiveAppConfig } from "@/hooks/use-app-config";
-import { listShopAccounts, deleteVirtualAccount } from "@/lib/api/shop-accounts";
+import { listShopAccounts } from "@/lib/api/shop-accounts";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import type { AppConfigPlatform, ShopAccount } from "@/lib/types";
@@ -85,24 +80,17 @@ export default function AccountsPage() {
   const platformEntries = useMemo(
     () =>
       appConfig.platforms.filter(
-        (platform) => platform.enabled && platform.visible && PLATFORM_CONFIG[platform.code],
+        (platform) =>
+          platform.enabled &&
+          platform.visible &&
+          platform.capabilities.includes("login") &&
+          PLATFORM_CONFIG[platform.code],
       ),
     [appConfig.platforms],
   );
   const platformCodes = useMemo(() => {
     return platformEntries.map((platform) => platform.code);
   }, [platformEntries]);
-  const canLoadPlatformStatus = Boolean(appConfig.features.platform_login);
-
-  const {
-    data: platforms,
-    isLoading: platformsLoading,
-    isError: platformsError,
-    error: platformsErr,
-    refetch: refetchPlatforms,
-  } = usePlatforms(false, platformCodes, {
-    enabled: isConfigReady && canLoadPlatformStatus,
-  });
   const { data: agentStatus } = useAgentStatus();
   const agentOnline = agentStatus?.connected ?? false;
 
@@ -125,13 +113,9 @@ export default function AccountsPage() {
 
   const accountsLoading = accountQueries.some((q) => q.isLoading);
   const accountsError = accountQueries.find((q) => q.isError)?.error;
-  const loading = appConfigLoading || (canLoadPlatformStatus && platformsLoading) || accountsLoading;
-  const platformStatusByCode = useMemo(() => {
-    return new Map((platforms ?? []).map((platform) => [platform.code, platform]));
-  }, [platforms]);
+  const loading = appConfigLoading || accountsLoading;
 
   function refresh() {
-    if (canLoadPlatformStatus) refetchPlatforms();
     platformCodes.forEach((code) =>
       qc.invalidateQueries({ queryKey: ["shop-accounts", code] }),
     );
@@ -189,16 +173,10 @@ export default function AccountsPage() {
         </Button>
       </div>
 
-      {(appConfigError || (canLoadPlatformStatus && platformsError) || accountsError) && (
+      {(appConfigError || accountsError) && (
         <ErrorState
           title={appConfigError ? "客户项目配置加载失败" : "账号数据加载失败"}
-          error={
-            appConfigError
-              ? appConfigErr
-              : canLoadPlatformStatus && platformsError
-                ? platformsErr
-                : accountsError
-          }
+          error={appConfigError ? appConfigErr : accountsError}
           className="min-h-16"
         />
       )}
@@ -218,7 +196,6 @@ export default function AccountsPage() {
               label={platform.label}
               accounts={accountsMap[platform.code] ?? []}
               accountLoading={accountLoadingMap[platform.code] ?? false}
-              platformLoginActive={platformStatusByCode.get(platform.code)?.login_active ?? false}
               expanded={expanded.has(platform.code)}
               onToggle={() => toggleExpand(platform.code)}
               agentOnline={agentOnline}
@@ -227,7 +204,7 @@ export default function AccountsPage() {
         </div>
       )}
 
-      {!loading && !platformsError && displayPlatforms.length === 0 && (
+      {!loading && !accountsError && displayPlatforms.length === 0 && (
         <EmptyState title="该分类下暂无平台" description="切换分类或先到设备管理完成平台绑定。" />
       )}
     </div>
@@ -239,7 +216,6 @@ function PlatformCard({
   label,
   accounts,
   accountLoading,
-  platformLoginActive,
   expanded,
   onToggle,
   agentOnline,
@@ -248,7 +224,6 @@ function PlatformCard({
   label: string;
   accounts: ShopAccount[];
   accountLoading: boolean;
-  platformLoginActive: boolean;
   expanded: boolean;
   onToggle: () => void;
   agentOnline: boolean;
@@ -257,66 +232,8 @@ function PlatformCard({
   const displayName = label || cfg.name;
   const Icon = cfg.icon;
   const activeCount = accounts.filter((a) => a.login_active).length;
-  const hasLegacyPlatformLogin = !accountLoading && accounts.length === 0 && platformLoginActive;
-  const hasAnyLogin = activeCount > 0 || hasLegacyPlatformLogin;
+  const hasAnyLogin = activeCount > 0;
   const requiresAccountLogin = accounts.length > 0 && activeCount === 0;
-
-  const triggerLogin = useTriggerLogin();
-  const triggerLogout = useTriggerLogout();
-  const [pollingPlatform, setPollingPlatform] = useState(false);
-  const qc = useQueryClient();
-
-  useEffect(() => {
-    if (!pollingPlatform) return;
-    let attempts = 0;
-    const timer = setInterval(async () => {
-      attempts++;
-      try {
-        const fresh = await qc.fetchQuery({
-          queryKey: ["shop-accounts", code],
-          queryFn: () => listShopAccounts(code),
-        });
-        const hasActive = fresh.some((a) => a.login_active);
-        if (hasActive) {
-          clearInterval(timer);
-          setPollingPlatform(false);
-          toast.success(`${displayName} 登录成功`);
-          qc.invalidateQueries({ queryKey: ["platforms"] });
-        } else if (attempts >= 40) {
-          clearInterval(timer);
-          setPollingPlatform(false);
-        }
-      } catch {
-        if (attempts >= 40) { clearInterval(timer); setPollingPlatform(false); }
-      }
-    }, 3000);
-    return () => clearInterval(timer);
-  }, [pollingPlatform, qc, code, displayName]);
-
-  async function platformLogin() {
-    if (!agentOnline) return toast.error("Agent 未连接");
-    try {
-      await triggerLogin.mutateAsync(code);
-      toast.success(`${displayName} 登录已启动`);
-      setPollingPlatform(true);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "登录失败");
-    }
-  }
-
-  async function platformLogout() {
-    if (!agentOnline) return toast.error("Agent 未连接");
-    try {
-      await triggerLogout.mutateAsync(code);
-      toast.success(`${displayName} 已全部退出`);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "退出失败");
-    }
-  }
-
-  const isPlatformActing =
-    (triggerLogin.isPending && triggerLogin.variables === code) ||
-    (triggerLogout.isPending && triggerLogout.variables === code);
 
   return (
     <Card
@@ -341,48 +258,37 @@ function PlatformCard({
           <div className="min-w-0">
             <h3 className="text-sm font-semibold text-slate-800 truncate">{displayName}</h3>
             <div className="flex items-center gap-2 text-xs text-slate-400">
-              <span>{accounts.length} 个店铺</span>
+              <span>{accounts.length} {"\u4e2a\u5e97\u94fa"}</span>
               {accountLoading && accounts.length === 0 ? (
                 <span className="flex items-center gap-1 text-slate-400">
                   <Loader2 className="h-3 w-3 animate-spin" />
-                  校验中
+                  {"\u6821\u9a8c\u4e2d"}
                 </span>
               ) : hasAnyLogin ? (
                 <span className="flex items-center gap-1 text-success">
                   <span className="h-1.5 w-1.5 rounded-full bg-green-500" />
-                  {activeCount > 0 ? `${activeCount} 已登录` : "旧登录态"}
+                  {activeCount} {"\u5df2\u767b\u5f55"}
                 </span>
               ) : accounts.length > 0 ? (
                 <span className="flex items-center gap-1 text-slate-400">
                   <span className="h-1.5 w-1.5 rounded-full bg-red-400" />
-                  未登录
+                  {"\u672a\u767b\u5f55"}
                 </span>
               ) : null}
             </div>
           </div>
         </div>
         <div className="flex items-center gap-1 shrink-0">
-          {isPlatformActing ? (
-            <Loader2 className="h-4 w-4 animate-spin text-slate-400" />
-          ) : accountLoading && accounts.length === 0 ? (
+          {accountLoading && accounts.length === 0 ? (
             <Loader2 className="h-4 w-4 animate-spin text-slate-400" />
           ) : hasAnyLogin ? (
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={platformLogout}
-              className="text-xs text-danger hover:text-danger hover:bg-danger-bg"
-            >
-              全部退出
-            </Button>
+            <span className="text-xs text-success mr-1">{activeCount} {"\u5df2\u767b\u5f55"}</span>
           ) : requiresAccountLogin ? (
-            <span className="text-xs text-slate-400 mr-1">选择店铺登录</span>
+            <span className="text-xs text-slate-400 mr-1">{"\u9009\u62e9\u5e97\u94fa\u767b\u5f55"}</span>
           ) : accounts.length === 0 ? (
-            <span className="text-xs text-slate-400 mr-1">请先添加店铺</span>
+            <span className="text-xs text-slate-400 mr-1">{"\u8bf7\u5148\u6dfb\u52a0\u5e97\u94fa"}</span>
           ) : (
-            <Button size="sm" onClick={platformLogin} disabled={!agentOnline}>
-              登录
-            </Button>
+            <span className="text-xs text-slate-400 mr-1">{"\u672a\u767b\u5f55"}</span>
           )}
           <ChevronDown
             className={cn(
@@ -405,7 +311,7 @@ function PlatformCard({
               />
             ))
           ) : (
-            <p className="text-xs text-slate-400 py-2">暂无店铺，在下方添加</p>
+            <p className="text-xs text-slate-400 py-2">{"\u6682\u65e0\u5e97\u94fa\uff0c\u5728\u4e0b\u65b9\u6dfb\u52a0"}</p>
           )}
           <AddShopForm platformCode={code} />
         </div>
@@ -490,7 +396,6 @@ function ShopAccountRow({
     }
   }
 
-  const isVirtual = account.id === 0;
   const capabilities = account.login_capabilities ?? {};
   const capabilityList = account.supported_capabilities?.length
     ? account.supported_capabilities
@@ -508,7 +413,6 @@ function ShopAccountRow({
     duplicate: "重复店铺",
     mismatch: "店铺错配",
     failed: "登录失败",
-    legacy_state: "旧登录态",
   };
   const visibleStatus = account.login_status ? loginStatusLabel[account.login_status] : "";
   const statusInProgress = ["starting", "waiting_scan", "verifying", "saving"].includes(account.login_status ?? "");
@@ -530,9 +434,6 @@ function ShopAccountRow({
       <div className="min-w-0 flex-1">
         <div className="text-sm font-medium text-slate-700 truncate">
           {account.account_name}
-          {isVirtual && (
-            <span className="text-[10px] text-slate-400 ml-1">(state 文件)</span>
-          )}
         </div>
         <div className="text-[11px]">
           {isActing ? (
@@ -553,25 +454,7 @@ function ShopAccountRow({
         </div>
       </div>
       <div className="flex items-center gap-1 shrink-0">
-        {isVirtual ? (
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={async () => {
-              if (!agentOnline) return toast.error("Agent 未连接");
-              try {
-                await deleteVirtualAccount(platformCode, account.account_name);
-                toast.success(`已删除 ${account.account_name} 的 state 文件`);
-                window.location.reload();
-              } catch (err) {
-                toast.error(err instanceof Error ? err.message : "删除失败");
-              }
-            }}
-            className="text-slate-400 hover:text-danger hover:bg-danger-bg"
-          >
-            <Trash2 className="h-3 w-3" />
-          </Button>
-        ) : isActing ? (
+        {isActing ? (
           <Loader2 className="h-4 w-4 animate-spin text-slate-400" />
         ) : (
           <>
@@ -599,16 +482,14 @@ function ShopAccountRow({
             )}
           </>
         )}
-        {!isVirtual && (
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() => setConfirmDelete(true)}
-            className="text-slate-400 hover:text-danger hover:bg-danger-bg"
-          >
-            <Trash2 className="h-3 w-3" />
-          </Button>
-        )}
+        <Button
+          size="sm"
+          variant="ghost"
+          onClick={() => setConfirmDelete(true)}
+          className="text-slate-400 hover:text-danger hover:bg-danger-bg"
+        >
+          <Trash2 className="h-3 w-3" />
+        </Button>
       </div>
       <ConfirmDialog
         open={confirmDelete}

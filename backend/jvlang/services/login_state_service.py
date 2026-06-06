@@ -116,7 +116,7 @@ async def find_login_state(
     if agent_id:
         query = query.where(LoginState.agent_id == agent_id)
     result = await db.execute(query.order_by(LoginState.updated_at.desc()))
-    return result.scalar_one_or_none()
+    return result.scalars().first()
 
 
 async def require_current_agent_login_state(
@@ -127,15 +127,35 @@ async def require_current_agent_login_state(
     platform_code: str,
     capability: str,
     agent_id: str,
-    allow_legacy: bool = True,
+    allow_legacy: bool = False,
 ):
     """Require a shop capability state to belong to the selected Agent.
 
-    Missing metadata is allowed during the legacy-state migration window so old
-    Agent-side state files keep working until the next explicit shop login.
+    Missing metadata is rejected by default so the frontend account state and
+    task execution use the same source of truth.
     """
-    if not user_id or not shop_account_id:
-        return None
+    if not user_id:
+        raise RuntimeError("任务缺少用户关联，无法校验登录态")
+    if not agent_id:
+        raise RuntimeError("当前 Agent 未连接，无法校验登录态")
+    if not shop_account_id:
+        if allow_legacy:
+            return None
+        raise RuntimeError(
+            f"任务缺少店铺账号，请在账号管理重新登录 {platform_code}/{capability}"
+        )
+
+    from jvlang.models import ShopAccount
+
+    account = await db.get(ShopAccount, shop_account_id)
+    if not account or account.user_id != user_id:
+        raise RuntimeError("店铺账号不存在或无权操作，请重新创建任务")
+    if (account.status or "active") != "active":
+        raise RuntimeError(f"店铺账号已停用，请重新启用或更换账号: {account.account_name}")
+    if canonical_shop_platform(account.platform_code) != canonical_shop_platform(platform_code):
+        raise RuntimeError(f"店铺账号与平台不匹配，请重新创建任务: {platform_code}")
+    if not is_supported_capability(account.platform_code, capability):
+        raise RuntimeError(f"店铺账号不支持该能力，请重新登录: {platform_code}/{capability}")
 
     state = await find_login_state(
         db,
@@ -143,6 +163,7 @@ async def require_current_agent_login_state(
         platform_code=platform_code,
         capability=capability,
         shop_account_id=shop_account_id,
+        agent_id=agent_id,
     )
     if state is None:
         if allow_legacy:
@@ -150,7 +171,7 @@ async def require_current_agent_login_state(
         raise RuntimeError(
             f"店铺登录态缺少能力元数据，请在账号管理重新登录 {platform_code}/{capability}"
         )
-    if state.login_status != "active" or (state.agent_id and state.agent_id != agent_id):
+    if state.login_status != "active" or state.agent_id != agent_id:
         raise RuntimeError(
             f"店铺登录态未绑定到当前 Agent，请在账号管理重新登录 {platform_code}/{capability}"
         )

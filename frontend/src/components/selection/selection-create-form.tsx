@@ -15,6 +15,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useCreateSelectionTask } from "@/hooks/use-selection-tasks";
+import { useShopAccounts } from "@/hooks/use-shop-accounts";
+import { activeAccountsForPlatform } from "@/lib/platform-login";
 import { toast } from "@/lib/toast";
 import type { SelectionTask } from "@/lib/types";
 
@@ -26,8 +28,11 @@ export function SelectionCreateForm({ onCreated }: SelectionCreateFormProps) {
   const [maxItems, setMaxItems] = useState("100");
   const [runInBackground, setRunInBackground] = useState(false);
   const create = useCreateSelectionTask();
+  const { data: accounts } = useShopAccounts("3e3e");
+  const hasCollectLogin = activeAccountsForPlatform(accounts, "3e3e", "collect").length > 0;
 
   async function submit() {
+    if (!hasCollectLogin) return toast.error("请先在账号管理登录 3e3e 采集账号");
     try {
       const task = await create.mutateAsync({
         max_items: Number(maxItems),
@@ -63,7 +68,7 @@ export function SelectionCreateForm({ onCreated }: SelectionCreateFormProps) {
               </SelectContent>
             </Select>
           </div>
-          <Button size="sm" onClick={submit} disabled={create.isPending}>
+          <Button size="sm" onClick={submit} disabled={create.isPending || !hasCollectLogin}>
             {create.isPending ? "提交中…" : "开始采集"}
           </Button>
           <label className="flex h-8 items-center gap-2 text-xs text-slate-600">

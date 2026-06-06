@@ -21,10 +21,15 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { ProductImage } from "@/components/products/product-image";
 import { createCrawlTask, getTask, createUploadTask } from "@/lib/api/tasks";
 import { listProducts } from "@/lib/api/products";
-import { listShopAccounts } from "@/lib/api/shop-accounts";
+import { useShopAccounts } from "@/hooks/use-shop-accounts";
+import {
+  activeAccountsForPlatform,
+  collectLoginPlatformLabel,
+  crawlCollectLoginPlatform,
+} from "@/lib/platform-login";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
-import type { TaskItem } from "@/lib/types";
+import type { Product, ShopAccount, TaskItem } from "@/lib/types";
 
 const STEPS: StepDef[] = [
   { label: "采集", sublabel: "输入商品URL", icon: Link2 },
@@ -50,6 +55,8 @@ interface PricingRow {
   prices: Record<string, string>; // size → price string
 }
 
+type ManualWorkflowProduct = Product & { size?: string };
+
 let rowIdCounter = 0;
 
 export default function ManualWorkflowPage() {
@@ -64,7 +71,7 @@ export default function ManualWorkflowPage() {
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   // Step 2 state
-  const [products, setProducts] = useState<any[]>([]);
+  const [products, setProducts] = useState<ManualWorkflowProduct[]>([]);
   const [productIds, setProductIds] = useState<number[]>([]);
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [loadingProducts, setLoadingProducts] = useState(false);
@@ -75,6 +82,29 @@ export default function ManualWorkflowPage() {
   // Step 4 state
   const [uploading, setUploading] = useState(false);
   const [runInBackground, setRunInBackground] = useState(false);
+  const { data: shopAccounts } = useShopAccounts();
+  const crawlUrlList = urls.split(/\s+/).map((s) => s.trim()).filter(Boolean);
+  const collectLoginPlatform = crawlCollectLoginPlatform(source, crawlUrlList);
+  const hasCollectLogin =
+    !collectLoginPlatform ||
+    activeAccountsForPlatform(shopAccounts, collectLoginPlatform, "collect").length > 0;
+  const missingCollectLoginLabel = collectLoginPlatform
+    ? collectLoginPlatformLabel(collectLoginPlatform)
+    : "";
+  const configuredPricingRows = pricingRows.filter((r) => r.platform && r.accountId);
+  const rowHasActiveListingAccount = useCallback(
+    (row: PricingRow) =>
+      Boolean(
+          row.platform &&
+          row.accountId &&
+          activeAccountsForPlatform(shopAccounts, row.platform, "listing").some(
+            (account) => account.id === Number(row.accountId),
+          ),
+      ),
+    [shopAccounts],
+  );
+  const hasInvalidPricingAccount = configuredPricingRows.some((row) => !rowHasActiveListingAccount(row));
+  const canUpload = configuredPricingRows.length > 0 && !hasInvalidPricingAccount;
 
   // Restore from sessionStorage
   useEffect(() => {
@@ -119,12 +149,14 @@ export default function ManualWorkflowPage() {
 
   // Step 1: create crawl task
   async function handleStartCrawl() {
-    const urlList = urls.split(/\s+/).map((s) => s.trim()).filter(Boolean);
-    if (urlList.length === 0) return toast.error("请输入至少一个商品 URL");
+    if (crawlUrlList.length === 0) return toast.error("请输入至少一个商品 URL");
+    if (!hasCollectLogin) {
+      return toast.error(`请先在账号管理登录 ${missingCollectLoginLabel} 采集账号`);
+    }
     setCrawling(true);
     try {
       const task = await createCrawlTask({
-        urls: urlList,
+        urls: crawlUrlList,
         source: source === "auto" ? undefined : source,
         browser_mode: runInBackground ? "hidden" : "foreground",
       });
@@ -166,7 +198,7 @@ export default function ManualWorkflowPage() {
     setLoadingProducts(true);
     listProducts({ page: 1, page_size: 100 })
       .then((res) => {
-        const matched = res.items.filter((p: any) => productIds.includes(p.id));
+        const matched = res.items.filter((p) => productIds.includes(p.id));
         if (matched.length === 0) {
           toast.error(`未找到商品（采集到 ${productIds.length} 个 ID，但列表查询未匹配），请刷新重试`);
         }
@@ -185,7 +217,7 @@ export default function ManualWorkflowPage() {
     setLoadingProducts(true);
     listProducts({ page: 1, page_size: 100 })
       .then((res) => {
-        setProducts(res.items.filter((p: any) => productIds.includes(p.id)));
+        setProducts(res.items.filter((p) => productIds.includes(p.id)));
       })
       .catch((err) => {
         toast.error(`加载商品失败: ${err instanceof Error ? err.message : String(err)}`);
@@ -233,6 +265,9 @@ export default function ManualWorkflowPage() {
   function handleGoToConfirm() {
     const valid = pricingRows.filter((r) => r.platform && r.accountId);
     if (valid.length === 0) return toast.error("请至少添加一个平台/店铺定价");
+    if (valid.some((row) => !rowHasActiveListingAccount(row))) {
+      return toast.error("所选店铺登录态已失效，请重新选择已登录店铺");
+    }
     for (const r of valid) {
       const hasPrice = Object.values(r.prices).some((v) => v);
       if (!hasPrice) return toast.error(`请为 ${r.platform} 填写至少一个尺码价格`);
@@ -245,6 +280,9 @@ export default function ManualWorkflowPage() {
   async function handleUpload() {
     const valid = pricingRows.filter((r) => r.platform && r.accountId);
     if (valid.length === 0) return;
+    if (valid.some((row) => !rowHasActiveListingAccount(row))) {
+      return toast.error("所选店铺登录态已失效，请重新选择已登录店铺");
+    }
     setUploading(true);
 
     // Build manual_prices map: platform_code → { account_id_str: { size: price } }
@@ -332,7 +370,14 @@ export default function ManualWorkflowPage() {
                 后台执行
               </label>
               <div className="self-end">
-                <Button onClick={handleStartCrawl} disabled={crawling} size="sm">
+                <Button
+                  onClick={handleStartCrawl}
+                  disabled={
+                    crawling ||
+                    !hasCollectLogin
+                  }
+                  size="sm"
+                >
                   {crawling ? (
                     <>
                       <Loader2 className="h-3.5 w-3.5 animate-spin mr-1" />
@@ -426,6 +471,7 @@ export default function ManualWorkflowPage() {
             <PricingRowCard
               key={row.id}
               row={row}
+              shopAccounts={shopAccounts}
               onChange={(patch) => updatePricingRow(row.id, patch)}
               onRemove={() => removePricingRow(row.id)}
             />
@@ -486,7 +532,7 @@ export default function ManualWorkflowPage() {
                 <span className="text-slate-400">{runInBackground ? "浏览器将在屏幕外运行" : "默认前台全屏运行"}</span>
               </label>
 
-              <Button onClick={handleUpload} disabled={uploading} size="sm">
+              <Button onClick={handleUpload} disabled={uploading || !canUpload} size="sm">
                 {uploading ? (
                   <>
                     <Loader2 className="h-3.5 w-3.5 animate-spin mr-1" />
@@ -509,22 +555,16 @@ export default function ManualWorkflowPage() {
 
 function PricingRowCard({
   row,
+  shopAccounts,
   onChange,
   onRemove,
 }: {
   row: PricingRow;
+  shopAccounts: ShopAccount[] | undefined;
   onChange: (patch: Partial<PricingRow>) => void;
   onRemove: () => void;
 }) {
-  const [accounts, setAccounts] = useState<any[]>([]);
-
-  useEffect(() => {
-    if (row.platform) {
-      listShopAccounts(row.platform)
-        .then(setAccounts)
-        .catch(() => setAccounts([]));
-    }
-  }, [row.platform]);
+  const activeAccounts = activeAccountsForPlatform(shopAccounts, row.platform, "listing");
 
   return (
     <Card>
@@ -550,24 +590,23 @@ function PricingRowCard({
           </div>
           <div className="w-40">
             <Label>店铺</Label>
-            <Select
-              value={row.accountId}
-              onValueChange={(v) => onChange({ accountId: v })}
-              disabled={!row.platform}
-            >
-              <SelectTrigger className="mt-1.5">
-                <SelectValue
-                  placeholder={row.platform ? "选择店铺" : "先选平台"}
-                />
-              </SelectTrigger>
-              <SelectContent>
-                {accounts.map((a: any) => (
-                  <SelectItem key={a.id} value={String(a.id)}>
-                    {a.account_name}
-                    {!a.login_active ? " (未登录)" : ""}
-                  </SelectItem>
-                ))}
-              </SelectContent>
+              <Select
+                value={row.accountId}
+                onValueChange={(v) => onChange({ accountId: v })}
+                disabled={!row.platform || activeAccounts.length === 0}
+              >
+                <SelectTrigger className="mt-1.5">
+                  <SelectValue
+                    placeholder={row.platform ? "选择已登录店铺" : "先选平台"}
+                  />
+                </SelectTrigger>
+                <SelectContent>
+                  {activeAccounts.map((a) => (
+                    <SelectItem key={a.id} value={String(a.id)}>
+                      {a.account_name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
             </Select>
           </div>
           <div className="self-end">

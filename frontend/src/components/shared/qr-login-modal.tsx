@@ -18,10 +18,11 @@ import { toast } from "@/lib/toast";
 interface Props {
   accountId: number | null;
   platformCode: string;
+  capability?: string;
   onClose: () => void;
 }
 
-export function QrLoginModal({ accountId, platformCode, onClose }: Props) {
+export function QrLoginModal({ accountId, platformCode, capability, onClose }: Props) {
   const open = accountId !== null;
 
   const { data } = useQuery({
@@ -32,13 +33,16 @@ export function QrLoginModal({ accountId, platformCode, onClose }: Props) {
   });
 
   const target = data?.find((a) => a.id === accountId);
+  const loginActive = capability
+    ? Boolean(target?.login_capabilities?.[capability])
+    : Boolean(target?.login_active);
 
   useEffect(() => {
-    if (target?.login_active) {
+    if (loginActive && target) {
       toast.success(`${target.account_name} 登录成功`);
       onClose();
     }
-  }, [target, onClose]);
+  }, [loginActive, target, onClose]);
 
   return (
     <Dialog

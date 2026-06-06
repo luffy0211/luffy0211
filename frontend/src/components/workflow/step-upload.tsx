@@ -15,7 +15,7 @@ import {
 import { usePlatforms } from "@/hooks/use-platforms";
 import { useShopAccounts } from "@/hooks/use-shop-accounts";
 import { useCreateUploadTask } from "@/hooks/use-tasks";
-import { createShopAccount } from "@/lib/api/shop-accounts";
+import { activeAccountsForPlatform } from "@/lib/platform-login";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
@@ -38,21 +38,8 @@ const PLATFORM_COLORS: Record<string, string> = {
   pinduoduo: "bg-red-600",
 };
 
-function accKey(a: { id: number; account_name: string; platform_code: string }): string {
-  return a.id !== 0 ? String(a.id) : `v:${a.platform_code}:${a.account_name}`;
-}
-
-function parseAccKey(key: string): { id: number; platform_code: string; account_name: string } | null {
-  if (key.startsWith("v:")) {
-    const parts = key.split(":");
-    if (parts.length >= 3) {
-      return { id: 0, platform_code: parts[1], account_name: parts.slice(2).join(":") };
-    }
-    return null;
-  }
-  const num = Number(key);
-  if (isNaN(num)) return null;
-  return { id: num, platform_code: "", account_name: "" };
+function accKey(a: { id: number }): string {
+  return String(a.id);
 }
 
 interface StepUploadProps {
@@ -70,6 +57,15 @@ export function StepUpload({ productIds, onSuccess }: StepUploadProps) {
   const createTask = useCreateUploadTask();
 
   const list = (platforms || []).filter((p) => PUBLISHABLE.includes(p.code));
+  const selectedAllLoggedIn =
+    selected.size > 0 &&
+    Array.from(selected).every((code) => {
+      const activeAccounts = activeAccountsForPlatform(shopAccounts, code, "listing");
+      const selectedKey = selectedKeys[code];
+      if (activeAccounts.length === 0) return false;
+      if (!selectedKey) return false;
+      return activeAccounts.some((account) => account.id === Number(selectedKey));
+    });
 
   function toggle(code: string) {
     setSelected((prev) => {
@@ -86,16 +82,23 @@ export function StepUpload({ productIds, onSuccess }: StepUploadProps) {
     if (selected.size === 0) return toast.error("请至少选择一个平台");
     try {
       const accountIds: Record<string, number> = {};
+      const accounts = shopAccounts ?? [];
 
-      for (const [pcode, key] of Object.entries(selectedKeys)) {
-        const parsed = parseAccKey(key);
-        if (!parsed) continue;
-        if (parsed.id > 0) {
-          accountIds[pcode] = parsed.id;
-        } else {
-          const created = await createShopAccount(parsed.platform_code, parsed.account_name);
-          accountIds[pcode] = created.id;
+      for (const pcode of selected) {
+        const activeAccounts = activeAccountsForPlatform(accounts, pcode, "listing");
+        const key = selectedKeys[pcode];
+        if (!key) {
+          toast.error("请选择每个平台的店铺账号");
+          return;
         }
+        const selectedId = Number(key || 0);
+        const selectedAccount = activeAccounts.find((item) => item.id === selectedId);
+        const account = selectedAccount;
+        if (!account) {
+          toast.error("所选店铺登录态已失效，请重新选择");
+          return;
+        }
+        accountIds[pcode] = account.id;
       }
 
       await createTask.mutateAsync({
@@ -129,7 +132,7 @@ export function StepUpload({ productIds, onSuccess }: StepUploadProps) {
             </p>
           </div>
         </div>
-        <Button size="sm" onClick={submit} disabled={createTask.isPending || selected.size === 0}>
+        <Button size="sm" onClick={submit} disabled={createTask.isPending || !selectedAllLoggedIn}>
           {createTask.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
           {createTask.isPending ? "创建中…" : "确认上架"}
         </Button>
@@ -154,7 +157,7 @@ export function StepUpload({ productIds, onSuccess }: StepUploadProps) {
           <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
             {list.map((p) => {
               const checked = selected.has(p.code);
-              const disabled = !p.login_active;
+              const disabled = activeAccountsForPlatform(shopAccounts, p.code, "listing").length === 0;
               return (
                 <label
                   key={p.code}
@@ -180,7 +183,7 @@ export function StepUpload({ productIds, onSuccess }: StepUploadProps) {
                         {PLATFORM_LABELS[p.code] || p.code}
                       </p>
                       <p className="text-[11px] text-slate-400">
-                        {p.login_active ? "已登录" : "未登录"}
+                        {disabled ? "未登录" : "已登录"}
                       </p>
                     </div>
                   </div>
@@ -192,7 +195,7 @@ export function StepUpload({ productIds, onSuccess }: StepUploadProps) {
 
         {/* Per-platform account selectors */}
         {shopAccounts && shopAccounts.length > 0 && Array.from(selected).map((platformCode) => {
-          const platformAccounts = shopAccounts.filter((s) => s.platform_code === platformCode);
+          const platformAccounts = activeAccountsForPlatform(shopAccounts, platformCode, "listing");
           if (platformAccounts.length === 0) return null;
           return (
             <div key={platformCode} className="mt-4 pt-4 border-t border-border">
@@ -214,7 +217,6 @@ export function StepUpload({ productIds, onSuccess }: StepUploadProps) {
                   {platformAccounts.map((a) => (
                     <SelectItem key={accKey(a)} value={accKey(a)}>
                       {a.account_name}
-                      {a.login_active ? " ✓" : " (未登录)"}
                     </SelectItem>
                   ))}
                 </SelectContent>

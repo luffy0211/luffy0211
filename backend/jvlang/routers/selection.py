@@ -8,7 +8,7 @@ from sqlalchemy import select, desc
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from jvlang.database import get_db
-from jvlang.models import SelectionTask, User, Product
+from jvlang.models import SelectionTask, User, Product, ShopAccount, LoginState
 from jvlang.routers.auth import get_current_user
 from jvlang.routers._task_helpers import (
     check_concurrency, list_tasks, get_one, delete_one, cancel_one,
@@ -29,6 +29,26 @@ class CreateTaskBody(BaseModel):
     browser_mode: str = "foreground"
 
 
+async def _require_active_3e3e_collect_login(db: AsyncSession, user: User) -> None:
+    result = await db.execute(
+        select(LoginState.id)
+        .join(ShopAccount, LoginState.shop_account_id == ShopAccount.id)
+        .where(
+            LoginState.user_id == user.id,
+            LoginState.platform_code == "3e3e",
+            LoginState.capability == "collect",
+            LoginState.login_status == "active",
+            LoginState.agent_id != "",
+            ShopAccount.user_id == user.id,
+            ShopAccount.platform_code == "3e3e",
+            ShopAccount.status == "active",
+        )
+        .limit(1)
+    )
+    if result.scalar_one_or_none() is None:
+        raise HTTPException(400, "3e3e 未登录，请先在账号管理中登录采集账号")
+
+
 @router.post("/tasks", response_model=TaskOut, status_code=201)
 async def create_task(
     body: CreateTaskBody = CreateTaskBody(),
@@ -37,6 +57,7 @@ async def create_task(
 ):
     await require_feature(db, user, "selection")
     await require_platform(db, user, "3e3e", "collect")
+    await _require_active_3e3e_collect_login(db, user)
     max_concurrent = await get_limit(db, user, "selection.max_concurrent", MAX_CONCURRENT)
     await check_concurrency(db, user.id, SelectionTask, max_concurrent)
     task = SelectionTask(user_id=user.id, status="pending")

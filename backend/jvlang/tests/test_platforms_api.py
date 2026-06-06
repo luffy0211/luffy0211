@@ -148,7 +148,7 @@ async def test_platforms_member_can_include_hidden_content_platform_by_code(
 
 
 @pytest.mark.asyncio
-async def test_platforms_member_cannot_include_hidden_collect_platform(
+async def test_platforms_member_can_include_visible_taobao_collect_login(
     async_client,
     auth_headers,
     db_session,
@@ -164,9 +164,19 @@ async def test_platforms_member_cannot_include_hidden_collect_platform(
     member.role = "member"
     await db_session.commit()
 
+    class FakeConn:
+        def __init__(self):
+            self.params = None
+
+        async def call(self, method, params, timeout):
+            self.params = params
+            return {"taobao": True}
+
+    fake_conn = FakeConn()
+
     class FakeRegistry:
         def get_any_for_user(self, user_id):
-            raise AssertionError("collect-only hidden platform should not trigger agent status lookup")
+            return fake_conn
 
     from jvlang.routers import platforms as platforms_router
 
@@ -178,7 +188,10 @@ async def test_platforms_member_cannot_include_hidden_collect_platform(
     )
 
     assert response.status_code == 200
-    assert response.json() == []
+    data = response.json()
+    assert [item["code"] for item in data] == ["taobao"]
+    assert data[0]["login_active"] is True
+    assert fake_conn.params["platforms"] == ["taobao"]
 
 
 @pytest.mark.asyncio

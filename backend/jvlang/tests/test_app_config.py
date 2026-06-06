@@ -138,7 +138,7 @@ async def test_default_tenant_repairs_active_default_member_role(auth_headers, d
 
 
 @pytest.mark.asyncio
-async def test_platforms_hide_invisible_collect_platforms(async_client, auth_headers, db_session):
+async def test_platforms_show_taobao_collect_login_but_hide_tmall_alias(async_client, auth_headers, db_session):
     db_session.add_all(
         [
             Platform(name="抖店", code="doudian", login_active=False),
@@ -153,8 +153,34 @@ async def test_platforms_hide_invisible_collect_platforms(async_client, auth_hea
     codes = {item["code"] for item in response.json()}
 
     assert "doudian" in codes
-    assert "taobao" not in codes
+    assert "taobao" in codes
     assert "tmall" not in codes
+
+
+@pytest.mark.asyncio
+async def test_app_config_backfills_taobao_collect_login_for_existing_tenant(
+    async_client,
+    auth_headers,
+    db_session,
+):
+    user = await _current_user(db_session)
+    tenant, _member = await get_or_create_default_tenant(db_session, user)
+    config = default_tenant_config()
+    for platform in config["platforms"]:
+        if platform["code"] == "taobao":
+            platform["label"] = "淘宝"
+            platform["visible"] = False
+            platform["capabilities"] = ["collect"]
+    tenant.app_config_json = json.dumps(config, ensure_ascii=False)
+    await db_session.commit()
+
+    response = await async_client.get("/api/jvlang/app-config", headers=auth_headers)
+
+    assert response.status_code == 200
+    taobao = next(item for item in response.json()["platforms"] if item["code"] == "taobao")
+    assert taobao["label"] == "淘宝 / 天猫"
+    assert taobao["visible"] is True
+    assert taobao["capabilities"] == ["collect", "login"]
 
 
 @pytest.mark.asyncio

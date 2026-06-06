@@ -3,6 +3,7 @@ import asyncio
 import json
 from contextlib import asynccontextmanager
 from types import SimpleNamespace
+from uuid import uuid4
 
 import pytest
 from sqlalchemy import select
@@ -19,6 +20,36 @@ async def _add_selection_task(db_session, **kwargs):
     await db_session.commit()
     await db_session.refresh(t)
     return t
+
+
+async def _create_3e3e_collect_login(db_session) -> ShopAccount:
+    result = await db_session.execute(select(User).where(User.username == "testuser"))
+    user = result.scalars().first()
+    assert user is not None
+    suffix = uuid4().hex[:8]
+    account = ShopAccount(
+        user_id=user.id,
+        platform_code="3e3e",
+        account_name=f"3e3e-{suffix}",
+        status="active",
+    )
+    db_session.add(account)
+    await db_session.flush()
+    db_session.add(
+        LoginState(
+            user_id=user.id,
+            shop_account_id=account.id,
+            platform_code="3e3e",
+            capability="collect",
+            scope="collector",
+            agent_id="agent-test",
+            state_key=f"3e3e:{account.account_name}:collect",
+            login_status="active",
+        )
+    )
+    await db_session.commit()
+    await db_session.refresh(account)
+    return account
 
 
 @pytest.mark.asyncio
@@ -72,9 +103,10 @@ async def test_get_task_not_found(async_client, auth_headers):
 
 
 @pytest.mark.asyncio
-async def test_create_selection_task_passes_browser_mode(async_client, auth_headers, monkeypatch):
+async def test_create_selection_task_passes_browser_mode(async_client, auth_headers, db_session, monkeypatch):
     from jvlang.services.selection import runner
 
+    await _create_3e3e_collect_login(db_session)
     calls = []
 
     async def fake_run_selection(task_id: int, max_items: int = 0, browser_mode: str = "hidden"):
@@ -97,6 +129,18 @@ async def test_create_selection_task_passes_browser_mode(async_client, auth_head
     assert calls
     assert calls[0]["max_items"] == 50
     assert calls[0]["browser_mode"] == "foreground"
+
+
+@pytest.mark.asyncio
+async def test_create_selection_task_requires_collect_login(async_client, auth_headers):
+    r = await async_client.post(
+        "/api/jvlang/selection/tasks",
+        headers=auth_headers,
+        json={"max_items": 50, "browser_mode": "foreground"},
+    )
+
+    assert r.status_code == 400
+    assert "3e3e" in r.json()["detail"]
 
 
 @pytest.mark.asyncio
@@ -233,6 +277,61 @@ async def test_resolve_selection_account_name_for_current_agent(db_session, monk
 
     assert await runner._resolve_selection_account_name(user.id, "agent-test") == "czy"
     assert await runner._resolve_selection_account_name(user.id, "other-agent") is None
+
+
+@pytest.mark.asyncio
+async def test_resolve_selection_account_name_rejects_mismatched_shop_account(db_session, monkeypatch):
+    from jvlang.services.selection import runner
+
+    @asynccontextmanager
+    async def fake_session():
+        yield db_session
+
+    monkeypatch.setattr(runner, "async_session", fake_session)
+
+    user = User(username="selection-dirty-user", password_hash="x")
+    other = User(username="selection-dirty-other", password_hash="x")
+    db_session.add_all([user, other])
+    await db_session.flush()
+    other_account = ShopAccount(
+        user_id=other.id,
+        platform_code="3e3e",
+        account_name="other-czy",
+        status="active",
+    )
+    wrong_platform_account = ShopAccount(
+        user_id=user.id,
+        platform_code="taobao",
+        account_name="tb-shop",
+        status="active",
+    )
+    db_session.add_all([other_account, wrong_platform_account])
+    await db_session.flush()
+    db_session.add_all([
+        LoginState(
+            user_id=user.id,
+            shop_account_id=other_account.id,
+            platform_code="3e3e",
+            capability="collect",
+            scope="collector",
+            agent_id="agent-test",
+            state_key="3e3e:other-czy",
+            login_status="active",
+        ),
+        LoginState(
+            user_id=user.id,
+            shop_account_id=wrong_platform_account.id,
+            platform_code="3e3e",
+            capability="collect",
+            scope="collector",
+            agent_id="agent-test",
+            state_key="3e3e:tb-shop",
+            login_status="active",
+        ),
+    ])
+    await db_session.commit()
+
+    assert await runner._resolve_selection_account_name(user.id, "agent-test") is None
 
 
 @pytest.mark.asyncio

@@ -54,15 +54,16 @@ import {
   useRepublishNote,
 } from "@/hooks/use-notes";
 import {
-  usePlatforms,
-  useTriggerLogin,
-} from "@/hooks/use-platforms";
+  useLoginShopAccount,
+  useShopAccounts,
+} from "@/hooks/use-shop-accounts";
 import { useAgentStatus } from "@/hooks/use-devices";
 import { ProductImage } from "@/components/products/product-image";
 import { getProductTitle } from "@/components/products/product-utils";
 import { EmptyState, ErrorState } from "@/components/jvlang/state-views";
 import { getStatus as getNoteStatus } from "@/lib/api/notes";
 import { formatDateTime } from "@/lib/format";
+import { accountMatchesPlatform, activeAccountsForPlatform, type AccountCapability } from "@/lib/platform-login";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import type { NoteHistoryItem, Product } from "@/lib/types";
@@ -222,6 +223,42 @@ function usesPlatformAutoCopy(platform: NotePlatformCode): boolean {
   return platform === "doudian";
 }
 
+function publishCapability(platform: NotePlatformCode | string = "xhs"): AccountCapability {
+  return platform === "xhs" || platform === "xhs_note" || platform === "xiaohongshu"
+    ? "content"
+    : "listing";
+}
+
+function listedNoteShopAccountIds(product: Product | null, platform: NotePlatformCode | string): number[] {
+  const key = platform === "xhs_note" || platform === "xiaohongshu" ? "xhs" : platform;
+  const ids = product?.listed_note_shop_account_ids?.[key];
+  return Array.isArray(ids) ? ids : [];
+}
+
+function activePublishAccountForProduct(
+  accounts: Parameters<typeof activeAccountsForPlatform>[0],
+  product: Product | null,
+  platform: NotePlatformCode | string,
+) {
+  const listedIds = listedNoteShopAccountIds(product, platform);
+  if (listedIds.length === 0) return undefined;
+  return activeAccountsForPlatform(accounts, platform, publishCapability(platform)).find((account) =>
+    listedIds.includes(account.id),
+  );
+}
+
+function historyHasActiveAccount(
+  accounts: Parameters<typeof activeAccountsForPlatform>[0],
+  item: NoteHistoryItem,
+): boolean {
+  const platform = item.platform || "xhs";
+  const shopAccountId = item.shop_account_id;
+  if (!shopAccountId) return false;
+  return activeAccountsForPlatform(accounts, platform, publishCapability(platform)).some(
+    (account) => account.id === shopAccountId,
+  );
+}
+
 export default function NotesPage() {
   const [platform, setPlatform] = useState<NotePlatformCode>("xhs");
   const [product, setProduct] = useState<Product | null>(null);
@@ -248,13 +285,15 @@ export default function NotesPage() {
     refetch: refetchHistory,
   } = useNoteHistory();
   const republish = useRepublishNote();
-  const { data: platforms } = usePlatforms(true, ["xhs_note", "doudian", "qianniu"], { includeHidden: true });
+  const { data: noteAccounts, refetch: refetchNoteAccounts } = useShopAccounts();
   const { data: agentStatus } = useAgentStatus();
-  const triggerLogin = useTriggerLogin();
+  const loginShopAccount = useLoginShopAccount();
   const agentOnline = agentStatus?.connected ?? false;
-  const xhsNote = (platforms ?? []).find((p) => p.code === "xhs_note");
-  const xhsLogin = xhsNote?.login_active ?? false;
+  const xhsAccounts = activeAccountsForPlatform(noteAccounts, "xhs", "content");
+  const xhsLogin = xhsAccounts.length > 0;
   const autoCopyPlatform = usesPlatformAutoCopy(platform);
+  const currentPublishAccount = activePublishAccountForProduct(noteAccounts, product, platform);
+  const hasPublishLogin = Boolean(currentPublishAccount);
   const flowSubtitle = autoCopyPlatform
     ? "AI 生图 → 选商品 → 发布"
     : "AI 生图 → 视觉分析 → 文案 → 发布";
@@ -377,16 +416,17 @@ export default function NotesPage() {
     setTagsInput(defaultNoteTags(product, platform));
     setContent("");
     setCopyQuality(null);
-  }, [platform, product?.id]);
+  }, [platform, product]);
 
   // Poll login state when QR is shown
   useEffect(() => {
     if (!showQr) return;
     let attempts = 0;
-    const timer = setInterval(() => {
+    const timer = setInterval(async () => {
       attempts++;
-      // platforms query has its own refetch; just check the latest cache
-      if (xhsLogin) {
+      const fresh = await refetchNoteAccounts();
+      const loggedIn = activeAccountsForPlatform(fresh.data, "xhs", "content").length > 0;
+      if (loggedIn) {
         clearInterval(timer);
         setShowQr(false);
         toast.success("创作者中心登录成功");
@@ -396,7 +436,7 @@ export default function NotesPage() {
       }
     }, 4000);
     return () => clearInterval(timer);
-  }, [showQr, xhsLogin]);
+  }, [showQr, refetchNoteAccounts]);
 
   function pickProduct(p: Product) {
     const productPlatforms = availableNotePlatformsForProduct(p);
@@ -439,8 +479,10 @@ export default function NotesPage() {
 
   async function handleLoginXhs() {
     if (!agentOnline) return toast.error("Agent 未连接");
+    const account = (noteAccounts ?? []).find((item) => accountMatchesPlatform(item, "xhs"));
+    if (!account) return toast.error("请先到账号管理添加小红书店铺账号");
     try {
-      await triggerLogin.mutateAsync("xhs_note");
+      await loginShopAccount.mutateAsync({ id: account.id, capability: "content" });
       setShowQr(true);
       toast.info("已启动登录，请在 Agent 端浏览器中扫码");
     } catch (err) {
@@ -452,6 +494,9 @@ export default function NotesPage() {
     const contentId = item.content_id;
     if (!contentId) return toast.error("该历史记录不能重发");
     if (!agentOnline) return toast.error("Agent 未连接");
+    if (!historyHasActiveAccount(noteAccounts, item)) {
+      return toast.error("请先在账号管理登录该发布记录对应的店铺账号");
+    }
     setRetryingContentId(contentId);
     try {
       const r = await republish.mutateAsync({
@@ -534,7 +579,7 @@ export default function NotesPage() {
                 size="sm"
                 variant="outline"
                 onClick={handleLoginXhs}
-                disabled={!agentOnline || triggerLogin.isPending}
+                disabled={!agentOnline || loginShopAccount.isPending}
               >
                 <QrCode className="h-3 w-3" /> 登录小红书
               </Button>
@@ -626,6 +671,8 @@ export default function NotesPage() {
                   reviewMode={reviewMode}
                   onReviewMode={setReviewMode}
                   onDone={reset}
+                  hasPublishLogin={hasPublishLogin}
+                  shopAccountId={currentPublishAccount?.id ?? null}
                 />
               </div>
             </div>
@@ -671,6 +718,7 @@ export default function NotesPage() {
                 (history?.items ?? []).map((h) => {
                   const status = publishStatusMeta(h.status, h.success);
                   const time = h.published_at || h.created_at || "";
+                  const canRepublish = historyHasActiveAccount(noteAccounts, h);
                   return (
                     <TableRow key={h.content_id ?? h.task_id}>
                       <TableCell className="text-xs text-slate-500">
@@ -716,7 +764,7 @@ export default function NotesPage() {
                               variant="outline"
                               size="sm"
                               className="h-7 px-2 text-[11px]"
-                              disabled={retryingContentId === h.content_id || republish.isPending}
+                              disabled={retryingContentId === h.content_id || republish.isPending || !agentOnline || !canRepublish}
                               onClick={() => handleRepublishHistory(h)}
                             >
                               {retryingContentId === h.content_id ? (
@@ -1208,6 +1256,8 @@ function PublishStep({
   reviewMode,
   onReviewMode,
   onDone,
+  hasPublishLogin,
+  shopAccountId,
 }: {
   platform: NotePlatformCode;
   product: Product;
@@ -1223,6 +1273,8 @@ function PublishStep({
   reviewMode: boolean;
   onReviewMode: (v: boolean) => void;
   onDone: () => void;
+  hasPublishLogin: boolean;
+  shopAccountId: number | null;
 }) {
   const publish = usePublishNote();
   const [polling, setPolling] = useState(false);
@@ -1239,6 +1291,9 @@ function PublishStep({
   const canPublish = autoCopy ? aiImages.length > 0 : qualityPasses;
 
   async function submit() {
+    if (!hasPublishLogin || !shopAccountId) {
+      return toast.error("请先在账号管理登录对应平台账号");
+    }
     if (autoCopy && aiImages.length === 0) {
       return toast.error("请先生成图片后再发布抖店图文");
     }
@@ -1252,6 +1307,7 @@ function PublishStep({
       const r = await publish.mutateAsync({
         platform,
         product_id: product.id,
+        shop_account_id: shopAccountId,
         title: autoCopy ? fallbackTitle : title.trim(),
         content: autoCopy ? "" : content.trim(),
         tags: autoCopy ? [] : tags,
@@ -1367,7 +1423,7 @@ function PublishStep({
             size="sm"
             variant={dryRun ? "default" : "outline"}
             onClick={() => onDryRun(true)}
-            disabled={polling}
+            disabled={polling || !hasPublishLogin}
           >
             <Eye className="h-3.5 w-3.5" /> 预览
           </Button>
@@ -1375,7 +1431,7 @@ function PublishStep({
             size="sm"
             variant={!dryRun ? "default" : "outline"}
             onClick={() => onDryRun(false)}
-            disabled={polling}
+            disabled={polling || !hasPublishLogin}
           >
             <Send className="h-3.5 w-3.5" /> 正式发布
           </Button>
@@ -1399,7 +1455,7 @@ function PublishStep({
           <Button
             size="sm"
             onClick={submit}
-            disabled={publish.isPending || polling || !canPublish}
+            disabled={publish.isPending || polling || !canPublish || !hasPublishLogin}
           >
             {polling ? (
               <>

@@ -20,6 +20,7 @@ export interface NoteHistoryItem {
   success: boolean;
   status?: string;
   product_id?: number | null;
+  shop_account_id?: number | null;
   product_title?: string;
   title: string;
   tags: string[];
