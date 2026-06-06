@@ -22,6 +22,24 @@ describe("normalizeAppConfig", () => {
     expect(config.nav_groups).toEqual([]);
     expect(config.features).toEqual({});
   });
+
+  it("drops unsupported platform capabilities", () => {
+    const config = normalizeAppConfig({
+      ...DEFAULT_APP_CONFIG,
+      platforms: [
+        {
+          code: "doudian",
+          label: "Doudian",
+          category: "listing",
+          enabled: true,
+          visible: true,
+          capabilities: ["login", "listing", "super_admin"],
+        },
+      ],
+    });
+
+    expect(config.platforms[0].capabilities).toEqual(["login", "listing"]);
+  });
 });
 
 describe("getVisibleNavGroups", () => {
