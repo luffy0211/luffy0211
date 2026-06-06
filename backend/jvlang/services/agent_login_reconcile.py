@@ -116,7 +116,11 @@ async def reconcile_agent_login_states(conn, *, verify: bool = False) -> dict[st
         rpc_params["verify_account_platforms"] = verify_account_platforms
 
     try:
-        status = await conn.call("get_login_status", rpc_params, timeout=30.0)
+        status = await conn.call(
+            "get_login_status",
+            rpc_params,
+            timeout=120.0 if should_verify_accounts else 30.0,
+        )
     except Exception:
         logger.exception(
             "[login-reconcile] failed to read local login states: user=%s agent=%s",

@@ -90,6 +90,8 @@ async def test_reconcile_binds_existing_local_state_to_current_agent(db_session,
     assert result["activated"] == 1
     assert conn.calls[0][0] == "get_login_status"
     assert conn.calls[0][1]["account_names"] == {"3e3e": ["czy"]}
+    assert conn.calls[0][1]["verify_account_platforms"] == ["3e3e"]
+    assert conn.calls[0][2] == 120.0
 
     state = (
         await db_session.execute(
