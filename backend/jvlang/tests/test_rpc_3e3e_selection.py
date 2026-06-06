@@ -11,6 +11,7 @@ selection_rpc = importlib.import_module("jvlang.agent_rpc.rpc_3e3e_selection")
         ("https://www.3e3e.cn/user/login", True),
         ("https://www.3e3e.cn/user/login/", True),
         ("https://www.3e3e.cn/login", True),
+        ("https://sso.3e3e.cn/?params=x", True),
         ("https://www.3e3e.cn/", False),
         ("https://www.3e3e.cn/newstyle/page1.html", False),
         ("https://example.com/user/login", False),

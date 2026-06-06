@@ -15,6 +15,8 @@ def _is_3e3e_login_url(url: str) -> bool:
         return False
     host = (parsed.netloc or "").lower()
     path = (parsed.path or "").rstrip("/").lower()
+    if host == "sso.3e3e.cn" or host.endswith(".sso.3e3e.cn"):
+        return True
     return host.endswith("3e3e.cn") and path in {"/user/login", "/login"}
 
 
