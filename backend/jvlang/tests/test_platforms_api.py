@@ -71,6 +71,36 @@ async def test_platforms_codes_limits_agent_status_request(
 
 
 @pytest.mark.asyncio
+async def test_platforms_codes_do_not_expose_hidden_platforms_by_default(
+    async_client,
+    auth_headers,
+    db_session,
+    monkeypatch,
+):
+    db_session.add_all([
+        Platform(name="Taobao", code="taobao"),
+        Platform(name="XHS Note", code="xhs_note"),
+    ])
+    await db_session.commit()
+
+    class FakeRegistry:
+        def get_any_for_user(self, user_id):
+            raise AssertionError("hidden platform should not trigger agent status lookup")
+
+    from jvlang.routers import platforms as platforms_router
+
+    monkeypatch.setattr(platforms_router, "agent_registry", FakeRegistry())
+
+    response = await async_client.get(
+        "/api/jvlang/platforms?verify=true&codes=xhs_note",
+        headers=auth_headers,
+    )
+
+    assert response.status_code == 200
+    assert response.json() == []
+
+
+@pytest.mark.asyncio
 async def test_platform_logout_requires_platform_login_feature(
     async_client,
     auth_headers,
