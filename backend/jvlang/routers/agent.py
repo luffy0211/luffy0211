@@ -198,6 +198,8 @@ async def agent_ws(ws: WebSocket) -> None:
 
     await ws.accept()
     conn = agent_registry.register(agent_id, ws, user_id=user_id)
+    from jvlang.services.agent_login_reconcile import schedule_agent_login_reconcile
+    schedule_agent_login_reconcile(conn)
 
     try:
         while True:
