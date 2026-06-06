@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from jvlang.database import get_db
 from jvlang.models import User
 from jvlang.routers.auth import get_current_user
+from jvlang.services.capability_service import require_feature, require_platform
 from jvlang.services.xhs_note_monitor_service import list_xhs_note_metrics, trigger_xhs_note_monitor
 
 router = APIRouter(dependencies=[Depends(get_current_user)])
@@ -44,6 +45,8 @@ async def _scrape(
     db: AsyncSession,
     user: User,
 ):
+    await require_feature(db, user, "content_monitor")
+    await require_platform(db, user, "xhs", "content_monitor")
     result = await trigger_xhs_note_monitor(
         db,
         user_id=user.id,

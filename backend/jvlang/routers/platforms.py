@@ -146,6 +146,8 @@ async def trigger_login(code: str, db: AsyncSession = Depends(get_db), user: Use
 
 @router.post("/{code}/logout")
 async def trigger_logout(code: str, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
+    await require_feature(db, user, "platform_login")
+    await require_platform(db, user, code, "login")
     result = await db.execute(select(Platform).where(Platform.code == code))
     platform = result.scalars().first()
     if not platform:

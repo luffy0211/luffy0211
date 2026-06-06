@@ -68,6 +68,26 @@ async def _require_account_platform(db: AsyncSession, user: User, platform_code:
     return code
 
 
+ACCOUNT_CAPABILITY_REQUIREMENTS = {
+    "listing": "listing",
+    "after_sale": "after_sale",
+    "content": "content_publish",
+    "collect": "collect",
+}
+
+
+async def _require_account_login_capability(
+    db: AsyncSession,
+    user: User,
+    platform_code: str,
+    capability: str,
+) -> None:
+    code = await _require_account_platform(db, user, platform_code)
+    required_capability = ACCOUNT_CAPABILITY_REQUIREMENTS.get(capability)
+    if required_capability:
+        await require_platform(db, user, code, required_capability)
+
+
 async def _allowed_account_platforms(db: AsyncSession, user: User) -> set[str]:
     config = await get_effective_config(db, user)
     return {
@@ -228,6 +248,9 @@ async def list_accounts(
     for code, names in discovered.items():
         if filter_codes and code not in filter_codes:
             continue
+        canonical_code = canonical_shop_platform(code)
+        if canonical_code not in allowed_platforms:
+            continue
         for name in names:
             key = f"{code}_{name}"
             if key in db_keys:
@@ -372,12 +395,12 @@ async def login_account(
     if not account or account.user_id != user.id:
         raise HTTPException(404, "账号不存在")
 
-    await _require_account_platform(db, user, account.platform_code)
     capability = (capability or default_capability(account.platform_code)).strip()
     if capability not in ALL_CAPABILITIES:
         raise HTTPException(400, "不支持的登录能力")
     if not is_supported_capability(account.platform_code, capability):
         raise HTTPException(400, "该平台不支持此登录能力")
+    await _require_account_login_capability(db, user, account.platform_code, capability)
     login_platform = state_platform_for_capability(account.platform_code, capability)
     scope = scope_for_capability(capability)
     from jvlang.agent_registry import agent_registry

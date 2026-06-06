@@ -3,9 +3,9 @@ import json
 import pytest
 from sqlalchemy import select
 
-from jvlang.models import Platform, Tenant, User
+from jvlang.models import Platform, Tenant, TenantMember, User
 from jvlang.services.app_config_service import default_tenant_config
-from jvlang.services.tenant_service import get_or_create_default_tenant
+from jvlang.services.tenant_service import ensure_default_tenant_for_user, get_or_create_default_tenant
 
 
 async def _current_user(db_session) -> User:
@@ -13,6 +13,15 @@ async def _current_user(db_session) -> User:
     user = result.scalars().first()
     assert user is not None
     return user
+
+
+async def _update_app_config(db_session, mutator):
+    user = await _current_user(db_session)
+    tenant, _member = await get_or_create_default_tenant(db_session, user)
+    config = default_tenant_config()
+    mutator(config)
+    tenant.app_config_json = json.dumps(config, ensure_ascii=False)
+    await db_session.commit()
 
 
 @pytest.mark.asyncio
@@ -28,6 +37,104 @@ async def test_app_config_creates_default_tenant(async_client, auth_headers, db_
 
     tenants = (await db_session.execute(select(Tenant))).scalars().all()
     assert len(tenants) == 1
+
+
+@pytest.mark.asyncio
+async def test_default_tenant_repairs_inactive_slug_without_member(auth_headers, db_session):
+    user = await _current_user(db_session)
+    stale_tenant = Tenant(
+        name="",
+        slug=f"user-{user.id}",
+        status="disabled",
+        plan="",
+        agent_channel="",
+        app_config_json="",
+    )
+    db_session.add(stale_tenant)
+    await db_session.commit()
+
+    tenant, member = await get_or_create_default_tenant(db_session, user)
+
+    assert tenant.id == stale_tenant.id
+    assert tenant.status == "active"
+    assert tenant.name
+    assert tenant.plan == "default"
+    assert tenant.agent_channel == "stable"
+    assert tenant.app_config_json
+    assert member.tenant_id == tenant.id
+    assert member.user_id == user.id
+    assert member.role == "owner"
+    assert member.status == "active"
+    assert member.is_default is True
+
+
+@pytest.mark.asyncio
+async def test_default_tenant_repairs_inactive_member(auth_headers, db_session):
+    user = await _current_user(db_session)
+    tenant = Tenant(
+        name="Legacy",
+        slug=f"user-{user.id}",
+        status="active",
+        plan="default",
+        agent_channel="stable",
+        app_config_json=json.dumps(default_tenant_config(), ensure_ascii=False),
+    )
+    db_session.add(tenant)
+    await db_session.flush()
+    member = TenantMember(
+        tenant_id=tenant.id,
+        user_id=user.id,
+        role="member",
+        status="disabled",
+        is_default=False,
+    )
+    db_session.add(member)
+    await db_session.commit()
+
+    resolved_tenant, resolved_member = await get_or_create_default_tenant(db_session, user)
+
+    assert resolved_tenant.id == tenant.id
+    assert resolved_member.id == member.id
+    assert resolved_member.role == "owner"
+    assert resolved_member.status == "active"
+    assert resolved_member.is_default is True
+
+
+@pytest.mark.asyncio
+async def test_default_tenant_repairs_active_default_member_role(auth_headers, db_session):
+    user = await _current_user(db_session)
+    tenant = Tenant(
+        name="Legacy",
+        slug=f"user-{user.id}",
+        status="active",
+        plan="default",
+        agent_channel="stable",
+        app_config_json="",
+    )
+    db_session.add(tenant)
+    await db_session.flush()
+    member = TenantMember(
+        tenant_id=tenant.id,
+        user_id=user.id,
+        role="member",
+        status="active",
+        is_default=True,
+    )
+    db_session.add(member)
+    await db_session.commit()
+
+    resolved_tenant, resolved_member, changed = await ensure_default_tenant_for_user(
+        db_session,
+        user,
+        repair_active_default_owner=True,
+    )
+
+    assert changed is True
+    assert resolved_tenant.id == tenant.id
+    assert resolved_tenant.app_config_json
+    assert resolved_member.id == member.id
+    assert resolved_member.role == "owner"
+    assert resolved_member.is_default is True
 
 
 @pytest.mark.asyncio
@@ -71,6 +178,37 @@ async def test_disabled_batch_image_feature_rejects_api(async_client, auth_heade
 
     assert response.status_code == 403
     assert "batch_image" in response.json()["detail"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "feature,path,payload",
+    [
+        ("selection", "/api/jvlang/selection/tasks", {}),
+        ("notes", "/api/jvlang/notes/generate-copy", {"product_id": 999}),
+        ("content_monitor", "/api/jvlang/content-monitor/snapshot", {}),
+        ("content_monitor", "/api/jvlang/xhs-note-monitor/scrape/all", {}),
+        ("risk_monitor", "/api/jvlang/monitor/daily-batch", {}),
+        ("platform_monitor", "/api/jvlang/platform-monitor/debug/xhs/sales-snapshot", {}),
+    ],
+)
+async def test_disabled_side_effect_features_reject_api(
+    async_client,
+    auth_headers,
+    db_session,
+    feature,
+    path,
+    payload,
+):
+    await _update_app_config(
+        db_session,
+        lambda config: config["features"].update({feature: False}),
+    )
+
+    response = await async_client.post(path, headers=auth_headers, json=payload)
+
+    assert response.status_code == 403
+    assert feature in response.json()["detail"]
 
 
 @pytest.mark.asyncio

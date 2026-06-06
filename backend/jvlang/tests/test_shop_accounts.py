@@ -32,6 +32,12 @@ def _disable_platform(config, code: str) -> None:
             platform["enabled"] = False
 
 
+def _set_platform_capabilities(config, code: str, capabilities: list[str]) -> None:
+    for platform in config["platforms"]:
+        if platform["code"] == code:
+            platform["capabilities"] = capabilities
+
+
 @pytest.mark.asyncio
 async def test_list_accounts_empty(async_client, auth_headers):
     r = await async_client.get("/api/jvlang/shop-accounts", headers=auth_headers)
@@ -174,3 +180,67 @@ async def test_create_account_rejects_disabled_platform(async_client, auth_heade
 
     assert r.status_code == 403
     assert "doudian" in r.json()["detail"]
+
+
+@pytest.mark.asyncio
+async def test_list_accounts_filters_disabled_platform_virtual_state(
+    async_client,
+    auth_headers,
+    db_session,
+    monkeypatch,
+):
+    class FakeConn:
+        agent_id = "agent-review"
+
+    class FakeRegistry:
+        def get_any_for_user(self, user_id):
+            return FakeConn()
+
+        async def call(self, agent_id, method, params, timeout):
+            return {
+                "_discovered": {
+                    "doudian": ["blocked-state"],
+                    "xhs": ["visible-state"],
+                    "xhs_note": ["visible-note-state"],
+                }
+            }
+
+    import jvlang.agent_registry as registry_module
+
+    monkeypatch.setattr(registry_module, "agent_registry", FakeRegistry())
+    await _update_app_config(
+        db_session,
+        lambda config: _disable_platform(config, "doudian"),
+    )
+
+    r = await async_client.get("/api/jvlang/shop-accounts", headers=auth_headers)
+
+    assert r.status_code == 200
+    names = {item["account_name"] for item in r.json()}
+    assert "blocked-state" not in names
+    assert {"visible-state", "visible-note-state"} <= names
+
+
+@pytest.mark.asyncio
+async def test_login_account_rejects_disabled_business_capability(
+    async_client,
+    auth_headers,
+    db_session,
+):
+    user = await _current_user(db_session)
+    acc = ShopAccount(user_id=user.id, platform_code="doudian", account_name="blocked-capability")
+    db_session.add(acc)
+    await db_session.commit()
+    await db_session.refresh(acc)
+    await _update_app_config(
+        db_session,
+        lambda config: _set_platform_capabilities(config, "doudian", ["login", "listing"]),
+    )
+
+    r = await async_client.post(
+        f"/api/jvlang/shop-accounts/{acc.id}/login?capability=after_sale",
+        headers=auth_headers,
+    )
+
+    assert r.status_code == 403
+    assert "after_sale" in r.json()["detail"]

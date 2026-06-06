@@ -14,6 +14,7 @@ from jvlang.routers._task_helpers import (
     check_concurrency, list_tasks, get_one, delete_one, cancel_one,
 )
 from jvlang.schemas.common import BaseTaskOut as TaskOut, TaskListOut
+from jvlang.services.capability_service import get_limit, require_feature, require_platform
 
 SelectionTaskListOut = TaskListOut[TaskOut]
 
@@ -34,7 +35,10 @@ async def create_task(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    await check_concurrency(db, user.id, SelectionTask, MAX_CONCURRENT)
+    await require_feature(db, user, "selection")
+    await require_platform(db, user, "3e3e", "collect")
+    max_concurrent = await get_limit(db, user, "selection.max_concurrent", MAX_CONCURRENT)
+    await check_concurrency(db, user.id, SelectionTask, max_concurrent)
     task = SelectionTask(user_id=user.id, status="pending")
     db.add(task)
     await db.commit()
@@ -52,6 +56,7 @@ async def create_task(
 
 @router.post("/tasks/{task_id}/cancel")
 async def cancel_task(task_id: int, db=Depends(get_db), user=Depends(get_current_user)):
+    await require_feature(db, user, "selection")
     return await cancel_one(db, user.id, SelectionTask, task_id, _running_tasks)
 
 
@@ -92,4 +97,5 @@ async def get_task_products(
 
 @router.delete("/tasks/{task_id}")
 async def delete_task(task_id: int, db=Depends(get_db), user=Depends(get_current_user)):
+    await require_feature(db, user, "selection")
     return await delete_one(db, user.id, SelectionTask, task_id)

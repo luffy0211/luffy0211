@@ -55,53 +55,19 @@ async def _ensure_default_tenants():
     queries in the same release.
     """
     from sqlalchemy import select
-    from jvlang.models import Tenant, TenantMember, User
-    from jvlang.services.app_config_service import make_default_tenant_config_json
+    from jvlang.models import User
+    from jvlang.services.tenant_service import ensure_default_tenant_for_user
 
     async with async_session() as session:
         users = (await session.execute(select(User).order_by(User.id))).scalars().all()
         changed = False
         for user in users:
-            existing = (
-                await session.execute(
-                    select(Tenant, TenantMember)
-                    .join(TenantMember, TenantMember.tenant_id == Tenant.id)
-                    .where(
-                        TenantMember.user_id == user.id,
-                        TenantMember.status == "active",
-                        Tenant.status == "active",
-                    )
-                    .order_by(TenantMember.is_default.desc(), TenantMember.id)
-                    .limit(1)
-                )
-            ).first()
-            if existing:
-                tenant, member = existing[0], existing[1]
-                if tenant.slug == f"user-{user.id}" and member.is_default and member.role == "member":
-                    member.role = "owner"
-                    changed = True
-                continue
-
-            tenant = Tenant(
-                name=f"{user.username} workspace",
-                slug=f"user-{user.id}",
-                status="active",
-                plan="default",
-                agent_channel="stable",
-                app_config_json=make_default_tenant_config_json(),
+            _tenant, _member, user_changed = await ensure_default_tenant_for_user(
+                session,
+                user,
+                repair_active_default_owner=True,
             )
-            session.add(tenant)
-            await session.flush()
-            session.add(
-                TenantMember(
-                    tenant_id=tenant.id,
-                    user_id=user.id,
-                    role="owner",
-                    status="active",
-                    is_default=True,
-                )
-            )
-            changed = True
+            changed = changed or user_changed
         if changed:
             await session.commit()
 
