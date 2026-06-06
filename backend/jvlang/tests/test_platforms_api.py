@@ -59,7 +59,7 @@ async def test_platforms_codes_limits_agent_status_request(
     monkeypatch.setattr(platforms_router, "agent_registry", FakeRegistry())
 
     response = await async_client.get(
-        "/api/jvlang/platforms?verify=true&codes=xhs_note",
+        "/api/jvlang/platforms?verify=true&codes=xhs_note&include_hidden=true",
         headers=auth_headers,
     )
 
@@ -68,6 +68,117 @@ async def test_platforms_codes_limits_agent_status_request(
     assert [p["code"] for p in data] == ["xhs_note"]
     assert data[0]["login_active"] is True
     assert fake_conn.params["platforms"] == ["xhs_note"]
+
+
+@pytest.mark.asyncio
+async def test_platforms_codes_do_not_expose_hidden_platforms_by_default(
+    async_client,
+    auth_headers,
+    db_session,
+    monkeypatch,
+):
+    db_session.add_all([
+        Platform(name="Taobao", code="taobao"),
+        Platform(name="XHS Note", code="xhs_note"),
+    ])
+    await db_session.commit()
+
+    class FakeRegistry:
+        def get_any_for_user(self, user_id):
+            raise AssertionError("hidden platform should not trigger agent status lookup")
+
+    from jvlang.routers import platforms as platforms_router
+
+    monkeypatch.setattr(platforms_router, "agent_registry", FakeRegistry())
+
+    response = await async_client.get(
+        "/api/jvlang/platforms?verify=true&codes=xhs_note",
+        headers=auth_headers,
+    )
+
+    assert response.status_code == 200
+    assert response.json() == []
+
+
+@pytest.mark.asyncio
+async def test_platforms_member_can_include_hidden_content_platform_by_code(
+    async_client,
+    auth_headers,
+    db_session,
+    monkeypatch,
+):
+    db_session.add(Platform(name="XHS Note", code="xhs_note"))
+    user = (
+        await db_session.execute(select(User).where(User.username == "testuser"))
+    ).scalars().first()
+    assert user is not None
+    user.role = "member"
+    _tenant, member = await get_or_create_default_tenant(db_session, user)
+    member.role = "member"
+    await db_session.commit()
+
+    class FakeConn:
+        def __init__(self):
+            self.params = None
+
+        async def call(self, method, params, timeout):
+            self.params = params
+            return {"xhs_note": True}
+
+    fake_conn = FakeConn()
+
+    class FakeRegistry:
+        def get_any_for_user(self, user_id):
+            return fake_conn
+
+    from jvlang.routers import platforms as platforms_router
+
+    monkeypatch.setattr(platforms_router, "agent_registry", FakeRegistry())
+
+    response = await async_client.get(
+        "/api/jvlang/platforms?codes=xhs_note&include_hidden=true",
+        headers=auth_headers,
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+    assert [p["code"] for p in data] == ["xhs_note"]
+    assert data[0]["login_active"] is True
+    assert fake_conn.params["platforms"] == ["xhs_note"]
+
+
+@pytest.mark.asyncio
+async def test_platforms_member_cannot_include_hidden_collect_platform(
+    async_client,
+    auth_headers,
+    db_session,
+    monkeypatch,
+):
+    db_session.add(Platform(name="Taobao", code="taobao"))
+    user = (
+        await db_session.execute(select(User).where(User.username == "testuser"))
+    ).scalars().first()
+    assert user is not None
+    user.role = "member"
+    _tenant, member = await get_or_create_default_tenant(db_session, user)
+    member.role = "member"
+    await db_session.commit()
+
+    class FakeRegistry:
+        def get_any_for_user(self, user_id):
+            raise AssertionError("collect-only hidden platform should not trigger agent status lookup")
+
+    from jvlang.routers import platforms as platforms_router
+
+    monkeypatch.setattr(platforms_router, "agent_registry", FakeRegistry())
+
+    response = await async_client.get(
+        "/api/jvlang/platforms?codes=taobao&include_hidden=true",
+        headers=auth_headers,
+    )
+
+    assert response.status_code == 200
+    assert response.json() == []
 
 
 @pytest.mark.asyncio

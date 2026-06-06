@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from jvlang.database import get_db
 from jvlang.models import User
 from jvlang.routers.auth import get_current_user
-from jvlang.services.app_config_service import build_app_config, load_tenant_config
+from jvlang.services.app_config_service import ALLOWED_PLATFORM_CAPABILITIES, build_app_config, load_tenant_config
 from jvlang.services.tenant_service import get_or_create_default_tenant
 
 router = APIRouter()
@@ -71,6 +71,10 @@ def _validate_platforms(platforms: list[dict[str, Any]] | None) -> None:
             for capability in capabilities
         ):
             _reject_invalid_config(f"Platform {code}.capabilities must be a string list")
+        for capability in capabilities:
+            value = capability.strip()
+            if value not in ALLOWED_PLATFORM_CAPABILITIES:
+                _reject_invalid_config(f"Unsupported platform capability for {code}: {value}")
 
 
 def _validate_nav_groups(nav_groups: list[dict[str, Any]] | None) -> None:

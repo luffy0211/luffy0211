@@ -9,6 +9,16 @@ from jvlang.models import Tenant, User
 
 APP_CONFIG_VERSION = 1
 
+ALLOWED_PLATFORM_CAPABILITIES: frozenset[str] = frozenset({
+    "after_sale",
+    "collect",
+    "content_monitor",
+    "content_publish",
+    "listing",
+    "login",
+    "sales_monitor",
+})
+
 
 DEFAULT_FEATURES: dict[str, bool] = {
     "dashboard": True,
@@ -222,6 +232,34 @@ def make_default_tenant_config_json() -> str:
     return json.dumps(default_tenant_config(), ensure_ascii=False, separators=(",", ":"))
 
 
+def normalize_platform_capabilities(value: Any) -> list[str]:
+    if not isinstance(value, list):
+        return []
+    result: list[str] = []
+    seen: set[str] = set()
+    for item in value:
+        if not isinstance(item, str):
+            continue
+        capability = item.strip()
+        if capability in ALLOWED_PLATFORM_CAPABILITIES and capability not in seen:
+            result.append(capability)
+            seen.add(capability)
+    return result
+
+
+def normalize_config_platforms(value: Any) -> list[dict[str, Any]]:
+    if not isinstance(value, list):
+        return copy.deepcopy(DEFAULT_PLATFORMS)
+    platforms: list[dict[str, Any]] = []
+    for item in value:
+        if not isinstance(item, dict):
+            continue
+        platform = copy.deepcopy(item)
+        platform["capabilities"] = normalize_platform_capabilities(platform.get("capabilities", []))
+        platforms.append(platform)
+    return platforms
+
+
 def load_tenant_config(tenant: Tenant) -> dict[str, Any]:
     config = default_tenant_config()
     raw = (tenant.app_config_json or "").strip()
@@ -233,7 +271,9 @@ def load_tenant_config(tenant: Tenant) -> dict[str, Any]:
         return config
     if not isinstance(loaded, dict):
         return config
-    return _deep_merge(config, loaded)
+    config = _deep_merge(config, loaded)
+    config["platforms"] = normalize_config_platforms(config.get("platforms"))
+    return config
 
 
 def build_app_config(user: User, tenant: Tenant, member_role: str = "owner") -> dict[str, Any]:

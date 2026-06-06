@@ -318,6 +318,21 @@ async def test_app_config_rejects_invalid_platform_shape(async_client, auth_head
 
 
 @pytest.mark.asyncio
+async def test_app_config_rejects_unknown_platform_capability(async_client, auth_headers):
+    config = default_tenant_config()
+    config["platforms"][0]["capabilities"] = ["login", "listing", "super_admin"]
+
+    response = await async_client.put(
+        "/api/jvlang/app-config",
+        headers=auth_headers,
+        json={"platforms": config["platforms"]},
+    )
+
+    assert response.status_code == 422
+    assert "super_admin" in response.json()["detail"]
+
+
+@pytest.mark.asyncio
 async def test_app_config_rejects_invalid_limits(async_client, auth_headers):
     response = await async_client.put(
         "/api/jvlang/app-config",

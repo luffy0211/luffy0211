@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getVisibleNavGroups, normalizeAppConfig } from "./app-config";
+import { ALLOWED_PLATFORM_CAPABILITIES, getVisibleNavGroups, normalizeAppConfig } from "./app-config";
 import { DEFAULT_APP_CONFIG } from "./app-config-defaults";
 import type { AppConfig } from "./types/app-config";
 
@@ -21,6 +21,31 @@ describe("normalizeAppConfig", () => {
     expect(config.platforms).toEqual([]);
     expect(config.nav_groups).toEqual([]);
     expect(config.features).toEqual({});
+  });
+
+  it("drops unsupported platform capabilities", () => {
+    const config = normalizeAppConfig({
+      ...DEFAULT_APP_CONFIG,
+      platforms: [
+        {
+          code: "doudian",
+          label: "Doudian",
+          category: "listing",
+          enabled: true,
+          visible: true,
+          capabilities: ["login", "listing", "super_admin"],
+        },
+      ],
+    });
+
+    expect(config.platforms[0].capabilities).toEqual(["login", "listing"]);
+  });
+
+  it("keeps default platform capabilities within the supported allowlist", () => {
+    const allowed = new Set<string>(ALLOWED_PLATFORM_CAPABILITIES);
+    const defaults = DEFAULT_APP_CONFIG.platforms.flatMap((platform) => platform.capabilities);
+
+    expect(defaults.every((capability) => allowed.has(capability))).toBe(true);
   });
 });
 
