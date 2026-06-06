@@ -75,7 +75,9 @@ async def _launch_visible_context(playwright, profile_dir: str):
 
 
 async def _wait_login_ready(page, timeout_seconds: int = 180) -> bool:
-    deadline = asyncio.get_running_loop().time() + timeout_seconds
+    loop = asyncio.get_running_loop()
+    started_at = loop.time()
+    deadline = started_at + timeout_seconds
     ready_selectors = [
         "text=商品管理",
         "text=售卖中",
@@ -90,12 +92,15 @@ async def _wait_login_ready(page, timeout_seconds: int = 180) -> bool:
         ".stock-cell",
     ]
     login_selectors = [
-        "text=登录",
         "text=扫码登录",
         "text=手机验证码登录",
         "text=请输入手机号",
+        "text=请输入验证码",
+        "input[placeholder*='手机号']",
+        "input[placeholder*='验证码']",
+        "input[type='password']",
     ]
-    while asyncio.get_running_loop().time() < deadline:
+    while loop.time() < deadline:
         current_url = page.url.lower()
         if any(key in current_url for key in ("login", "passport", "signin")):
             await asyncio.sleep(2)
@@ -104,7 +109,7 @@ async def _wait_login_ready(page, timeout_seconds: int = 180) -> bool:
         has_login_ui = False
         for selector in login_selectors:
             try:
-                if await page.query_selector(selector):
+                if await page.locator(selector).first.is_visible(timeout=800):
                     has_login_ui = True
                     break
             except Exception:
@@ -118,17 +123,18 @@ async def _wait_login_ready(page, timeout_seconds: int = 180) -> bool:
             title = await page.title()
         except Exception:
             pass
-        if "ark.xiaohongshu.com/app-item/list" in current_url:
-            return True
         if any(text in title for text in ("售卖中商品", "商品管理")):
             return True
 
         for selector in ready_selectors:
             try:
-                if await page.query_selector(selector):
+                if await page.locator(selector).first.is_visible(timeout=800):
                     return True
             except Exception:
                 pass
+        if "ark.xiaohongshu.com/app-item/list" in current_url and "from=ark-login" in current_url:
+            if loop.time() - started_at >= 3:
+                return True
         await asyncio.sleep(2)
     return False
 
@@ -161,7 +167,16 @@ async def login_and_save_state(account_name=None):
         logger.info("小红书商家后台登录态已保存到: %s", state_file)
 
         await asyncio.sleep(3)
+        result = {
+            "state_file": state_file,
+            "identity": {
+                "xhs_login_confirmed": True,
+                "xhs_login_url": page.url,
+                "xhs_profile_dir": _profile_dir(account_name),
+            },
+        }
         await browser.close()
+        return result
 
 
 login_xiaohongshu = login_and_save_state

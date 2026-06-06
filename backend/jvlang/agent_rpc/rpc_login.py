@@ -51,7 +51,8 @@ async def rpc_login(params: dict) -> dict:
 
     if platform_code == "xhs" and not has_xhs_auth_state(state_path):
         profile_dir = xhs_profile_dir(account_name)
-        if os.path.isdir(profile_dir):
+        xhs_confirmed = bool(identity.get("xhs_login_confirmed"))
+        if xhs_confirmed and os.path.isdir(profile_dir):
             logger.info(
                 "[RPC] xhs storage_state has no reusable auth markers; accepting persistent profile: account=%s profile=%s",
                 account_name or "-",
