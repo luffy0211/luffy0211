@@ -102,6 +102,14 @@ async def _wait_login_ready(page, timeout_seconds: int = 180) -> bool:
     ]
     while loop.time() < deadline:
         current_url = page.url.lower()
+        title = ""
+        try:
+            title = await page.title()
+        except Exception:
+            pass
+        if "ark.xiaohongshu.com/app-item/list" in current_url and "from=ark-login" in current_url:
+            logger.info("确认小红书登录完成: url=%s title=%s", page.url, title)
+            return True
         if any(key in current_url for key in ("login", "passport", "signin")):
             await asyncio.sleep(2)
             continue
@@ -118,23 +126,17 @@ async def _wait_login_ready(page, timeout_seconds: int = 180) -> bool:
             await asyncio.sleep(2)
             continue
 
-        title = ""
-        try:
-            title = await page.title()
-        except Exception:
-            pass
         if any(text in title for text in ("售卖中商品", "商品管理")):
+            logger.info("确认小红书登录完成: url=%s title=%s", page.url, title)
             return True
 
         for selector in ready_selectors:
             try:
                 if await page.locator(selector).first.is_visible(timeout=800):
+                    logger.info("确认小红书登录完成: selector=%s url=%s title=%s", selector, page.url, title)
                     return True
             except Exception:
                 pass
-        if "ark.xiaohongshu.com/app-item/list" in current_url and "from=ark-login" in current_url:
-            if loop.time() - started_at >= 3:
-                return True
         await asyncio.sleep(2)
     return False
 
