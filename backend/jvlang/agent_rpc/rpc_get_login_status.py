@@ -10,9 +10,9 @@ from urllib.parse import urlparse
 logger = logging.getLogger("agent.rpc_get_login_status")
 
 try:
-    from .xhs_auth_state import has_xhs_auth_state, is_xhs_login_page
+    from .xhs_auth_state import has_xhs_auth_state, is_xhs_login_page, xhs_profile_dir
 except ImportError:
-    from agent_rpc.xhs_auth_state import has_xhs_auth_state, is_xhs_login_page
+    from agent_rpc.xhs_auth_state import has_xhs_auth_state, is_xhs_login_page, xhs_profile_dir
 
 E3E3_AUTH_COOKIE_NAMES = {
     "3e3ecn_v2",
@@ -65,6 +65,15 @@ def _has_3e3e_auth_cookies(state_file: str, *, now: float | None = None) -> bool
     return {"3e3ecn_v2", "user_sid", "user_is_user_login"}.issubset(found)
 
 
+def _xhs_account_name_from_state_file(state_file: str) -> str | None:
+    basename = os.path.basename(str(state_file or ""))
+    prefix = "xhs_"
+    suffix = "_state.json"
+    if basename.startswith(prefix) and basename.endswith(suffix):
+        return basename[len(prefix):-len(suffix)] or None
+    return None
+
+
 async def _page_has_visible_3e3e_login_form(page) -> bool:
     selectors = [
         "input[type='password']",
@@ -92,7 +101,7 @@ async def _browser_verify(platform_code: str, url: str, state_file: str) -> bool
     if platform_code == "3e3e":
         return _has_3e3e_auth_cookies(state_file)
     if platform_code == "xhs" and not has_xhs_auth_state(state_file):
-        return False
+        return os.path.isdir(xhs_profile_dir(_xhs_account_name_from_state_file(state_file)))
 
     browser = None
     try:
@@ -222,12 +231,14 @@ async def rpc_get_login_status(params: dict) -> dict:
         path = state_map.get(code, "")
         file_exists = os.path.exists(path) if path else False
         if code == "xhs" and file_exists:
-            file_exists = has_xhs_auth_state(path)
+            file_exists = has_xhs_auth_state(path) or os.path.isdir(xhs_profile_dir(_xhs_account_name_from_state_file(path)))
 
         prefix = f"{code}_"
         suffix = "_state.json"
         for f in _account_state_files(STATE_DIR, code):
-            if code == "xhs" and not has_xhs_auth_state(f):
+            if code == "xhs" and not (
+                has_xhs_auth_state(f) or os.path.isdir(xhs_profile_dir(_xhs_account_name_from_state_file(f)))
+            ):
                 continue
             basename = os.path.basename(f)
             if basename.startswith(prefix) and basename.endswith(suffix):
@@ -258,7 +269,7 @@ async def rpc_get_login_status(params: dict) -> dict:
                 path = get_state_file(platform_code, name)
                 file_exists = os.path.exists(path)
                 if platform_code == "xhs" and file_exists:
-                    file_exists = has_xhs_auth_state(path)
+                    file_exists = has_xhs_auth_state(path) or os.path.isdir(xhs_profile_dir(name))
                 should_verify_account = bool(do_verify and verify_accounts)
                 if verify_account_platforms is not None:
                     should_verify_account = should_verify_account and platform_code in verify_account_platforms

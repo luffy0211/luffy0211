@@ -7,9 +7,9 @@ from datetime import datetime
 
 logger = logging.getLogger("agent.rpc_upload_batch")
 try:
-    from .xhs_auth_state import XHS_STATE_UNUSABLE_ERROR, has_xhs_auth_state, is_xhs_login_page, xhs_page_diagnostic
+    from .xhs_auth_state import XHS_STATE_UNUSABLE_ERROR, has_xhs_auth_state, is_xhs_login_page, xhs_page_diagnostic, xhs_profile_dir
 except ImportError:
-    from agent_rpc.xhs_auth_state import XHS_STATE_UNUSABLE_ERROR, has_xhs_auth_state, is_xhs_login_page, xhs_page_diagnostic
+    from agent_rpc.xhs_auth_state import XHS_STATE_UNUSABLE_ERROR, has_xhs_auth_state, is_xhs_login_page, xhs_page_diagnostic, xhs_profile_dir
 
 SHIPINHAO_LIST_SYNC_WAIT_MS = 20000
 DOUDIAN_ID_ATTEMPTS = 12
@@ -350,6 +350,31 @@ async def _force_foreground_page(page, reason: str = ""):
     logger.info("[RPC] foreground page requested: %s", reason or "page")
 
 
+class _PersistentBrowserHandle:
+    def __init__(self, context):
+        self._context = context
+        self._browser = getattr(context, "browser", None)
+        self._closed = False
+
+    @property
+    def contexts(self):
+        return [self._context]
+
+    def is_connected(self):
+        if self._closed:
+            return False
+        if self._browser is not None:
+            try:
+                return self._browser.is_connected()
+            except Exception:
+                pass
+        return True
+
+    async def close(self):
+        self._closed = True
+        return await self._context.close()
+
+
 async def _open_upload_browser(
     playwright,
     channel: str,
@@ -357,8 +382,33 @@ async def _open_upload_browser(
     foreground: bool,
     launch_browser_func=None,
     create_context_func=None,
+    persistent_profile_dir: str | None = None,
 ):
     """Open the browser used by upload_batch."""
+    if persistent_profile_dir:
+        args = [
+            "--window-position=0,0",
+            "--window-size=1920,1040",
+            "--start-maximized",
+            "--disable-features=CalculateNativeWinOcclusion",
+            "--disable-blink-features=AutomationControlled",
+            "--disable-infobars",
+            "--no-first-run",
+            "--no-default-browser-check",
+        ]
+        context = await playwright.chromium.launch_persistent_context(
+            user_data_dir=persistent_profile_dir,
+            channel=channel,
+            headless=not foreground,
+            no_viewport=True,
+            locale="zh-CN",
+            timezone_id="Asia/Shanghai",
+            args=args,
+        )
+        browser = _PersistentBrowserHandle(context)
+        logger.info("[RPC] persistent profile browser launched (channel=%s profile=%s)", channel, persistent_profile_dir)
+        return browser, context
+
     if foreground:
         args = [
             "--window-position=0,0",
@@ -495,7 +545,8 @@ async def rpc_upload_batch(params: dict) -> dict:
         return {
             "results": [{"ok": False, "error": f"未登录 {platform_code}，请先登录"}] * len(items)
         }
-    if platform_code == "xhs" and not has_xhs_auth_state(state_file):
+    persistent_profile_dir = xhs_profile_dir(account_name) if platform_code == "xhs" else None
+    if platform_code == "xhs" and not has_xhs_auth_state(state_file) and not os.path.isdir(persistent_profile_dir or ""):
         logger.warning(
             "[RPC] upload_batch xhs unusable state: account=%s state=%s",
             account_name or "-",
@@ -516,7 +567,7 @@ async def rpc_upload_batch(params: dict) -> dict:
     results = []
     async with async_playwright() as p:
         browser, context = await _open_upload_browser(
-            p, BROWSER_CHANNEL, state_file, foreground, launch_browser, create_context
+            p, BROWSER_CHANNEL, state_file, foreground, launch_browser, create_context, persistent_profile_dir
         )
         keep_browser_open = False
 
@@ -563,7 +614,7 @@ async def rpc_upload_batch(params: dict) -> dict:
                             await page.close()
                             await browser.close()
                             browser, context = await _open_upload_browser(
-                                p, BROWSER_CHANNEL, state_file, foreground, launch_browser, create_context
+                                p, BROWSER_CHANNEL, state_file, foreground, launch_browser, create_context, persistent_profile_dir
                             )
                             continue
                         results.append({"ok": False, "error": "process_single_item 返回 None"})
@@ -655,7 +706,7 @@ async def rpc_upload_batch(params: dict) -> dict:
                         except Exception:
                             pass
                         browser, context = await _open_upload_browser(
-                            p, BROWSER_CHANNEL, state_file, foreground, launch_browser, create_context
+                            p, BROWSER_CHANNEL, state_file, foreground, launch_browser, create_context, persistent_profile_dir
                         )
                         continue
                     results.append({"ok": False, "error": str(e)[:300]})

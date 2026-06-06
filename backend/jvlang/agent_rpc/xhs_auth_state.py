@@ -3,7 +3,9 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import time
+from pathlib import Path
 from urllib.parse import urlparse
 
 XHS_STATE_UNUSABLE_ERROR = "小红书登录态不可用，请在账号管理重新登录并确认进入商品管理页面"
@@ -47,6 +49,17 @@ _XHS_LOGIN_SELECTORS = (
     "input[placeholder*='验证码']",
     "input[type='password']",
 )
+
+
+def _safe_name(value: str | None) -> str:
+    if not value:
+        return "default"
+    return re.sub(r"[^a-zA-Z0-9_.-]+", "_", value).strip("_") or "default"
+
+
+def xhs_profile_dir(account_name: str | None) -> str:
+    local = os.environ.get("LOCALAPPDATA", os.path.expanduser("~\\AppData\\Local"))
+    return str(Path(local) / "Jvlang" / "login-profiles" / f"xhs_{_safe_name(account_name)}")
 
 
 def _cookie_is_current(cookie: dict, *, now: float) -> bool:

@@ -1,12 +1,13 @@
 """Agent RPC: rpc_login"""
 import logging
+import os
 
 logger = logging.getLogger("agent.rpc_login")
 
 try:
-    from .xhs_auth_state import XHS_STATE_UNUSABLE_ERROR, has_xhs_auth_state
+    from .xhs_auth_state import XHS_STATE_UNUSABLE_ERROR, has_xhs_auth_state, xhs_profile_dir
 except ImportError:
-    from agent_rpc.xhs_auth_state import XHS_STATE_UNUSABLE_ERROR, has_xhs_auth_state
+    from agent_rpc.xhs_auth_state import XHS_STATE_UNUSABLE_ERROR, has_xhs_auth_state, xhs_profile_dir
 
 async def rpc_login(params: dict) -> dict:
     """启动平台登录（需要用户手动扫码）"""
@@ -49,21 +50,32 @@ async def rpc_login(params: dict) -> dict:
         state_path = login_result
 
     if platform_code == "xhs" and not has_xhs_auth_state(state_path):
-        logger.warning(
-            "[RPC] xhs login returned unusable state: account=%s state=%s",
-            account_name or "-",
-            state_path,
-        )
-        return {
-            "ok": False,
-            "error": XHS_STATE_UNUSABLE_ERROR,
-            "platform": platform_code,
-            "account_name": account_name or "",
-            "state_key": state_key,
-            "state_path": state_path,
-            "scope": scope,
-            "capability": capability,
-        }
+        profile_dir = xhs_profile_dir(account_name)
+        if os.path.isdir(profile_dir):
+            logger.info(
+                "[RPC] xhs storage_state has no reusable auth markers; accepting persistent profile: account=%s profile=%s",
+                account_name or "-",
+                profile_dir,
+            )
+        else:
+            profile_dir = ""
+        if not profile_dir:
+            logger.warning(
+                "[RPC] xhs login returned unusable state: account=%s state=%s",
+                account_name or "-",
+                state_path,
+            )
+            return {
+                "ok": False,
+                "error": XHS_STATE_UNUSABLE_ERROR,
+                "platform": platform_code,
+                "account_name": account_name or "",
+                "state_key": state_key,
+                "state_path": state_path,
+                "scope": scope,
+                "capability": capability,
+            }
+        identity = {**identity, "xhs_profile_dir": profile_dir}
 
     return {
         "ok": True,
