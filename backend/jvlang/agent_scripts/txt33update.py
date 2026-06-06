@@ -27,6 +27,26 @@ from jvlang.config import (
 logger = setup_logger("txt33update")
 
 
+async def _read_current_title(page: Page) -> str:
+    selectors = [
+        "#pg-title-input",
+        'input[id*="title" i]',
+        'textarea[id*="title" i]',
+        'input[placeholder*="标题"]',
+        'textarea[placeholder*="标题"]',
+    ]
+    for selector in selectors:
+        try:
+            locator = page.locator(selector).first
+            if await locator.count() > 0 and await locator.is_visible(timeout=1000):
+                value = (await locator.input_value(timeout=1000)).strip()
+                if value:
+                    return value
+        except Exception:
+            continue
+    return ""
+
+
 def _doudian_post_submit_debug_dir() -> str:
     local = os.environ.get("LOCALAPPDATA", os.path.expanduser("~\\AppData\\Local"))
     return os.path.join(local, "Jvlang", "debug", "doudian-post-submit")
@@ -245,6 +265,7 @@ async def process_single_item(page: Page, item: dict, index: int):
 
     image_path = item.get("image_path")
     title = item.get("title")
+    published_title = title or ""
     color = item.get("color")
     color_image_paths = item.get("color_image_paths", "")
 
@@ -294,6 +315,7 @@ async def process_single_item(page: Page, item: dict, index: int):
 
     # 2. 点击"立即使用"
     title_generated = await generate_title_ai(page)
+    published_title = await _read_current_title(page) or published_title
 
     # 3. 等待加载
     try:
@@ -316,6 +338,7 @@ async def process_single_item(page: Page, item: dict, index: int):
     # 5. 手动填写标题
     if not title_generated and title:
         await fill_title_manual(page, title)
+        published_title = await _read_current_title(page) or published_title
 
     # 6. 设置预售
     await set_presale_mode(page, 15)
@@ -401,7 +424,7 @@ async def process_single_item(page: Page, item: dict, index: int):
         logger.warning("未找到提交按钮")
 
     logger.info(f"第 {index} 条处理完成")
-    return True
+    return {"ok": True, "published_title": published_title}
 
 
 

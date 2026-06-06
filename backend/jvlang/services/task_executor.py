@@ -17,6 +17,8 @@ logger = logging.getLogger("task_executor")
 
 TRACKING_EXPORT_TIMEOUT_SECONDS = 7200.0
 AFTER_SALE_QUERY_TIMEOUT_SECONDS = 3600.0
+UPLOAD_BATCH_TIMEOUT_SECONDS = 600.0
+DOUDIAN_SINGLE_UPLOAD_TIMEOUT_SECONDS = 1200.0
 
 
 def _browser_mode(config: dict, default: str = "foreground") -> str:
@@ -512,11 +514,11 @@ async def _run_upload(db, task):
         )
 
         # 从 DB 取商品数据打包传给 agent
-        item_dicts = []
+        item_payloads = []
         for item in items:
             product = await db.get(Product, item.product_id)
             if product:
-                item_dicts.append(_build_item_dict(product))
+                item_payloads.append((item, _build_item_dict(product)))
             else:
                 item.status = "failed"
                 item.error_msg = f"商品 {item.product_id} 不存在"
@@ -531,12 +533,14 @@ async def _run_upload(db, task):
                 )
                 await db.commit()
 
-        if not item_dicts:
+        if not item_payloads:
             continue
 
         try:
             if not platform_account_id:
                 raise RuntimeError(f"{platform} 未绑定店铺账号，请在账号管理重新登录后再创建任务")
+            valid_items = [item for item, _item_dict in item_payloads]
+            item_dicts = [_item_dict for _item, _item_dict in item_payloads]
             rpc_params = {"platform": platform, "items": item_dicts, "browser_mode": browser_mode}
             if workflow_source:
                 rpc_params["workflow_source"] = workflow_source
@@ -556,13 +560,30 @@ async def _run_upload(db, task):
             else:
                 raise RuntimeError(f"{platform} 店铺账号无效，请重新创建任务")
             await _release_open_transaction(db)
-            result = await agent_registry.call(
-                conn.agent_id, "upload_batch", rpc_params,
-                timeout=600.0,
-            )
-            results = result.get("results", []) if result else []
+            if platform == "doudian":
+                results = []
+                for single_item_dict in item_dicts:
+                    single_rpc_params = dict(rpc_params)
+                    single_rpc_params["items"] = [single_item_dict]
+                    try:
+                        single_result = await agent_registry.call(
+                            conn.agent_id,
+                            "upload_batch",
+                            single_rpc_params,
+                            timeout=DOUDIAN_SINGLE_UPLOAD_TIMEOUT_SECONDS,
+                        )
+                        single_results = single_result.get("results", []) if single_result else []
+                        results.append(single_results[0] if single_results else {"ok": False, "error": "Agent 未返回上架结果"})
+                    except AgentCallError as e:
+                        results.append({"ok": False, "error": str(e)})
+            else:
+                result = await agent_registry.call(
+                    conn.agent_id, "upload_batch", rpc_params,
+                    timeout=UPLOAD_BATCH_TIMEOUT_SECONDS,
+                )
+                results = result.get("results", []) if result else []
             failed_by_category: dict[str, int] = defaultdict(int)
-            for idx, (item, r) in enumerate(zip(items, results)):
+            for idx, (item, r) in enumerate(zip(valid_items, results)):
                 if r.get("ok"):
                     item.status = "success"
                     platform_product_id = r.get("platform_product_id", "")
@@ -619,8 +640,8 @@ async def _run_upload(db, task):
                             "workflow_source": workflow_source,
                         },
                     )
-            if len(results) < len(items):
-                for item in items[len(results):]:
+            if len(results) < len(valid_items):
+                for item in valid_items[len(results):]:
                     item.status = "failed"
                     item.error_msg = "Agent 未返回上架结果"
                     category = "unknown"
@@ -636,7 +657,7 @@ async def _run_upload(db, task):
                         context={
                             "platform": platform,
                             "result_count": len(results),
-                            "item_count": len(items),
+                            "item_count": len(valid_items),
                             "browser_mode": browser_mode,
                         },
                     )

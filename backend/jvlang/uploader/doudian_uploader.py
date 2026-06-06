@@ -1260,6 +1260,128 @@ async def fill_material_composition(page: Page, material_str: str):
     return True
 
 
+async def _fill_plain_input(locator, value: str) -> bool:
+    try:
+        await locator.scroll_into_view_if_needed(timeout=3000)
+    except Exception:
+        pass
+    try:
+        await locator.click(timeout=3000, force=True)
+        await locator.fill("")
+        await locator.type(value, delay=30)
+    except Exception:
+        try:
+            await locator.fill(value, timeout=3000)
+        except Exception:
+            pass
+
+    try:
+        current = await locator.input_value(timeout=1000)
+        if current == value:
+            return True
+    except Exception:
+        pass
+
+    try:
+        await locator.evaluate(
+            """(el, val) => {
+                el.value = val;
+                el.dispatchEvent(new Event('input', {bubbles: true}));
+                el.dispatchEvent(new Event('change', {bubbles: true}));
+                el.dispatchEvent(new Event('blur', {bubbles: true}));
+            }""",
+            value,
+        )
+        return await locator.input_value(timeout=1000) == value
+    except Exception:
+        return False
+
+
+async def fill_required_text_attribute_fallbacks(page: Page):
+    """Fill required free-text attributes such as 里料材质成分含量.
+
+    Douyin sometimes exposes required attributes as plain inputs under
+    attr-field-id instead of select widgets. If they are left empty, publish is
+    blocked even when the core material selector has already been filled.
+    """
+    if await is_page_closed(page):
+        return False
+
+    handled = 0
+    try:
+        fields = page.locator('xpath=//div[@attr-field-id]')
+        count = await fields.count()
+    except Exception as e:
+        logger.warning(f"扫描必填文本属性失败: {e}")
+        return False
+
+    explicit_names = {"里料材质成分含量"}
+    for idx in range(count):
+        field = fields.nth(idx)
+        try:
+            attr_name = (await field.get_attribute("attr-field-id")) or ""
+            attr_name = attr_name.strip()
+            if not attr_name:
+                continue
+
+            required_count = await field.locator('xpath=.//*[contains(@class,"styles_required")]').count()
+            is_required = required_count > 0 or attr_name in explicit_names
+            if not is_required:
+                continue
+
+            input_locators = field.locator(
+                'xpath=.//input['
+                'not(@disabled) and not(@readonly) '
+                'and not(contains(@class,"ecom-g-select-selection-search-input")) '
+                'and not(@role="switch")'
+                ']'
+            )
+            input_count = await input_locators.count()
+            if input_count == 0:
+                continue
+
+            input_box = input_locators.first
+            try:
+                current = (await input_box.input_value(timeout=1000)).strip()
+            except Exception:
+                current = ""
+            if current:
+                logger.info(f"必填文本属性已存在值，跳过: {attr_name}={current}")
+                continue
+
+            filled = False
+            for value in ("无", "其他"):
+                if await _fill_plain_input(input_box, value):
+                    logger.info(f"已兜底填写必填文本属性: {attr_name}={value}")
+                    filled = True
+                    handled += 1
+                    break
+
+            if filled:
+                continue
+
+            try:
+                await input_box.click(timeout=3000, force=True)
+                await page.wait_for_timeout(800)
+                first_option = page.locator(
+                    'xpath=//div[contains(@class,"ecom-g-select-dropdown") '
+                    'and not(contains(@style,"display: none"))]'
+                    '//*[contains(@class,"ecom-g-select-item-option-content") '
+                    'or contains(@class,"ecom-g-select-tree-title")]'
+                ).first
+                if await first_option.is_visible(timeout=1500):
+                    option_text = (await first_option.text_content()) or ""
+                    await first_option.click()
+                    logger.info(f"已兜底点选必填文本属性首个选项: {attr_name}={option_text.strip()}")
+                    handled += 1
+            except Exception as e:
+                logger.warning(f"必填文本属性兜底失败: {attr_name}: {e}")
+        except Exception as e:
+            logger.warning(f"处理必填文本属性异常 idx={idx}: {e}")
+
+    return handled > 0
+
+
 async def fill_product_attributes(page: Page, item: dict):
     """填写商品属性（品牌、风格、季节、面料材质、安全等级）"""
     if await is_page_closed(page):
@@ -1295,6 +1417,8 @@ async def fill_product_attributes(page: Page, item: dict):
     material_value = item.get("material_composition")
     if material_value:
         await fill_material_composition(page, str(material_value))
+
+    await fill_required_text_attribute_fallbacks(page)
 
     return True
 

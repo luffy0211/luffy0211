@@ -17,13 +17,20 @@ import zipfile
 import subprocess
 import ast
 import argparse
+import zlib
 from pathlib import Path
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 SOURCE_DIR = os.path.join(SCRIPT_DIR, "backend", "jvlang")
+ENCRYPTED_MODULE_SUFFIX = ".pye"
+ENCRYPTED_MODULE_MAGIC = b"JVLMOD1\n"
+ENCRYPTED_MODULE_KEY = (
+    os.getenv("JVLANG_MODULE_KEY", "").encode("utf-8")
+    or b"jvlang-agent-module-key-2026-06"
+)
 
 HOT_RELOAD_FILES = [
-    "config.py",
+    "config.py", "database.py", "models.py",
     "agent_rpc/__init__.py", "agent_rpc/rpc_schemas.py", "agent_rpc/rpc_crawl_url.py",
     "agent_rpc/rpc_3e3e_selection.py", "agent_rpc/rpc_content_monitor.py", "agent_rpc/rpc_upload_batch.py",
     "agent_rpc/rpc_login.py", "agent_rpc/rpc_get_login_status.py", "agent_rpc/task_browser.py",
@@ -69,7 +76,8 @@ BASE_MODULES = {
     "platform", "datetime", "collections", "typing", "io", "shutil",
     "PIL",
     "config", "jvlang.config",
-    "sqlalchemy", "aiosqlite",
+    "runtime_paths", "jvlang.runtime_paths",
+    "sqlalchemy", "sqlalchemy.ext.asyncio", "sqlalchemy.orm", "aiosqlite",
     "cloakbrowser", "camoufox", "camoufox.async_api",
     "cv2", "oss2",  # seedance video generation
     "pydantic",  # RPC parameter validation
@@ -155,12 +163,13 @@ def setup_build_dir(build_dir):
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         shutil.copy2(src, dst)
 
-    # config.py → jvlang/config.py (for `from jvlang.config import`)
+    # Root modules → jvlang/<module>.py (for `from jvlang.<module> import ...`)
     jvlang_dir = os.path.join(build_dir, "jvlang")
     os.makedirs(jvlang_dir, exist_ok=True)
-    config_src = os.path.join(build_dir, "config.py")
-    if os.path.exists(config_src):
-        shutil.copy2(config_src, os.path.join(jvlang_dir, "config.py"))
+    for filename in ("config.py", "database.py", "models.py"):
+        src = os.path.join(build_dir, filename)
+        if os.path.exists(src):
+            shutil.copy2(src, os.path.join(jvlang_dir, filename))
 
     # Copy hot-reloaded package mirrors into jvlang/ for `from jvlang.* import ...`.
     for subdir in ["services", "ai", "utils", "uploader", "login", "crawler", "agent_rpc"]:
@@ -181,22 +190,48 @@ def setup_build_dir(build_dir):
             if os.path.isfile(s):
                 shutil.copy2(s, d)
 
-    # Ensure __init__.py in jvlang subdirs (but NOT jvlang/ itself — namespace package)
-    # agent_scripts 保持命名空间包（无 __init__.py），否则 import fallback 到 EXE 内置模块失效
+    # The protected Agent no longer carries built-in business modules, so the
+    # hot-reload bundle owns the jvlang package namespace.
+    Path(os.path.join(jvlang_dir, "__init__.py")).touch()
+
+    # Ensure __init__.py in jvlang subdirs.
+    # agent_scripts 保持命名空间包（无 __init__.py）。
     for subdir in ["services", "ai", "utils", "uploader", "login", "crawler", "agent_rpc"]:
         init = os.path.join(jvlang_dir, subdir, "__init__.py")
         os.makedirs(os.path.dirname(init), exist_ok=True)
         if not os.path.exists(init):
             Path(init).touch()
 
-    # Remove jvlang/__init__.py if accidentally created
-    jvlang_init = os.path.join(jvlang_dir, "__init__.py")
-    if os.path.exists(jvlang_init):
-        os.remove(jvlang_init)
-        print("  [FIX] removed jvlang/__init__.py (must be namespace package)")
+
+def _xor_crypt(data: bytes, key: bytes = ENCRYPTED_MODULE_KEY) -> bytes:
+    if not key:
+        raise RuntimeError("missing module encryption key")
+    key_len = len(key)
+    return bytes(byte ^ key[idx % key_len] for idx, byte in enumerate(data))
 
 
-def build_module_zip(version):
+def _encrypt_source(source: bytes) -> bytes:
+    return ENCRYPTED_MODULE_MAGIC + _xor_crypt(zlib.compress(source, level=9))
+
+
+def encrypt_python_sources(build_dir):
+    converted = 0
+    for root, _dirs, files in os.walk(build_dir):
+        for filename in files:
+            if not filename.endswith(".py"):
+                continue
+            source_path = os.path.join(root, filename)
+            encrypted_path = source_path[:-3] + ENCRYPTED_MODULE_SUFFIX
+            with open(source_path, "rb") as f:
+                encrypted = _encrypt_source(f.read())
+            with open(encrypted_path, "wb") as f:
+                f.write(encrypted)
+            os.remove(source_path)
+            converted += 1
+    print(f"  [OK] Encrypted Python sources: {converted} files")
+
+
+def build_module_zip(version, *, plain_source=False):
     build_dir = tempfile.mkdtemp(prefix="module-build-")
     try:
         setup_build_dir(build_dir)
@@ -209,6 +244,11 @@ def build_module_zip(version):
                 print(f"    - {err}")
             sys.exit(1)
         print("  [OK] Import validation passed")
+
+        if not plain_source:
+            encrypt_python_sources(build_dir)
+        else:
+            print("  [WARN] Plain source module package requested")
 
         # Package zip
         dist_dir = os.path.join(SCRIPT_DIR, "dist")
@@ -273,6 +313,11 @@ def main():
     parser.add_argument("--dry-run", action="store_true", help="Build zip only, no upload/deploy")
     parser.add_argument("--check-only", action="store_true", help="Validate imports only")
     parser.add_argument("--min-exe", default="", help="Minimum EXE version required")
+    parser.add_argument(
+        "--plain-source",
+        action="store_true",
+        help="Package .py sources instead of encrypted .pye modules (debug only)",
+    )
     args = parser.parse_args()
 
     # Determine version
@@ -299,7 +344,7 @@ def main():
         return
 
     # Build
-    zip_path, sha256 = build_module_zip(version)
+    zip_path, sha256 = build_module_zip(version, plain_source=args.plain_source)
 
     if args.dry_run:
         print("  [DRY-RUN] Skipping upload and deploy")

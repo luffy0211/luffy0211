@@ -859,7 +859,7 @@ async def main():
             try:
                 module_dir = await ensure_modules_loaded(UPDATE_CHANNEL)
             except Exception as e:
-                logger.warning(f"[main] 模块加载失败，使用 EXE 内置版本: {e}")
+                logger.warning(f"[main] 模块加载失败: {e}")
             if _first_loop:
                 print(f" 完成 ({time.time() - t_mod:.0f}s)")
 
@@ -883,7 +883,7 @@ async def main():
                     else:
                         module_dir = None
                 else:
-                    logger.warning("[main] 无可用旧版本，使用 EXE 内置模块")
+                    logger.warning("[main] 无可用旧版本，业务模块不可用")
                     module_dir = None
 
             # 注册 HotReloadFinder
@@ -891,7 +891,7 @@ async def main():
                 sys.meta_path.insert(0, HotReloadFinder(module_dir))
                 logger.info(f"[main] HotReloadFinder 已注册: {module_dir}")
             else:
-                logger.info("[main] 使用 EXE 内置模块（无热加载）")
+                logger.info("[main] 未加载业务模块")
 
             # Set health status for reporting
             global _module_health_status, _module_health_errors
@@ -899,11 +899,11 @@ async def main():
                 _module_health_status = "auto_rollback" if fallback_version else "ok"
                 _module_health_errors = [f"rolled back from {active_version}"] if fallback_version else []
             elif active_version:
-                _module_health_status = "fallback_builtin"
+                _module_health_status = "module_unavailable"
                 _module_health_errors = [f"failed to load version {active_version}"]
             else:
-                _module_health_status = "builtin"
-                _module_health_errors = []
+                _module_health_status = "module_unavailable"
+                _module_health_errors = ["no business module loaded"]
 
             # 确认存活的版本：如果用回退版本则确认回退版本，否则确认原始版本
             _version_to_confirm = fallback_version if fallback_version else active_version
@@ -911,15 +911,13 @@ async def main():
             # 第三步：加载业务模块（HotReloadFinder 已就位）
             # 必须声明 global，因为 _handle_rpc() 在模块级别引用 RPC_METHODS
             global RPC_METHODS
+            if not module_dir:
+                raise RuntimeError("业务模块未加载，无法启动 Agent。请检查网络或更新服务器。")
             try:
                 from agent_rpc import RPC_METHODS  # noqa: E402
             except Exception as e:
-                logger.error(f"[main] 业务模块 import 失败: {e}，回退 EXE 内置版本")
-                for i, finder in enumerate(sys.meta_path):
-                    if isinstance(finder, HotReloadFinder):
-                        sys.meta_path.pop(i)
-                        break
-                from agent_rpc import RPC_METHODS  # noqa: E402
+                logger.error(f"[main] 业务模块 import 失败: {e}")
+                raise
 
             if _first_loop:
                 _start_browser_warmup_background()

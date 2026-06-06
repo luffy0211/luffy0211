@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import importlib.abc
+import importlib.machinery
 import json
 import logging
 import os
@@ -16,6 +17,7 @@ import shutil
 import sys
 import urllib.request
 import zipfile
+import zlib
 from datetime import datetime
 from pathlib import Path
 from typing import Optional
@@ -23,11 +25,55 @@ from typing import Optional
 logger = logging.getLogger("jvlang.hot_reload")
 
 API_PREFIX = "/api/jvlang"
+ENCRYPTED_MODULE_SUFFIX = ".pye"
+ENCRYPTED_MODULE_MAGIC = b"JVLMOD1\n"
+ENCRYPTED_MODULE_KEY = (
+    os.getenv("JVLANG_MODULE_KEY", "").encode("utf-8")
+    or b"jvlang-agent-module-key-2026-06"
+)
 
 try:
     from jvlang.runtime_paths import get_agent_manifest_path, get_agent_modules_dir
 except ImportError:
     from runtime_paths import get_agent_manifest_path, get_agent_modules_dir
+
+
+def _xor_crypt(data: bytes, key: bytes = ENCRYPTED_MODULE_KEY) -> bytes:
+    if not key:
+        raise RuntimeError("missing module encryption key")
+    key_len = len(key)
+    return bytes(byte ^ key[idx % key_len] for idx, byte in enumerate(data))
+
+
+def decrypt_module_source(data: bytes) -> str:
+    if not data.startswith(ENCRYPTED_MODULE_MAGIC):
+        raise ValueError("invalid encrypted module header")
+    compressed = _xor_crypt(data[len(ENCRYPTED_MODULE_MAGIC):])
+    return zlib.decompress(compressed).decode("utf-8")
+
+
+class EncryptedModuleLoader(importlib.abc.Loader):
+    def __init__(self, fullname: str, path: str, is_package: bool = False):
+        self.fullname = fullname
+        self.path = path
+        self._is_package = is_package
+
+    def create_module(self, spec):
+        return None
+
+    def is_package(self, fullname: str) -> bool:
+        return self._is_package
+
+    def exec_module(self, module):
+        with open(self.path, "rb") as f:
+            source = decrypt_module_source(f.read())
+        module.__file__ = self.path
+        module.__loader__ = self
+        module.__package__ = self.fullname if self._is_package else self.fullname.rpartition(".")[0]
+        if self._is_package:
+            module.__path__ = [os.path.dirname(self.path)]
+        code = compile(source, self.path, "exec")
+        exec(code, module.__dict__)
 
 
 class HotReloadFinder(importlib.abc.MetaPathFinder):
@@ -43,12 +89,20 @@ class HotReloadFinder(importlib.abc.MetaPathFinder):
             if name == "__pycache__":
                 continue
             path = os.path.join(root, name)
-            if name.endswith(".py") and os.path.isfile(path):
-                modname = name[:-3]
+            if name.endswith((".py", ".pyc", ENCRYPTED_MODULE_SUFFIX)) and os.path.isfile(path):
+                if name.endswith(".py"):
+                    modname = name[:-3]
+                elif name.endswith(".pyc"):
+                    modname = name[:-4]
+                else:
+                    modname = name[: -len(ENCRYPTED_MODULE_SUFFIX)]
                 full = f"{prefix}{modname}" if prefix else modname
                 self._known.add(full)
             elif os.path.isdir(path):
-                has_init = os.path.isfile(os.path.join(path, "__init__.py"))
+                has_init = any(
+                    os.path.isfile(os.path.join(path, f"__init__{suffix}"))
+                    for suffix in (".py", ".pyc", ENCRYPTED_MODULE_SUFFIX)
+                )
                 if has_init:
                     full = f"{prefix}{name}" if prefix else name
                     self._known.add(full)
@@ -66,16 +120,36 @@ class HotReloadFinder(importlib.abc.MetaPathFinder):
         import importlib.util as _util
         parts = fullname.split(".")
         py_path = os.path.join(self._dir, *parts) + ".py"
+        pyc_path = os.path.join(self._dir, *parts) + ".pyc"
+        pye_path = os.path.join(self._dir, *parts) + ENCRYPTED_MODULE_SUFFIX
         pkg_init = os.path.join(self._dir, *parts, "__init__.py")
+        pkg_init_pyc = os.path.join(self._dir, *parts, "__init__.pyc")
+        pkg_init_pye = os.path.join(self._dir, *parts, f"__init__{ENCRYPTED_MODULE_SUFFIX}")
 
         if os.path.isfile(py_path):
             return _util.spec_from_file_location(fullname, py_path)
-        elif os.path.isfile(pkg_init):
+        if os.path.isfile(pyc_path):
+            loader = importlib.machinery.SourcelessFileLoader(fullname, pyc_path)
+            return _util.spec_from_loader(fullname, loader, origin=pyc_path)
+        if os.path.isfile(pye_path):
+            loader = EncryptedModuleLoader(fullname, pye_path)
+            return _util.spec_from_loader(fullname, loader, origin=pye_path)
+        if os.path.isfile(pkg_init):
             spec = _util.spec_from_file_location(
                 fullname, pkg_init,
                 submodule_search_locations=[os.path.dirname(pkg_init)]
             )
             return spec
+        if os.path.isfile(pkg_init_pyc):
+            loader = importlib.machinery.SourcelessFileLoader(fullname, pkg_init_pyc)
+            return _util.spec_from_loader(
+                fullname, loader, origin=pkg_init_pyc, is_package=True
+            )
+        if os.path.isfile(pkg_init_pye):
+            loader = EncryptedModuleLoader(fullname, pkg_init_pye, is_package=True)
+            return _util.spec_from_loader(
+                fullname, loader, origin=pkg_init_pye, is_package=True
+            )
         return None
 
 
@@ -291,7 +365,7 @@ async def ensure_modules_loaded(update_channel: str = "stable") -> Optional[str]
     """Download and extract hot-reload modules. Returns module dir path or None.
 
     Called by agent_main.py before ws_loop. On failure, returns None
-    (caller falls back to EXE built-in modules).
+    (caller may fall back to cached or built-in modules).
     """
     if _env_flag("JVLANG_DISABLE_HOT_RELOAD") or _env_flag("JVLANG_AGENT_DISABLE_HOT_RELOAD"):
         logger.info("[hot-reload] disabled by env, using built-in modules")
@@ -396,6 +470,6 @@ async def ensure_modules_loaded(update_channel: str = "stable") -> Optional[str]
 
     # 7. Update manifest and clean old versions
     record_startup(manifest_path, module_version, module_sha256)
-    cleanup_old_versions(keep=2)
+    cleanup_old_versions(keep=1)
 
     return str(extract_dir)

@@ -7,6 +7,9 @@ from datetime import datetime
 
 logger = logging.getLogger("agent.rpc_upload_batch")
 SHIPINHAO_LIST_SYNC_WAIT_MS = 20000
+DOUDIAN_ID_ATTEMPTS = 12
+DOUDIAN_ID_RETRY_WAIT_MS = 5000
+DOUDIAN_LIST_TABS = ("全部", "在售中", "出售中", "发布中", "审核中", "待审核")
 
 
 class DoudianSubmitBlockedError(RuntimeError):
@@ -82,7 +85,7 @@ async def _detect_doudian_submit_errors(page) -> str:
 
 def _doudian_item_titles(item_dict: dict) -> list[str]:
     titles: list[str] = []
-    for key in ("sale_title", "title", "name"):
+    for key in ("_published_title", "published_title", "sale_title", "title", "name"):
         value = (item_dict.get(key) or "").strip()
         if value and value not in titles:
             titles.append(value)
@@ -127,6 +130,7 @@ def _extract_pinduoduo_goods_id_from_url(url: str) -> str:
 XHS_REVIEW_LIST_URL = "https://ark.xiaohongshu.com/app-item/list/auditing"
 XHS_REVIEW_TAB_XPATH = '//*[@id="ark-app-itemark-mount-container"]/div[2]/div/div/div[3]/div[1]/div[1]/div/div[6]/div/div[1]'
 XHS_REVIEW_FIRST_ID_XPATH = '//*[@id="ark-app-itemark-mount-container"]/div[2]/div/div/div[5]/div/table/tbody/tr/td[1]/div/div/div[2]/div/div/span'
+DOUDIAN_HOME_URL = "https://fxg.jinritemai.com/ffa/mshop/homepage/index"
 DOUDIAN_LIST_URL = "https://fxg.jinritemai.com/ffa/g/list?btm_ppre=a2427.b90384.c49158.d0&btm_pre=a2427.b76571.c902327.d871297&btm_show_id=0b5576e3-18ec-44a9-8340-5ab8da0c8637"
 
 
@@ -587,7 +591,7 @@ async def rpc_upload_batch(params: dict) -> dict:
                             results.append({"ok": False, "error": submit_blocked_error})
                             logger.info(f"[RPC] upload [{idx}/{len(items)}] {item_dict.get('title', '?')} → 失败 ({submit_blocked_error})")
                         elif platform_code in {"doudian", "qianniu", "pinduoduo", "shipinhao"} and not platform_product_id:
-                            if foreground:
+                            if foreground and platform_code != "doudian":
                                 keep_browser_open = True
                                 leave_page_open = True
                             platform_label = {
@@ -655,6 +659,82 @@ async def rpc_upload_batch(params: dict) -> dict:
 
 async def _extract_doudian_current_page_product_id(page, item_dict: dict, foreground: bool = False) -> str:
     """Read doudian product id from post-submit/list pages."""
+    async def click_list_tab(tab_text: str) -> bool:
+        try:
+            return bool(await page.evaluate(
+                """(tabText) => {
+                    const target = String(tabText || '').trim();
+                    if (!target) return false;
+                    const visible = (el) => {
+                        const style = window.getComputedStyle(el);
+                        const rect = el.getBoundingClientRect();
+                        return style
+                            && style.visibility !== 'hidden'
+                            && style.display !== 'none'
+                            && rect.width > 0
+                            && rect.height > 0;
+                    };
+                    const nodes = Array.from(document.querySelectorAll(
+                        'button, [role=tab], [class*=tab], [class*=Tab], a, span, div'
+                    ));
+                    for (const el of nodes) {
+                        const text = (el.innerText || el.textContent || '').replace(/\\s+/g, '');
+                        if (!text || !text.includes(target) || !visible(el)) continue;
+                        const clickable = el.closest('button,[role=tab],a,[class*=tab],[class*=Tab]') || el;
+                        clickable.scrollIntoView({block: 'center', inline: 'center'});
+                        clickable.click();
+                        return true;
+                    }
+                    return false;
+                }""",
+                tab_text,
+            ))
+        except Exception as e:
+            logger.info(f"[RPC] doudian list tab click skipped tab={tab_text}: {e}")
+            return False
+
+    async def open_list_from_homepage() -> bool:
+        try:
+            logger.info(f"[RPC] doudian list fallback via homepage: {DOUDIAN_HOME_URL}")
+            await page.goto(DOUDIAN_HOME_URL, wait_until="domcontentloaded", timeout=45000)
+            await page.wait_for_timeout(3000)
+            if foreground:
+                await _force_foreground_page(page, "doudian homepage before list click")
+
+            selectors = [
+                'a[href="/ffa/g/list"]',
+                'a[data-url="/ffa/g/list"]',
+                'a[data-id="45"]',
+                'a:has-text("商品管理")',
+            ]
+            for selector in selectors:
+                try:
+                    link = page.locator(selector).first
+                    if await link.count() == 0:
+                        continue
+                    await link.scroll_into_view_if_needed(timeout=3000)
+                    await link.click(timeout=10000)
+                    logger.info(f"[RPC] doudian 商品管理 clicked selector={selector}")
+                    try:
+                        await page.wait_for_url("**/ffa/g/list**", timeout=30000)
+                    except Exception:
+                        try:
+                            await page.wait_for_load_state("domcontentloaded", timeout=15000)
+                        except Exception:
+                            pass
+                    await page.wait_for_timeout(5000)
+                    if "/ffa/g/list" in (page.url or ""):
+                        logger.info("[RPC] doudian 商品管理 page loaded via homepage")
+                        return True
+                except Exception as e:
+                    logger.info(f"[RPC] doudian 商品管理 click failed selector={selector}: {e}")
+
+            logger.info("[RPC] doudian homepage fallback did not reach list page")
+            return False
+        except Exception as e:
+            logger.info(f"[RPC] doudian homepage fallback failed: {e}")
+            return False
+
     try:
         title_candidates = _doudian_item_titles(item_dict)
         _cache_doudian_post_submit_url(page.url, "rpc_before_wait")
@@ -685,24 +765,41 @@ async def _extract_doudian_current_page_product_id(page, item_dict: dict, foregr
                 logger.info("[RPC] doudian remains on create page after refresh; no title, no verified product_id")
                 return ""
             logger.info(f"[RPC] doudian remains on create page after refresh; goto configured list url for verified id: {DOUDIAN_LIST_URL}")
+            list_loaded = False
             try:
                 await page.goto(DOUDIAN_LIST_URL, wait_until="domcontentloaded", timeout=30000)
                 logger.info("[RPC] doudian configured list url loaded for product_id extraction")
-                _cache_doudian_post_submit_url(page.url, "rpc_after_list_goto")
-                await page.wait_for_timeout(5000)
-                if foreground:
-                    await _force_foreground_page(page, "doudian configured list page")
+                list_loaded = "/ffa/g/list" in (page.url or "")
             except Exception as e:
                 logger.info(f"[RPC] doudian configured list url goto failed: {e}")
+            if not list_loaded:
+                list_loaded = await open_list_from_homepage()
+            if not list_loaded:
                 return ""
+            _cache_doudian_post_submit_url(page.url, "rpc_after_list_goto")
+            await page.wait_for_timeout(5000)
+            if foreground:
+                await _force_foreground_page(page, "doudian configured list page")
 
-        for attempt in range(5):
+        for attempt in range(DOUDIAN_ID_ATTEMPTS):
             current_url = page.url or ""
             if "/ffa/g/create" not in current_url and "/ffa/g/list" not in current_url:
                 product_id = _extract_doudian_product_id_from_url(current_url)
                 if product_id:
                     logger.info(f"[RPC] matched doudian url product_id={product_id}")
                     return product_id
+
+            if "/ffa/g/list" in current_url:
+                if attempt > 0 and attempt % 4 == 0:
+                    try:
+                        await page.reload(wait_until="domcontentloaded", timeout=30000)
+                        logger.info("[RPC] doudian list page refreshed during product_id extraction")
+                    except Exception as e:
+                        logger.info(f"[RPC] doudian list refresh skipped: {e}")
+                tab_text = DOUDIAN_LIST_TABS[attempt % len(DOUDIAN_LIST_TABS)]
+                if await click_list_tab(tab_text):
+                    logger.info(f"[RPC] doudian list tab selected: {tab_text}")
+                    await page.wait_for_timeout(2500)
 
             matched = await page.evaluate(
                 """(titleCandidates) => {
@@ -828,7 +925,7 @@ async def _extract_doudian_current_page_product_id(page, item_dict: dict, foregr
                 return product_id
             reason = str((matched or {}).get("source") or "").strip()
             logger.info(f"[RPC] doudian verified product_id not found attempt={attempt + 1} reason={reason}")
-            await page.wait_for_timeout(2000)
+            await page.wait_for_timeout(DOUDIAN_ID_RETRY_WAIT_MS)
     except DoudianSubmitBlockedError:
         raise
     except Exception as e:
