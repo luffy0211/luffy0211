@@ -248,7 +248,7 @@ export default function NotesPage() {
     refetch: refetchHistory,
   } = useNoteHistory();
   const republish = useRepublishNote();
-  const { data: platforms } = usePlatforms(true, ["xhs_note", "doudian", "qianniu"]);
+  const { data: platforms } = usePlatforms(true, ["xhs_note", "doudian", "qianniu"], { includeHidden: true });
   const { data: agentStatus } = useAgentStatus();
   const triggerLogin = useTriggerLogin();
   const agentOnline = agentStatus?.connected ?? false;

@@ -26,6 +26,8 @@ from jvlang.services.tenant_service import get_or_create_default_tenant
 logger = logging.getLogger("jvlang.platforms")
 router = APIRouter(dependencies=[Depends(get_current_user)])
 
+HIDDEN_STATUS_CAPABILITIES = {"content_monitor", "content_publish"}
+
 
 class PlatformOut(BaseModel):
     id: int
@@ -59,14 +61,24 @@ async def list_platforms(
     config = await get_effective_config(db, user)
     requested_codes = {c.strip() for c in codes.split(",") if c.strip()}
     enabled_platforms = enabled_platform_map(config)
+    include_all_hidden = False
     if include_hidden:
         _tenant, member = await get_or_create_default_tenant(db, user)
-        if user.role != "admin" and member.role != "owner":
+        include_all_hidden = user.role == "admin" or member.role == "owner"
+        if not include_all_hidden and not requested_codes:
             raise HTTPException(403, "Tenant owner permission required")
     visible_codes = {
         code
         for code, item in enabled_platforms.items()
-        if include_hidden or item.get("visible", True)
+        if (
+            item.get("visible", True)
+            or include_all_hidden
+            or (
+                include_hidden
+                and code in requested_codes
+                and HIDDEN_STATUS_CAPABILITIES.intersection(set(item.get("capabilities", [])))
+            )
+        )
     }
     platforms = [p for p in platforms if p.code in visible_codes]
     if requested_codes:
