@@ -95,6 +95,18 @@ npm run build    # 静态导出到 out/
 - 涉及发布/部署/更新 exe 或热更新模块时，部署前必须先 `git fetch origin --prune`，检查 GitHub 上同事是否有新提交、未合入分支或 PR；先把双方改动对齐并验证，再构建、上传 OSS、同步 ECS，避免本地和同事同时更新 exe/模块造成覆盖。
 - 需要 GitHub 同步时默认走分支 PR；不要直接推 `main`，不要 force push。
 
+### 已验证保护链路
+
+- 当前小红书登录/上架链路已在 Agent 模块 `2.0.151` 验证通过；当前 3e3e 采集链路已在 Agent 模块 `2.0.147+` 验证通过。
+- 稳定参考标签：`stable-xhs-3e3e-2026-06-06`。
+- 除非用户明确要求，禁止顺手改动以下链路：
+  - 小红书：`backend/jvlang/login/xiaohongshu_login.py`、`backend/jvlang/uploader/xiaohongshu_uploader.py`、`backend/jvlang/agent_rpc/rpc_upload_batch.py` 中 `platform_code == "xhs"` 的登录态/profile/上传路由逻辑。
+  - 3e3e：`backend/jvlang/login/e3e3_login.py`、`backend/jvlang/crawler/3e3e.py`、`backend/jvlang/agent_rpc/rpc_3e3e_selection.py`、`backend/jvlang/agent_rpc/rpc_get_login_status.py` 中 3e3e cookie/SSO/采集 preflight 逻辑。
+- 必须改这些链路时，先说明改动原因、影响范围和回滚点；发热更新前至少做对应快速回归：
+  - 小红书：登录后必须识别 `https://ark.xiaohongshu.com/app-item/list/shelf?from=ark-login` 或商品管理页，并跑 1 个真实上架任务。
+  - 3e3e：必须验证登录态 cookie preflight，并跑 1 个真实采集任务。
+- 不允许为修别的平台、前端文案、部署脚本或无关重构而改动以上文件/分支逻辑。
+
 ### 并行 Subagents 判断
 
 - 每次开始任务前，先判断是否值得使用并行 subagents；这是默认决策步骤，不需要用户重复提醒。
