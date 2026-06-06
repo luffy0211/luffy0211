@@ -2,8 +2,10 @@
 import os
 import shutil
 import asyncio
+import json
 import logging
 import glob
+import time
 from urllib.parse import urlparse
 
 logger = logging.getLogger("agent.rpc_3e3e_selection")
@@ -13,6 +15,14 @@ LOW_DISK_DAYS = 1         # 磁盘紧张时只保留天数
 DISK_THRESHOLD_GB = 20    # 低于此值触发激进清理
 E3E3_LOGIN_URL = "https://www.3e3e.cn/user/login"
 E3E3_LOGIN_ERROR = "3e3e 登录态已失效，请在账号管理重新登录采集账号"
+E3E3_AUTH_COOKIE_NAMES = {
+    "3e3ecn_v2",
+    "user_hash",
+    "user_is_user_login",
+    "user_login_new",
+    "user_sid",
+    "user_user_id",
+}
 
 
 def _cleanup_old_3e3e_dirs(image_root: str, dry_run: bool = False):
@@ -143,6 +153,35 @@ def _is_3e3e_login_url(url: str) -> bool:
     return host.endswith("3e3e.cn") and path in {"/user/login", "/login"}
 
 
+def _has_3e3e_auth_cookies(state_file: str, *, now: float | None = None) -> bool:
+    try:
+        with open(state_file, "r", encoding="utf-8") as f:
+            data = json.load(f)
+    except Exception:
+        return False
+    now = time.time() if now is None else now
+    found: set[str] = set()
+    for cookie in data.get("cookies", []):
+        name = str(cookie.get("name") or "")
+        if name not in E3E3_AUTH_COOKIE_NAMES:
+            continue
+        domain = str(cookie.get("domain") or "").lower()
+        if "3e3e.cn" not in domain:
+            continue
+        value = str(cookie.get("value") or "")
+        if not value:
+            continue
+        expires = cookie.get("expires", -1)
+        try:
+            expires_value = float(expires)
+        except (TypeError, ValueError):
+            expires_value = -1
+        if expires_value != -1 and expires_value <= now:
+            continue
+        found.add(name)
+    return {"3e3ecn_v2", "user_sid", "user_is_user_login"}.issubset(found)
+
+
 def _should_fail_detail_collection(total_links: int, result_count: int, failure_count: int) -> bool:
     """Detect massive detail-page failures so public list hits do not look successful."""
     if total_links <= 0 or failure_count <= 0:
@@ -248,35 +287,14 @@ async def rpc_3e3e_selection(params: dict) -> dict:
     )
     logger.info(f"[3e3e-selection] 开始采集（上限 {max_items} 件）...")
 
-    # 3e3e 列表页可以在登录态失效时仍返回公开商品，不能只看 state 文件是否存在。
-    async with async_playwright() as p:
-        browser, context = await open_isolated_task_context(
-            p, channel=BROWSER_CHANNEL, state_file=state_file, foreground=foreground, no_viewport=True
-        )
-        try:
-            login_ok, login_probe = await _verify_3e3e_login_context(
-                context,
-                foreground,
-                force_page_foreground,
-            )
-        finally:
-            try:
-                await context.close()
-            except Exception:
-                pass
-            try:
-                await browser.close()
-            except Exception:
-                pass
-    if not login_ok:
+    if not _has_3e3e_auth_cookies(state_file):
         logger.warning(
-            "[3e3e-selection] login state invalid account=%s probe=%s state=%s",
+            "[3e3e-selection] login state missing auth cookies account=%s state=%s",
             account_name or "default",
-            login_probe,
             state_file,
         )
         return {"ok": False, "error": E3E3_LOGIN_ERROR}
-    logger.info("[3e3e-selection] login state verified account=%s url=%s", account_name or "default", login_probe)
+    logger.info("[3e3e-selection] login auth cookies present account=%s", account_name or "default")
 
     # ── 第一步：HTTP 遍历列表（同事 fetch_all_links，放线程池避免阻塞事件循环）──
     cookies = load_cookies(state_file)

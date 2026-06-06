@@ -1,11 +1,21 @@
 """Agent RPC: get login status by state file and optional browser verification."""
 import asyncio
 import glob
+import json
 import logging
 import os
+import time
 from urllib.parse import urlparse
 
 logger = logging.getLogger("agent.rpc_get_login_status")
+E3E3_AUTH_COOKIE_NAMES = {
+    "3e3ecn_v2",
+    "user_hash",
+    "user_is_user_login",
+    "user_login_new",
+    "user_sid",
+    "user_user_id",
+}
 
 
 def _is_3e3e_login_url(url: str) -> bool:
@@ -18,6 +28,35 @@ def _is_3e3e_login_url(url: str) -> bool:
     if host == "sso.3e3e.cn" or host.endswith(".sso.3e3e.cn"):
         return True
     return host.endswith("3e3e.cn") and path in {"/user/login", "/login"}
+
+
+def _has_3e3e_auth_cookies(state_file: str, *, now: float | None = None) -> bool:
+    try:
+        with open(state_file, "r", encoding="utf-8") as f:
+            data = json.load(f)
+    except Exception:
+        return False
+    now = time.time() if now is None else now
+    found: set[str] = set()
+    for cookie in data.get("cookies", []):
+        name = str(cookie.get("name") or "")
+        if name not in E3E3_AUTH_COOKIE_NAMES:
+            continue
+        domain = str(cookie.get("domain") or "").lower()
+        if "3e3e.cn" not in domain:
+            continue
+        value = str(cookie.get("value") or "")
+        if not value:
+            continue
+        expires = cookie.get("expires", -1)
+        try:
+            expires_value = float(expires)
+        except (TypeError, ValueError):
+            expires_value = -1
+        if expires_value != -1 and expires_value <= now:
+            continue
+        found.add(name)
+    return {"3e3ecn_v2", "user_sid", "user_is_user_login"}.issubset(found)
 
 
 async def _page_has_visible_3e3e_login_form(page) -> bool:
@@ -44,6 +83,8 @@ async def _browser_verify(platform_code: str, url: str, state_file: str) -> bool
 
     if not os.path.exists(state_file):
         return False
+    if platform_code == "3e3e":
+        return _has_3e3e_auth_cookies(state_file)
 
     browser = None
     try:
