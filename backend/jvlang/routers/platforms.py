@@ -21,6 +21,7 @@ from jvlang.models import Platform, User
 from jvlang.routers.auth import get_current_user
 from jvlang.services.app_config_service import enabled_platform_map
 from jvlang.services.capability_service import get_effective_config, require_feature, require_platform
+from jvlang.services.tenant_service import get_or_create_default_tenant
 
 logger = logging.getLogger("jvlang.platforms")
 router = APIRouter(dependencies=[Depends(get_current_user)])
@@ -43,6 +44,7 @@ async def list_platforms(
     user: User = Depends(get_current_user),
     verify: bool = False,  # ?verify=true 启用浏览器验证
     codes: str = Query("", description="Comma-separated platform codes to return/verify"),
+    include_hidden: bool = Query(False, description="Allow tenant owners/admins to include hidden platforms"),
 ):
     await require_feature(db, user, "platform_login")
     from collections import defaultdict
@@ -57,14 +59,20 @@ async def list_platforms(
     config = await get_effective_config(db, user)
     requested_codes = {c.strip() for c in codes.split(",") if c.strip()}
     enabled_platforms = enabled_platform_map(config)
+    if include_hidden:
+        _tenant, member = await get_or_create_default_tenant(db, user)
+        if user.role != "admin" and member.role != "owner":
+            raise HTTPException(403, "Tenant owner permission required")
     visible_codes = {
         code
         for code, item in enabled_platforms.items()
-        if item.get("visible", True) or code in requested_codes
+        if include_hidden or item.get("visible", True)
     }
     platforms = [p for p in platforms if p.code in visible_codes]
     if requested_codes:
         platforms = [p for p in platforms if p.code in requested_codes]
+    if not platforms:
+        return []
 
     # 查该用户的 ShopAccount
     acct_result = await db.execute(
@@ -85,7 +93,7 @@ async def list_platforms(
         conn = agent_registry.get_any_for_user(user.id)
         rpc_params = {"verify": verify}
         if requested_codes:
-            rpc_params["platforms"] = sorted(requested_codes)
+            rpc_params["platforms"] = sorted({p.code for p in platforms})
         if account_names_by_platform:
             rpc_params["account_names"] = dict(account_names_by_platform)
         raw = await conn.call("get_login_status", rpc_params, timeout=120.0 if verify else 5.0)

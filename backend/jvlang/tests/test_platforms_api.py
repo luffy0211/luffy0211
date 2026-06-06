@@ -59,7 +59,7 @@ async def test_platforms_codes_limits_agent_status_request(
     monkeypatch.setattr(platforms_router, "agent_registry", FakeRegistry())
 
     response = await async_client.get(
-        "/api/jvlang/platforms?verify=true&codes=xhs_note",
+        "/api/jvlang/platforms?verify=true&codes=xhs_note&include_hidden=true",
         headers=auth_headers,
     )
 
@@ -98,6 +98,31 @@ async def test_platforms_codes_do_not_expose_hidden_platforms_by_default(
 
     assert response.status_code == 200
     assert response.json() == []
+
+
+@pytest.mark.asyncio
+async def test_platforms_include_hidden_requires_owner(
+    async_client,
+    auth_headers,
+    db_session,
+):
+    db_session.add(Platform(name="XHS Note", code="xhs_note"))
+    user = (
+        await db_session.execute(select(User).where(User.username == "testuser"))
+    ).scalars().first()
+    assert user is not None
+    user.role = "member"
+    _tenant, member = await get_or_create_default_tenant(db_session, user)
+    member.role = "member"
+    await db_session.commit()
+
+    response = await async_client.get(
+        "/api/jvlang/platforms?codes=xhs_note&include_hidden=true",
+        headers=auth_headers,
+    )
+
+    assert response.status_code == 403
+    assert "Tenant owner" in response.json()["detail"]
 
 
 @pytest.mark.asyncio

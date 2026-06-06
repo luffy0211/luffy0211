@@ -3,6 +3,18 @@ import type { AppConfig, AppConfigNavGroup, AppConfigNavItem, AppConfigPlatform 
 
 type AnyRecord = Record<string, unknown>;
 
+export const ALLOWED_PLATFORM_CAPABILITIES = [
+  "after_sale",
+  "collect",
+  "content_monitor",
+  "content_publish",
+  "listing",
+  "login",
+  "sales_monitor",
+] as const;
+
+const PLATFORM_CAPABILITY_SET = new Set<string>(ALLOWED_PLATFORM_CAPABILITIES);
+
 function isRecord(value: unknown): value is AnyRecord {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
 }
@@ -36,7 +48,10 @@ function normalizePlatforms(value: unknown): AppConfigPlatform[] {
       const code = stringValue(item.code, "").trim();
       if (!code) return null;
       const capabilities = Array.isArray(item.capabilities)
-        ? item.capabilities.filter((capability): capability is string => typeof capability === "string" && capability.length > 0)
+        ? item.capabilities.filter(
+            (capability): capability is string =>
+              typeof capability === "string" && PLATFORM_CAPABILITY_SET.has(capability),
+          )
         : [];
       return {
         code,
