@@ -26,7 +26,7 @@ async def _add_task_via_api(async_client, auth_headers, task_type="crawl", **kwa
     elif task_type == "upload":
         defaults = {
             "product_ids": [],
-            "platforms": ["tmall"],
+            "platforms": ["doudian"],
             "schedule_type": "once",
             "scheduled_at": FUTURE,
         }
@@ -152,6 +152,20 @@ async def test_create_upload_task(async_client, auth_headers):
 
 
 @pytest.mark.asyncio
+async def test_create_upload_task_rejects_default_hidden_tmall(async_client, auth_headers):
+    response = await _add_task_via_api(
+        async_client,
+        auth_headers,
+        "upload",
+        platforms=["tmall"],
+    )
+
+    assert response.status_code == 403
+    assert "tmall" in response.json()["detail"]
+    assert "listing" in response.json()["detail"]
+
+
+@pytest.mark.asyncio
 async def test_create_tracking_export_task(async_client, auth_headers):
     response = await _add_task_via_api(async_client, auth_headers, "tracking-export")
     assert response.status_code == 200
@@ -231,7 +245,7 @@ async def test_upload_task_respects_tenant_platform_limit(
         async_client,
         auth_headers,
         "upload",
-        platforms=["tmall", "doudian"],
+        platforms=["doudian", "xhs"],
     )
 
     assert response.status_code == 400

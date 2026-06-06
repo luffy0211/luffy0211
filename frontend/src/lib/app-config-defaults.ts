@@ -56,7 +56,7 @@ export const DEFAULT_APP_CONFIG: AppConfig = {
     { code: "pinduoduo", label: "拼多多", category: "listing", enabled: true, visible: true, capabilities: ["login", "listing", "sales_monitor", "content_monitor"] },
     { code: "weixin", label: "微信小商店", category: "listing", enabled: true, visible: true, capabilities: ["login", "listing"] },
     { code: "3e3e", label: "3e3e", category: "collect", enabled: true, visible: true, capabilities: ["login", "collect"] },
-    { code: "tmall", label: "天猫", category: "collect", enabled: true, visible: false, capabilities: ["collect", "listing"] },
+    { code: "tmall", label: "天猫", category: "collect", enabled: true, visible: false, capabilities: ["collect"] },
     { code: "taobao", label: "淘宝", category: "collect", enabled: true, visible: false, capabilities: ["collect"] },
   ],
   nav_groups: [

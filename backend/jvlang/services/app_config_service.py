@@ -117,7 +117,7 @@ DEFAULT_PLATFORMS: list[dict[str, Any]] = [
         "category": "collect",
         "enabled": True,
         "visible": False,
-        "capabilities": ["collect", "listing"],
+        "capabilities": ["collect"],
     },
     {
         "code": "taobao",
