@@ -3,8 +3,36 @@ import asyncio
 import glob
 import logging
 import os
+from urllib.parse import urlparse
 
 logger = logging.getLogger("agent.rpc_get_login_status")
+
+
+def _is_3e3e_login_url(url: str) -> bool:
+    try:
+        parsed = urlparse(str(url or ""))
+    except Exception:
+        return False
+    host = (parsed.netloc or "").lower()
+    path = (parsed.path or "").rstrip("/").lower()
+    return host.endswith("3e3e.cn") and path in {"/user/login", "/login"}
+
+
+async def _page_has_visible_3e3e_login_form(page) -> bool:
+    selectors = [
+        "input[type='password']",
+        "input[placeholder*='密码']",
+        "input[placeholder*='手机号']",
+        "input[placeholder*='手机']",
+        "input[placeholder*='验证码']",
+    ]
+    for selector in selectors:
+        try:
+            if await page.locator(selector).first.is_visible(timeout=800):
+                return True
+        except Exception:
+            continue
+    return False
 
 
 async def _browser_verify(platform_code: str, url: str, state_file: str) -> bool:
@@ -28,6 +56,14 @@ async def _browser_verify(platform_code: str, url: str, state_file: str) -> bool
             await asyncio.sleep(2)
 
             current_url = page.url.lower()
+            if platform_code == "3e3e":
+                is_login_page = (
+                    _is_3e3e_login_url(current_url)
+                    or await _page_has_visible_3e3e_login_form(page)
+                )
+                await browser.close()
+                return not is_login_page
+
             login_keywords = ["login", "passport", "signin", "auth", "qr", "scan"]
             is_login_page = any(kw in current_url for kw in login_keywords)
             login_selectors = [
@@ -65,7 +101,7 @@ _VERIFY_URLS = {
     "shipinhao": "https://store.weixin.qq.com/shop/goods/list",
     "taobao": "https://myseller.taobao.com/home.htm",
     "weixin": "https://store.weixin.qq.com/shop/goods/entry",
-    "3e3e": "https://www.3e3e.cn/newstyle/page1.html",
+    "3e3e": "https://www.3e3e.cn/user/login",
 }
 
 
@@ -118,6 +154,11 @@ async def rpc_get_login_status(params: dict) -> dict:
     do_verify = params.get("verify", False)
     verify_platforms = params.get("verify_platforms", True)
     verify_accounts = params.get("verify_accounts", True)
+    verify_account_platforms = params.get("verify_account_platforms")
+    if isinstance(verify_account_platforms, (list, tuple, set)):
+        verify_account_platforms = {str(code) for code in verify_account_platforms}
+    else:
+        verify_account_platforms = None
 
     result = {}
     discovered: dict[str, list[str]] = {}
@@ -157,7 +198,10 @@ async def rpc_get_login_status(params: dict) -> dict:
                 seen_names.add(name)
                 path = get_state_file(platform_code, name)
                 file_exists = os.path.exists(path)
-                if do_verify and verify_accounts and file_exists and _VERIFY_URLS.get(platform_code):
+                should_verify_account = bool(do_verify and verify_accounts)
+                if verify_account_platforms is not None:
+                    should_verify_account = should_verify_account and platform_code in verify_account_platforms
+                if should_verify_account and file_exists and _VERIFY_URLS.get(platform_code):
                     result[f"{platform_code}_{name}"] = await _browser_verify(
                         platform_code,
                         _VERIFY_URLS[platform_code],

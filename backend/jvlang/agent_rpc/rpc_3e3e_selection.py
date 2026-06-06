@@ -4,12 +4,15 @@ import shutil
 import asyncio
 import logging
 import glob
+from urllib.parse import urlparse
 
 logger = logging.getLogger("agent.rpc_3e3e_selection")
 
 MAX_AGE_DAYS = 3          # 常规保留天数
 LOW_DISK_DAYS = 1         # 磁盘紧张时只保留天数
 DISK_THRESHOLD_GB = 20    # 低于此值触发激进清理
+E3E3_LOGIN_URL = "https://www.3e3e.cn/user/login"
+E3E3_LOGIN_ERROR = "3e3e 登录态已失效，请在账号管理重新登录采集账号"
 
 
 def _cleanup_old_3e3e_dirs(image_root: str, dry_run: bool = False):
@@ -128,6 +131,71 @@ def _valid_saved_paths(paths: list[str] | None) -> list[str]:
     return result
 
 
+def _is_3e3e_login_url(url: str) -> bool:
+    try:
+        parsed = urlparse(str(url or ""))
+    except Exception:
+        return False
+    host = (parsed.netloc or "").lower()
+    path = (parsed.path or "").rstrip("/").lower()
+    return host.endswith("3e3e.cn") and path in {"/user/login", "/login"}
+
+
+def _should_fail_detail_collection(total_links: int, result_count: int, failure_count: int) -> bool:
+    """Detect massive detail-page failures so public list hits do not look successful."""
+    if total_links <= 0 or failure_count <= 0:
+        return False
+    if result_count <= 0:
+        return True
+    high_failure = failure_count >= max(3, total_links // 2)
+    sparse_results = result_count <= max(2, total_links // 5)
+    return high_failure and sparse_results
+
+
+async def _page_has_visible_3e3e_login_form(page) -> bool:
+    selectors = [
+        "input[type='password']",
+        "input[placeholder*='密码']",
+        "input[placeholder*='手机号']",
+        "input[placeholder*='手机']",
+        "input[placeholder*='验证码']",
+    ]
+    for selector in selectors:
+        try:
+            if await page.locator(selector).first.is_visible(timeout=800):
+                return True
+        except Exception:
+            continue
+    return False
+
+
+async def _verify_3e3e_login_context(context, foreground: bool, force_page_foreground) -> tuple[bool, str]:
+    page = await context.new_page()
+    if foreground:
+        await force_page_foreground(page, "3e3e login verify")
+    try:
+        await page.goto(E3E3_LOGIN_URL, wait_until="domcontentloaded", timeout=30000)
+        try:
+            await page.wait_for_load_state("networkidle", timeout=5000)
+        except Exception:
+            pass
+        await page.wait_for_timeout(1200)
+        current_url = page.url
+        if _is_3e3e_login_url(current_url):
+            return False, current_url
+        if await _page_has_visible_3e3e_login_form(page):
+            return False, current_url
+        return True, current_url
+    except Exception as e:
+        logger.warning("[3e3e-selection] login verify failed: %s", e)
+        return False, str(e)
+    finally:
+        try:
+            await page.close()
+        except Exception:
+            pass
+
+
 async def rpc_3e3e_selection(params: dict) -> dict:
     """3e3e 选品 — 调用 txt33.py 同事代码"""
     import re
@@ -178,6 +246,36 @@ async def rpc_3e3e_selection(params: dict) -> dict:
     )
     logger.info(f"[3e3e-selection] 开始采集（上限 {max_items} 件）...")
 
+    # 3e3e 列表页可以在登录态失效时仍返回公开商品，不能只看 state 文件是否存在。
+    async with async_playwright() as p:
+        browser, context = await open_isolated_task_context(
+            p, channel=BROWSER_CHANNEL, state_file=state_file, foreground=foreground, no_viewport=True
+        )
+        try:
+            login_ok, login_probe = await _verify_3e3e_login_context(
+                context,
+                foreground,
+                force_page_foreground,
+            )
+        finally:
+            try:
+                await context.close()
+            except Exception:
+                pass
+            try:
+                await browser.close()
+            except Exception:
+                pass
+    if not login_ok:
+        logger.warning(
+            "[3e3e-selection] login state invalid account=%s probe=%s state=%s",
+            account_name or "default",
+            login_probe,
+            state_file,
+        )
+        return {"ok": False, "error": E3E3_LOGIN_ERROR}
+    logger.info("[3e3e-selection] login state verified account=%s url=%s", account_name or "default", login_probe)
+
     # ── 第一步：HTTP 遍历列表（同事 fetch_all_links，放线程池避免阻塞事件循环）──
     cookies = load_cookies(state_file)
     session = get_session(cookies)
@@ -203,10 +301,22 @@ async def rpc_3e3e_selection(params: dict) -> dict:
     results_lock = asyncio.Lock()
     total = len(links)
     done_count = 0
+    detail_failure_count = 0
+    detail_failures = []
 
     IMG_EXTS = (".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp")
     HEADERS_DL = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
                   "Referer": "https://www.3e3e.cn/"}
+
+    async def record_detail_failure(url: str, error: str):
+        nonlocal detail_failure_count
+        async with results_lock:
+            detail_failure_count += 1
+            if len(detail_failures) < 20:
+                detail_failures.append({
+                    "url": url,
+                    "reason": str(error or "详情页为空")[:240],
+                })
 
     async def download_images_async(img_urls: list[str], save_dir: str, label: str) -> tuple[list[str], dict]:
         """异步下载图片；失败或数量不完整时回退到 requests 下载并返回校验结果。"""
@@ -326,9 +436,11 @@ async def rpc_3e3e_selection(params: dict) -> dict:
                     detail = await fetch_detail_playwright(page, url, item)
                 except Exception as e:
                     logger.warning(f"[3e3e-selection] w{worker_id} 详情失败: {e}")
+                    await record_detail_failure(url, str(e))
                     queue.task_done()
                     continue
                 if not detail:
+                    await record_detail_failure(url, "详情页为空")
                     queue.task_done()
                     continue
 
@@ -470,7 +582,10 @@ async def rpc_3e3e_selection(params: dict) -> dict:
                 queue.task_done()
                 await asyncio.sleep(0.3)
         finally:
-            await page.close()
+            try:
+                await page.close()
+            except Exception:
+                pass
 
     async with async_playwright() as p:
         browser, context = await open_isolated_task_context(
@@ -489,6 +604,27 @@ async def rpc_3e3e_selection(params: dict) -> dict:
                 pass
 
     # ── 第三步：汇总结果（已在 worker 中预筛选，只处理通过项）──
+    if links and _should_fail_detail_collection(total, len(raw_results), detail_failure_count):
+        has_closed_error = any(
+            "target page, context or browser has been closed" in item.get("reason", "").lower()
+            for item in detail_failures
+        )
+        error_prefix = (
+            "Target page, context or browser has been closed: "
+            if has_closed_error else ""
+        )
+        return {
+            "ok": False,
+            "error": (
+                f"{error_prefix}3e3e 详情页大量失败，成功 {len(raw_results)}/{total}，"
+                f"失败 {detail_failure_count}。请确认 3e3e 登录态有效后重试"
+            ),
+            "image_dir": base_dir,
+            "total": 0,
+            "failed_items": detail_failures[:20],
+            "image_download_failed": 0,
+        }
+
     if links and not raw_results:
         return {
             "ok": False,

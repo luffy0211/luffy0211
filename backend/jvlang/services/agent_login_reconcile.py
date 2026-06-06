@@ -93,16 +93,27 @@ async def reconcile_agent_login_states(conn, *, verify: bool = False) -> dict[st
             for row in existing_rows
         }
 
+    verify_account_platforms = sorted(
+        {
+            platform
+            for platform in account_names
+            if platform == "3e3e"
+        }
+    )
+    should_verify_accounts = bool(verify or verify_account_platforms)
+
     rpc_params = {
-        "verify": verify,
+        "verify": should_verify_accounts,
         "verify_platforms": False,
-        "verify_accounts": verify,
+        "verify_accounts": should_verify_accounts,
         "platforms": sorted(account_names),
         "account_names": {
             platform: sorted(names)
             for platform, names in account_names.items()
         },
     }
+    if verify_account_platforms and not verify:
+        rpc_params["verify_account_platforms"] = verify_account_platforms
 
     try:
         status = await conn.call("get_login_status", rpc_params, timeout=30.0)
