@@ -32,8 +32,18 @@ except ImportError:
     try:
         from config import AGENT_EDGE_PROFILE_DIR, AGENT_BROWSER_MODE
     except ImportError:
-        _LOCAL = os.environ.get("LOCALAPPDATA", os.path.expanduser("~\\AppData\\Local"))
-        AGENT_EDGE_PROFILE_DIR = os.path.join(_LOCAL, "Jvlang", "edge-profile")
+        try:
+            from jvlang.runtime_paths import get_agent_edge_profile_dir
+        except ImportError:
+            try:
+                from runtime_paths import get_agent_edge_profile_dir
+            except ImportError:
+                get_agent_edge_profile_dir = None
+        if get_agent_edge_profile_dir is not None:
+            AGENT_EDGE_PROFILE_DIR = str(get_agent_edge_profile_dir())
+        else:
+            _LOCAL = os.environ.get("LOCALAPPDATA", os.path.expanduser("~\\AppData\\Local"))
+            AGENT_EDGE_PROFILE_DIR = os.path.join(_LOCAL, "Jvlang", "edge-profile")
         AGENT_BROWSER_MODE = "auto"
 
 logger = setup_logger("browser")

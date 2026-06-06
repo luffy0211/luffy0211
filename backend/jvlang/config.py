@@ -2,6 +2,14 @@ import os
 import sys
 from pathlib import Path
 
+try:
+    from jvlang.runtime_paths import get_agent_edge_profile_dir
+except ImportError:
+    try:
+        from runtime_paths import get_agent_edge_profile_dir
+    except ImportError:
+        get_agent_edge_profile_dir = None
+
 # ==================== 路径配置 ====================
 DESKTOP_PATH = str(Path.home() / "Desktop")
 
@@ -81,16 +89,18 @@ BROWSER_ARGS = [
 VIEWPORT = {"width": 1920, "height": 1080}
 
 # Agent 独立 Edge profile 目录（与用户自己的 Edge 完全隔离，根治抢用户 Edge / 双窗口问题）
-if sys.platform == "win32":
+if get_agent_edge_profile_dir is not None:
+    AGENT_EDGE_PROFILE_DIR = str(get_agent_edge_profile_dir())
+elif sys.platform == "win32":
     _LOCAL = os.environ.get("LOCALAPPDATA", os.path.expanduser("~\\AppData\\Local"))
     AGENT_EDGE_PROFILE_DIR = os.getenv(
-        "JVLANG_EDGE_PROFILE_DIR",
-        os.path.join(_LOCAL, "Jvlang", "edge-profile"),
+        "JVLANG_AGENT_EDGE_PROFILE_DIR",
+        os.getenv("JVLANG_EDGE_PROFILE_DIR", os.path.join(_LOCAL, "Jvlang", "edge-profile")),
     )
 else:
     AGENT_EDGE_PROFILE_DIR = os.getenv(
-        "JVLANG_EDGE_PROFILE_DIR",
-        os.path.expanduser("~/.jvlang/edge-profile"),
+        "JVLANG_AGENT_EDGE_PROFILE_DIR",
+        os.getenv("JVLANG_EDGE_PROFILE_DIR", os.path.expanduser("~/.jvlang/edge-profile")),
     )
 
 # 允许强制走 CDP fallback（排查用）：JVLANG_BROWSER_MODE=cdp

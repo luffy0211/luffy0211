@@ -15,6 +15,8 @@ hidden = (
     + [
         "websockets", "openpyxl", "bs4", "lxml", "requests",
         "hot_reload",
+        "runtime_paths",
+        "jvlang.runtime_paths",
         "config",
         "utils", "utils.browser", "utils.excel", "utils.image", "utils.logger",
         "login", "login.taobao_login", "login.weixin_login", "login.shipinhao_login",
@@ -71,6 +73,7 @@ a = Analysis(
     binaries=[],
     datas=[
         ('hot_reload.py', '.'),
+        ('runtime_paths.py', '.'),
         ('config.py', '.'),
         ('utils', 'utils'),
         ('login', 'login'),
