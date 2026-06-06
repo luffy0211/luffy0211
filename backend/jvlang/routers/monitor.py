@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from jvlang.database import get_db
 from jvlang.models import User
 from jvlang.routers.auth import get_current_user
+from jvlang.services.capability_service import require_feature
 
 router = APIRouter(dependencies=[Depends(get_current_user)])
 
@@ -15,7 +16,8 @@ class DailyBatchRequest(BaseModel):
 
 
 @router.get("/risk-audit")
-async def get_risk_audit(user: User = Depends(get_current_user)):
+async def get_risk_audit(db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
+    await require_feature(db, user, "risk_monitor")
     from jvlang.services.risk_monitor import run_full_risk_audit
     return await run_full_risk_audit()
 
@@ -26,6 +28,7 @@ async def run_daily_batch(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
+    await require_feature(db, user, "risk_monitor")
     from jvlang.services.sales_monitor import take_all_snapshots, check_delist_candidates
     from jvlang.services.hot_product_service import scan_and_trigger
     from jvlang.services.delist_service import batch_delist, archive_old_delisted
@@ -143,6 +146,7 @@ async def get_failures(
 
 @router.delete("/monitored-products/{product_id}")
 async def delete_monitored_product(product_id: int, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
+    await require_feature(db, user, "risk_monitor")
     from jvlang.services.sales_monitor import remove_from_monitoring
     ok = await remove_from_monitoring(db, product_id, user_id=user.id)
     return {"ok": ok}

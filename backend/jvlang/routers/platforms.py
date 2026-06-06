@@ -19,6 +19,8 @@ from jvlang.agent_registry import agent_registry, AgentNotConnected
 from jvlang.database import get_db
 from jvlang.models import Platform, User
 from jvlang.routers.auth import get_current_user
+from jvlang.services.app_config_service import enabled_platform_map
+from jvlang.services.capability_service import get_effective_config, require_feature, require_platform
 
 logger = logging.getLogger("jvlang.platforms")
 router = APIRouter(dependencies=[Depends(get_current_user)])
@@ -42,6 +44,7 @@ async def list_platforms(
     verify: bool = False,  # ?verify=true 启用浏览器验证
     codes: str = Query("", description="Comma-separated platform codes to return/verify"),
 ):
+    await require_feature(db, user, "platform_login")
     from collections import defaultdict
     from jvlang.models import ShopAccount
     from jvlang.services.login_state_service import (
@@ -51,7 +54,15 @@ async def list_platforms(
 
     result = await db.execute(select(Platform))
     platforms = result.scalars().all()
+    config = await get_effective_config(db, user)
     requested_codes = {c.strip() for c in codes.split(",") if c.strip()}
+    enabled_platforms = enabled_platform_map(config)
+    visible_codes = {
+        code
+        for code, item in enabled_platforms.items()
+        if item.get("visible", True) or code in requested_codes
+    }
+    platforms = [p for p in platforms if p.code in visible_codes]
     if requested_codes:
         platforms = [p for p in platforms if p.code in requested_codes]
 
@@ -107,6 +118,8 @@ async def list_platforms(
 
 @router.post("/{code}/login")
 async def trigger_login(code: str, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
+    await require_feature(db, user, "platform_login")
+    await require_platform(db, user, code, "login")
     result = await db.execute(select(Platform).where(Platform.code == code))
     platform = result.scalars().first()
     if not platform:
@@ -133,6 +146,8 @@ async def trigger_login(code: str, db: AsyncSession = Depends(get_db), user: Use
 
 @router.post("/{code}/logout")
 async def trigger_logout(code: str, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
+    await require_feature(db, user, "platform_login")
+    await require_platform(db, user, code, "login")
     result = await db.execute(select(Platform).where(Platform.code == code))
     platform = result.scalars().first()
     if not platform:

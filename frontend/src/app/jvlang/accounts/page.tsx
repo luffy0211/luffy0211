@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Camera,
   ChevronDown,
@@ -31,10 +31,11 @@ import {
   useLogoutShopAccount,
 } from "@/hooks/use-shop-accounts";
 import { useAgentStatus } from "@/hooks/use-devices";
+import { useEffectiveAppConfig } from "@/hooks/use-app-config";
 import { listShopAccounts, deleteVirtualAccount } from "@/lib/api/shop-accounts";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
-import type { ShopAccount } from "@/lib/types";
+import type { AppConfigPlatform, ShopAccount } from "@/lib/types";
 
 type Category = "全部" | "采集" | "上架" | "售后";
 
@@ -56,13 +57,42 @@ const PLATFORM_CONFIG: Record<
   pinduoduo: { name: "拼多多", icon: Store, color: "bg-red-500", category: "上架" },
 };
 
-const PLATFORM_CODES = Object.keys(PLATFORM_CONFIG);
 const CATEGORIES: Category[] = ["全部", "采集", "上架", "售后"];
+
+function platformCategory(platform: AppConfigPlatform): Exclude<Category, "全部"> {
+  if (platform.category === "collect" || platform.category === "采集") return "采集";
+  if (
+    platform.category === "after_sale" ||
+    platform.category === "售后" ||
+    platform.capabilities.includes("after_sale")
+  ) {
+    return "售后";
+  }
+  return "上架";
+}
 
 export default function AccountsPage() {
   const qc = useQueryClient();
   const [category, setCategory] = useState<Category>("全部");
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const {
+    config: appConfig,
+    isConfigReady,
+    isLoading: appConfigLoading,
+    isError: appConfigError,
+    error: appConfigErr,
+  } = useEffectiveAppConfig();
+  const platformEntries = useMemo(
+    () =>
+      appConfig.platforms.filter(
+        (platform) => platform.enabled && platform.visible && PLATFORM_CONFIG[platform.code],
+      ),
+    [appConfig.platforms],
+  );
+  const platformCodes = useMemo(() => {
+    return platformEntries.map((platform) => platform.code);
+  }, [platformEntries]);
+  const canLoadPlatformStatus = Boolean(appConfig.features.platform_login);
 
   const {
     data: platforms,
@@ -70,32 +100,39 @@ export default function AccountsPage() {
     isError: platformsError,
     error: platformsErr,
     refetch: refetchPlatforms,
-  } = usePlatforms();
+  } = usePlatforms(false, platformCodes, {
+    enabled: isConfigReady && canLoadPlatformStatus,
+  });
   const { data: agentStatus } = useAgentStatus();
   const agentOnline = agentStatus?.connected ?? false;
 
   const accountQueries = useQueries({
-    queries: PLATFORM_CODES.map((code) => ({
-      queryKey: ["shop-accounts", code],
-      queryFn: () => listShopAccounts(code),
-      refetchInterval: 30_000,
-    })),
+    queries: isConfigReady
+      ? platformCodes.map((code) => ({
+          queryKey: ["shop-accounts", code],
+          queryFn: () => listShopAccounts(code),
+          refetchInterval: 30_000,
+        }))
+      : [],
   });
 
   const accountsMap: Record<string, ShopAccount[]> = {};
   const accountLoadingMap: Record<string, boolean> = {};
-  PLATFORM_CODES.forEach((code, i) => {
+  platformCodes.forEach((code, i) => {
     accountsMap[code] = accountQueries[i].data ?? [];
     accountLoadingMap[code] = accountQueries[i].isLoading || accountQueries[i].isFetching;
   });
 
   const accountsLoading = accountQueries.some((q) => q.isLoading);
   const accountsError = accountQueries.find((q) => q.isError)?.error;
-  const loading = platformsLoading || accountsLoading;
+  const loading = appConfigLoading || (canLoadPlatformStatus && platformsLoading) || accountsLoading;
+  const platformStatusByCode = useMemo(() => {
+    return new Map((platforms ?? []).map((platform) => [platform.code, platform]));
+  }, [platforms]);
 
   function refresh() {
-    refetchPlatforms();
-    PLATFORM_CODES.forEach((code) =>
+    if (canLoadPlatformStatus) refetchPlatforms();
+    platformCodes.forEach((code) =>
       qc.invalidateQueries({ queryKey: ["shop-accounts", code] }),
     );
   }
@@ -109,9 +146,9 @@ export default function AccountsPage() {
     });
   }
 
-  const displayPlatforms = (platforms ?? [])
-    .filter((p) => PLATFORM_CONFIG[p.code])
-    .filter((p) => category === "全部" || PLATFORM_CONFIG[p.code].category === category);
+  const displayPlatforms = platformEntries.filter(
+    (platform) => category === "全部" || platformCategory(platform) === category,
+  );
 
   return (
     <div className="space-y-5">
@@ -152,10 +189,16 @@ export default function AccountsPage() {
         </Button>
       </div>
 
-      {(platformsError || accountsError) && (
+      {(appConfigError || (canLoadPlatformStatus && platformsError) || accountsError) && (
         <ErrorState
-          title="账号数据加载失败"
-          error={platformsError ? platformsErr : accountsError}
+          title={appConfigError ? "客户项目配置加载失败" : "账号数据加载失败"}
+          error={
+            appConfigError
+              ? appConfigErr
+              : canLoadPlatformStatus && platformsError
+                ? platformsErr
+                : accountsError
+          }
           className="min-h-16"
         />
       )}
@@ -172,9 +215,10 @@ export default function AccountsPage() {
             <PlatformCard
               key={platform.code}
               code={platform.code}
+              label={platform.label}
               accounts={accountsMap[platform.code] ?? []}
               accountLoading={accountLoadingMap[platform.code] ?? false}
-              platformLoginActive={platform.login_active}
+              platformLoginActive={platformStatusByCode.get(platform.code)?.login_active ?? false}
               expanded={expanded.has(platform.code)}
               onToggle={() => toggleExpand(platform.code)}
               agentOnline={agentOnline}
@@ -192,6 +236,7 @@ export default function AccountsPage() {
 
 function PlatformCard({
   code,
+  label,
   accounts,
   accountLoading,
   platformLoginActive,
@@ -200,6 +245,7 @@ function PlatformCard({
   agentOnline,
 }: {
   code: string;
+  label: string;
   accounts: ShopAccount[];
   accountLoading: boolean;
   platformLoginActive: boolean;
@@ -208,6 +254,7 @@ function PlatformCard({
   agentOnline: boolean;
 }) {
   const cfg = PLATFORM_CONFIG[code];
+  const displayName = label || cfg.name;
   const Icon = cfg.icon;
   const activeCount = accounts.filter((a) => a.login_active).length;
   const hasLegacyPlatformLogin = !accountLoading && accounts.length === 0 && platformLoginActive;
@@ -233,7 +280,7 @@ function PlatformCard({
         if (hasActive) {
           clearInterval(timer);
           setPollingPlatform(false);
-          toast.success(`${cfg.name} 登录成功`);
+          toast.success(`${displayName} 登录成功`);
           qc.invalidateQueries({ queryKey: ["platforms"] });
         } else if (attempts >= 40) {
           clearInterval(timer);
@@ -244,13 +291,13 @@ function PlatformCard({
       }
     }, 3000);
     return () => clearInterval(timer);
-  }, [pollingPlatform, qc, code, cfg.name]);
+  }, [pollingPlatform, qc, code, displayName]);
 
   async function platformLogin() {
     if (!agentOnline) return toast.error("Agent 未连接");
     try {
       await triggerLogin.mutateAsync(code);
-      toast.success(`${cfg.name} 登录已启动`);
+      toast.success(`${displayName} 登录已启动`);
       setPollingPlatform(true);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "登录失败");
@@ -261,7 +308,7 @@ function PlatformCard({
     if (!agentOnline) return toast.error("Agent 未连接");
     try {
       await triggerLogout.mutateAsync(code);
-      toast.success(`${cfg.name} 已全部退出`);
+      toast.success(`${displayName} 已全部退出`);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "退出失败");
     }
@@ -292,7 +339,7 @@ function PlatformCard({
             <Icon className="h-4 w-4" />
           </div>
           <div className="min-w-0">
-            <h3 className="text-sm font-semibold text-slate-800 truncate">{cfg.name}</h3>
+            <h3 className="text-sm font-semibold text-slate-800 truncate">{displayName}</h3>
             <div className="flex items-center gap-2 text-xs text-slate-400">
               <span>{accounts.length} 个店铺</span>
               {accountLoading && accounts.length === 0 ? (

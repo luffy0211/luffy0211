@@ -256,6 +256,39 @@ class User(Base):
 # Selection module — 童装 AI 选品 6 张新表
 # ══════════════════════════════════════════════════════════
 
+class Tenant(Base):
+    """Customer project/workspace used as the customization boundary."""
+    __tablename__ = "tenants"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    name: Mapped[str] = mapped_column(String(200), default="")
+    slug: Mapped[str] = mapped_column(String(120), unique=True, index=True)
+    status: Mapped[str] = mapped_column(String(30), default="active", index=True)
+    plan: Mapped[str] = mapped_column(String(50), default="default")
+    agent_channel: Mapped[str] = mapped_column(String(50), default="stable")
+    brand_json: Mapped[str] = mapped_column(Text, default="{}")
+    app_config_json: Mapped[str] = mapped_column(Text, default="{}")
+    config_version: Mapped[int] = mapped_column(Integer, default=1)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+
+
+class TenantMember(Base):
+    """User membership in a tenant. Existing user_id isolation remains intact."""
+    __tablename__ = "tenant_members"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "user_id", name="uq_tenant_member_tenant_user"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    tenant_id: Mapped[int] = mapped_column(ForeignKey("tenants.id"), index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("jvlang_users.id"), index=True)
+    role: Mapped[str] = mapped_column(String(30), default="owner")
+    status: Mapped[str] = mapped_column(String(30), default="active", index=True)
+    is_default: Mapped[bool] = mapped_column(Boolean, default=True, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+
+
 class SelectionTask(Base):
     __tablename__ = "selection_tasks"
 

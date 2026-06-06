@@ -28,6 +28,7 @@ from jvlang.models import (
     XhsNoteMetric,
 )
 from jvlang.routers.auth import get_current_user
+from jvlang.services.capability_service import require_feature, require_platform
 from jvlang.services.xhs_note_contract import content_title_match_key, metric_title_match_key, normalize_title_match_key
 
 router = APIRouter(dependencies=[Depends(get_current_user)])
@@ -716,6 +717,8 @@ async def ignore_product_sales_listing(
     user: User = Depends(get_current_user),
 ):
     platform = _canonical_platform(body.platform)
+    await require_feature(db, user, "platform_monitor")
+    await require_platform(db, user, platform, "sales_monitor")
     listings = await _listing_ids_for_product_platform(db, user.id, product_id, platform)
     if not listings:
         raise HTTPException(status_code=404, detail="没有找到这个平台的上架记录")
@@ -758,6 +761,8 @@ async def restore_product_sales_listing(
     user: User = Depends(get_current_user),
 ):
     platform = _canonical_platform(platform)
+    await require_feature(db, user, "platform_monitor")
+    await require_platform(db, user, platform, "sales_monitor")
     listings = await _listing_ids_for_product_platform(db, user.id, product_id, platform)
     if not listings:
         raise HTTPException(status_code=404, detail="没有找到这个平台的上架记录")
@@ -1646,6 +1651,8 @@ async def _trigger_sales_snapshot(
     platform = _canonical_platform((platform or "").strip())
     if platform not in SALES_SNAPSHOT_TRIGGER_PLATFORMS:
         raise HTTPException(status_code=400, detail=f"Unsupported sales monitor platform: {platform}")
+    await require_feature(db, user, "platform_monitor")
+    await require_platform(db, user, platform, "sales_monitor")
 
     browser_mode = "hidden" if body.browser_mode == "hidden" else "foreground"
     result = await take_snapshot_for_platform(db, platform, browser_mode=browser_mode, user_id=user.id)
@@ -1680,6 +1687,8 @@ async def _trigger_content_snapshot(
     platform = _canonical_platform((platform or "").strip())
     if platform not in CONTENT_SNAPSHOT_TRIGGER_PLATFORMS:
         raise HTTPException(status_code=400, detail=f"Unsupported content monitor platform: {platform}")
+    await require_feature(db, user, "content_monitor")
+    await require_platform(db, user, platform, "content_monitor")
 
     browser_mode = "hidden" if body.browser_mode == "hidden" else "foreground"
     if platform != "xhs":

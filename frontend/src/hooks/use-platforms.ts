@@ -2,11 +2,16 @@ import { useQuery } from "@tanstack/react-query";
 import { listPlatforms, triggerLogin, triggerLogout } from "@/lib/api/platforms";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
-export function usePlatforms(verify = false, codes?: string[]) {
+interface UsePlatformsOptions {
+  enabled?: boolean;
+}
+
+export function usePlatforms(verify = false, codes?: string[], options?: UsePlatformsOptions) {
   return useQuery({
     queryKey: ["platforms", { verify, codes }],
     queryFn: () => listPlatforms(verify, codes),
     staleTime: 30_000,
+    enabled: options?.enabled ?? true,
   });
 }
 

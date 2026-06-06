@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 from jvlang.database import get_db
 from jvlang.models import Task, TaskItem, Product, User, ShopAccount
 from jvlang.routers.auth import get_current_user
+from jvlang.services.capability_service import get_limit, require_feature, require_platform, require_platforms
 from jvlang.services.login_state_service import canonical_shop_platform, is_supported_capability
 
 router = APIRouter(dependencies=[Depends(get_current_user)])
@@ -181,6 +182,8 @@ async def tracking_export(
     user: User = Depends(get_current_user),
 ):
     """导出抖店物流单号 — 支持立即/定时/周期执行"""
+    await require_feature(db, user, "tasks.tracking_export")
+    await require_platform(db, user, "doudian", "after_sale")
     account_name = body.account_name or None
     if not account_name and body.account_id:
         acct = await db.get(ShopAccount, body.account_id)
@@ -236,6 +239,8 @@ async def after_sale_query(
     user: User = Depends(get_current_user),
 ):
     """抖店售后工作台查询 — 待商家收货订单关键字匹配"""
+    await require_feature(db, user, "tasks.after_sale_query")
+    await require_platform(db, user, "doudian", "after_sale")
     account_name = body.account_name or None
     if not account_name and body.account_id:
         acct = await db.get(ShopAccount, body.account_id)
@@ -288,6 +293,12 @@ async def get_task(task_id: int, db: AsyncSession = Depends(get_db), user: User 
 
 @router.post("/crawl", response_model=TaskOut)
 async def create_crawl_task(body: CrawlTaskCreate, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
+    await require_feature(db, user, "tasks.crawl")
+    if body.source:
+        await require_platform(db, user, body.source, "collect")
+    max_urls = await get_limit(db, user, "tasks.crawl.max_urls", MAX_URLS_PER_CRAWL)
+    if len(body.urls) > max_urls:
+        raise HTTPException(400, f"URL 数量超过当前客户项目上限：{max_urls}")
     # URL 单条长度防爆 + 调度类型白名单
     if any(len(u) > MAX_URL_LENGTH for u in body.urls):
         raise HTTPException(400, f"URL 长度超过 {MAX_URL_LENGTH} 字符")
@@ -331,6 +342,14 @@ async def create_crawl_task(body: CrawlTaskCreate, db: AsyncSession = Depends(ge
 
 @router.post("/upload", response_model=TaskOut)
 async def create_upload_task(body: UploadTaskCreate, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)):
+    await require_feature(db, user, "tasks.upload")
+    await require_platforms(db, user, body.platforms, "listing")
+    max_products = await get_limit(db, user, "tasks.upload.max_products", MAX_PRODUCTS_PER_UPLOAD)
+    max_platforms = await get_limit(db, user, "tasks.upload.max_platforms", MAX_PLATFORMS_PER_UPLOAD)
+    if len(body.product_ids) > max_products:
+        raise HTTPException(400, f"商品数量超过当前客户项目上限：{max_products}")
+    if len(body.platforms) > max_platforms:
+        raise HTTPException(400, f"平台数量超过当前客户项目上限：{max_platforms}")
     if body.schedule_type not in ("immediate", "once", "cron"):
         raise HTTPException(400, "schedule_type 非法")
     # Validate all product_ids belong to the current user

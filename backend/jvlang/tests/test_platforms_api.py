@@ -1,6 +1,30 @@
-import pytest
+import json
 
-from jvlang.models import Platform
+import pytest
+from sqlalchemy import select
+
+from jvlang.models import Platform, User
+from jvlang.services.app_config_service import default_tenant_config
+from jvlang.services.tenant_service import get_or_create_default_tenant
+
+
+async def _update_app_config(db_session, mutator):
+    user = (
+        await db_session.execute(select(User).where(User.username == "testuser"))
+    ).scalars().first()
+    assert user is not None
+    tenant, _member = await get_or_create_default_tenant(db_session, user)
+    config = default_tenant_config()
+    mutator(config)
+
+    tenant.app_config_json = json.dumps(config, ensure_ascii=False)
+    await db_session.commit()
+
+
+def _set_platform_capabilities(config, code: str, capabilities: list[str]) -> None:
+    for platform in config["platforms"]:
+        if platform["code"] == code:
+            platform["capabilities"] = capabilities
 
 
 @pytest.mark.asyncio
@@ -44,3 +68,41 @@ async def test_platforms_codes_limits_agent_status_request(
     assert [p["code"] for p in data] == ["xhs_note"]
     assert data[0]["login_active"] is True
     assert fake_conn.params["platforms"] == ["xhs_note"]
+
+
+@pytest.mark.asyncio
+async def test_platform_logout_requires_platform_login_feature(
+    async_client,
+    auth_headers,
+    db_session,
+):
+    db_session.add(Platform(name="Doudian", code="doudian"))
+    await db_session.commit()
+    await _update_app_config(
+        db_session,
+        lambda config: config["features"].update({"platform_login": False}),
+    )
+
+    response = await async_client.post("/api/jvlang/platforms/doudian/logout", headers=auth_headers)
+
+    assert response.status_code == 403
+    assert "platform_login" in response.json()["detail"]
+
+
+@pytest.mark.asyncio
+async def test_platform_logout_requires_login_capability(
+    async_client,
+    auth_headers,
+    db_session,
+):
+    db_session.add(Platform(name="Doudian", code="doudian"))
+    await db_session.commit()
+    await _update_app_config(
+        db_session,
+        lambda config: _set_platform_capabilities(config, "doudian", ["listing"]),
+    )
+
+    response = await async_client.post("/api/jvlang/platforms/doudian/logout", headers=auth_headers)
+
+    assert response.status_code == 403
+    assert "login" in response.json()["detail"]

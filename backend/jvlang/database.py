@@ -47,6 +47,31 @@ async def _migrate_db():
             await session.commit()
 
 
+async def _ensure_default_tenants():
+    """Create a default tenant membership for existing users.
+
+    The current product is still primarily isolated by user_id. Tenant records
+    are added as a compatibility layer for customization without changing old
+    queries in the same release.
+    """
+    from sqlalchemy import select
+    from jvlang.models import User
+    from jvlang.services.tenant_service import ensure_default_tenant_for_user
+
+    async with async_session() as session:
+        users = (await session.execute(select(User).order_by(User.id))).scalars().all()
+        changed = False
+        for user in users:
+            _tenant, _member, user_changed = await ensure_default_tenant_for_user(
+                session,
+                user,
+                repair_active_default_owner=True,
+            )
+            changed = changed or user_changed
+        if changed:
+            await session.commit()
+
+
 async def _ensure_columns():
     """Add missing columns that exist in models but not in the DB.
 
@@ -308,6 +333,8 @@ async def _add_indexes():
         "CREATE INDEX IF NOT EXISTS ix_task_failures_user_created ON task_failures(user_id, created_at)",
         "CREATE INDEX IF NOT EXISTS ix_task_failures_platform_category ON task_failures(platform, failure_category)",
         "CREATE INDEX IF NOT EXISTS ix_task_failures_task_status ON task_failures(task_id, status)",
+        "CREATE INDEX IF NOT EXISTS ix_tenant_members_user_default ON tenant_members(user_id, is_default)",
+        "CREATE INDEX IF NOT EXISTS ix_tenant_members_tenant_status ON tenant_members(tenant_id, status)",
     ]
     async with engine.begin() as conn:
         for idx_sql in indexes:
@@ -397,7 +424,7 @@ async def _normalize_xhs_note_shop_accounts():
 
 
 async def init_db():
-    from jvlang.models import Product, Task, TaskItem, TaskFailure, Platform, DevicePair, User, ShopAccount, LoginState, LoginSession, SelectionTask, BatchImageTask, SeedanceTask, PendingRegistration, SchemaVersion, ProductListingMonitorIgnore, XhsNoteMetric  # noqa: F401
+    from jvlang.models import Product, Task, TaskItem, TaskFailure, Platform, DevicePair, User, Tenant, TenantMember, ShopAccount, LoginState, LoginSession, SelectionTask, BatchImageTask, SeedanceTask, PendingRegistration, SchemaVersion, ProductListingMonitorIgnore, XhsNoteMetric  # noqa: F401
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
 
@@ -408,6 +435,7 @@ async def init_db():
     await _track_schema_version()
     await _add_indexes()
     await _migrate_db()
+    await _ensure_default_tenants()
 
     async with async_session() as session:
         from sqlalchemy import select

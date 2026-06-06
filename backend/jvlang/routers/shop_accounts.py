@@ -7,6 +7,8 @@ from pydantic import BaseModel, Field
 from jvlang.database import async_session, get_db
 from jvlang.models import LoginSession, LoginState, ShopAccount, User
 from jvlang.routers.auth import get_current_user
+from jvlang.services.app_config_service import enabled_platform_map
+from jvlang.services.capability_service import get_effective_config, require_feature, require_platform
 from jvlang.services.login_state_service import (
     ALL_CAPABILITIES,
     capability_labels,
@@ -56,6 +58,45 @@ def _platform_filter_codes(platform_code: str) -> list[str]:
     return [platform_code] if platform_code else []
 
 
+async def _require_shop_accounts_feature(db: AsyncSession, user: User) -> None:
+    await require_feature(db, user, "shop_accounts")
+
+
+async def _require_account_platform(db: AsyncSession, user: User, platform_code: str) -> str:
+    code = canonical_shop_platform((platform_code or "").strip())
+    await require_platform(db, user, code, "login")
+    return code
+
+
+ACCOUNT_CAPABILITY_REQUIREMENTS = {
+    "listing": "listing",
+    "after_sale": "after_sale",
+    "content": "content_publish",
+    "collect": "collect",
+}
+
+
+async def _require_account_login_capability(
+    db: AsyncSession,
+    user: User,
+    platform_code: str,
+    capability: str,
+) -> None:
+    code = await _require_account_platform(db, user, platform_code)
+    required_capability = ACCOUNT_CAPABILITY_REQUIREMENTS.get(capability)
+    if required_capability:
+        await require_platform(db, user, code, required_capability)
+
+
+async def _allowed_account_platforms(db: AsyncSession, user: User) -> set[str]:
+    config = await get_effective_config(db, user)
+    return {
+        canonical_shop_platform(code)
+        for code, item in enabled_platform_map(config).items()
+        if "login" in set(item.get("capabilities", []))
+    }
+
+
 def _account_out(
     account: ShopAccount,
     *,
@@ -90,11 +131,20 @@ async def list_accounts(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
+    await _require_shop_accounts_feature(db, user)
+    allowed_platforms = await _allowed_account_platforms(db, user)
+    if platform_code:
+        await _require_account_platform(db, user, platform_code)
+
     query = select(ShopAccount).where(ShopAccount.user_id == user.id)
     if platform_code:
         query = query.where(ShopAccount.platform_code.in_(_platform_filter_codes(platform_code)))
     result = await db.execute(query.order_by(ShopAccount.created_at.desc()))
-    accounts = list(result.scalars().all())
+    accounts = [
+        account
+        for account in result.scalars().all()
+        if canonical_shop_platform(account.platform_code) in allowed_platforms
+    ]
 
     # 收集已有的 DB 账号名（用于去重）
     db_keys: set[str] = set()
@@ -198,6 +248,9 @@ async def list_accounts(
     for code, names in discovered.items():
         if filter_codes and code not in filter_codes:
             continue
+        canonical_code = canonical_shop_platform(code)
+        if canonical_code not in allowed_platforms:
+            continue
         for name in names:
             key = f"{code}_{name}"
             if key in db_keys:
@@ -224,7 +277,9 @@ async def create_account(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
+    await _require_shop_accounts_feature(db, user)
     platform_code = canonical_shop_platform(body.platform_code.strip())
+    await _require_account_platform(db, user, platform_code)
     account_name = body.account_name.strip()
     if not account_name:
         raise HTTPException(400, "请输入店铺名称")
@@ -255,11 +310,13 @@ async def delete_account(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
+    await _require_shop_accounts_feature(db, user)
     account = await db.get(ShopAccount, account_id)
     if not account or account.user_id != user.id:
         raise HTTPException(404, "账号不存在")
 
     # 通知 agent 删除对应 state 文件
+    await _require_account_platform(db, user, account.platform_code)
     state_cleaned = False
     try:
         from jvlang.agent_registry import agent_registry, AgentNotConnected
@@ -305,9 +362,12 @@ async def delete_account(
 async def delete_virtual_account(
     platform_code: str,
     account_name: str,
+    db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     """删除虚拟账号（state 文件发现的无 DB 记录的账号）"""
+    await _require_shop_accounts_feature(db, user)
+    await _require_account_platform(db, user, platform_code)
     from jvlang.agent_registry import agent_registry, AgentNotConnected
     try:
         conn = agent_registry.get_any_for_user(user.id) if user.id else agent_registry.get_any()
@@ -330,6 +390,7 @@ async def login_account(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
+    await _require_shop_accounts_feature(db, user)
     account = await db.get(ShopAccount, account_id)
     if not account or account.user_id != user.id:
         raise HTTPException(404, "账号不存在")
@@ -339,6 +400,7 @@ async def login_account(
         raise HTTPException(400, "不支持的登录能力")
     if not is_supported_capability(account.platform_code, capability):
         raise HTTPException(400, "该平台不支持此登录能力")
+    await _require_account_login_capability(db, user, account.platform_code, capability)
     login_platform = state_platform_for_capability(account.platform_code, capability)
     scope = scope_for_capability(capability)
     from jvlang.agent_registry import agent_registry
@@ -473,10 +535,12 @@ async def logout_account(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
+    await _require_shop_accounts_feature(db, user)
     account = await db.get(ShopAccount, account_id)
     if not account or account.user_id != user.id:
         raise HTTPException(404, "账号不存在")
 
+    await _require_account_platform(db, user, account.platform_code)
     from jvlang.agent_registry import agent_registry, AgentNotConnected
 
     try:

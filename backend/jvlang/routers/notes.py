@@ -23,6 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from jvlang.database import get_db
 from jvlang.models import ImageTextContent, User, Product, ProductListing, ShopAccount
 from jvlang.routers.auth import get_current_user
+from jvlang.services.capability_service import require_feature, require_platform
 
 logger = logging.getLogger("jvlang.notes")
 
@@ -562,6 +563,7 @@ async def generate_images(
     db: AsyncSession = Depends(get_db),
 ):
     """AI 生成模特穿搭图 — 云端构建 prompt，委派 Agent 调用 API易。"""
+    await require_feature(db, user, "notes")
     product = await _get_user_product(db, user.id, body.product_id)
 
     draft = _get_note_draft(product)
@@ -687,7 +689,9 @@ async def generate_copy(
     db: AsyncSession = Depends(get_db),
 ):
     """AI 生成笔记文案 — 优先走 Agent 端（可视觉分析本地图片），Agent 不在线则云端降级。"""
+    await require_feature(db, user, "notes")
     platform = _normalize_publish_platform(body.platform)
+    await require_platform(db, user, platform, "content_publish")
     product = await _get_user_product(db, user.id, body.product_id)
     product_dict = _product_copy_dict(product)
 
@@ -931,7 +935,9 @@ async def create_note_publish(
     如果提供 product_id，则从商品数据自动生成文案和图片。
     否则使用传入的 title/content/images。
     """
+    await require_feature(db, user, "notes")
     platform = _normalize_publish_platform(body.platform)
+    await require_platform(db, user, platform, "content_publish")
     task_id = f"note_{platform}_{int(__import__('time').time())}"
 
     # 如果指定了商品，先查商品信息
@@ -1083,7 +1089,9 @@ async def republish_note_content(
         raise HTTPException(404, "发布记录不存在")
 
     content, product = row
+    await require_feature(db, user, "notes")
     platform = _normalize_publish_platform(content.platform)
+    await require_platform(db, user, platform, "content_publish")
     status = (content.status or "").strip().lower()
     if status == "published":
         raise HTTPException(400, "已发布内容不能直接重发，避免重复发布")

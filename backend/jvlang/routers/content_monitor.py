@@ -7,6 +7,7 @@ from sqlalchemy.orm import joinedload
 from jvlang.database import get_db
 from jvlang.models import User, ImageTextContent, ContentSnapshot, Product
 from jvlang.routers.auth import get_current_user
+from jvlang.services.capability_service import require_feature
 from jvlang.services.content_monitor_service import PLATFORM_LABELS, IMAGE_TEXT_PLATFORMS
 
 router = APIRouter(dependencies=[Depends(get_current_user)])
@@ -125,6 +126,7 @@ async def trigger_snapshot(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
+    await require_feature(db, user, "content_monitor")
     from jvlang.services.content_monitor_service import take_all_content_snapshots
     return await take_all_content_snapshots(
         db,
