@@ -189,3 +189,30 @@ async def test_app_config_rejects_invalid_limits(async_client, auth_headers):
 
     assert response.status_code == 422
     assert "Limit" in response.json()["detail"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "payload, expected",
+    [
+        ({"brand": {"name": 123}}, "Brand name"),
+        ({"brand": {"logo_text": "TOO-LONG-LOGO"}}, "logo_text"),
+        ({"brand": {"tagline": "unsupported"}}, "Unsupported brand field"),
+        ({"agent_channel": "private/demo"}, "Agent channel"),
+        ({"agent_channel": "   "}, "Agent channel"),
+    ],
+)
+async def test_app_config_rejects_invalid_brand_and_channel(
+    async_client,
+    auth_headers,
+    payload,
+    expected,
+):
+    response = await async_client.put(
+        "/api/jvlang/app-config",
+        headers=auth_headers,
+        json=payload,
+    )
+
+    assert response.status_code == 422
+    assert expected in response.json()["detail"]

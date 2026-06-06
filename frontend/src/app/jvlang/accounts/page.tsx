@@ -92,6 +92,7 @@ export default function AccountsPage() {
   const platformCodes = useMemo(() => {
     return platformEntries.map((platform) => platform.code);
   }, [platformEntries]);
+  const canLoadPlatformStatus = Boolean(appConfig.features.platform_login);
 
   const {
     data: platforms,
@@ -99,7 +100,9 @@ export default function AccountsPage() {
     isError: platformsError,
     error: platformsErr,
     refetch: refetchPlatforms,
-  } = usePlatforms();
+  } = usePlatforms(false, platformCodes, {
+    enabled: isConfigReady && canLoadPlatformStatus,
+  });
   const { data: agentStatus } = useAgentStatus();
   const agentOnline = agentStatus?.connected ?? false;
 
@@ -122,13 +125,13 @@ export default function AccountsPage() {
 
   const accountsLoading = accountQueries.some((q) => q.isLoading);
   const accountsError = accountQueries.find((q) => q.isError)?.error;
-  const loading = appConfigLoading || platformsLoading || accountsLoading;
+  const loading = appConfigLoading || (canLoadPlatformStatus && platformsLoading) || accountsLoading;
   const platformStatusByCode = useMemo(() => {
     return new Map((platforms ?? []).map((platform) => [platform.code, platform]));
   }, [platforms]);
 
   function refresh() {
-    refetchPlatforms();
+    if (canLoadPlatformStatus) refetchPlatforms();
     platformCodes.forEach((code) =>
       qc.invalidateQueries({ queryKey: ["shop-accounts", code] }),
     );
@@ -186,10 +189,16 @@ export default function AccountsPage() {
         </Button>
       </div>
 
-      {(appConfigError || platformsError || accountsError) && (
+      {(appConfigError || (canLoadPlatformStatus && platformsError) || accountsError) && (
         <ErrorState
           title={appConfigError ? "客户项目配置加载失败" : "账号数据加载失败"}
-          error={appConfigError ? appConfigErr : platformsError ? platformsErr : accountsError}
+          error={
+            appConfigError
+              ? appConfigErr
+              : canLoadPlatformStatus && platformsError
+                ? platformsErr
+                : accountsError
+          }
           className="min-h-16"
         />
       )}

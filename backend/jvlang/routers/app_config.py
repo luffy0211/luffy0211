@@ -23,6 +23,12 @@ class UpdateAppConfigBody(BaseModel):
     agent_channel: str | None = Field(default=None, max_length=50)
 
 
+BRAND_FIELD_LIMITS = {
+    "name": 80,
+    "logo_text": 8,
+}
+
+
 def _reject_invalid_config(message: str) -> None:
     raise HTTPException(422, message)
 
@@ -53,6 +59,9 @@ def _validate_platforms(platforms: list[dict[str, Any]] | None) -> None:
         if code in seen_codes:
             _reject_invalid_config(f"Duplicate platform code: {code}")
         seen_codes.add(code)
+        for field in ("label", "category"):
+            if field in item and not isinstance(item[field], str):
+                _reject_invalid_config(f"Platform {code}.{field} must be a string")
         for flag in ("enabled", "visible"):
             if flag in item and not isinstance(item[flag], bool):
                 _reject_invalid_config(f"Platform {code}.{flag} must be boolean")
@@ -91,6 +100,32 @@ def _validate_nav_groups(nav_groups: list[dict[str, Any]] | None) -> None:
                     )
 
 
+def _validate_brand(brand: dict[str, Any] | None) -> None:
+    if brand is None:
+        return
+    for key, value in brand.items():
+        max_len = BRAND_FIELD_LIMITS.get(key)
+        if max_len is None:
+            _reject_invalid_config(f"Unsupported brand field: {key}")
+        if not isinstance(value, str):
+            _reject_invalid_config(f"Brand {key} must be a string")
+        if len(value.strip()) > max_len:
+            _reject_invalid_config(f"Brand {key} must be at most {max_len} characters")
+        if any(ch in value for ch in ("\x00", "\r", "\n")):
+            _reject_invalid_config(f"Brand {key} cannot contain control characters")
+
+
+def _validate_agent_channel(agent_channel: str | None) -> str | None:
+    if agent_channel is None:
+        return None
+    value = agent_channel.strip()
+    if not value:
+        _reject_invalid_config("Agent channel cannot be empty")
+    if any(not (ch.isalnum() or ch in {"-", "_", "."}) for ch in value):
+        _reject_invalid_config("Agent channel may only contain letters, numbers, dots, hyphens and underscores")
+    return value
+
+
 @router.get("")
 async def get_app_config(
     db: AsyncSession = Depends(get_db),
@@ -112,6 +147,8 @@ async def update_app_config(
     _validate_limits(body.limits)
     _validate_platforms(body.platforms)
     _validate_nav_groups(body.nav_groups)
+    _validate_brand(body.brand)
+    agent_channel = _validate_agent_channel(body.agent_channel)
 
     config = load_tenant_config(tenant)
     if body.features is not None:
@@ -124,8 +161,8 @@ async def update_app_config(
         config["nav_groups"] = body.nav_groups
     if body.brand is not None:
         config["brand"].update(body.brand)
-    if body.agent_channel is not None:
-        tenant.agent_channel = body.agent_channel
+    if agent_channel is not None:
+        tenant.agent_channel = agent_channel
 
     tenant.app_config_json = json.dumps(config, ensure_ascii=False, separators=(",", ":"))
     tenant.config_version = (tenant.config_version or 1) + 1
