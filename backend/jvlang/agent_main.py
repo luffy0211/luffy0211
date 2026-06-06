@@ -29,6 +29,8 @@ from pathlib import Path
 from hot_reload import (
     HotReloadFinder,
     ensure_modules_loaded,
+    get_manifest_path,
+    get_modules_dir,
     read_manifest,
     record_startup,
     confirm_alive,
@@ -84,7 +86,7 @@ def _load_dotenv():
     for _ in range(5):
         env_path = os.path.join(search_dir, ".env")
         if os.path.isfile(env_path):
-            with open(env_path, "r", encoding="utf-8") as f:
+            with open(env_path, "r", encoding="utf-8-sig") as f:
                 for line in f:
                     line = line.strip()
                     if not line or line.startswith("#") or "=" not in line:
@@ -163,6 +165,7 @@ def _set_console_title(status: str):
 
 # ---------- 配置 ----------
 SERVER_BASE_URL = os.getenv("JVLANG_SERVER_URL", "https://jvlangai.com")
+UPDATE_SERVER_BASE_URL = os.getenv("JVLANG_UPDATE_SERVER_URL", SERVER_BASE_URL)
 API_PREFIX = "/api/jvlang"
 WS_SCHEME = "wss" if SERVER_BASE_URL.startswith("https") else "ws"
 WS_HOST = SERVER_BASE_URL.replace("https://", "").replace("http://", "")
@@ -198,11 +201,16 @@ def save_token(agent_id: str, agent_token: str, code: str = ""):
 # ---------- HTTP 工具 ----------
 
 
-async def http_request(method: str, path: str, body: dict | None = None) -> dict:
+async def http_request(
+    method: str,
+    path: str,
+    body: dict | None = None,
+    base_url: str | None = None,
+) -> dict:
     """简易 HTTP 请求（用 asyncio 原生 socket 太重，改用 aiohttp）"""
     import aiohttp
 
-    url = f"{SERVER_BASE_URL}{API_PREFIX}{path}"
+    url = f"{(base_url or SERVER_BASE_URL).rstrip('/')}{API_PREFIX}{path}"
     try:
         async with aiohttp.ClientSession() as session:
             if method.upper() == "GET":
@@ -607,6 +615,10 @@ def _version_newer(server: str, local: str) -> bool:
     return _parse_version(server) > _parse_version(local)
 
 
+def _env_flag(name: str) -> bool:
+    return os.getenv(name, "").strip().lower() in {"1", "true", "yes", "on"}
+
+
 UPDATER_BATCH_TEMPLATE = r"""@echo off
 chcp 65001 >nul
 setlocal enabledelayedexpansion
@@ -662,10 +674,17 @@ async def check_for_update(force: bool = False):
     if not getattr(sys, "frozen", False):
         logger.info("开发模式，跳过版本检查")
         return
+    if _env_flag("JVLANG_DISABLE_SELF_UPDATE") or _env_flag("JVLANG_AGENT_DISABLE_SELF_UPDATE"):
+        logger.info("Agent self-update disabled by env")
+        return
 
     try:
         channel_param = f"?channel={UPDATE_CHANNEL}" if UPDATE_CHANNEL != "stable" else ""
-        resp = await http_request("GET", f"/agent/version{channel_param}")
+        resp = await http_request(
+            "GET",
+            f"/agent/version{channel_param}",
+            base_url=UPDATE_SERVER_BASE_URL,
+        )
         server_version = str(resp.get("version", "0.0.0"))
         download_url = resp.get("download_url", "")
 
@@ -845,10 +864,7 @@ async def main():
                 print(f" 完成 ({time.time() - t_mod:.0f}s)")
 
             # 检查崩溃循环
-            _manifest_path = os.path.join(
-                os.environ.get("LOCALAPPDATA", os.path.expanduser("~\\AppData\\Local")),
-                "Jvlang", "modules", "manifest.json"
-            )
+            _manifest_path = str(get_manifest_path())
             active_version = read_manifest(_manifest_path).get("active_version", "")
             fallback_version = None
 
@@ -861,9 +877,7 @@ async def main():
                 fallback_version = get_fallback_version(_manifest_path, active_version)
                 if fallback_version:
                     logger.warning(f"[main] 自动回退到 {fallback_version}")
-                    mod_base = Path(
-                        os.environ.get("LOCALAPPDATA", os.path.expanduser("~\\AppData\\Local"))
-                    ) / "Jvlang" / "modules" / fallback_version
+                    mod_base = get_modules_dir() / fallback_version
                     if mod_base.is_dir():
                         module_dir = str(mod_base)
                     else:

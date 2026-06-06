@@ -22,8 +22,12 @@ from typing import Optional
 
 logger = logging.getLogger("jvlang.hot_reload")
 
-SERVER_BASE_URL = os.getenv("JVLANG_SERVER_URL", "https://jvlangai.com")
 API_PREFIX = "/api/jvlang"
+
+try:
+    from jvlang.runtime_paths import get_agent_manifest_path, get_agent_modules_dir
+except ImportError:
+    from runtime_paths import get_agent_manifest_path, get_agent_modules_dir
 
 
 class HotReloadFinder(importlib.abc.MetaPathFinder):
@@ -76,12 +80,31 @@ class HotReloadFinder(importlib.abc.MetaPathFinder):
 
 
 def _modules_dir() -> Path:
-    localappdata = os.environ.get("LOCALAPPDATA", os.path.expanduser("~\\AppData\\Local"))
-    return Path(localappdata) / "Jvlang" / "modules"
+    return get_agent_modules_dir()
 
 
 def _manifest_path() -> str:
-    return str(_modules_dir() / "manifest.json")
+    return str(get_agent_manifest_path())
+
+
+def get_modules_dir() -> Path:
+    return _modules_dir()
+
+
+def get_manifest_path() -> Path:
+    return get_agent_manifest_path()
+
+
+def _env_flag(name: str) -> bool:
+    return os.getenv(name, "").strip().lower() in {"1", "true", "yes", "on"}
+
+
+def get_update_server_base_url() -> str:
+    return (
+        os.getenv("JVLANG_UPDATE_SERVER_URL", "").strip()
+        or os.getenv("JVLANG_SERVER_URL", "").strip()
+        or "https://jvlangai.com"
+    ).rstrip("/")
 
 
 def read_manifest(path: Optional[str] = None) -> dict:
@@ -207,7 +230,7 @@ def _version_newer(server: str, local: str) -> bool:
 
 async def _http_get_json(path: str) -> dict:
     import aiohttp
-    url = f"{SERVER_BASE_URL}{API_PREFIX}{path}"
+    url = f"{get_update_server_base_url()}{API_PREFIX}{path}"
     try:
         async with aiohttp.ClientSession() as session:
             async with session.get(url, timeout=aiohttp.ClientTimeout(total=10)) as resp:
@@ -270,6 +293,10 @@ async def ensure_modules_loaded(update_channel: str = "stable") -> Optional[str]
     Called by agent_main.py before ws_loop. On failure, returns None
     (caller falls back to EXE built-in modules).
     """
+    if _env_flag("JVLANG_DISABLE_HOT_RELOAD") or _env_flag("JVLANG_AGENT_DISABLE_HOT_RELOAD"):
+        logger.info("[hot-reload] disabled by env, using built-in modules")
+        return None
+
     # 1. Get module version info from ECS
     channel_param = f"?channel={update_channel}" if update_channel != "stable" else ""
     try:
