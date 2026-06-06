@@ -45,6 +45,15 @@ def test_agent_spec_includes_runtime_paths_module():
     assert "('runtime_paths.py', '.')" in spec
 
 
+def test_agent_spec_does_not_include_stale_weixin_hidden_imports():
+    spec = (ROOT / "backend" / "jvlang" / "jvlang-agent.spec").read_text(encoding="utf-8")
+
+    assert '"login.shipinhao_login"' in spec
+    assert '"uploader.shipinhao_uploader"' in spec
+    assert "login.weixin_login" not in spec
+    assert "uploader.weixin_uploader" not in spec
+
+
 def test_agent_dotenv_loader_accepts_utf8_bom():
     agent_main = (ROOT / "backend" / "jvlang" / "agent_main.py").read_text(encoding="utf-8")
 
