@@ -3,6 +3,11 @@ import logging
 
 logger = logging.getLogger("agent.rpc_login")
 
+try:
+    from .xhs_auth_state import XHS_STATE_UNUSABLE_ERROR, has_xhs_auth_state
+except ImportError:
+    from agent_rpc.xhs_auth_state import XHS_STATE_UNUSABLE_ERROR, has_xhs_auth_state
+
 async def rpc_login(params: dict) -> dict:
     """启动平台登录（需要用户手动扫码）"""
     platform_code = params.get("platform", "")
@@ -42,6 +47,23 @@ async def rpc_login(params: dict) -> dict:
         state_path = login_result.get("state_file") or state_path
     elif isinstance(login_result, str):
         state_path = login_result
+
+    if platform_code == "xhs" and not has_xhs_auth_state(state_path):
+        logger.warning(
+            "[RPC] xhs login returned unusable state: account=%s state=%s",
+            account_name or "-",
+            state_path,
+        )
+        return {
+            "ok": False,
+            "error": XHS_STATE_UNUSABLE_ERROR,
+            "platform": platform_code,
+            "account_name": account_name or "",
+            "state_key": state_key,
+            "state_path": state_path,
+            "scope": scope,
+            "capability": capability,
+        }
 
     return {
         "ok": True,

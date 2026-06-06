@@ -6,6 +6,11 @@ import re
 from datetime import datetime
 
 logger = logging.getLogger("agent.rpc_upload_batch")
+try:
+    from .xhs_auth_state import XHS_STATE_UNUSABLE_ERROR, has_xhs_auth_state, is_xhs_login_page, xhs_page_diagnostic
+except ImportError:
+    from agent_rpc.xhs_auth_state import XHS_STATE_UNUSABLE_ERROR, has_xhs_auth_state, is_xhs_login_page, xhs_page_diagnostic
+
 SHIPINHAO_LIST_SYNC_WAIT_MS = 20000
 DOUDIAN_ID_ATTEMPTS = 12
 DOUDIAN_ID_RETRY_WAIT_MS = 5000
@@ -490,6 +495,15 @@ async def rpc_upload_batch(params: dict) -> dict:
         return {
             "results": [{"ok": False, "error": f"未登录 {platform_code}，请先登录"}] * len(items)
         }
+    if platform_code == "xhs" and not has_xhs_auth_state(state_file):
+        logger.warning(
+            "[RPC] upload_batch xhs unusable state: account=%s state=%s",
+            account_name or "-",
+            state_file,
+        )
+        return {
+            "results": [{"ok": False, "error": XHS_STATE_UNUSABLE_ERROR}] * len(items)
+        }
 
     mod = importlib.import_module(config["module"])
     process_func = mod.process_single_item
@@ -521,6 +535,11 @@ async def rpc_upload_batch(params: dict) -> dict:
                     await asyncio.sleep(3)
                     if foreground:
                         await _force_foreground_page(page, f"{platform_code} upload[{idx}] after goto")
+                    if platform_code == "xhs" and await is_xhs_login_page(page):
+                        error_msg = await xhs_page_diagnostic(page, XHS_STATE_UNUSABLE_ERROR)
+                        logger.error("[RPC] upload [%s] xhs login page detected: %s", idx, error_msg)
+                        results.append({"ok": False, "error": error_msg})
+                        break
 
                     if check_and_relogin:
                         login_ok = await check_and_relogin(page, context)
@@ -549,7 +568,10 @@ async def rpc_upload_batch(params: dict) -> dict:
                             continue
                         results.append({"ok": False, "error": "process_single_item 返回 None"})
                     elif ret is False:
-                        results.append({"ok": False, "error": "process_single_item 返回失败"})
+                        error_msg = "process_single_item 返回失败"
+                        if platform_code == "xhs":
+                            error_msg = await xhs_page_diagnostic(page, error_msg)
+                        results.append({"ok": False, "error": error_msg})
                     else:
                         publish_result = ret if isinstance(ret, dict) else {}
                         published_title = str(publish_result.get("published_title") or "").strip()

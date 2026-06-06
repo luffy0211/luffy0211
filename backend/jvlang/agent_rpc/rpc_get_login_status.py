@@ -8,6 +8,12 @@ import time
 from urllib.parse import urlparse
 
 logger = logging.getLogger("agent.rpc_get_login_status")
+
+try:
+    from .xhs_auth_state import has_xhs_auth_state, is_xhs_login_page
+except ImportError:
+    from agent_rpc.xhs_auth_state import has_xhs_auth_state, is_xhs_login_page
+
 E3E3_AUTH_COOKIE_NAMES = {
     "3e3ecn_v2",
     "user_hash",
@@ -85,6 +91,8 @@ async def _browser_verify(platform_code: str, url: str, state_file: str) -> bool
         return False
     if platform_code == "3e3e":
         return _has_3e3e_auth_cookies(state_file)
+    if platform_code == "xhs" and not has_xhs_auth_state(state_file):
+        return False
 
     browser = None
     try:
@@ -104,6 +112,10 @@ async def _browser_verify(platform_code: str, url: str, state_file: str) -> bool
                     _is_3e3e_login_url(current_url)
                     or await _page_has_visible_3e3e_login_form(page)
                 )
+                await browser.close()
+                return not is_login_page
+            if platform_code == "xhs":
+                is_login_page = await is_xhs_login_page(page)
                 await browser.close()
                 return not is_login_page
 
@@ -209,10 +221,14 @@ async def rpc_get_login_status(params: dict) -> dict:
     for code in target_platforms:
         path = state_map.get(code, "")
         file_exists = os.path.exists(path) if path else False
+        if code == "xhs" and file_exists:
+            file_exists = has_xhs_auth_state(path)
 
         prefix = f"{code}_"
         suffix = "_state.json"
         for f in _account_state_files(STATE_DIR, code):
+            if code == "xhs" and not has_xhs_auth_state(f):
+                continue
             basename = os.path.basename(f)
             if basename.startswith(prefix) and basename.endswith(suffix):
                 name = basename[len(prefix):-len(suffix)]
@@ -241,6 +257,8 @@ async def rpc_get_login_status(params: dict) -> dict:
                 seen_names.add(name)
                 path = get_state_file(platform_code, name)
                 file_exists = os.path.exists(path)
+                if platform_code == "xhs" and file_exists:
+                    file_exists = has_xhs_auth_state(path)
                 should_verify_account = bool(do_verify and verify_accounts)
                 if verify_account_platforms is not None:
                     should_verify_account = should_verify_account and platform_code in verify_account_platforms

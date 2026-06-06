@@ -1,9 +1,25 @@
 import importlib
+import json
 import sys
 import types
 from pathlib import Path
 
 import pytest
+
+
+def _write_valid_xhs_state(path: Path) -> None:
+    path.write_text(
+        json.dumps({
+            "cookies": [],
+            "origins": [
+                {
+                    "origin": "https://ark.xiaohongshu.com",
+                    "localStorage": [{"name": "merchant-auth-token", "value": "t" * 64}],
+                }
+            ],
+        }),
+        encoding="utf-8",
+    )
 
 
 @pytest.mark.asyncio
@@ -12,7 +28,7 @@ async def test_xhs_note_state_is_not_discovered_as_xhs(tmp_path, monkeypatch):
     state_dir.mkdir()
     (state_dir / "xhs_note_state.json").write_text("{}", encoding="utf-8")
     (state_dir / "xhs_note_xhsn_state.json").write_text("{}", encoding="utf-8")
-    (state_dir / "xhs_shop_state.json").write_text("{}", encoding="utf-8")
+    _write_valid_xhs_state(state_dir / "xhs_shop_state.json")
 
     config = types.ModuleType("config")
     config.STATE_DIR = str(state_dir)
@@ -109,7 +125,7 @@ async def test_verify_account_platforms_limits_browser_verify(tmp_path, monkeypa
     state_dir = tmp_path / "state"
     state_dir.mkdir()
     (state_dir / "3e3e_czy_state.json").write_text("{}", encoding="utf-8")
-    (state_dir / "xhs_xhsn_state.json").write_text("{}", encoding="utf-8")
+    _write_valid_xhs_state(state_dir / "xhs_xhsn_state.json")
 
     config = types.ModuleType("config")
     config.STATE_DIR = str(state_dir)

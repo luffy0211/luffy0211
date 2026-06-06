@@ -97,7 +97,7 @@ async def reconcile_agent_login_states(conn, *, verify: bool = False) -> dict[st
         {
             platform
             for platform in account_names
-            if platform == "3e3e"
+            if platform in {"3e3e", "xhs"}
         }
     )
     should_verify_accounts = bool(verify or verify_account_platforms)
