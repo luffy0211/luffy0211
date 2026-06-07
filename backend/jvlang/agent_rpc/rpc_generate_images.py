@@ -36,10 +36,24 @@ def _strengthen_clothing_prompt(prompt: str, has_ref_image: bool) -> str:
             "IMAGE 3 is only a reference for background, lighting, camera angle, and pose. "
             "Never copy clothing, shoes, hats, bags, accessories, outfit colors, logos, or "
             "person identity from IMAGE 3. If IMAGE 3 conflicts with IMAGE 1, IMAGE 1 wins. "
+            "Do not add trees, flowers, plants, toys, balloons, animals, extra people, "
+            "furniture, benches, signs, text, logos, bags, hats, props, decorative objects, "
+            "or architecture unless that exact object is already clearly visible in IMAGE 3. "
+            "Do not make the child hold or touch any object unless it already exists in "
+            "IMAGE 3 and is reachable. The child must be physically integrated into the "
+            "existing scene with correct scale, perspective, foot contact, and shadows. "
+        )
+    else:
+        guard += (
+            "No scene reference is provided. Do not refer to IMAGE 3. Use a simple clean "
+            "children's fashion setting with no props. Do not add trees, flowers, plants, "
+            "toys, balloons, animals, extra people, furniture, benches, signs, text, logos, "
+            "bags, hats, or decorative objects. "
         )
     guard += (
         "Before final output, verify the visible outfit matches IMAGE 1. "
-        "If unsure, prioritize exact clothing reproduction over pose or scene accuracy. "
+        "If unsure, prioritize exact clothing reproduction and no-extra-object discipline "
+        "over pose or scene accuracy. "
     )
     return f"{guard}\n\n{prompt}"
 

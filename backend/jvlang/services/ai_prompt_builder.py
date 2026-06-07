@@ -2,7 +2,113 @@
 import random
 
 
-def build_edit_prompts(gender: str = "") -> list[dict]:
+SCENE_ACTIONS = [
+    "standing naturally on the visible ground plane, one foot slightly forward, arms relaxed, looking toward camera",
+    "walking along the visible floor or path, feet aligned to the scene perspective, arms relaxed, candid smile",
+    "turning gently within the scene, weight shifting, garment moving naturally, no added props",
+    "taking a small step forward in the open space, looking slightly to the side, realistic contact shadow",
+    "standing near a visible wall or edge only if it already exists, hands relaxed, body angle matching the camera",
+    "playful half-turn with arms slightly open, balanced on the visible ground, joyful expression",
+    "looking back over shoulder while standing in the existing open area, natural child posture",
+    "light skip on the visible ground, feet and shadow physically plausible, no new objects",
+    "casual e-commerce pose using only open floor space, relaxed hands, warm smile",
+    "gentle sway while standing, garment drape visible, realistic lighting and shadow",
+]
+
+
+def _scene_contract(has_scene_reference: bool) -> str:
+    if has_scene_reference:
+        return (
+            "SCENE CONTRACT: IMAGE 3 is the only source for the location. Keep the same "
+            "background layout, camera angle, focal length, lighting direction, color mood, "
+            "and all existing objects from IMAGE 3. Put the child physically inside that "
+            "exact location, not pasted on top. The pose must fit the visible scene "
+            "geometry: feet must stand on the visible ground plane, hands may touch only "
+            "visible reachable surfaces, and contact shadows must match the light. Use "
+            "only real affordances already visible in IMAGE 3, such as floor, wall, step, "
+            "seat, railing, doorway, or path. If IMAGE 3 has no suitable object or surface "
+            "to interact with, use open-space actions only."
+        )
+    return (
+        "SCENE CONTRACT: No scene reference image is provided. Create a simple clean "
+        "children's fashion lifestyle setting with a plain floor and unobtrusive wall or "
+        "soft studio background. Keep the scene minimal so the garment is the focus."
+    )
+
+
+def _no_extra_objects_contract(has_scene_reference: bool) -> str:
+    if has_scene_reference:
+        return (
+            "NO EXTRA OBJECTS: Do not add trees, flowers, plants, toys, balloons, animals, "
+            "extra people, furniture, benches, signs, text, logos, bags, hats, props, "
+            "decorative objects, or architecture unless that exact object is already "
+            "clearly visible in IMAGE 3. Do not make the child hold or touch any object "
+            "unless the same object already exists in IMAGE 3 and is physically reachable. "
+            "Do not invent new foreground or background elements."
+        )
+    return (
+        "NO EXTRA OBJECTS: Do not add trees, flowers, plants, toys, balloons, animals, "
+        "extra people, furniture, benches, signs, text, logos, bags, hats, props, or "
+        "decorative objects. Do not make the child hold anything."
+    )
+
+
+def _image_roles(has_scene_reference: bool) -> str:
+    if has_scene_reference:
+        return (
+            "IMAGE 1 is the exact clothing source. IMAGE 2 is the child model source. "
+            "IMAGE 3 is the scene source. Use IMAGE 3 only for background, lighting, "
+            "camera angle, composition, and real physical affordances."
+        )
+    return (
+        "IMAGE 1 is the exact clothing source. IMAGE 2 is the child model source. "
+        "No IMAGE 3 is provided."
+    )
+
+
+def _product_contract() -> str:
+    return (
+        "Dress the child from IMAGE 2 in the garment from IMAGE 1. Reproduce the "
+        "garment exactly: identical colors, pattern, fabric texture, collar, sleeves, "
+        "hem, silhouette, fit, and every visible detail. IMAGE 1 always wins for every "
+        "visible garment detail."
+    )
+
+
+def _reference_guard(has_scene_reference: bool) -> str:
+    if not has_scene_reference:
+        return ""
+    return (
+        " Never copy clothing, shoes, hats, bags, accessories, outfit colors, logos, "
+        "or person identity from IMAGE 3. If IMAGE 3 conflicts with IMAGE 1, IMAGE 1 wins."
+    )
+
+
+def _compose_prompt(
+    *,
+    roles: str,
+    product: str,
+    scene: str,
+    no_extra: str,
+    action: str,
+    model: str,
+    quality: str,
+    reference_guard: str,
+) -> str:
+    return (
+        f"{roles} "
+        f"{product} "
+        f"Action: {action}. Adapt the action to the actual visible scene; do not force "
+        f"a pose that requires an object or surface not present in the image. "
+        f"The child is a {model}. "
+        f"{scene} "
+        f"{no_extra} "
+        f"{quality}"
+        f"{reference_guard}"
+    )
+
+
+def build_edit_prompts(gender: str = "", has_scene_reference: bool = True) -> list[dict]:
     is_boy = "男" in (gender or "")
 
     model = (
@@ -18,87 +124,51 @@ def build_edit_prompts(gender: str = "") -> list[dict]:
         "Natural skin texture, no watermarks, no text, no logos, no plastic skin."
     )
 
-    poses = [
-        "standing facing camera, both hands in pockets, gentle smile, full body front",
-        "standing weight on one leg, hand on hip, looking slightly to side",
-        "standing arms crossed loosely, head tilted, warm smile",
-        "standing hands behind back, leaning forward slightly, curious",
-        "standing holding hem of garment, gentle sway, shy smile looking down",
-        "standing on tiptoes reaching up, arms extended, joyful expression",
-        "crouching touching a flower, focused gentle expression, 3/4 view",
-        "sitting cross-legged on ground, hands on knees, looking up sweet smile",
-        "sitting leaning back on hands, legs stretched out, looking at sky, relaxed",
-        "sitting sideways one knee bent, arm on knee, gazing into distance, thoughtful",
-        "kneeling on one knee, hand on other knee, looking at camera, bright smile",
-        "walking toward camera mid-stride, arms swinging, bright genuine smile",
-        "spinning around, garment flaring out, arms out, joyful laughing",
-        "running forward light steps, hair flowing, big smile, dynamic action",
-        "jumping both feet off ground, arms raised, pure joy, freeze-frame",
-        "side profile view hands gently touching a flower, soft natural smile",
-        "profile view by tree, one hand touching surface, elegant silhouette",
-        "low angle shot, standing tall hands on hips, confident bright smile",
-        "sitting on low wall, legs dangling, hands beside, relaxed candid",
-        "leaning against tree, one foot crossed, arms relaxed, casual editorial",
-        "clapping hands with excitement, big smile, playful energy",
-        "holding small flower in both hands, looking down gently, soft expression",
-        "waving at someone off-camera, bright smile, natural candid greeting",
-    ]
+    roles = _image_roles(has_scene_reference)
+    product = _product_contract()
+    scene = _scene_contract(has_scene_reference)
+    no_extra = _no_extra_objects_contract(has_scene_reference)
+    reference_guard = _reference_guard(has_scene_reference)
 
-    p1 = (
-        f"IMAGE 1 is the exact clothing to wear — a children's garment photographed "
-        f"on white background. IMAGE 2 is the child model to use. IMAGE 3 is the scene "
-        f"background to keep. "
-        f"Dress the child from IMAGE 2 in the garment from IMAGE 1. The garment must be "
-        f"reproduced exactly — identical colors, identical pattern, identical fabric, "
-        f"identical collar, identical sleeves, identical every detail. "
-        f"Place this child into the exact scene from IMAGE 3. "
-        f"Copy the exact pose, body position, and posture from IMAGE 3 — same angle, "
-        f"same everything. Only swap the person. "
-        f"The child is a {model}. "
-        f"Keep IMAGE 3 background, lighting, shadows, colors exactly the same. "
-        f"{quality}"
+    action_1 = (
+        "match the reference scene's body orientation only if IMAGE 3 contains a person; "
+        "otherwise choose a natural open-space action that fits the visible ground plane"
+        if has_scene_reference else
+        "standing naturally on the plain floor, full body visible, relaxed hands, warm smile"
     )
+    pose_2 = random.choice(SCENE_ACTIONS)
+    pose_3 = random.choice([p for p in SCENE_ACTIONS if p != pose_2] or SCENE_ACTIONS)
 
-    pose_2 = random.choice(poses)
-    pose_3 = random.choice([p for p in poses if p != pose_2] or poses)
-
-    p2 = (
-        f"IMAGE 1 is the exact clothing to wear. IMAGE 2 is the child model. "
-        f"IMAGE 3 is the scene background to keep. "
-        f"Dress the child from IMAGE 2 in the garment from IMAGE 1 — identical clothing "
-        f"as the first image, no changes. "
-        f"Place this child into the exact scene from IMAGE 3. "
-        f"New pose: {pose_2}. "
-        f"The child is a {model}. "
-        f"Keep IMAGE 3 background, lighting, shadows, colors exactly the same. "
-        f"Same location, different moment. "
-        f"{quality}"
+    p1 = _compose_prompt(
+        roles=roles,
+        product=product,
+        scene=scene,
+        no_extra=no_extra,
+        action=action_1,
+        model=model,
+        quality=quality,
+        reference_guard=reference_guard,
     )
-
-    p3 = (
-        f"IMAGE 1 is the exact clothing to wear. IMAGE 2 is the child model. "
-        f"IMAGE 3 is the scene background to keep. "
-        f"Dress the child from IMAGE 2 in the garment from IMAGE 1 — identical clothing "
-        f"as before, no changes. "
-        f"Place this child into the exact scene from IMAGE 3. "
-        f"New pose: {pose_3}. "
-        f"The child is a {model}. "
-        f"Keep IMAGE 3 background, lighting, shadows, colors exactly the same. "
-        f"Same location, another shot. "
-        f"{quality}"
+    p2 = _compose_prompt(
+        roles=roles,
+        product=product,
+        scene=scene,
+        no_extra=no_extra,
+        action=pose_2,
+        model=model,
+        quality=quality,
+        reference_guard=reference_guard,
     )
-
-    ref_guard = (
-        " Use IMAGE 3 only for background, lighting, camera angle, composition, and pose. "
-        "Never copy clothing, shoes, hats, bags, accessories, outfit colors, logos, or "
-        "person identity from IMAGE 3. IMAGE 1 always wins for every visible garment detail."
+    p3 = _compose_prompt(
+        roles=roles,
+        product=product,
+        scene=scene,
+        no_extra=no_extra,
+        action=pose_3,
+        model=model,
+        quality=quality,
+        reference_guard=reference_guard,
     )
-    p1 = p1.replace(
-        "same everything. Only swap the person.",
-        "similar pose and camera angle only."
-    ) + ref_guard
-    p2 += ref_guard
-    p3 += ref_guard
 
     return [
         {"label": "同姿势", "prompt": p1},

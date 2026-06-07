@@ -622,7 +622,10 @@ async def generate_images(
         import random as _random
 
         _random.seed(product.id)
-        prompts = build_edit_prompts(product.gender or "")
+        prompts = build_edit_prompts(
+            product.gender or "",
+            has_scene_reference=bool(body.ref_image_base64),
+        )
         model_path = (
             os.environ.get("AI_MODEL_IMAGE_GIRL", "")
             or os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), "data", "models", "model_template_girl.png")
