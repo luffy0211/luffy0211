@@ -98,16 +98,18 @@ npm run build    # 静态导出到 out/
 
 ### 已验证保护链路
 
-- 当前小红书登录/上架链路已在 Agent 模块 `2.0.151` 验证通过；当前 3e3e 采集链路已在 Agent 模块 `2.0.147+` 验证通过；当前抖音/抖店上架链路已在 `2026-06-07` 用户实测通过；当前抖音/抖店图文发布链路已在 `2026-06-07` 用户实测通过，完成后必须关闭任务浏览器；当前小红书与抖音/抖店销量监控链路已在 `2026-06-07` 用户实测通过。
+- 当前小红书登录/上架链路已在 Agent 模块 `2.0.151` 验证通过；当前小红书笔记发布链路已在 `2026-06-07` 用户实测通过；当前 3e3e 采集链路已在 Agent 模块 `2.0.147+` 验证通过；当前抖音/抖店上架链路已在 `2026-06-07` 用户实测通过；当前抖音/抖店图文发布链路已在 `2026-06-07` 用户实测通过，完成后必须关闭任务浏览器；当前小红书与抖音/抖店销量监控链路已在 `2026-06-07` 用户实测通过。
 - 稳定参考标签：`stable-xhs-3e3e-2026-06-06`。
 - 除非用户明确要求，禁止顺手改动以下链路：
   - 小红书：`backend/jvlang/login/xiaohongshu_login.py`、`backend/jvlang/uploader/xiaohongshu_uploader.py`、`backend/jvlang/agent_rpc/rpc_upload_batch.py` 中 `platform_code == "xhs"` 的登录态/profile/上传路由逻辑。
+  - 小红书笔记发布：`backend/jvlang/login/xhs_note_login.py`、`backend/jvlang/uploader/xhs_note_publisher.py`、`backend/jvlang/agent_rpc/rpc_publish_note.py`、`backend/jvlang/agent_rpc/rpc_publish_content.py`、`backend/jvlang/routers/notes.py` 中 `platform in {"xhs", "xhs_note", "xiaohongshu"}` 且 `capability == "content"` 的登录态、图片选择、文案质检、发布路由和发布按钮逻辑。
   - 3e3e：`backend/jvlang/login/e3e3_login.py`、`backend/jvlang/crawler/3e3e.py`、`backend/jvlang/agent_rpc/rpc_3e3e_selection.py`、`backend/jvlang/agent_rpc/rpc_get_login_status.py` 中 3e3e cookie/SSO/采集 preflight 逻辑。
   - 抖音/抖店：`backend/jvlang/uploader/doudian_uploader.py`、`backend/jvlang/agent_scripts/txt33update.py`、`backend/jvlang/agent_rpc/rpc_upload_batch.py` 中 `platform_code == "doudian"` 的上架、提交后商品 ID 提取、商品列表 fallback 逻辑，以及 `backend/jvlang/services/task_executor.py` 中抖店单品 RPC 拆分逻辑。
   - 抖音/抖店图文发布：`backend/jvlang/uploader/doudian_image_text_publisher_v2.py`、`backend/jvlang/agent_rpc/rpc_publish_content.py` 中 `platform == "doudian"` 的图文发布路由、隔离浏览器关闭、挂车商品和音乐选择逻辑。
   - 小红书/抖店销量监控：`backend/jvlang/services/sales_monitor.py`、`backend/jvlang/routers/platform_monitor.py`、`backend/jvlang/agent_rpc/rpc_xhs_monitor.py`、`backend/jvlang/agent_rpc/rpc_doudian_monitor.py`、`backend/jvlang/crawler/doudian_product_crawler.py` 中小红书和抖店的商品列表抓取、账号登录态路由、ProductListing 匹配、SalesSnapshot 写入、忽略/恢复和监控调试入口逻辑。
 - 必须改这些链路时，先说明改动原因、影响范围和回滚点；发热更新前至少做对应快速回归：
   - 小红书：登录后必须识别 `https://ark.xiaohongshu.com/app-item/list/shelf?from=ark-login` 或商品管理页，并跑 1 个真实上架任务。
+  - 小红书笔记发布：必须跑 1 个真实笔记发布任务，确认创作者中心登录态可用、图片上传成功、标题/正文/标签填充正确、发布成功或停留审查模式时状态明确。
   - 3e3e：必须验证登录态 cookie preflight，并跑 1 个真实采集任务。
   - 抖音/抖店：必须跑 1 个真实上架任务，确认提交成功、没有必填属性阻断，并能回写/提取平台商品 ID 或保持明确失败日志。
   - 抖音/抖店图文发布：必须跑 1 个真实图文发布任务，确认发布成功且任务完成后浏览器窗口关闭。
