@@ -209,8 +209,17 @@ async def _scrape_doudian(params: dict) -> dict:
     except ImportError:
         from jvlang.agent_scripts.doudian_image_text_monitor import scrape_doudian_image_text
 
+    state_file = params.get("state_file") or None
+    if not state_file and params.get("account_name"):
+        try:
+            import config
+        except ImportError:
+            from jvlang import config
+
+        state_file = config.get_state_file("doudian", params.get("account_name"))
+
     return await scrape_doudian_image_text(
-        state_file=params.get("state_file") or None,
+        state_file=state_file,
         limit=int(params.get("limit") or 50),
         keep_open=bool(params.get("keep_open", False)),
         output_dir=params.get("output_dir") or None,

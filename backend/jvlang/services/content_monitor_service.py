@@ -56,6 +56,22 @@ def _normalize_title(value) -> str:
     return " ".join(str(value or "").strip().lower().split())
 
 
+async def _content_account_payload(db: AsyncSession, contents: list) -> dict:
+    shop_account_id = next((c.shop_account_id for c in contents if c.shop_account_id), None)
+    if not shop_account_id:
+        return {}
+
+    from jvlang.models import ShopAccount
+
+    account = await db.get(ShopAccount, shop_account_id)
+    if not account:
+        return {"shop_account_id": shop_account_id}
+    return {
+        "shop_account_id": account.id,
+        "account_name": account.account_name or "",
+    }
+
+
 async def take_all_content_snapshots(
     db: AsyncSession,
     user_id: int | None = None,
@@ -104,6 +120,7 @@ async def take_all_content_snapshots(
 
         try:
             conn = agent_registry.get_any_for_user(user_id) if user_id is not None else agent_registry.get_any()
+            account_payload = await _content_account_payload(db, contents)
 
             result = await agent_registry.call(
                 conn.agent_id, "content_monitor",
@@ -111,6 +128,8 @@ async def take_all_content_snapshots(
                     "platform": platform,
                     "content_ids": content_ids,
                     "contents": content_refs,
+                    "capability": "content_monitor",
+                    **account_payload,
                     "browser_mode": "hidden" if browser_mode == "hidden" else "foreground",
                 },
                 timeout=120.0,
@@ -305,6 +324,7 @@ async def take_content_snapshot_for_platform(
 
     try:
         conn = agent_registry.get_any_for_user(user_id) if user_id is not None else agent_registry.get_any()
+        account_payload = await _content_account_payload(db, contents)
         rpc_result = await agent_registry.call(
             conn.agent_id,
             "content_monitor",
@@ -312,6 +332,8 @@ async def take_content_snapshot_for_platform(
                 "platform": platform,
                 "content_ids": [ref["platform_content_id"] for ref in content_refs if ref["platform_content_id"]],
                 "contents": content_refs,
+                "capability": "content_monitor",
+                **account_payload,
                 "browser_mode": "hidden" if browser_mode == "hidden" else "foreground",
                 "limit": max(50, len(content_refs)),
             },

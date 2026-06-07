@@ -431,6 +431,45 @@ class TestContentMonitorService:
         assert result["errors"] == []
         assert result["unsupported"][0]["platform"] == "doudian"
 
+    @pytest.mark.asyncio
+    async def test_platform_content_snapshot_passes_shop_account_to_agent(self, db_session, monkeypatch):
+        from jvlang.agent_registry import agent_registry
+        from jvlang.services.content_monitor_service import take_content_snapshot_for_platform
+
+        product = await _add_listed_product(db_session, title="Doudian Heat Product")
+        listing_result = await db_session.execute(select(ProductListing).where(ProductListing.product_id == product.id))
+        account = await db_session.get(ShopAccount, listing_result.scalar_one().shop_account_id)
+        content = ImageTextContent(
+            product_id=product.id,
+            shop_account_id=account.id,
+            platform="doudian",
+            title="Doudian heat title",
+            status="published",
+            published_at=datetime.now(),
+        )
+        db_session.add(content)
+        await db_session.commit()
+
+        class Conn:
+            agent_id = "agent-a"
+
+        captured = {}
+        monkeypatch.setattr(agent_registry, "get_any_for_user", lambda user_id: Conn())
+
+        async def fake_call(agent_id, method, params, timeout=300.0):
+            captured.update(params)
+            return {"ok": True, "contents": [{"title": "Doudian heat title", "views": 12, "likes": 2}]}
+
+        monkeypatch.setattr(agent_registry, "call", fake_call)
+
+        result = await take_content_snapshot_for_platform(db_session, "doudian", user_id=product.user_id)
+
+        assert result["ok"] is True
+        assert result["snapshots_count"] == 1
+        assert captured["shop_account_id"] == account.id
+        assert captured["account_name"] == account.account_name
+        assert captured["capability"] == "content_monitor"
+
 
 class TestDispatchFallback:
     @pytest.mark.asyncio
