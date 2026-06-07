@@ -12,16 +12,36 @@ import re
 
 logger = logging.getLogger("ai.api_client")
 
-# 从环境变量加载 — 不再为 BASE_URL 提供默认值，必须显式配置目标 endpoint
-API_KEY = os.environ.get("SILICONFLOW_API_KEY", "")
-BASE_URL = os.environ.get("SILICONFLOW_BASE_URL", "").rstrip("/")
-CHAT_MODEL = os.environ.get("DEEPSEEK_MODEL", "")
-VISION_MODEL = os.environ.get("VISION_MODEL", "")
+# 从环境变量加载 — 不再为 BASE_URL 提供默认值，必须显式配置目标 endpoint。
+# SILICONFLOW_* 是历史命名，实际表示 OpenAI 兼容接口；ZHIPU_* 是 GLM 官方接口。
+API_KEY = os.environ.get("SILICONFLOW_API_KEY") or os.environ.get("ZHIPU_API_KEY", "")
+BASE_URL = (os.environ.get("SILICONFLOW_BASE_URL") or os.environ.get("ZHIPU_BASE_URL", "")).rstrip("/")
+CHAT_MODEL = (
+    os.environ.get("DEEPSEEK_MODEL")
+    or os.environ.get("ZHIPU_CHAT_MODEL")
+    or os.environ.get("ZHIPU_VISION_MODEL", "")
+)
+VISION_MODEL = os.environ.get("VISION_MODEL") or os.environ.get("ZHIPU_VISION_MODEL", "")
+GLM_THINKING_MODE = os.environ.get("GLM_THINKING_MODE") or os.environ.get("ZHIPU_THINKING_MODE", "disabled")
 
 
 def _check_config():
     if not BASE_URL:
         raise RuntimeError("SILICONFLOW_BASE_URL 未设置 — 请在环境变量中配置 AI endpoint")
+
+
+def _apply_provider_options(body: dict, model: str | None):
+    model_name = (model or "").lower()
+    if model_name.startswith("glm-") and GLM_THINKING_MODE:
+        body["thinking"] = {"type": GLM_THINKING_MODE}
+
+
+def _message_text(data: dict) -> str:
+    message = data["choices"][0]["message"]
+    content = message.get("content") or message.get("reasoning_content") or ""
+    if isinstance(content, list):
+        return "".join(part.get("text", "") if isinstance(part, dict) else str(part) for part in content).strip()
+    return str(content).strip()
 
 
 async def chat(
@@ -49,13 +69,16 @@ async def chat(
     else:
         msgs = messages
 
-    body = json.dumps({
+    model_name = model or CHAT_MODEL
+    body_obj = {
         "model": model or CHAT_MODEL,
         "messages": msgs,
         "temperature": temperature,
         "max_tokens": max_tokens,
         "stream": False,
-    }).encode("utf-8")
+    }
+    _apply_provider_options(body_obj, model_name)
+    body = json.dumps(body_obj).encode("utf-8")
 
     req = urllib.request.Request(
         f"{BASE_URL}/chat/completions",
@@ -69,7 +92,7 @@ async def chat(
     try:
         with urllib.request.urlopen(req, timeout=120) as resp:
             data = json.loads(resp.read().decode("utf-8"))
-        return data["choices"][0]["message"]["content"].strip()
+        return _message_text(data)
     except Exception as e:
         logger.error(f"AI API 错误: {e}")
         raise
@@ -105,13 +128,16 @@ async def chat_vision(
             "image_url": {"url": f"data:{mime};base64,{img['base64']}"},
         })
 
-    body = json.dumps({
-        "model": model or VISION_MODEL,
+    model_name = model or VISION_MODEL
+    body_obj = {
+        "model": model_name,
         "messages": [{"role": "user", "content": content}],
         "temperature": temperature,
         "max_tokens": max_tokens,
         "stream": False,
-    }).encode("utf-8")
+    }
+    _apply_provider_options(body_obj, model_name)
+    body = json.dumps(body_obj).encode("utf-8")
 
     req = urllib.request.Request(
         f"{BASE_URL}/chat/completions",
@@ -125,7 +151,7 @@ async def chat_vision(
     try:
         with urllib.request.urlopen(req, timeout=120) as resp:
             data = json.loads(resp.read().decode("utf-8"))
-        return data["choices"][0]["message"]["content"].strip()
+        return _message_text(data)
     except Exception as e:
         logger.error(f"AI Vision API 错误: {e}")
         raise
