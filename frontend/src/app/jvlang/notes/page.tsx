@@ -1057,7 +1057,7 @@ function ImageStep({
               </label>
             )}
             <p className="min-w-0 flex-1 text-[11px] text-slate-400 leading-relaxed">
-              上传一张白底产品图作为参考。AI 会用产品图 + 模特生成展示场景。
+              可上传场景/姿势参考图。AI 会保留商品衣服，让模特自然融入参考场景。
             </p>
           </div>
         </div>
