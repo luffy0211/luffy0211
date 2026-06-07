@@ -999,7 +999,7 @@ function ImageStep({
         </div>
 
         <div>
-          <Label>参考图（可选）</Label>
+          <Label>场景/动作参考（可选）</Label>
           <div className="mt-1.5 flex items-start gap-3">
             {refImagePreview ? (
               <div className="relative h-20 w-20">
@@ -1057,7 +1057,7 @@ function ImageStep({
               </label>
             )}
             <p className="min-w-0 flex-1 text-[11px] text-slate-400 leading-relaxed">
-              可上传场景/姿势参考图。AI 会保留商品衣服，让模特自然融入参考场景。
+              用于控制背景和模特动作；商品衣服仍以所选商品为准。
             </p>
           </div>
         </div>
