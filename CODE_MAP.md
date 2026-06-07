@@ -1,5 +1,20 @@
 # CODE MAP — Jvlang 商品分发系统
 
+> 维护状态：部分过期，仅作历史架构参考。
+>
+> 本文件最后系统整理时间为 2026-05-13。当前仓库的路由、模型、Agent RPC、平台监控和已验证保护链路已经继续演进，具体数量和文件列表可能与本文不一致。
+>
+> 当前主线理解请优先查看：
+> - `README.md`
+> - `AGENTS.md`
+> - `CLAUDE.md`
+> - `docs/codebase-recon-report.md`
+> - `backend/main.py`
+> - `backend/jvlang/router.py`
+> - `backend/jvlang/models.py`
+>
+> 修改具体功能前，以当前源码、测试和近期 Git 历史为准。
+
 > 最后更新：2026-05-13 | 已完成三轮代码整理
 
 ---
