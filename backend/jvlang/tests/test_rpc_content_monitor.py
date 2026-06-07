@@ -73,8 +73,11 @@ async def test_rpc_content_monitor_scrapes_doudian(monkeypatch):
     mod = importlib.import_module("jvlang.agent_rpc.rpc_content_monitor")
 
     doudian_module = types.ModuleType("agent_scripts.doudian_image_text_monitor")
+    calls = {}
 
     async def fake_scrape_doudian_image_text(state_file=None, limit=20, keep_open=False, output_dir=None):
+        calls["state_file"] = state_file
+        calls["limit"] = limit
         return {
             "ok": True,
             "items": [
@@ -93,7 +96,7 @@ async def test_rpc_content_monitor_scrapes_doudian(monkeypatch):
     doudian_module.scrape_doudian_image_text = fake_scrape_doudian_image_text
     monkeypatch.setitem(sys.modules, "agent_scripts.doudian_image_text_monitor", doudian_module)
 
-    result = await mod.rpc_content_monitor({"platform": "doudian", "limit": 1})
+    result = await mod.rpc_content_monitor({"platform": "doudian", "limit": 1, "account_name": "test"})
 
     assert result["ok"] is True
     assert result["platform"] == "doudian"
@@ -101,3 +104,5 @@ async def test_rpc_content_monitor_scrapes_doudian(monkeypatch):
     assert result["contents"][0]["platform_content_id"] == "7380011223344556677"
     assert result["contents"][0]["views"] == 1234
     assert result["contents"][0]["likes"] == 12
+    assert "doudian_test_state.json" in calls["state_file"]
+    assert calls["limit"] == 1
