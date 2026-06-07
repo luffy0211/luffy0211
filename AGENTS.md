@@ -2,6 +2,13 @@
 
 > 面向国内童装垂直品类的商品采集与多平台分发系统。
 
+## 当前目录约定
+
+- 当前唯一日常开发目录是 `C:\Users\Administrator\Desktop\ecom-latest-protected-agent`（WSL: `/mnt/c/Users/Administrator/Desktop/ecom-latest-protected-agent`）。
+- 桌面上的 `ecom-image-optimizer` 是当前 worktree 依赖的 Git 主仓库本体/历史入口，不作为日常开发目录，也不要直接删除。
+- 桌面上的 `playwright-`、`luffy-upstream`、`ecom-worktrees/lane-*` 是旧 clone / 旧 worktree，除非用户明确指定，否则不要在这些目录里开发或提交。
+- 桌面目录使用规则见 `C:\Users\Administrator\Desktop\JVLANG项目目录使用规则.md`。
+
 ## 架构
 
 ```
