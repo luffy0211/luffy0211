@@ -1,5 +1,16 @@
 # 项目进展与后续规划
 
+> 维护状态：历史快照，非当前主线权威状态。
+>
+> 本文件记录的是旧 `ecom-image-optimizer` 详情页生成器阶段的信息，不能代表当前 `ecom-latest-protected-agent` / Jvlang 商品分发系统的真实架构、版本或待办。
+>
+> 当前主线请优先查看：
+> - `README.md`
+> - `AGENTS.md`
+> - `CLAUDE.md`
+> - `docs/codebase-recon-report.md`
+> - 当前源码与近期 Git 历史
+
 > 最后更新:2026-04-24
 > 项目:`ecom-image-optimizer` — 叮当次元袋式童装 AI 电商详情页工具
 
