@@ -30,10 +30,10 @@ from datetime import datetime
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 try:
-    from jvlang.utils.browser import create_context, force_page_foreground, launch_browser
+    from jvlang.utils.browser import force_page_foreground, open_isolated_task_context
     from jvlang.utils.logger import setup_logger
 except ImportError:
-    from utils.browser import create_context, force_page_foreground, launch_browser
+    from utils.browser import force_page_foreground, open_isolated_task_context
     from utils.logger import setup_logger
 
 from playwright.async_api import async_playwright, Page
@@ -306,6 +306,17 @@ def _pick_music_keyword(keyword: str = "") -> str:
     if keyword:
         return keyword
     return random.choice(CHILDRENSWEAR_MUSIC_KEYWORDS)
+
+
+async def _close_browser_context(ctx, browser) -> None:
+    try:
+        await ctx.close()
+    except Exception as e:
+        logger.warning(f"[抖店v2] 关闭浏览器上下文失败: {e}")
+    try:
+        await browser.close()
+    except Exception as e:
+        logger.warning(f"[抖店v2] 关闭浏览器失败: {e}")
 
 
 async def _navigate(page: Page) -> bool:
@@ -1047,8 +1058,13 @@ async def publish(
 
     async with async_playwright() as p:
         foreground = browser_mode != "hidden"
-        browser = await launch_browser(p, channel="msedge", foreground=foreground)
-        ctx = await create_context(browser, state_file=state, no_viewport=True)
+        browser, ctx = await open_isolated_task_context(
+            p,
+            channel="msedge",
+            state_file=state,
+            foreground=foreground,
+            no_viewport=True,
+        )
         page = await ctx.new_page()
         if foreground:
             await force_page_foreground(page, "doudian image_text v2 initial")
@@ -1056,12 +1072,12 @@ async def publish(
         try:
             # 1. 导航 → 进入内容管理
             if not await _navigate(page):
-                await browser.close()
+                await _close_browser_context(ctx, browser)
                 return {"ok": False, "error": "找不到「图文运营」入口, 登录态可能已过期"}
 
             # 2. 打开发布抽屉
             if not await _open_drawer(page):
-                await browser.close()
+                await _close_browser_context(ctx, browser)
                 return {"ok": False, "error": "找不到「发布图文」按钮"}
 
             # 3. 选择图文类型。挂车商品必须先选商品；抖店会自动生成作品描述
@@ -1069,7 +1085,7 @@ async def publish(
             if product_keyword:
                 product_ok = await _set_product_with_picker(page, product_keyword)
                 if not product_ok:
-                    await browser.close()
+                    await _close_browser_context(ctx, browser)
                     return {"ok": False, "error": f"承接商品选择失败: {product_keyword}"}
             else:
                 await _select_nolink_card(page)
@@ -1077,7 +1093,7 @@ async def publish(
             # 4. 上传图片
             uploaded = await _upload_images(page, images)
             if uploaded == 0:
-                await browser.close()
+                await _close_browser_context(ctx, browser)
                 return {"ok": False, "error": "所有图片上传失败"}
 
             # 5. 填标题/正文
@@ -1112,7 +1128,7 @@ async def publish(
                 if keep_open:
                     logger.info("[抖店v2] keep_open=True, 保留浏览器窗口")
                 else:
-                    await browser.close()
+                    await _close_browser_context(ctx, browser)
                 return {"ok": True, "dry_run": True, "review_seconds": review_seconds, "screenshot": ss_path}
 
             # 9. 点击发布
@@ -1146,7 +1162,7 @@ async def publish(
             if keep_open:
                 logger.info("[抖店v2] keep_open=True, 保留浏览器窗口")
             else:
-                await browser.close()
+                await _close_browser_context(ctx, browser)
             return {"ok": True, "published_at": datetime.now().isoformat()}
 
         except Exception as e:
@@ -1159,10 +1175,7 @@ async def publish(
                 logger.info(f"[抖店v2] 错误截图: {err_ss}")
             except Exception:
                 pass
-            try:
-                await browser.close()
-            except Exception:
-                pass
+            await _close_browser_context(ctx, browser)
             return {"ok": False, "error": str(e)[:500]}
 
 
