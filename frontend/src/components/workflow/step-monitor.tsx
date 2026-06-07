@@ -33,7 +33,28 @@ import {
 } from "@/hooks/use-monitor";
 import { toast } from "@/lib/toast";
 import { formatDateTime } from "@/lib/format";
-import { cn } from "@/lib/utils";
+import type { MonitoredProduct } from "@/lib/types";
+
+function ListingPlatformBadges({ product }: { product: MonitoredProduct }) {
+  const platforms = product.listing_platforms ?? [];
+  if (platforms.length === 0) {
+    return <span className="text-xs text-slate-400">未记录</span>;
+  }
+
+  return (
+    <div className="flex flex-wrap justify-end gap-1.5">
+      {platforms.map((item) => (
+        <span
+          key={`${item.platform}-${item.shop_account_id}-${item.listing_id}`}
+          className="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs text-slate-700"
+          title={item.shop_name || item.account_name || item.platform_label}
+        >
+          {item.platform_label || item.platform}
+        </span>
+      ))}
+    </div>
+  );
+}
 
 export function StepMonitor() {
   const [tab, setTab] = useState("listed");
@@ -170,6 +191,7 @@ export function StepMonitor() {
                       <TableRow>
                         <TableHead className="w-16">ID</TableHead>
                         <TableHead>商品</TableHead>
+                        <TableHead className="w-56 text-right">上架平台</TableHead>
                         <TableHead className="w-44">上架时间</TableHead>
                         <TableHead className="w-24">操作</TableHead>
                       </TableRow>
@@ -182,6 +204,9 @@ export function StepMonitor() {
                           </TableCell>
                           <TableCell className="text-sm font-medium text-slate-700 max-w-[300px] truncate">
                             {p.title}
+                          </TableCell>
+                          <TableCell>
+                            <ListingPlatformBadges product={p} />
                           </TableCell>
                           <TableCell className="text-xs text-slate-500">
                             {p.listed_at ? formatDateTime(p.listed_at) : "—"}
