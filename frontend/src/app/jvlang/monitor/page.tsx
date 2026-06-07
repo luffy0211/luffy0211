@@ -29,12 +29,14 @@ import {
 } from "@/hooks/use-monitor";
 import { formatDate } from "@/lib/format";
 import { toast } from "@/lib/toast";
+import type { MonitoredProduct } from "@/lib/types";
 
 const PLATFORM_LABELS: Record<string, string> = {
   doudian: "抖店",
   xhs: "小红书",
   pinduoduo: "拼多多",
   qianniu: "千牛",
+  shipinhao: "视频号",
   weixin: "微信",
 };
 
@@ -42,6 +44,28 @@ function platformBreakdown(platforms: Record<string, number>): string {
   return Object.entries(platforms)
     .map(([p, c]) => `${PLATFORM_LABELS[p] || p}:${c}`)
     .join(" · ");
+}
+
+function ListingPlatformBadges({ product }: { product: MonitoredProduct }) {
+  const platforms = product.listing_platforms ?? [];
+  if (platforms.length === 0) {
+    return <span className="text-xs text-slate-400">未记录</span>;
+  }
+
+  return (
+    <div className="flex flex-wrap gap-1.5">
+      {platforms.map((item) => (
+        <Badge
+          key={`${item.platform}-${item.shop_account_id}-${item.listing_id}`}
+          tone="muted"
+          className="rounded-full px-2 py-0.5 text-[11px] font-normal"
+          title={item.shop_name || item.account_name || item.platform_label}
+        >
+          {item.platform_label || PLATFORM_LABELS[item.platform] || item.platform}
+        </Badge>
+      ))}
+    </div>
+  );
 }
 
 export default function MonitorPage() {
@@ -104,6 +128,7 @@ export default function MonitorPage() {
               <TableRow>
                 <TableHead className="w-20">商品</TableHead>
                 <TableHead>上线标题</TableHead>
+                <TableHead className="w-52">上架平台</TableHead>
                 <TableHead className="w-32">上架日期</TableHead>
                 <TableHead className="w-16" />
               </TableRow>
@@ -111,13 +136,13 @@ export default function MonitorPage() {
             <TableBody>
               {monitoredLoading ? (
                 <TableRow>
-                  <TableCell colSpan={4}>
+                  <TableCell colSpan={5}>
                     <Skeleton className="h-9" />
                   </TableCell>
                 </TableRow>
               ) : monitoredError ? (
                 <TableRow>
-                  <TableCell colSpan={4}>
+                  <TableCell colSpan={5}>
                     <ErrorState title="监控列表加载失败" error={monitoredErr} className="min-h-20" />
                   </TableCell>
                 </TableRow>
@@ -129,6 +154,9 @@ export default function MonitorPage() {
                     </TableCell>
                     <TableCell className="text-xs text-slate-700 truncate max-w-[480px]">
                       {p.sale_title || p.title}
+                    </TableCell>
+                    <TableCell>
+                      <ListingPlatformBadges product={p} />
                     </TableCell>
                     <TableCell className="text-xs text-slate-500">
                       {formatDate(p.listed_at)}
@@ -149,7 +177,7 @@ export default function MonitorPage() {
               )}
               {!monitoredLoading && !monitoredError && (monitored?.length ?? 0) === 0 && (
                 <TableRow>
-                  <TableCell colSpan={4} className="h-16 text-center text-xs text-muted-foreground">
+                  <TableCell colSpan={5} className="h-16 text-center text-xs text-muted-foreground">
                     暂无上架商品被监控
                   </TableCell>
                 </TableRow>

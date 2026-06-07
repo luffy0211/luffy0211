@@ -190,6 +190,33 @@ class TestSalesMonitor:
         assert p_new.id not in cand_ids
 
     @pytest.mark.asyncio
+    async def test_get_monitored_products_groups_listing_platforms(self, db_session):
+        from jvlang.services.sales_monitor import get_monitored_products
+
+        product = await _add_listed_product(db_session, title="Multi Platform Product")
+        result = await db_session.execute(select(User).where(User.username == "testuser"))
+        user = result.scalar_one()
+        qianniu = ShopAccount(user_id=user.id, platform_code="qianniu", account_name="qn-shop")
+        db_session.add(qianniu)
+        await db_session.flush()
+        db_session.add(ProductListing(
+            product_id=product.id,
+            shop_account_id=qianniu.id,
+            sale_title="Multi Platform Product QN",
+            sale_price="39.9",
+            platform_product_id="qn-1001",
+            listed_at=datetime.now(),
+        ))
+        await db_session.commit()
+
+        rows = await get_monitored_products(db_session, user_id=user.id)
+        row = next(item for item in rows if item["product_id"] == product.id)
+
+        assert row["listing_count"] == 2
+        assert {item["platform"] for item in row["listing_platforms"]} == {"doudian", "qianniu"}
+        assert {item["platform_label"] for item in row["listing_platforms"]} == {"抖店", "千牛"}
+
+    @pytest.mark.asyncio
     async def test_take_snapshot_unknown_platform(self, db_session):
         from jvlang.services.sales_monitor import take_snapshot
         p = await _add_listed_product(db_session, title="Test")

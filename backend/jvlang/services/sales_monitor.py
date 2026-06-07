@@ -480,8 +480,8 @@ async def check_delist_candidates(db: AsyncSession, user_id: int | None = None) 
 
 
 async def get_monitored_products(db: AsyncSession, user_id: int | None = None) -> list[dict]:
-    """返回所有监控中的商品（status=listed），带 sale_title"""
-    from jvlang.models import Product, ProductListing
+    """返回所有监控中的商品（status=listed/hot），按商品聚合多平台上架记录。"""
+    from jvlang.models import Product, ProductListing, ShopAccount
 
     query = (
         select(
@@ -490,32 +490,54 @@ async def get_monitored_products(db: AsyncSession, user_id: int | None = None) -
             ProductListing.sale_title,
             ProductListing.listed_at,
             ProductListing.platform_product_id,
+            ProductListing.id.label("listing_id"),
+            ProductListing.shop_account_id,
+            ProductListing.sale_price,
+            ShopAccount.platform_code,
+            ShopAccount.account_name,
+            ShopAccount.external_shop_name,
         )
         .join(ProductListing, Product.id == ProductListing.product_id)
+        .join(ShopAccount, ProductListing.shop_account_id == ShopAccount.id)
         .where(Product.status.in_(["listed", "hot"]))
         .order_by(ProductListing.listed_at.desc())
     )
     if user_id is not None:
-        query = query.where(Product.user_id == user_id)
+        query = query.where(Product.user_id == user_id, ShopAccount.user_id == user_id)
     result = await db.execute(query)
     rows = result.all()
 
-    seen = set()
-    products = []
+    products_by_id: dict[int, dict] = {}
     for row in rows:
         pid = row[0]
-        if pid in seen:
-            continue
-        seen.add(pid)
-        products.append({
-            "product_id": pid,
-            "title": row[1],
+        listed_at = row[3].isoformat() if row[3] else None
+        platform_code = row[8] or ""
+        listing = {
+            "listing_id": row[5],
+            "shop_account_id": row[6],
+            "platform": platform_code,
+            "platform_label": _PLATFORM_LABEL.get(platform_code, platform_code or "未知平台"),
+            "account_name": row[9] or "",
+            "shop_name": row[10] or row[9] or "",
             "sale_title": row[2] or row[1],
-            "listed_at": row[3].isoformat() if row[3] else None,
+            "sale_price": row[7] or "",
             "platform_product_id": row[4] or "",
-        })
+            "listed_at": listed_at,
+        }
+        if pid not in products_by_id:
+            products_by_id[pid] = {
+                "product_id": pid,
+                "title": row[1],
+                "sale_title": row[2] or row[1],
+                "listed_at": listed_at,
+                "platform_product_id": row[4] or "",
+                "listing_platforms": [],
+                "listing_count": 0,
+            }
+        products_by_id[pid]["listing_platforms"].append(listing)
+        products_by_id[pid]["listing_count"] += 1
 
-    return products
+    return list(products_by_id.values())
 
 
 async def remove_from_monitoring(

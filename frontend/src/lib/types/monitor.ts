@@ -27,6 +27,19 @@ export interface MonitoredProduct {
   sale_title: string;
   listed_at: string | null;
   platform_product_id: string;
+  listing_count: number;
+  listing_platforms: {
+    listing_id: number;
+    shop_account_id: number;
+    platform: string;
+    platform_label: string;
+    account_name: string;
+    shop_name: string;
+    sale_title: string;
+    sale_price: string;
+    platform_product_id: string;
+    listed_at: string | null;
+  }[];
 }
 
 export interface DailyBatchResult {
