@@ -4,7 +4,9 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 from jvlang.agent_rpc.rpc_upload_batch import (
+    DOUDIAN_LIST_TABS,
     _extract_current_page_product_id,
+    _extract_doudian_current_page_product_id,
     _extract_platform_product_id,
     _extract_pinduoduo_goods_id_from_url,
     _force_foreground_page,
@@ -159,6 +161,56 @@ async def test_extract_current_page_product_id_returns_visible_id():
     page.wait_for_timeout.assert_awaited_once_with(3000)
     args = page.evaluate.await_args.args[1]
     assert args == [["Test Sale Title", "Fallback Title"], "qianniu"]
+
+
+class _DoudianListPage:
+    def __init__(self, *, review_id: str = "", all_id: str = ""):
+        self.url = "https://fxg.jinritemai.com/ffa/g/list"
+        self.review_id = review_id
+        self.all_id = all_id
+        self.active_tab = ""
+        self.clicked_tabs = []
+        self.wait_for_timeout = AsyncMock()
+
+    async def reload(self, *args, **kwargs):
+        return None
+
+    async def evaluate(self, script, arg=None):
+        if "tabText" in script:
+            self.active_tab = arg
+            self.clicked_tabs.append(arg)
+            return True
+        if "first-row-not-found" in script:
+            if self.active_tab == DOUDIAN_LIST_TABS[4]:
+                return {"productId": self.review_id, "source": "first-row-label" if self.review_id else "first-row-not-found"}
+            if self.active_tab == DOUDIAN_LIST_TABS[0]:
+                return {"productId": self.all_id, "source": "first-row-label" if self.all_id else "first-row-not-found"}
+            return {"productId": "", "source": "first-row-not-found"}
+        if "titleCandidates" in script:
+            return {"productId": "", "source": "not-found"}
+        return ""
+
+
+@pytest.mark.asyncio
+async def test_extract_doudian_product_id_prefers_review_first_row(monkeypatch):
+    monkeypatch.setattr(upload_rpc, "_cache_doudian_post_submit_url", lambda *args, **kwargs: None)
+    page = _DoudianListPage(review_id="361234567890", all_id="369999999999")
+
+    result = await _extract_doudian_current_page_product_id(page, {"title": "Some Product"})
+
+    assert result == "361234567890"
+    assert page.clicked_tabs == [DOUDIAN_LIST_TABS[4]]
+
+
+@pytest.mark.asyncio
+async def test_extract_doudian_product_id_falls_back_to_all_first_row(monkeypatch):
+    monkeypatch.setattr(upload_rpc, "_cache_doudian_post_submit_url", lambda *args, **kwargs: None)
+    page = _DoudianListPage(review_id="", all_id="369999999999")
+
+    result = await _extract_doudian_current_page_product_id(page, {"title": "Some Product"})
+
+    assert result == "369999999999"
+    assert page.clicked_tabs == [DOUDIAN_LIST_TABS[4], DOUDIAN_LIST_TABS[0]]
 
 
 @pytest.mark.asyncio

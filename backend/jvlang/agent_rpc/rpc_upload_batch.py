@@ -747,6 +747,19 @@ async def _extract_doudian_current_page_product_id(page, item_dict: dict, foregr
                             && rect.width > 0
                             && rect.height > 0;
                     };
+                    const directSelector = target.includes('\\u5ba1\\u6838\\u4e2d')
+                        ? '#rc-tabs-0-tab-releaseRecord_in_progress, [aria-controls="rc-tabs-0-panel-releaseRecord_in_progress"]'
+                        : (target.includes('\\u5168\\u90e8')
+                            ? '#rc-tabs-0-tab-all, [aria-controls="rc-tabs-0-panel-all"]'
+                            : '');
+                    if (directSelector) {
+                        const direct = document.querySelector(directSelector);
+                        if (direct && visible(direct)) {
+                            direct.scrollIntoView({block: 'center', inline: 'center'});
+                            direct.click();
+                            return true;
+                        }
+                    }
                     const nodes = Array.from(document.querySelectorAll(
                         'button, [role=tab], [class*=tab], [class*=Tab], a, span, div'
                     ));
@@ -808,6 +821,135 @@ async def _extract_doudian_current_page_product_id(page, item_dict: dict, foregr
             logger.info(f"[RPC] doudian homepage fallback failed: {e}")
             return False
 
+    async def goto_doudian_list(source: str) -> bool:
+        list_loaded = False
+        try:
+            await page.goto(DOUDIAN_LIST_URL, wait_until="domcontentloaded", timeout=30000)
+            logger.info(f"[RPC] doudian configured list url loaded for product_id extraction source={source}")
+            list_loaded = "/ffa/g/list" in (page.url or "")
+        except Exception as e:
+            logger.info(f"[RPC] doudian configured list url goto failed source={source}: {e}")
+        if not list_loaded:
+            list_loaded = await open_list_from_homepage()
+        if not list_loaded:
+            return False
+        _cache_doudian_post_submit_url(page.url, f"rpc_after_list_goto_{source}")
+        await page.wait_for_timeout(5000)
+        if foreground:
+            await _force_foreground_page(page, f"doudian list page {source}")
+        return True
+
+    async def read_first_list_product_id(tab_text: str, source: str) -> str:
+        if "/ffa/g/list" not in (page.url or ""):
+            return ""
+        if tab_text:
+            if await click_list_tab(tab_text):
+                logger.info(f"[RPC] doudian first-row id tab selected: {tab_text} source={source}")
+                await page.wait_for_timeout(2500)
+        matched = await page.evaluate(
+            """() => {
+                const href = String(window.location.href || '');
+                const explicitId = (value) => {
+                    const text = String(value || '');
+                    const patterns = [
+                        /[?&](?:product_id|productId|goods_id|goodsId|spu_id|spuId)=([0-9]{5,})/i,
+                        /\\/(?:product|goods|spu)\\/(?:detail\\/)?([0-9]{5,})(?:[/?#]|$)/i
+                    ];
+                    for (const pattern of patterns) {
+                        const match = text.match(pattern);
+                        if (match && match[1]) return match[1];
+                    }
+                    return '';
+                };
+                const idFromElement = (el) => {
+                    if (!el || !el.getAttribute) return '';
+                    const attrs = [
+                        'data-product-id', 'data-goods-id', 'data-spu-id',
+                        'data-id', 'data-item-id', 'data-itemid'
+                    ];
+                    for (const attr of attrs) {
+                        const raw = String(el.getAttribute(attr) || '').trim();
+                        const direct = raw.match(/^[0-9]{5,}$/);
+                        if (direct) return direct[0];
+                        const id = explicitId('?' + attr + '=' + raw);
+                        if (id) return id;
+                    }
+                    const hrefId = explicitId(el.getAttribute('href') || '');
+                    if (hrefId) return hrefId;
+                    return '';
+                };
+                const labeledId = (text) => {
+                    const match = String(text || '').match(
+                        /(?:\\u5546\\u54c1ID|\\u5546\\u54c1\\u7f16\\u53f7|\\u4ea7\\u54c1ID|\\u8d27\\u54c1ID|goods\\s*id|product\\s*id|spu\\s*id|\\bID)[:\\uff1a\\s#-]*([0-9]{5,})/i
+                    );
+                    return match && match[1] ? match[1] : '';
+                };
+                const pureId = (text) => {
+                    const normalized = String(text || '').trim();
+                    const match = normalized.match(/^[0-9]{8,}$/);
+                    return match ? match[0] : '';
+                };
+                const isVisible = (el) => {
+                    if (!el) return false;
+                    const style = window.getComputedStyle(el);
+                    const rect = el.getBoundingClientRect();
+                    return style
+                        && style.visibility !== 'hidden'
+                        && style.display !== 'none'
+                        && rect.width > 0
+                        && rect.height > 0;
+                };
+                const rowSelectors = [
+                    'table tbody tr',
+                    'tr',
+                    '[role="row"]',
+                    '[class*=table-row]',
+                    '[class*=TableRow]',
+                    '[class*=goods]',
+                    '[class*=Goods]',
+                    '[class*=product]',
+                    '[class*=Product]'
+                ];
+                const rows = [];
+                const seen = new Set();
+                for (const selector of rowSelectors) {
+                    for (const row of document.querySelectorAll(selector)) {
+                        if (seen.has(row) || !isVisible(row)) continue;
+                        seen.add(row);
+                        rows.push(row);
+                    }
+                }
+                for (const row of rows) {
+                    for (const el of [row, ...Array.from(row.querySelectorAll('a[href], [data-id], [data-product-id], [data-goods-id], [data-spu-id], [data-item-id]'))]) {
+                        const id = idFromElement(el);
+                        if (id) return {productId: id, source: 'first-row-attr'};
+                    }
+                    const text = row.innerText || row.textContent || '';
+                    const labelId = labeledId(text);
+                    if (labelId) return {productId: labelId, source: 'first-row-label'};
+                    for (const el of row.querySelectorAll('[class*=id], [class*=Id], [class*=ID], [class*=product], [class*=Product], [class*=goods], [class*=Goods], td, span, div')) {
+                        if (!isVisible(el)) continue;
+                        const id = pureId(el.innerText || el.textContent || '');
+                        if (id) return {productId: id, source: 'first-row-text'};
+                    }
+                }
+                const urlId = explicitId(href);
+                if (urlId) return {productId: urlId, source: 'url'};
+                return {productId: '', source: 'first-row-not-found'};
+            }"""
+        )
+        product_id = str((matched or {}).get("productId") or "").strip()
+        if product_id:
+            matched_source = str((matched or {}).get("source") or "").strip()
+            logger.info(
+                f"[RPC] matched doudian first-row product_id={product_id} "
+                f"source={source}/{matched_source}"
+            )
+            return product_id
+        reason = str((matched or {}).get("source") or "").strip()
+        logger.info(f"[RPC] doudian first-row product_id not found source={source} reason={reason}")
+        return ""
+
     try:
         title_candidates = _doudian_item_titles(item_dict)
         _cache_doudian_post_submit_url(page.url, "rpc_before_wait")
@@ -835,24 +977,29 @@ async def _extract_doudian_current_page_product_id(page, item_dict: dict, foregr
             if submit_errors:
                 raise DoudianSubmitBlockedError(f"抖店提交未成功，存在必填/校验错误: {submit_errors}")
             if not title_candidates:
-                logger.info("[RPC] doudian remains on create page after refresh; no title, no verified product_id")
-                return ""
+                logger.info("[RPC] doudian remains on create page after refresh; no title, using first-row list id fallback")
             logger.info(f"[RPC] doudian remains on create page after refresh; goto configured list url for verified id: {DOUDIAN_LIST_URL}")
-            list_loaded = False
-            try:
-                await page.goto(DOUDIAN_LIST_URL, wait_until="domcontentloaded", timeout=30000)
-                logger.info("[RPC] doudian configured list url loaded for product_id extraction")
-                list_loaded = "/ffa/g/list" in (page.url or "")
-            except Exception as e:
-                logger.info(f"[RPC] doudian configured list url goto failed: {e}")
-            if not list_loaded:
-                list_loaded = await open_list_from_homepage()
-            if not list_loaded:
+            if not await goto_doudian_list("create-refresh"):
                 return ""
-            _cache_doudian_post_submit_url(page.url, "rpc_after_list_goto")
-            await page.wait_for_timeout(5000)
-            if foreground:
-                await _force_foreground_page(page, "doudian configured list page")
+
+        current_url = page.url or ""
+        if "/ffa/g/create" not in current_url and "/ffa/g/list" not in current_url:
+            product_id = _extract_doudian_product_id_from_url(current_url)
+            if product_id:
+                logger.info(f"[RPC] matched doudian url product_id={product_id}")
+                return product_id
+            if not await goto_doudian_list("post-submit"):
+                return ""
+
+        if "/ffa/g/list" in (page.url or ""):
+            review_tab = DOUDIAN_LIST_TABS[4] if len(DOUDIAN_LIST_TABS) > 4 else ""
+            all_tab = DOUDIAN_LIST_TABS[0] if DOUDIAN_LIST_TABS else ""
+            product_id = await read_first_list_product_id(review_tab, "review-first")
+            if product_id:
+                return product_id
+            product_id = await read_first_list_product_id(all_tab, "all-first")
+            if product_id:
+                return product_id
 
         for attempt in range(DOUDIAN_ID_ATTEMPTS):
             current_url = page.url or ""
