@@ -43,6 +43,14 @@ async def test_cleanup_keeps_long_running_tasks_within_rpc_budget(
         ),
         Task(
             user_id=user.id,
+            type="tracking-export-unmarked",
+            status="running",
+            started_at=started_at,
+            config_json="{}",
+            result_json="{}",
+        ),
+        Task(
+            user_id=user.id,
             type="after-sale-query",
             status="running",
             started_at=started_at,

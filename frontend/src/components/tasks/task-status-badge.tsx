@@ -23,6 +23,7 @@ const TASK_TYPE_MAP: Record<string, string> = {
   crawl: "采集",
   upload: "上架",
   "tracking-export": "物流导出",
+  "tracking-export-unmarked": "已发货退款单号导出",
   "after-sale-query": "售后查询",
   publish: "发布",
   "ai-process": "AI 处理",

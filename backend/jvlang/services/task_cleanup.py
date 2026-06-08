@@ -26,6 +26,7 @@ _TASK_TYPE_TIMEOUT_SECONDS = {
     # Upload is one RPC per platform group; upload tasks accept up to 10 platforms.
     "upload": 10 * 600.0,
     "tracking-export": 7200.0,
+    "tracking-export-unmarked": 7200.0,
     "after-sale-query": 3600.0,
     # Backend-side image process can handle up to 50 images, each API attempt is 180s
     # with two retries. Keep cleanup behind that worst-case budget.

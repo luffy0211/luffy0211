@@ -14,6 +14,7 @@ const TABS = [
   { value: "crawl", label: "采集" },
   { value: "upload", label: "上架" },
   { value: "tracking-export", label: "物流导出" },
+  { value: "tracking-export-unmarked", label: "已发货退款单号导出" },
   { value: "after-sale-query", label: "售后查询" },
 ] as const;
 

@@ -11,6 +11,7 @@ import {
   cancelTask,
   batchDeleteTasks,
   exportTracking,
+  exportUnmarkedTracking,
   afterSaleQuery,
 } from "@/lib/api/tasks";
 import type {
@@ -78,6 +79,14 @@ export function useExportTracking() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (body?: Parameters<typeof exportTracking>[0]) => exportTracking(body),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["tasks"] }),
+  });
+}
+
+export function useExportUnmarkedTracking() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body?: Parameters<typeof exportUnmarkedTracking>[0]) => exportUnmarkedTracking(body),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["tasks"] }),
   });
 }

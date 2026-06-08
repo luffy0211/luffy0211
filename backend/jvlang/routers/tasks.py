@@ -313,6 +313,55 @@ async def tracking_export(
     return result_obj.scalars().first()
 
 
+@router.post("/tracking-export-unmarked", response_model=TaskOut)
+async def tracking_export_unmarked(
+    body: TrackingExportCreate,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """导出已发货退款物流单号，不影响原物流导出任务。"""
+    await require_feature(db, user, "tasks.tracking_export")
+    await require_platform(db, user, "doudian", "after_sale")
+    account = await _require_active_account_capability(
+        db,
+        user,
+        platform="doudian",
+        account_id=body.account_id,
+        capability="after_sale",
+    )
+    task = Task(
+        user_id=user.id,
+        type="tracking-export-unmarked",
+        status="pending",
+        schedule_type=body.schedule_type,
+        cron_expr=body.cron_expr,
+        scheduled_at=body.scheduled_at,
+        config_json=json.dumps({
+            "account_id": account.id,
+            "account_name": account.account_name,
+            "browser_mode": "hidden" if body.browser_mode == "hidden" else "foreground",
+        }, ensure_ascii=False),
+    )
+    db.add(task)
+    await db.commit()
+    await db.refresh(task)
+
+    if body.schedule_type == "immediate":
+        from jvlang.services.task_executor import execute_task_background
+        execute_task_background(task.id)
+    elif body.schedule_type == "once" and body.scheduled_at:
+        from jvlang.services.scheduler_service import schedule_once
+        schedule_once(task.id, body.scheduled_at)
+    elif body.schedule_type == "cron" and body.cron_expr:
+        from jvlang.services.scheduler_service import schedule_cron
+        schedule_cron(task.id, body.cron_expr)
+
+    result_obj = await db.execute(
+        select(Task).options(selectinload(Task.items)).where(Task.id == task.id)
+    )
+    return result_obj.scalars().first()
+
+
 class AfterSaleQueryCreate(BaseModel):
     keywords: list[str] = []
     schedule_type: str = "immediate"

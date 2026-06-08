@@ -33,6 +33,15 @@ export const exportTracking = (body?: {
   browser_mode?: BrowserMode;
 }) => api.post<Task>("/tasks/tracking-export", body || {});
 
+export const exportUnmarkedTracking = (body?: {
+  schedule_type?: string;
+  scheduled_at?: string;
+  cron_expr?: string;
+  account_id?: number;
+  account_name?: string;
+  browser_mode?: BrowserMode;
+}) => api.post<Task>("/tasks/tracking-export-unmarked", body || {});
+
 export const afterSaleQuery = (body?: {
   keywords?: string[];
   schedule_type?: string;

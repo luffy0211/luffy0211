@@ -354,7 +354,7 @@ export function TaskTable({
                           </TableCell>
                         </TableRow>
                       )}
-                      {isExpanded && t.type === "tracking-export" && (
+                      {isExpanded && (t.type === "tracking-export" || t.type === "tracking-export-unmarked") && (
                         <TrackingResultRow resultJson={t.result_json} />
                       )}
                       {isExpanded && t.type === "after-sale-query" && (
@@ -599,7 +599,7 @@ function TaskSummary({ task }: { task: Task }) {
     );
   }
 
-  if (task.type === "tracking-export") {
+  if (task.type === "tracking-export" || task.type === "tracking-export-unmarked") {
     const count = result.tracking_numbers?.length;
     return (
       <div className="text-xs text-slate-500 leading-tight">

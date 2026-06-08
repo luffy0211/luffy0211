@@ -191,6 +191,7 @@ async def test_tracking_export_releases_transaction_before_agent_call(db_session
     ("task_type", "runner_name", "rpc_method"),
     [
         ("tracking-export", "_run_tracking_export", "tracking_export"),
+        ("tracking-export-unmarked", "_run_tracking_export_unmarked", "tracking_export_unmarked"),
         ("after-sale-query", "_run_after_sale_query", "after_sale_query"),
     ],
 )

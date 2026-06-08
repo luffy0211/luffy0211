@@ -22,6 +22,7 @@ EXCLUSIVE_RPC_METHODS = {
     "after_sale_query",
     "crawl_url",
     "tracking_export",
+    "tracking_export_unmarked",
     "upload_batch",
 }
 

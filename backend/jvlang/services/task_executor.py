@@ -271,6 +271,8 @@ async def run_task(task_id: int):
                 await _run_upload(db, task)
             elif task.type == "tracking-export":
                 await _run_tracking_export(db, task)
+            elif task.type == "tracking-export-unmarked":
+                await _run_tracking_export_unmarked(db, task)
             elif task.type == "after-sale-query":
                 await _run_after_sale_query(db, task)
             elif task.type == "ai-process":
@@ -808,6 +810,85 @@ async def _run_tracking_export(db, task):
         result = await agent_registry.call(
             conn.agent_id,
             "tracking_export",
+            params,
+            timeout=TRACKING_EXPORT_TIMEOUT_SECONDS,
+        )
+        task = await db.get(task_model, task_id)
+        if not task:
+            return
+        if task.status != "cancelled":
+            task.status = "failed" if _rpc_result_failed(result) else "done"
+            task.result_json = json.dumps(result, ensure_ascii=False)
+    except AgentNotConnected:
+        task = await db.get(task_model, task_id)
+        if not task:
+            return
+        task.status = "failed"
+        task.result_json = json.dumps({"error": "本地代理未连接"}, ensure_ascii=False)
+    except AgentCallError as e:
+        task = await db.get(task_model, task_id)
+        if not task:
+            return
+        task.status = "failed"
+        task.result_json = json.dumps({"error": str(e)}, ensure_ascii=False)
+    except Exception as e:
+        task = await db.get(task_model, task_id)
+        if not task:
+            return
+        task.status = "failed"
+        task.result_json = json.dumps({"error": str(e)[:500]}, ensure_ascii=False)
+    task.finished_at = datetime.now()
+    await db.commit()
+
+
+async def _run_tracking_export_unmarked(db, task):
+    from jvlang.agent_registry import agent_registry, AgentNotConnected, AgentCallError
+
+    task_model = type(task)
+    task_id = task.id
+    await db.refresh(task)
+    if task.status == "cancelled":
+        return
+
+    config = json.loads(task.config_json or "{}")
+    browser_mode = _browser_mode(config)
+    shop_account_id = config.get("account_id") or None
+    try:
+        account = await _load_task_shop_account(
+            db,
+            user_id=task.user_id,
+            shop_account_id=shop_account_id,
+            platform_code="doudian",
+            capability="after_sale",
+            missing_error="抖店售后任务缺少店铺账号，请在账号管理重新登录后再创建任务",
+        )
+    except RuntimeError as e:
+        task.status = "failed"
+        task.result_json = json.dumps({"error": str(e)}, ensure_ascii=False)
+        task.finished_at = datetime.now()
+        await db.commit()
+        return
+
+    try:
+        conn = agent_registry.get_any_for_user(task.user_id) if task.user_id else agent_registry.get_any()
+        await _require_current_agent_login_state(
+            db,
+            user_id=task.user_id,
+            shop_account_id=account.id,
+            platform_code="doudian",
+            capability="after_sale",
+            agent_id=conn.agent_id,
+        )
+        params = {
+            "browser_mode": browser_mode,
+            "account_name": account.account_name,
+            "shop_account_id": account.id,
+            "capability": "after_sale",
+        }
+        await _release_open_transaction(db)
+        result = await agent_registry.call(
+            conn.agent_id,
+            "tracking_export_unmarked",
             params,
             timeout=TRACKING_EXPORT_TIMEOUT_SECONDS,
         )

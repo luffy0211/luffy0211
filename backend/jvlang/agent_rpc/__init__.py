@@ -31,6 +31,7 @@ try:
     from .rpc_seedance_video import rpc_seedance_video
     from .rpc_shipinhao_monitor import rpc_shipinhao_monitor
     from .rpc_tracking_export import rpc_tracking_export
+    from .rpc_tracking_export_unmarked import rpc_tracking_export_unmarked
     from .rpc_upload_batch import rpc_upload_batch
     from .rpc_xhs_monitor import rpc_xhs_monitor
 except ImportError:
@@ -52,6 +53,7 @@ except ImportError:
     from agent_rpc.rpc_seedance_video import rpc_seedance_video
     from agent_rpc.rpc_shipinhao_monitor import rpc_shipinhao_monitor
     from agent_rpc.rpc_tracking_export import rpc_tracking_export
+    from agent_rpc.rpc_tracking_export_unmarked import rpc_tracking_export_unmarked
     from agent_rpc.rpc_upload_batch import rpc_upload_batch
     from agent_rpc.rpc_xhs_monitor import rpc_xhs_monitor
 
@@ -62,6 +64,7 @@ RPC_METHODS = {
     "login": rpc_login,
     "get_login_status": rpc_get_login_status,
     "tracking_export": rpc_tracking_export,
+    "tracking_export_unmarked": rpc_tracking_export_unmarked,
     "after_sale_query": rpc_after_sale_query,
     "logout": rpc_logout,
     "publish_note": rpc_publish_note,

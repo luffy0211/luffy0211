@@ -12,7 +12,11 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { TaskTable } from "@/components/tasks/task-table";
 import { useShopAccounts } from "@/hooks/use-shop-accounts";
 import { useTasks } from "@/hooks/use-tasks";
-import { exportTracking as exportTrackingApi, afterSaleQuery as afterSaleApi } from "@/lib/api/tasks";
+import {
+  exportTracking as exportTrackingApi,
+  exportUnmarkedTracking as exportUnmarkedTrackingApi,
+  afterSaleQuery as afterSaleApi,
+} from "@/lib/api/tasks";
 import { hasCapability } from "@/lib/platform-login";
 import { toast } from "@/lib/toast";
 
@@ -45,24 +49,26 @@ export default function AfterSalesPage() {
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(new Set());
   const [keywordsInput, setKeywordsInput] = useState("");
   const [presets, setPresets] = useState<string[]>(loadPresets);
-  const [submitting, setSubmitting] = useState<"export" | "refund" | null>(null);
+  const [submitting, setSubmitting] = useState<"export" | "unmarked" | "refund" | null>(null);
   const [runInBackground, setRunInBackground] = useState(false);
 
   const { data: accounts } = useShopAccounts("doudian");
 
   const tracking = useTasks({ page: 1, page_size: PAGE_SIZE, type: "tracking-export" });
+  const unmarkedTracking = useTasks({ page: 1, page_size: PAGE_SIZE, type: "tracking-export-unmarked" });
   const refund = useTasks({ page: 1, page_size: PAGE_SIZE, type: "after-sale-query" });
 
   const merged = useMemo(() => {
     const items = [
       ...(tracking.data?.items ?? []),
+      ...(unmarkedTracking.data?.items ?? []),
       ...(refund.data?.items ?? []),
     ].sort(
       (a, b) =>
         new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
     );
     return items.slice(0, PAGE_SIZE);
-  }, [tracking.data, refund.data]);
+  }, [tracking.data, unmarkedTracking.data, refund.data]);
 
   const accountList = accounts ?? [];
   const activeAccountList = accountList.filter((account) => hasCapability(account, "after_sale"));
@@ -141,6 +147,28 @@ export default function AfterSalesPage() {
       ));
       toast.success(`已创建 ${selected.length} 个物流导出任务`);
       tracking.refetch();
+      refund.refetch();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "创建失败");
+    } finally {
+      setSubmitting(null);
+    }
+  }
+
+  async function handleExportUnmarked() {
+    const selected = selectedAccounts();
+    if (selected.length === 0) return toast.error("请选择抖店账号");
+    setSubmitting("unmarked");
+    try {
+      await Promise.all(selected.map((a) =>
+        exportUnmarkedTrackingApi({
+          account_id: a.id,
+          browser_mode: runInBackground ? "hidden" : "foreground",
+        })
+      ));
+      toast.success(`已创建 ${selected.length} 个已发货退款单号导出任务`);
+      tracking.refetch();
+      unmarkedTracking.refetch();
       refund.refetch();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "创建失败");
@@ -243,7 +271,7 @@ export default function AfterSalesPage() {
         </Badge>
       </label>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-sm">
@@ -262,6 +290,28 @@ export default function AfterSalesPage() {
                 : selectedCount > 1
                   ? `为 ${selectedCount} 个账号导出近 30 天物流单号`
                   : "导出近 30 天物流单号"}
+            </Button>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-sm">
+              <FileDown className="h-4 w-4 text-brand-500" /> 已发货退款单号导出
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <Button
+              size="sm"
+              onClick={handleExportUnmarked}
+              disabled={submitting !== null || selectedCount === 0}
+            >
+              <FileDown className="h-3.5 w-3.5" />
+              {submitting === "unmarked"
+                ? "提交中..."
+                : selectedCount > 1
+                  ? `为 ${selectedCount} 个账号导出已发货退款单号`
+                  : "导出已发货退款单号"}
             </Button>
           </CardContent>
         </Card>
@@ -347,7 +397,7 @@ export default function AfterSalesPage() {
         <h2 className="text-sm font-semibold text-slate-700 mb-3">售后任务列表</h2>
         <TaskTable
           tasks={merged}
-          isLoading={tracking.isLoading || refund.isLoading}
+          isLoading={tracking.isLoading || unmarkedTracking.isLoading || refund.isLoading}
           total={merged.length}
           page={1}
           pageSize={PAGE_SIZE}

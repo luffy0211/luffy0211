@@ -91,6 +91,18 @@ async def _add_task_via_api(async_client, auth_headers, task_type="crawl", db_se
         return await async_client.post(
             "/api/jvlang/tasks/tracking-export", headers=auth_headers, json=defaults
         )
+    elif task_type == "tracking-export-unmarked":
+        defaults = {
+            "schedule_type": "once",
+            "scheduled_at": FUTURE,
+        }
+        defaults.update(kwargs)
+        if "account_id" not in defaults and db_session is not None:
+            account = await _create_logged_in_account(db_session, "doudian", "after_sale")
+            defaults["account_id"] = account.id
+        return await async_client.post(
+            "/api/jvlang/tasks/tracking-export-unmarked", headers=auth_headers, json=defaults
+        )
     elif task_type == "after-sale-query":
         defaults = {
             "keywords": ["test"],
@@ -356,6 +368,20 @@ async def test_create_tracking_export_task(async_client, auth_headers, db_sessio
 
 
 @pytest.mark.asyncio
+async def test_create_tracking_export_unmarked_task(async_client, auth_headers, db_session):
+    response = await _add_task_via_api(
+        async_client,
+        auth_headers,
+        "tracking-export-unmarked",
+        db_session=db_session,
+    )
+    assert response.status_code == 200
+    data = response.json()
+    assert data["type"] == "tracking-export-unmarked"
+    assert data["status"] == "pending"
+
+
+@pytest.mark.asyncio
 async def test_tracking_export_requires_logged_in_account(async_client, auth_headers):
     response = await _add_task_via_api(
         async_client,
@@ -537,6 +563,13 @@ async def test_tracking_and_after_sale_browser_mode(async_client, auth_headers, 
         db_session=db_session,
         browser_mode="foreground",
     )
+    unmarked = await _add_task_via_api(
+        async_client,
+        auth_headers,
+        "tracking-export-unmarked",
+        db_session=db_session,
+        browser_mode="foreground",
+    )
     refund = await _add_task_via_api(
         async_client,
         auth_headers,
@@ -546,6 +579,7 @@ async def test_tracking_and_after_sale_browser_mode(async_client, auth_headers, 
     )
 
     assert json.loads(tracking.json()["config_json"])["browser_mode"] == "foreground"
+    assert json.loads(unmarked.json()["config_json"])["browser_mode"] == "foreground"
     assert json.loads(refund.json()["config_json"])["browser_mode"] == "foreground"
 
 
