@@ -557,6 +557,16 @@ async def rpc_upload_batch(params: dict) -> dict:
         }
 
     mod = importlib.import_module(config["module"])
+    if platform_code == "doudian":
+        # txt33update is hot-reloaded on local Agents. Force the runtime module
+        # globals so older cached module code also fills spot stock as zero.
+        setattr(mod, "DEFAULT_STOCK", "0")
+        setattr(mod, "SPOT_STOCK", "0")
+        logger.info(
+            "[RPC] doudian spot stock forced to 0: module=%s file=%s",
+            config["module"],
+            getattr(mod, "__file__", ""),
+        )
     process_func = mod.process_single_item
     check_and_relogin = getattr(mod, "check_and_relogin", None)
     is_page_closed = getattr(mod, "is_page_closed", None)
