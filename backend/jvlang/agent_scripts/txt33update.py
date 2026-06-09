@@ -9,6 +9,7 @@
 """
 import asyncio
 import os
+import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -20,13 +21,14 @@ from jvlang.utils.image import get_images_from_folder
 from jvlang.utils.logger import setup_logger
 from jvlang.config import (
     DOUDIAN_STATE_FILE, BROWSER_CHANNEL,
-    DEFAULT_SALE_PRICE, DEFAULT_SKU_FIRST_PRICE,
+    DEFAULT_SALE_PRICE, DEFAULT_SKU_FIRST_PRICE, DEFAULT_SPOT_STOCK, DEFAULT_PRESALE_STOCK,
     DOUDIAN_GOODS_URL,
 )
 
 logger = setup_logger("txt33update")
 
-SPOT_STOCK = "0"
+SPOT_STOCK = DEFAULT_SPOT_STOCK
+PRESALE_STOCK = DEFAULT_PRESALE_STOCK
 
 
 async def _read_current_title(page: Page) -> str:
@@ -138,6 +140,105 @@ async def fill_sizes_fixed(page: Page):
     return True
 
 
+def _sku_price_for_size(size_text: str) -> str:
+    match = re.search(r"\d+", str(size_text or ""))
+    size = match.group(0) if match else ""
+    if size == "80":
+        return "19"
+    if size == "90":
+        return DEFAULT_SKU_FIRST_PRICE
+    return DEFAULT_SALE_PRICE
+
+
+async def apply_sku_prices_by_visible_size(page: Page) -> int:
+    """Set rendered SKU rows by their visible size text, scrolling virtual table."""
+    holder = page.locator(
+        'xpath=(//div[contains(@class,"ecom-g-table-tbody-virtual-holder")])[1]'
+    )
+    if await holder.count() <= 0:
+        logger.warning("未找到 SKU 虚拟表格，跳过 SKU 单独改价")
+        return 0
+
+    expected_rows = 0
+    color_groups = page.locator(
+        'xpath=//tr[contains(@class,"ecom-g-table-row-extra")]'
+        '/td[contains(@class,"attr-column-field_spec_0") and @rowspan]'
+    )
+    for idx in range(await color_groups.count()):
+        try:
+            expected_rows += int(await color_groups.nth(idx).get_attribute("rowspan") or 0)
+        except Exception:
+            pass
+    if expected_rows:
+        logger.info(f"SKU 预计行数: {expected_rows}")
+
+    seen_rows = set()
+    changed = 0
+    no_new_rounds = 0
+
+    for round_idx in range(60):
+        scroll_top = round_idx * 400
+        await holder.evaluate("(el, top) => { el.scrollTop = top; }", scroll_top)
+        await page.wait_for_timeout(500)
+
+        rows = page.locator(
+            'xpath=//div[contains(@class,"ecom-g-table-tbody-virtual-holder")]'
+            '//tr[contains(@class,"ecom-g-table-row") and not(contains(@class,"row-extra"))]'
+        )
+        row_count = await rows.count()
+        new_rows = 0
+
+        for row_idx in range(row_count):
+            row = rows.nth(row_idx)
+            key = await row.get_attribute("data-row-key") or f"{round_idx}:{row_idx}"
+            size_el = row.locator(
+                'xpath=.//td[contains(@class,"attr-column-field_spec_1")]'
+                '//div[contains(@class,"styles_specName")]'
+            ).first
+            if await size_el.count() <= 0:
+                continue
+            size_text = (await size_el.text_content() or "").strip()
+            if not size_text:
+                continue
+            row_key = f"{key}:{size_text}"
+            if row_key in seen_rows:
+                continue
+            seen_rows.add(row_key)
+            new_rows += 1
+
+            target_price = _sku_price_for_size(size_text)
+            price_input = row.locator(
+                'xpath=.//td[contains(@class,"attr-column-field_price")]'
+                '//input[contains(@class,"ecom-g-input-number-input")]'
+            ).first
+            if await price_input.count() <= 0:
+                logger.warning(f"SKU 行未找到价格输入框: size={size_text}, key={key}")
+                continue
+
+            current_price = ""
+            try:
+                current_price = (await price_input.input_value(timeout=1000)).strip()
+            except Exception:
+                pass
+            if current_price != target_price:
+                await price_input.click()
+                await price_input.fill(target_price)
+                changed += 1
+            logger.info(f"SKU price size={size_text} -> {target_price}")
+
+        if expected_rows and len(seen_rows) >= expected_rows:
+            break
+        if new_rows <= 0:
+            no_new_rounds += 1
+        else:
+            no_new_rounds = 0
+        if no_new_rounds >= 4:
+            break
+
+    logger.info(f"SKU 按尺码改价完成: scanned={len(seen_rows)}, changed={changed}")
+    return changed
+
+
 async def batch_fill_price_stock_fixed(page: Page):
     """批量填写价格39+库存10，然后按颜色：第一个SKU=19，第二个SKU=29，其余不变"""
     if await is_page_closed(page):
@@ -168,8 +269,8 @@ async def batch_fill_price_stock_fixed(page: Page):
         )
         if await presale_stock_input.count() > 0 and await presale_stock_input.is_visible(timeout=3000):
             await presale_stock_input.click()
-            await presale_stock_input.fill("100")
-            logger.info("已填写批量预售库存: 100")
+            await presale_stock_input.fill(PRESALE_STOCK)
+            logger.info(f"已填写批量预售库存: {PRESALE_STOCK}")
 
         # 点击批量设置按钮
         batch_set_btn = page.locator(
@@ -182,40 +283,7 @@ async def batch_fill_price_stock_fixed(page: Page):
         else:
             logger.warning("批量设置按钮不可见，跳过")
 
-        # 按颜色分组修改价格：每色第1个→19，第2个→29
-        # 找到所有颜色分组（通过 ecom-g-table-row-extra 中的 rowspan 单元格）
-        color_groups = page.locator(
-            'xpath=//tr[contains(@class,"ecom-g-table-row-extra")]/td[@rowspan]'
-        )
-        group_count = await color_groups.count()
-        logger.info(f"找到 {group_count} 个颜色分组")
-
-        # 所有 SKU 价格输入框
-        price_inputs = page.locator(
-            'xpath=//td[contains(@class,"attr-column-field_price")]//input[contains(@class,"ecom-g-input-number-input")]'
-        )
-        total_inputs = await price_inputs.count()
-        logger.info(f"共 {total_inputs} 个 SKU 价格输入框")
-
-        price_idx = 0
-        for gi in range(group_count):
-            rs = int(await color_groups.nth(gi).get_attribute("rowspan") or 1)
-            color_name = ""
-            try:
-                name_el = color_groups.nth(gi).locator('xpath=.//div[contains(@class,"styles_specName")]')
-                if await name_el.count() > 0:
-                    color_name = (await name_el.first.text_content() or "").strip()
-            except Exception:
-                pass
-            if rs >= 1 and price_idx < total_inputs:
-                await price_inputs.nth(price_idx).click()
-                await price_inputs.nth(price_idx).fill("19")
-                logger.info(f"  {color_name} 第1个 → 19")
-            if rs >= 2 and price_idx + 1 < total_inputs:
-                await price_inputs.nth(price_idx + 1).click()
-                await price_inputs.nth(price_idx + 1).fill(DEFAULT_SKU_FIRST_PRICE)
-                logger.info(f"  {color_name} 第2个 → {DEFAULT_SKU_FIRST_PRICE}")
-            price_idx += rs
+        await apply_sku_prices_by_visible_size(page)
 
         await page.wait_for_timeout(1000)
         return True
@@ -409,6 +477,11 @@ async def process_single_item(page: Page, item: dict, index: int):
 
     # 13. 联盟达人带货
     await setup_alliance(page)
+
+    if os.getenv("DOUDIAN_SKIP_SUBMIT", "").strip().lower() in {"1", "true", "yes"}:
+        logger.info("DOUDIAN_SKIP_SUBMIT=1，已停在提交前，未点击提交/发布")
+        await page.wait_for_timeout(600000)
+        return {"ok": True, "published_title": published_title, "dry_run": True}
 
     # 14. 提交商品
     logger.info("提交商品...")

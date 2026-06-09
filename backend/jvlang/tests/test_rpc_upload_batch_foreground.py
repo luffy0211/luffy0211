@@ -1,4 +1,5 @@
 import importlib
+import types
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -16,6 +17,24 @@ from jvlang.agent_rpc.rpc_upload_batch import (
 from jvlang.agent_rpc import rpc_upload_batch as upload_rpc
 
 upload_rpc = importlib.import_module("jvlang.agent_rpc.rpc_upload_batch")
+
+
+def test_apply_doudian_stock_overrides_forces_spot_stock_only():
+    module = types.SimpleNamespace(
+        DEFAULT_STOCK="100",
+        DEFAULT_SPOT_STOCK="100",
+        SPOT_STOCK="100",
+        DEFAULT_PRESALE_STOCK="0",
+        PRESALE_STOCK="0",
+    )
+
+    upload_rpc._apply_doudian_stock_overrides(module)
+
+    assert module.DEFAULT_STOCK == "0"
+    assert module.DEFAULT_SPOT_STOCK == "0"
+    assert module.SPOT_STOCK == "0"
+    assert module.DEFAULT_PRESALE_STOCK == "100"
+    assert module.PRESALE_STOCK == "100"
 
 
 @pytest.mark.asyncio

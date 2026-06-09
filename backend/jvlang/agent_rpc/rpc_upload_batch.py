@@ -14,11 +14,23 @@ except ImportError:
 SHIPINHAO_LIST_SYNC_WAIT_MS = 20000
 DOUDIAN_ID_ATTEMPTS = 12
 DOUDIAN_ID_RETRY_WAIT_MS = 5000
+DOUDIAN_STOCK_OVERRIDES = {
+    "DEFAULT_STOCK": "0",
+    "DEFAULT_SPOT_STOCK": "0",
+    "SPOT_STOCK": "0",
+    "DEFAULT_PRESALE_STOCK": "100",
+    "PRESALE_STOCK": "100",
+}
 DOUDIAN_LIST_TABS = ("全部", "在售中", "出售中", "发布中", "审核中", "待审核")
 
 
 class DoudianSubmitBlockedError(RuntimeError):
     """Raised when the doudian submit action leaves validation errors on the form."""
+
+
+def _apply_doudian_stock_overrides(module) -> None:
+    for name, value in DOUDIAN_STOCK_OVERRIDES.items():
+        setattr(module, name, value)
 
 
 def _doudian_post_submit_debug_dir() -> str:
@@ -496,7 +508,7 @@ async def rpc_upload_batch(params: dict) -> dict:
             "goods_url": DOUDIAN_GOODS_URL,
             "list_url": "https://fxg.jinritemai.com/ffa/g/list",
             "micro_app": None,
-            "module": "jvlang.agent_scripts.txt33update",
+            "module": "agent_scripts.txt33update",
         },
         "qianniu": {
             "state_file": QIANNIU_STATE_FILE,
@@ -556,17 +568,31 @@ async def rpc_upload_batch(params: dict) -> dict:
             "results": [{"ok": False, "error": XHS_STATE_UNUSABLE_ERROR}] * len(items)
         }
 
-    mod = importlib.import_module(config["module"])
     if platform_code == "doudian":
-        # txt33update is hot-reloaded on local Agents. Force the runtime module
-        # globals so older cached module code also fills spot stock as zero.
-        setattr(mod, "DEFAULT_STOCK", "0")
-        setattr(mod, "SPOT_STOCK", "0")
-        logger.info(
-            "[RPC] doudian spot stock forced to 0: module=%s file=%s",
+        # Prefer the top-level hot-reload package. Some existing exes already
+        # have a bundled jvlang package loaded, so jvlang.agent_scripts can
+        # resolve to stale bundled code before the hot-reload copy.
+        candidate_modules = [
             config["module"],
-            getattr(mod, "__file__", ""),
-        )
+            "jvlang.agent_scripts.txt33update",
+        ]
+        mod = None
+        loaded_modules = []
+        for module_name in candidate_modules:
+            try:
+                candidate = importlib.import_module(module_name)
+            except Exception as e:
+                logger.warning("[RPC] doudian module import skipped: %s error=%s", module_name, e)
+                continue
+            _apply_doudian_stock_overrides(candidate)
+            loaded_modules.append(f"{module_name}<{getattr(candidate, '__file__', '')}>")
+            if mod is None:
+                mod = candidate
+        if mod is None:
+            raise RuntimeError("doudian upload module unavailable")
+        logger.info("[RPC] doudian spot stock forced to 0: modules=%s", loaded_modules)
+    else:
+        mod = importlib.import_module(config["module"])
     process_func = mod.process_single_item
     check_and_relogin = getattr(mod, "check_and_relogin", None)
     is_page_closed = getattr(mod, "is_page_closed", None)
