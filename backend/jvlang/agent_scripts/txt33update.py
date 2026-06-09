@@ -20,11 +20,13 @@ from jvlang.utils.image import get_images_from_folder
 from jvlang.utils.logger import setup_logger
 from jvlang.config import (
     DOUDIAN_STATE_FILE, BROWSER_CHANNEL,
-    DEFAULT_SALE_PRICE, DEFAULT_SKU_FIRST_PRICE, DEFAULT_STOCK,
+    DEFAULT_SALE_PRICE, DEFAULT_SKU_FIRST_PRICE,
     DOUDIAN_GOODS_URL,
 )
 
 logger = setup_logger("txt33update")
+
+SPOT_STOCK = "0"
 
 
 async def _read_current_title(page: Page) -> str:
@@ -157,8 +159,8 @@ async def batch_fill_price_stock_fixed(page: Page):
         )
         if await spot_stock_input.count() > 0 and await spot_stock_input.is_visible(timeout=3000):
             await spot_stock_input.click()
-            await spot_stock_input.fill(DEFAULT_STOCK)
-            logger.info(f"已填写批量现货库存: {DEFAULT_STOCK}")
+            await spot_stock_input.fill(SPOT_STOCK)
+            logger.info(f"已填写批量现货库存: {SPOT_STOCK}")
 
         # 填写批量预售库存 100
         presale_stock_input = page.locator(
