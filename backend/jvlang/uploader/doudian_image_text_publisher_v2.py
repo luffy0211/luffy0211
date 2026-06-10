@@ -567,6 +567,111 @@ async def _set_product_with_picker(page: Page, product_id: str) -> bool:
     return False
 
 
+async def _get_cart_title_value(page: Page) -> str:
+    """Read generated cart title from the Doudian drawer."""
+    for sel in [
+        f'{DRAWER_BODY} input[placeholder="请输入小黄车标题"]',
+        'input[placeholder="请输入小黄车标题"]',
+    ]:
+        try:
+            inputs = page.locator(sel)
+            count = await inputs.count()
+            for idx in range(count):
+                el = inputs.nth(idx)
+                if await el.is_visible():
+                    return (await el.input_value(timeout=1000) or "").strip()
+        except Exception:
+            continue
+    return ""
+
+
+async def _click_cart_title_refresh(page: Page) -> bool:
+    """Click the cart-title "换一换" action."""
+    for sel in [
+        f'{DRAWER_BODY} .actionText-n4e9QK:has-text("换一换")',
+        f'{DRAWER_BODY} [class*="actionText"]:has-text("换一换")',
+        f'{DRAWER_BODY} text=换一换',
+        'text=换一换',
+    ]:
+        try:
+            el = page.locator(sel).last
+            await el.wait_for(state="visible", timeout=3000)
+            await el.click(force=True)
+            logger.info(f"[抖店v2] 已点击小黄车标题换一换 via {sel}")
+            return True
+        except Exception:
+            continue
+
+    try:
+        clicked = await page.evaluate("""(drawerSelector) => {
+            const visible = (el) => {
+                const r = el.getBoundingClientRect();
+                const style = window.getComputedStyle(el);
+                return r.width > 0 && r.height > 0 && style.visibility !== 'hidden' && style.display !== 'none';
+            };
+            const root = document.querySelector(drawerSelector) || document;
+            const nodes = Array.from(root.querySelectorAll('*'));
+            const target = nodes.reverse().find((el) => visible(el) && (el.innerText || el.textContent || '').trim() === '换一换');
+            if (!target) return false;
+            const clickable = target.closest('button,a,[role="button"],[class*="acitonWrapper"],[class*="actionWrapper"]') || target.parentElement || target;
+            clickable.click();
+            return true;
+        }""", DRAWER_BODY)
+        if clicked:
+            logger.info("[抖店v2] 已点击小黄车标题换一换(JS兜底)")
+            return True
+    except Exception as e:
+        logger.warning(f"[抖店v2] 小黄车标题换一换 JS 点击失败: {e}")
+    return False
+
+
+async def _ensure_cart_title_generated(page: Page, max_attempts: int = 3) -> bool:
+    """Ensure Doudian generated a non-empty cart title before publish."""
+    try:
+        await page.locator('input[placeholder="请输入小黄车标题"]').first.wait_for(state="attached", timeout=8000)
+    except Exception:
+        logger.warning("[抖店v2] 未找到小黄车标题输入框")
+        return False
+
+    for attempt in range(max_attempts + 1):
+        value = await _get_cart_title_value(page)
+        if value:
+            logger.info(f"[抖店v2] 小黄车标题已生成: {value}")
+            return True
+
+        if attempt >= max_attempts:
+            break
+
+        logger.info(f"[抖店v2] 小黄车标题为空，尝试换一换({attempt + 1}/{max_attempts})")
+        if not await _click_cart_title_refresh(page):
+            logger.warning("[抖店v2] 未找到小黄车标题换一换按钮")
+            return False
+
+        saw_generating = False
+        for _ in range(40):
+            await asyncio.sleep(1)
+            value = await _get_cart_title_value(page)
+            if value:
+                logger.info(f"[抖店v2] 小黄车标题已生成: {value}")
+                return True
+            try:
+                generating = page.locator('text=AI正在为你生成')
+                generating_count = await generating.count()
+                generating_visible = False
+                for idx in range(generating_count):
+                    if await generating.nth(idx).is_visible():
+                        generating_visible = True
+                        break
+                saw_generating = saw_generating or generating_visible
+                if saw_generating and not generating_visible:
+                    break
+            except Exception:
+                pass
+
+    logger.warning("[抖店v2] 小黄车标题生成失败，输入框仍为空")
+    return False
+
+
 async def _upload_images(page: Page, images: list[str]) -> int:
     """上传图片到 drawer，返回成功张数。"""
     uploaded = 0
@@ -1087,6 +1192,9 @@ async def publish(
                 if not product_ok:
                     await _close_browser_context(ctx, browser)
                     return {"ok": False, "error": f"承接商品选择失败: {product_keyword}"}
+                if not await _ensure_cart_title_generated(page):
+                    await _close_browser_context(ctx, browser)
+                    return {"ok": False, "error": "小黄车标题生成失败，未点击发布"}
             else:
                 await _select_nolink_card(page)
 
@@ -1113,6 +1221,10 @@ async def publish(
             music_ok = await _select_music(page, selected_music_keyword)
             if not music_ok:
                 logger.warning("[抖店v2] 音乐未选择，发布可能被页面拦截")
+
+            if product_keyword and not await _ensure_cart_title_generated(page, max_attempts=1):
+                await _close_browser_context(ctx, browser)
+                return {"ok": False, "error": "发布前检查失败: 小黄车标题为空"}
 
             # 8. 截图
             os.makedirs(DEBUG_DIR, exist_ok=True)
