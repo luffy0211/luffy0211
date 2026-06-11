@@ -1271,6 +1271,84 @@ async def click_next_step(page: Page):
     return None
 
 
+async def click_next_to_reveal_pdd_category(page: Page) -> Page | None:
+    """分类区未渲染时先点一次下一步；有时拼多多会因此显示 AI 类目。"""
+    before_pages = list(page.context.pages)
+    selectors = [
+        'button:has-text("下一步, 完善商品信息")',
+        '[data-testid="beast-core-button"]:has-text("下一步, 完善商品信息")',
+        'xpath=//span[normalize-space(text())="下一步, 完善商品信息"]',
+        'xpath=//*[contains(normalize-space(.),"下一步") and contains(normalize-space(.),"完善商品信息")]',
+    ]
+    clicked = False
+    for selector in selectors:
+        try:
+            btn = page.locator(selector).first
+            if await btn.count() == 0 or not await btn.is_visible(timeout=1200):
+                continue
+            await btn.scroll_into_view_if_needed(timeout=3000)
+            try:
+                await btn.click(timeout=3000)
+            except Exception:
+                await btn.click(force=True, timeout=3000)
+            clicked = True
+            logger.info("分类未显示，已点击「下一步, 完善商品信息」触发类目渲染")
+            break
+        except Exception:
+            continue
+
+    if not clicked:
+        try:
+            clicked = bool(await page.evaluate(
+                """() => {
+                    const visible = (el) => {
+                        if (!el) return false;
+                        const style = window.getComputedStyle(el);
+                        const rect = el.getBoundingClientRect();
+                        return style.display !== 'none'
+                            && style.visibility !== 'hidden'
+                            && rect.width > 0
+                            && rect.height > 0;
+                    };
+                    const textOf = (el) => String(el.innerText || el.textContent || '').replace(/\\s+/g, ' ').trim();
+                    const target = [...document.querySelectorAll('button, span, div, a')]
+                        .find((el) => visible(el) && textOf(el).includes('下一步') && textOf(el).includes('完善商品信息'))
+                        || [...document.querySelectorAll('button, span, div, a')]
+                            .find((el) => visible(el) && textOf(el).includes('下一步'));
+                    if (!target) return false;
+                    const clickable = target.closest('button, a, [role="button"]') || target;
+                    clickable.scrollIntoView({ block: 'center', inline: 'center' });
+                    for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) {
+                        clickable.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, view: window }));
+                    }
+                    return true;
+                }"""
+            ))
+            if clicked:
+                logger.info("分类未显示，已通过 DOM 兜底点击「下一步」触发类目渲染")
+        except Exception as e:
+            logger.info(f"分类未显示时点击「下一步」触发失败: {e}")
+
+    if not clicked:
+        return None
+
+    await page.wait_for_timeout(1800)
+    candidates = [p for p in page.context.pages if id(p) not in {id(old) for old in before_pages}] + [page]
+    for candidate in candidates:
+        try:
+            url = candidate.url or ""
+            if "mms.pinduoduo.com/goods/goods_add" in url or (
+                "mms.pinduoduo.com/goods/" in url and "category" not in url
+            ):
+                await candidate.bring_to_front()
+                await wait_for_goods_form_ready(candidate)
+                logger.info(f"点击下一步后已直接进入拼多多商品编辑页: {url}")
+                return candidate
+        except Exception:
+            continue
+    return None
+
+
 async def confirm_pdd_category_selection(page: Page) -> bool:
     """确认拼多多分类弹窗里的当前选择。"""
     for selector in [
@@ -1394,13 +1472,12 @@ async def search_and_select_pdd_category(page: Page, category_text: str = PINDUO
         return False
 
 
-async def select_pdd_recent_category(page: Page, category_text: str = PINDUODUO_DEFAULT_CATEGORY) -> bool:
-    """校验/修正拼多多分类：必须命中默认童装套装类目，避免 AI 误判到汉服等类目。"""
+async def get_pdd_category_state(page: Page, category_text: str = PINDUODUO_DEFAULT_CATEGORY) -> dict:
+    """读取拼多多分类页当前选中状态。"""
+    if "category" not in page.url:
+        return {"ok": True, "selectedText": "", "notCategoryPage": True}
     try:
-        if "category" not in page.url:
-            return True
-
-        category_state = await page.evaluate(
+        return await page.evaluate(
             """(targetCategory) => {
                 const visible = (el) => {
                     if (!el) return false;
@@ -1433,6 +1510,18 @@ async def select_pdd_recent_category(page: Page, category_text: str = PINDUODUO_
             }""",
             category_text,
         )
+    except Exception as e:
+        logger.warning(f"读取拼多多分类状态失败: {e}")
+        return {"ok": False, "selectedText": ""}
+
+
+async def select_pdd_recent_category(page: Page, category_text: str = PINDUODUO_DEFAULT_CATEGORY) -> bool:
+    """校验/修正拼多多分类：必须命中默认童装套装类目，避免 AI 误判到汉服等类目。"""
+    try:
+        if "category" not in page.url:
+            return True
+
+        category_state = await get_pdd_category_state(page, category_text)
 
         selected_text = str(category_state.get("selectedText") or "")
         if category_state.get("ok"):
@@ -2282,14 +2371,26 @@ async def process_single_item(page: Page, item: dict, index: int):
     if not used_ai_title:
         await fill_product_title(page, str(title or ""))
 
-    # 步骤3.5: 拼多多未自动识别分类时，选择最近使用的童装套装分类
-    if not await select_pdd_recent_category(page):
-        return False
+    # 步骤3.5: 拼多多未自动识别分类时，选择最近使用的童装套装分类。
+    # 有些账号上传图片后类目区暂不显示，先点一次「下一步」会触发 AI 类目渲染。
+    next_page = None
+    category_state = await get_pdd_category_state(page)
+    if "category" in page.url and not category_state.get("ok") and not str(category_state.get("selectedText") or "").strip():
+        maybe_edit_page = await click_next_to_reveal_pdd_category(page)
+        if maybe_edit_page:
+            next_page = maybe_edit_page
+        else:
+            await page.wait_for_timeout(1200)
 
-    # 步骤4: 点击「下一步, 完善商品信息」
-    next_page = await click_next_step(page)
-    if not next_page:
-        return False
+    if next_page is None:
+        if not await select_pdd_recent_category(page):
+            return False
+
+        # 步骤4: 点击「下一步, 完善商品信息」
+        next_page = await click_next_step(page)
+        if not next_page:
+            return False
+
     page = next_page
 
     # 步骤5: 「一键复用」— 成功则跳过属性填写
