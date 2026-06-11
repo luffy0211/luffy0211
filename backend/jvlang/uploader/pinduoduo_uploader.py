@@ -7,6 +7,7 @@
   - 操作间隔 ≥ 30 秒
 """
 import asyncio
+import hashlib
 import os
 import re
 import sys
@@ -214,6 +215,7 @@ async def wait_for_upload_ready(
                 if (!root) return false;
 
                 const text = root.innerText || "";
+                if (text.includes("上传失败")) return false;
                 const counters = [...text.matchAll(/已上传\\s*(\\d+)\\s*\\/\\s*\\d+\\s*张/g)]
                     .map(match => Number(match[1]));
                 if (counters.some(count => count >= expected)) return true;
@@ -221,18 +223,51 @@ async def wait_for_upload_ready(
                 const imgs = [...root.querySelectorAll("img")].filter((img) => {
                     const src = img.currentSrc || img.src || "";
                     const rect = img.getBoundingClientRect();
-                    return src && rect.width > 20 && rect.height > 20;
+                    const holderText = img.closest("div")?.innerText || "";
+                    return src && rect.width > 20 && rect.height > 20
+                        && !holderText.includes("上传失败");
                 });
                 return imgs.length >= expected;
             }""",
             arg={"selector": root_selector, "expected": expected_count},
             timeout=timeout,
         )
+        failed_count = await get_pdd_upload_failure_count(page, root_selector)
+        if failed_count:
+            logger.warning(f"{label}检测到 {failed_count} 张上传失败")
+            return False
         logger.info(f"{label}上传完成: {expected_count} 张")
         return True
     except Exception as e:
-        logger.warning(f"{label}上传完成状态等待超时，继续后续流程: {e}")
+        failed_count = await get_pdd_upload_failure_count(page, root_selector)
+        if failed_count:
+            logger.warning(f"{label}检测到 {failed_count} 张上传失败，停止后续流程")
+        else:
+            logger.warning(f"{label}上传完成状态等待超时，继续后续流程: {e}")
         return False
+
+
+async def get_pdd_upload_failure_count(page: Page, root_selector: str) -> int:
+    """读取上传区域红色失败占位数量。"""
+    try:
+        return int(
+            await page.evaluate(
+                """(selector) => {
+                    const root = document.querySelector(selector);
+                    if (!root) return 0;
+                    const text = root.innerText || "";
+                    let count = (text.match(/上传失败/g) || []).length;
+                    count += [...root.querySelectorAll('[class*="red"], [style*="255, 84, 84"]')]
+                        .filter((el) => (el.innerText || el.textContent || '').includes('上传失败'))
+                        .length;
+                    return count;
+                }""",
+                root_selector,
+            )
+            or 0
+        )
+    except Exception:
+        return 0
 
 
 async def get_pdd_uploaded_image_count(page: Page, root_selector: str) -> int:
@@ -284,6 +319,91 @@ async def wait_for_goods_form_ready(page: Page, timeout: int = 20000):
     except Exception as e:
         logger.warning(f"等待商品信息表单出现超时: {e}")
         return False
+
+
+async def wait_for_pdd_property_rows_ready(page: Page, timeout: int = 15000) -> bool:
+    """等待拼多多商品属性区渲染完成，避免把标题/规格区域误当成属性表单。"""
+    try:
+        await page.wait_for_function(
+            """() => {
+                const visible = (el) => {
+                    if (!el) return false;
+                    const style = window.getComputedStyle(el);
+                    const rect = el.getBoundingClientRect();
+                    return style.display !== 'none'
+                        && style.visibility !== 'hidden'
+                        && rect.width > 0
+                        && rect.height > 0;
+                };
+                const textOf = (el) => String(el?.innerText || el?.textContent || '').replace(/\\s+/g, '').trim();
+                const root = document.querySelector('.goods-propertys')
+                    || [...document.querySelectorAll('[class*="propertys"], [class*="property"]')]
+                        .find((el) => visible(el) && textOf(el).includes('填写率'));
+                if (!root || !visible(root)) return false;
+                const rows = [...root.querySelectorAll('[data-testid="beast-core-form-item"], [attr-field-id]')]
+                    .filter((row) => visible(row) && row.querySelector('input:not([type="hidden"]), textarea'));
+                if (rows.length >= 5) return true;
+                const text = textOf(root);
+                return text.includes('面料俗称') || text.includes('适用性别') || text.includes('安全等级');
+            }""",
+            timeout=timeout,
+        )
+        return True
+    except Exception as e:
+        logger.warning(f"等待拼多多商品属性区出现超时: {e}")
+        return False
+
+
+async def _find_pdd_property_control(page: Page, label_candidates: list[str]):
+    """在商品属性区按字段名找可编辑控件；拼多多属性行结构比普通 Form_item XPath 更深。"""
+    try:
+        handle = await page.evaluate_handle(
+            """(labels) => {
+                const visible = (el) => {
+                    if (!el) return false;
+                    const style = window.getComputedStyle(el);
+                    const rect = el.getBoundingClientRect();
+                    return style.display !== 'none'
+                        && style.visibility !== 'hidden'
+                        && rect.width > 0
+                        && rect.height > 0;
+                };
+                const normalize = (text) => String(text || '')
+                    .replace(/\\s+/g, '')
+                    .replace(/\\*/g, '')
+                    .replace(/重要/g, '')
+                    .trim();
+                const textOf = (el) => normalize(el?.innerText || el?.textContent || '');
+                const root = document.querySelector('.goods-propertys')
+                    || [...document.querySelectorAll('[class*="propertys"], [class*="property"]')]
+                        .find((el) => visible(el) && textOf(el).includes('填写率'));
+                if (!root) return null;
+                const rows = [...root.querySelectorAll('[data-testid="beast-core-form-item"], [attr-field-id]')]
+                    .filter(visible);
+                const normalizedLabels = labels.map(normalize).filter(Boolean);
+                for (const label of normalizedLabels) {
+                    for (const row of rows) {
+                        const attrId = normalize(row.getAttribute('attr-field-id') || '');
+                        const labelNode = row.querySelector('[class*="Form_itemLabelContent"], [class*="Form_itemLabel"], label');
+                        const labelText = normalize(labelNode ? (labelNode.innerText || labelNode.textContent || '') : '');
+                        const rowText = textOf(row);
+                        const matched = attrId.includes(label)
+                            || labelText.includes(label)
+                            || rowText.startsWith(label)
+                            || rowText.includes(label);
+                        if (!matched) continue;
+                        const controls = [...row.querySelectorAll('input:not([type="hidden"]), textarea')]
+                            .filter((el) => visible(el) && !el.disabled && !el.readOnly);
+                        if (controls.length) return controls[0];
+                    }
+                }
+                return null;
+            }""",
+            label_candidates,
+        )
+        return handle.as_element()
+    except Exception:
+        return None
 
 
 async def wait_for_sku_image_count(page: Page, expected_count: int, timeout: int = 15000):
@@ -348,6 +468,29 @@ def _ordered_pdd_image_files(image_files: list[str]) -> list[str]:
     return regular + tail
 
 
+def _dedupe_pdd_image_files(image_files: list[str], label: str) -> list[str]:
+    """按文件内容去重，避免拼多多图片上传区把重复图片标记为上传失败。"""
+    result: list[str] = []
+    seen_hashes: dict[str, str] = {}
+    for image_file in image_files:
+        try:
+            with open(image_file, "rb") as f:
+                digest = hashlib.md5(f.read()).hexdigest()
+        except Exception:
+            result.append(image_file)
+            continue
+        duplicate_of = seen_hashes.get(digest)
+        if duplicate_of:
+            logger.warning(
+                f"{label}跳过重复图片: {os.path.basename(str(image_file))} "
+                f"与 {os.path.basename(duplicate_of)} 内容相同"
+            )
+            continue
+        seen_hashes[digest] = str(image_file)
+        result.append(image_file)
+    return result
+
+
 async def _set_pdd_image_files_in_order(
     page: Page,
     file_input,
@@ -364,13 +507,15 @@ async def _set_pdd_image_files_in_order(
         await file_input.set_input_files(regular)
         uploaded_count += len(regular)
         logger.info(f"{label}已选择 {len(regular)} 张，等待上传状态...")
-        await wait_for_upload_ready(page, root_selector, uploaded_count, label)
+        if not await wait_for_upload_ready(page, root_selector, uploaded_count, label):
+            return False
 
     if tail:
         await file_input.set_input_files(tail)
         uploaded_count += len(tail)
         logger.info(f"{label}已将 img_06.jpg 作为最后一批上传")
-        await wait_for_upload_ready(page, root_selector, uploaded_count, label)
+        if not await wait_for_upload_ready(page, root_selector, uploaded_count, label):
+            return False
 
     return uploaded_count > initial_count
 
@@ -458,7 +603,8 @@ async def _upload_pdd_main_images_like_user(page: Page, upload_area, image_files
         if not await _choose_files_from_pdd_upload_button(page, upload_area, batch, note):
             return False
         uploaded_count += len(batch)
-        await wait_for_upload_ready(page, root_selector, uploaded_count, "主图")
+        if not await wait_for_upload_ready(page, root_selector, uploaded_count, "主图"):
+            return False
         await _human_pause_ms(1200, 3200)
 
     return uploaded_count > 0
@@ -638,6 +784,9 @@ async def upload_main_images(page: Page, image_files: list[str]):
     """步骤2：上传主图。优先模拟人工点击「本地上传」，失败再回退到 file input。"""
     if not image_files:
         return False
+    image_files = _dedupe_pdd_image_files(image_files, "主图")
+    if not image_files:
+        return False
     logger.info(f"准备上传 {len(image_files)} 张主图...")
     try:
         upload_area = page.locator(
@@ -681,6 +830,9 @@ async def upload_detail_images_pdd(page: Page, image_files: list[str]):
     """上传详情图：快捷编辑区点击/定位“本地上传”，使用和主图相同的图片。"""
     if not image_files:
         return False
+    image_files = _dedupe_pdd_image_files(image_files, "详情图")
+    if not image_files:
+        return False
 
     try:
         quick_edit = page.locator('xpath=//*[normalize-space(text())="快捷编辑"]').first
@@ -698,14 +850,13 @@ async def upload_detail_images_pdd(page: Page, image_files: list[str]):
             ).first
 
         await file_input.wait_for(state="attached", timeout=10000)
-        await _set_pdd_image_files_in_order(
+        return await _set_pdd_image_files_in_order(
             page,
             file_input,
             image_files,
             '[class*="quick_decoration_v2_operateContainer"]',
             "详情图",
         )
-        return True
     except Exception as e:
         logger.warning(f"上传详情图失败: {e}")
         return False
@@ -1244,13 +1395,13 @@ async def search_and_select_pdd_category(page: Page, category_text: str = PINDUO
 
 
 async def select_pdd_recent_category(page: Page, category_text: str = PINDUODUO_DEFAULT_CATEGORY) -> bool:
-    """校验/修正拼多多分类：已是童装/婴儿装/亲子装大类则不修改。"""
+    """校验/修正拼多多分类：必须命中默认童装套装类目，避免 AI 误判到汉服等类目。"""
     try:
         if "category" not in page.url:
             return True
 
         category_state = await page.evaluate(
-            """(keywords) => {
+            """(targetCategory) => {
                 const visible = (el) => {
                     if (!el) return false;
                     const style = window.getComputedStyle(el);
@@ -1266,25 +1417,30 @@ async def select_pdd_recent_category(page: Page, category_text: str = PINDUODUO_
                 const selectedText = checked
                     ? textOf(checked)
                     : (selectedRoot && visible(selectedRoot) ? textOf(selectedRoot) : "");
-                const ok = keywords.every((keyword) => selectedText.includes(keyword));
+                const normalizeCategory = (text) => String(text || '')
+                    .replace(/[\\s>＞/／\\\\]+/g, '')
+                    .trim();
+                const normalizedSelected = normalizeCategory(selectedText);
+                const normalizedTarget = normalizeCategory(targetCategory);
+                const ok = normalizedSelected.includes(normalizedTarget);
                 const chooseButton = [...document.querySelectorAll('button, [role="button"]')]
                     .some((el) => visible(el) && textOf(el).includes('选择分类'));
                 const manualButton = [...document.querySelectorAll('button, [role="button"]')]
                     .some((el) => visible(el) && textOf(el).includes('手动选择商品分类'));
                 const viewMoreButton = [...document.querySelectorAll('button, [role="button"]')]
                     .some((el) => visible(el) && textOf(el).includes('查看更多推荐'));
-                return { ok, selectedText, chooseButton, manualButton, viewMoreButton };
+                return { ok, selectedText, normalizedSelected, normalizedTarget, chooseButton, manualButton, viewMoreButton };
             }""",
-            PINDUODUO_DEFAULT_CATEGORY_KEYWORDS,
+            category_text,
         )
 
         selected_text = str(category_state.get("selectedText") or "")
         if category_state.get("ok"):
-            logger.info(f"平台分类已是童装/婴儿装/亲子装大类，无需修改: {selected_text}")
+            logger.info(f"平台分类已是目标童装套装类目，无需修改: {selected_text}")
             return True
 
         if selected_text:
-            logger.info(f"平台当前分类不是童装/婴儿装/亲子装大类，准备手动修正: {selected_text[:120]}")
+            logger.info(f"平台当前分类不是目标童装套装类目，准备手动修正: {selected_text[:120]}")
 
         opened_modal = False
         choose_btn = page.locator('[data-tracking-viewid="choose_cate_new"], button:has-text("选择分类")').first
@@ -1535,13 +1691,8 @@ async def fill_attributes_fuzzy(page: Page, attrs: dict):
     if not attrs:
         return 0
 
-    # 等待属性表单出现（页面可能还在渲染）
-    form_item_xpath = '//*[contains(@class,"Form_item") or contains(@class,"form_item") or @data-testid="beast-core-form-item"]'
-    any_form = page.locator(f'xpath={form_item_xpath}').first
-    try:
-        await any_form.wait_for(state="attached", timeout=8000)
-    except Exception:
-        logger.info("未检测到属性表单（可能已被一键复用预填充），跳过属性填写")
+    if not await wait_for_pdd_property_rows_ready(page, timeout=15000):
+        logger.info("未检测到拼多多商品属性区，跳过普通属性填写")
         return 0
 
     logger.info(f"填写商品属性: {list(attrs.keys())}")
@@ -1554,18 +1705,9 @@ async def fill_attributes_fuzzy(page: Page, attrs: dict):
             row = None
             matched_label = ""
             for label_name in _pdd_attr_label_candidates(str(attr_name)):
-                for sel in [
-                    f'xpath=({form_item_xpath})[.//*[contains(normalize-space(.),"{label_name}")]]//input[not(@type="hidden") and not(@disabled)]',
-                    f'xpath=({form_item_xpath})[.//*[contains(normalize-space(.),"{label_name}")]]//textarea[not(@disabled)]',
-                    f'xpath=//label[contains(.,"{label_name}")]/following::input[not(@type="hidden") and not(@disabled)][1]',
-                    f'xpath=//*[contains(.,"{label_name}")]/following::input[1]',
-                ]:
-                    el = page.locator(sel).first
-                    if await el.count() > 0:
-                        row = el
-                        matched_label = label_name
-                        break
+                row = await _find_pdd_property_control(page, [label_name])
                 if row:
+                    matched_label = label_name
                     break
             if not row:
                 logger.warning(f"  属性「{attr_name}」输入框未找到，已尝试: {_pdd_attr_label_candidates(str(attr_name))}")
@@ -1608,7 +1750,7 @@ async def fill_attributes_fuzzy(page: Page, attrs: dict):
                             await page.wait_for_timeout(200)
                             await page.keyboard.press("Enter")
                             await page.wait_for_timeout(200)
-                            filled = bool((await row.input_value()).strip())
+                            filled = bool((await row.evaluate("el => el.value || ''")).strip())
 
                     if filled:
                         logger.info(f"  属性「{attr_name}」按「{matched_label}」填写: {value}")
@@ -1624,16 +1766,50 @@ async def fill_attributes_fuzzy(page: Page, attrs: dict):
     return filled_count
 
 
-def _pdd_important_attr_value(attr_name: str, item: dict) -> str:
-    """拼多多重要属性兜底值：有采集数据用采集数据，没有就用“其他”。"""
+def _pdd_pants_length_value(item: dict) -> str:
+    """拼多多「下装长」使用的是短款/五分/七分/九分/长款，不接受短裤/长裤。"""
     attrs = item.get("attrs", {}) or {}
+    parts = [
+        attrs.get("下装长", ""),
+        attrs.get("裤长", ""),
+        attrs.get("下装长度", ""),
+        item.get("title", ""),
+        item.get("sale_title", ""),
+        item.get("name", ""),
+    ]
+    text = " ".join(str(part or "") for part in parts)
+    if "五分" in text:
+        return "五分"
+    if "七分" in text:
+        return "七分"
+    if "九分" in text:
+        return "九分"
+    if any(keyword in text for keyword in ["长款", "长裤", "阔腿裤", "拖地裤"]):
+        return "长款"
+    if any(keyword in text for keyword in ["短款", "短裤", "短裙", "花苞裤"]):
+        return "短款"
+    return "短款"
+
+
+def _pdd_important_attr_value(attr_name: str, item: dict) -> str:
+    """拼多多关键属性兜底值：有采集数据用采集数据，没有就用安全兜底值。"""
+    attrs = item.get("attrs", {}) or {}
+
+    if attr_name == "下装长":
+        return _pdd_pants_length_value(item)
 
     direct = attrs.get(attr_name, "")
     if direct:
         return str(direct)
 
     if attr_name == "面料俗称":
-        return str(item.get("fabric") or attrs.get("面料") or "其他")
+        return str(item.get("fabric") or attrs.get("面料") or attrs.get("材质") or "棉")
+
+    if attr_name in {"材质", "面料材质"}:
+        return str(attrs.get("材质") or attrs.get("材质成分") or attrs.get("面料") or item.get("fabric") or "棉")
+
+    if attr_name in {"成分含量", "材质成分含量", "面料成分含量"}:
+        return str(attrs.get("成分含量") or attrs.get("材质成分含量") or attrs.get("面料成分含量") or "100%")
 
     if attr_name == "适用性别":
         text = str(attrs.get("适用性别", ""))
@@ -1648,117 +1824,154 @@ def _pdd_important_attr_value(attr_name: str, item: dict) -> str:
     if attr_name == "袖长":
         return str(attrs.get("袖长") or "短袖")
 
-    if attr_name == "下装长":
-        return str(attrs.get("下装长") or "短裤")
-
     if attr_name == "安全等级":
         return str(attrs.get("安全等级") or "B类")
 
     return "其他"
 
 
+def _pdd_critical_attr_candidates(attr_name: str, item: dict) -> list[str]:
+    """关键属性按字段给多个候选，适配拼多多下拉框和动态新增字段。"""
+    primary = _pdd_important_attr_value(attr_name, item)
+    candidates = [primary]
+    if attr_name == "面料俗称":
+        candidates.extend(["棉", "棉布", "其它", "其他"])
+    elif attr_name in {"材质", "面料材质"}:
+        candidates.extend(["棉", "棉纤维", "其他", "其它"])
+    elif attr_name in {"成分含量", "材质成分含量", "面料成分含量"}:
+        candidates.extend(["100%", "95%以上", "90%(含)-95%(不含)", "其他", "其它"])
+    elif attr_name == "下装长":
+        candidates.extend(["短款", "五分", "七分", "九分", "长款"])
+    elif primary == "其他":
+        candidates.append("其它")
+    elif primary == "其它":
+        candidates.append("其他")
+    else:
+        candidates.extend(["其他", "其它"])
+
+    result: list[str] = []
+    seen: set[str] = set()
+    for value in candidates:
+        value = str(value or "").strip()
+        if not value or value in seen:
+            continue
+        seen.add(value)
+        result.append(value)
+    return result
+
+
 async def _get_pdd_important_attr_states(page: Page) -> list[dict]:
-    """读取拼多多属性区所有带“重要”的属性及是否已填。"""
+    """读取拼多多属性区所有关键属性：重要、星号必填、或已有错误提示的空字段。"""
     try:
         return await page.evaluate(
             """() => {
-                const rowSelectors = [
-                    '[data-testid="beast-core-form-item"]',
-                    '[class*="Form_item"]',
-                    '[class*="form_item"]'
-                ];
-                const seen = new Set();
-                const rows = [];
-                const isFormRow = (el) => {
+                const visible = (el) => {
                     if (!el) return false;
-                    if (el.getAttribute?.('data-testid') === 'beast-core-form-item') return true;
-                    const cls = String(el.className || '');
-                    if (!/(Form_item|form_item)/.test(cls)) return false;
-                    return !/(Form_itemLabel|Form_itemWrapper|Form_itemContent|Form_itemExtra|Form_itemError|form_item_label|form_item_wrapper|form_item_content)/.test(cls);
+                    const style = window.getComputedStyle(el);
+                    const rect = el.getBoundingClientRect();
+                    return style.display !== 'none'
+                        && style.visibility !== 'hidden'
+                        && rect.width > 0
+                        && rect.height > 0;
                 };
-                const nearestFormRow = (el) => {
-                    let cur = el;
-                    while (cur && cur !== document.body) {
-                        if (isFormRow(cur)) return cur;
-                        cur = cur.parentElement;
-                    }
-                    return el;
-                };
-                for (const selector of rowSelectors) {
-                    for (const candidate of document.querySelectorAll(selector)) {
-                        const row = nearestFormRow(candidate);
-                        if (seen.has(row)) continue;
-                        seen.add(row);
-                        rows.push(row);
-                    }
+                const textOf = (el) => String(el?.innerText || el?.textContent || '').replace(/\\s+/g, '').trim();
+                const propertyRoot = document.querySelector('.goods-propertys')
+                    || [...document.querySelectorAll('[class*="propertys-area"], [class*="property"]')]
+                        .find((el) => visible(el) && textOf(el).includes('填写率'));
+                if (!propertyRoot) return [];
+                let rows = [...propertyRoot.querySelectorAll('[data-testid="beast-core-form-item"]')].filter(visible);
+                if (!rows.length) {
+                    rows = [...propertyRoot.querySelectorAll('[class*="Form_item"], [class*="form_item"]')]
+                        .filter((el) => {
+                            if (!visible(el)) return false;
+                            const cls = String(el.className || '');
+                            return /(Form_item|form_item)/.test(cls)
+                                && !/(Form_itemLabel|Form_itemWrapper|Form_itemContent|Form_itemExtra|Form_itemError|form_item_label|form_item_wrapper|form_item_content)/.test(cls);
+                        });
                 }
+                const seen = new Set();
                 return rows.map((row) => {
-                    const rowText = (row.innerText || row.textContent || '').trim();
-                    if (!rowText.includes('重要')) return null;
+                    const rowKey = row.id || row.getAttribute('data-volta') || textOf(row).slice(0, 120);
+                    if (seen.has(rowKey)) return null;
+                    seen.add(rowKey);
 
-                    const label = row.querySelector('label[class*="Form_itemLabelContent"], [class*="Form_itemLabelContent"], [class*="Form_itemLabel"], label');
-                    const labelText = label
-                        ? (label.innerText || label.textContent || '').replace(/\\s+/g, '').trim()
-                        : '';
-                    const importantText = labelText || rowText.replace(/\\s+/g, '');
-                    if (!importantText.includes('重要')) return null;
-                    const labelRoot = label || row;
-                    const parts = [...labelRoot.querySelectorAll('span, div')]
-                        .map(node => (node.innerText || node.textContent || '').trim())
-                        .filter(Boolean);
-                    const attrName = parts
-                        .filter(text => text !== '重要' && !text.includes('重要'))
-                        .find(text => text.length <= 20)
-                        || importantText.replace('重要', '').trim()
-                        || rowText.replace('重要', '').trim().split(/\\s+/)[0];
+                    const rowText = textOf(row);
+                    const label = row.querySelector('label[class*="Form_itemLabelContent"], [class*="Form_itemLabelContent"], label')
+                        || row.querySelector('[class*="Form_itemLabel"]');
+                    const labelText = textOf(label);
+                    const hasImportant = labelText.includes('重要') || rowText.includes('重要');
+                    const hasRequired = Boolean(row.querySelector('[class*="Form_itemRequired"]'))
+                        || labelText.includes('*')
+                        || /^\\*/.test(rowText);
+                    const hasError = Boolean(row.querySelector('[class*="property-item-error"], [class*="Form_itemError"], [class*="form_item_error"]'))
+                        || /不能为空|请选择|必填|请填写/.test(rowText);
+                    if (!hasImportant && !hasRequired && !hasError) return null;
+
+                    let attrName = labelText
+                        .replace(/重要/g, '')
+                        .replace(/\\*/g, '')
+                        .trim();
+                    if (!attrName) {
+                        const parts = [...(label || row).querySelectorAll('span, div')]
+                            .map(textOf)
+                            .filter(Boolean)
+                            .filter((text) => text !== '重要' && text !== '*');
+                        attrName = parts.find((text) => text.length <= 20 && !/不能为空|请选择|必填|请填写/.test(text)) || '';
+                    }
+                    if (!attrName) {
+                        attrName = rowText
+                            .replace(/重要/g, '')
+                            .replace(/\\*/g, '')
+                            .replace(/不能为空|请选择|必填|请填写/g, '')
+                            .slice(0, 20)
+                            .trim();
+                    }
+
                     const content = row.querySelector('[class*="Form_itemWrapper"], [class*="Form_itemContentBody"], [class*="Form_itemContent"], [class*="form_item_content"]') || row;
-                    const contentText = (content.innerText || content.textContent || '')
-                        .replace(/\\s+/g, '')
+                    const contentText = textOf(content)
                         .replace(labelText, '')
                         .replace('重要', '')
+                        .replace(/\\*/g, '')
+                        .replace(/不能为空|请选择|必填|请填写/g, '')
                         .trim();
-                    const inputs = row ? [...row.querySelectorAll('input, textarea')] : [];
-                    const values = inputs.map(input => (input.value || '').trim()).filter(Boolean);
+                    const inputs = [...row.querySelectorAll('input, textarea')];
+                    const values = inputs
+                        .map(input => (input.value || '').trim())
+                        .filter((value) => value && value !== '请选择' && value !== '请输入');
+                    const tags = [...row.querySelectorAll('[data-testid="beast-core-tagGroup-tag"], [class*="TagGroup_label"]')]
+                        .map(textOf)
+                        .filter(Boolean);
+                    const hasVisibleValue = values.length > 0 || tags.length > 0;
                     const placeholderOnly = !contentText
                         || contentText === '请选择'
                         || contentText === '请输入'
                         || contentText === attrName
                         || /^请选择/.test(contentText);
-                    const empty = values.length === 0 && placeholderOnly;
+                    const empty = !hasVisibleValue && (placeholderOnly || hasError || hasRequired || hasImportant);
                     return {
                         attrName,
                         rowId: row ? row.id : '',
                         text: rowText.slice(0, 500),
                         values,
+                        tags,
                         empty,
+                        hasImportant,
+                        hasRequired,
+                        hasError,
                     };
                 }).filter(Boolean);
             }"""
         )
     except Exception as e:
-        logger.warning(f"读取拼多多重要属性失败: {e}")
+        logger.warning(f"读取拼多多关键属性失败: {e}")
         return []
 
 
 async def _fill_pdd_attribute_candidates(page: Page, attr_name: str, candidates: list[str]) -> bool:
     """按候选值填写拼多多属性；候选都失败时选择第一个可用选项。"""
-    row = None
-    for sel in [
-        f'xpath=//*[contains(@class,"Form_item") or contains(@class,"form_item") or @data-testid="beast-core-form-item"][.//*[contains(normalize-space(.),"{attr_name}")]]',
-        f'xpath=//label[contains(.,"{attr_name}")]/ancestor::*[contains(@class,"Form_item") or contains(@class,"form_item") or @data-testid="beast-core-form-item"][1]',
-    ]:
-        loc = page.locator(sel).first
-        if await loc.count() > 0:
-            row = loc
-            break
-
-    if not row:
-        logger.warning(f"  重要属性「{attr_name}」行未找到")
-        return False
-
-    inp = row.locator('input:not([type="hidden"]):not([disabled]), textarea:not([disabled])').first
-    if await inp.count() == 0:
-        logger.warning(f"  重要属性「{attr_name}」输入框未找到")
+    inp = await _find_pdd_property_control(page, [attr_name])
+    if not inp:
+        logger.warning(f"  关键属性「{attr_name}」输入框未找到")
         return False
 
     option_panel = page.locator('xpath=//div[@data-testid="beast-core-portal" or contains(@class,"ST_dropdown")]')
@@ -1779,7 +1992,7 @@ async def _fill_pdd_attribute_candidates(page: Page, attr_name: str, candidates:
             ).first
             if await exact.is_visible(timeout=1200):
                 await exact.click()
-                logger.info(f"  重要属性「{attr_name}」→ {value}")
+                logger.info(f"  关键属性「{attr_name}」→ {value}")
                 await page.wait_for_timeout(500)
                 return True
 
@@ -1788,17 +2001,17 @@ async def _fill_pdd_attribute_candidates(page: Page, attr_name: str, candidates:
             ).first
             if await fuzzy.is_visible(timeout=800):
                 await fuzzy.click()
-                logger.info(f"  重要属性「{attr_name}」模糊选择 → {value}")
+                logger.info(f"  关键属性「{attr_name}」模糊选择 → {value}")
                 await page.wait_for_timeout(500)
                 return True
 
             await page.keyboard.press("Enter")
             await page.wait_for_timeout(300)
-            if (await inp.input_value()).strip():
-                logger.info(f"  重要属性「{attr_name}」输入 → {value}")
+            if (await inp.evaluate("el => el.value || ''")).strip():
+                logger.info(f"  关键属性「{attr_name}」输入 → {value}")
                 return True
         except Exception as e:
-            logger.warning(f"  重要属性「{attr_name}」候选「{value}」失败: {e}")
+            logger.warning(f"  关键属性「{attr_name}」候选「{value}」失败: {e}")
 
     try:
         await inp.click(force=True, timeout=3000)
@@ -1807,42 +2020,47 @@ async def _fill_pdd_attribute_candidates(page: Page, attr_name: str, candidates:
         if await first.is_visible(timeout=1500):
             text = (await first.inner_text()).strip()
             await first.click()
-            logger.info(f"  重要属性「{attr_name}」兜底选择第一个选项: {text}")
+            logger.info(f"  关键属性「{attr_name}」兜底选择第一个选项: {text}")
             await page.wait_for_timeout(500)
             return True
     except Exception as e:
-        logger.warning(f"  重要属性「{attr_name}」兜底选择失败: {e}")
+        logger.warning(f"  关键属性「{attr_name}」兜底选择失败: {e}")
 
     return False
 
 
 async def fill_pdd_important_attributes_fallback(page: Page, item: dict):
-    """一键复用不可用时，带“重要”的拼多多属性必须填；缺数据填“其他/其它”。"""
-    states = await _get_pdd_important_attr_states(page)
-    if not states:
-        logger.warning("未检测到拼多多重要属性标签，按当前类目无需重要属性处理并继续提交")
-        return True
+    """循环补齐拼多多关键属性；填一个字段后可能动态新增新的必填字段。"""
+    await wait_for_pdd_property_rows_ready(page, timeout=15000)
+    saw_states = False
+    for round_no in range(1, 6):
+        states = await _get_pdd_important_attr_states(page)
+        empty_states = [s for s in states if s.get("empty", True)]
+        if states:
+            saw_states = True
+        if not empty_states:
+            if not saw_states:
+                logger.warning("未检测到拼多多关键属性标签，按当前类目无需关键属性处理并继续提交")
+            return True
 
-    logger.info(f"检测到拼多多重要属性: {[s.get('attrName') for s in states]}")
-    for state in states:
-        attr_name = state.get("attrName", "")
-        if not attr_name or not state.get("empty", True):
-            continue
+        logger.info(f"第 {round_no} 轮检测到拼多多待填关键属性: {[s.get('attrName') for s in empty_states]}")
+        filled_any = False
+        for state in empty_states:
+            attr_name = state.get("attrName", "")
+            if not attr_name:
+                continue
+            candidates = _pdd_critical_attr_candidates(attr_name, item)
+            if await _fill_pdd_attribute_candidates(page, attr_name, candidates):
+                filled_any = True
+                await page.wait_for_timeout(900)
 
-        value = _pdd_important_attr_value(attr_name, item)
-        candidates = [value]
-        if value == "其他":
-            candidates.append("其它")
-        elif value == "其它":
-            candidates.append("其他")
-        else:
-            candidates.extend(["其他", "其它"])
-
-        await _fill_pdd_attribute_candidates(page, attr_name, candidates)
+        if not filled_any:
+            break
+        await page.wait_for_timeout(1200)
 
     remaining = [s for s in await _get_pdd_important_attr_states(page) if s.get("empty", True)]
     if remaining:
-        logger.warning(f"拼多多重要属性仍未填完整，停止提交: {[s.get('attrName') for s in remaining]}")
+        logger.warning(f"拼多多关键属性仍未填完整，停止提交: {[s.get('attrName') for s in remaining]}")
         return False
     return True
 
@@ -2080,18 +2298,25 @@ async def process_single_item(page: Page, item: dict, index: int):
     # 步骤6: 填写商品属性（一键复用成功则跳过）
     if not reused:
         filled_attr_count = await fill_attributes_fuzzy(page, attrs)
-        important_ok = await fill_pdd_important_attributes_fallback(page, item)
-        if not filled_attr_count and important_ok is False:
-            logger.warning("拼多多商品属性未能填写，停止提交")
-            return False
-        if important_ok is False:
-            return False
+        if not filled_attr_count:
+            logger.warning("拼多多普通商品属性未能填写，继续尝试关键属性兜底")
     else:
         logger.info("一键复用已预填属性，跳过属性填写")
 
-    # 步骤6.1: 详情图快捷编辑区，本地上传和主图一样的图片
-    if image_files:
-        await upload_detail_images_pdd(page, image_files)
+    # 一键复用/手动属性填写后，页面仍可能动态新增面料俗称、材质、成分含量等关键字段。
+    important_ok = await fill_pdd_important_attributes_fallback(page, item)
+    if important_ok is False:
+        return False
+
+    # 步骤6.1: 拼多多说明未编辑详情时会用轮播图自动填充商详。
+    # 快捷编辑上传偶发红色“上传失败”，默认跳过，避免影响主上架链路。
+    upload_detail_enabled = os.getenv("PDD_UPLOAD_DETAIL_IMAGES", "0").lower() in {"1", "true", "yes", "on"}
+    if image_files and upload_detail_enabled:
+        if not await upload_detail_images_pdd(page, image_files):
+            logger.warning("拼多多详情图上传失败，停止提交")
+            return False
+    elif image_files:
+        logger.info("跳过拼多多快捷编辑详情图上传，发布后由轮播图自动填充商详")
 
     # 步骤7: 填写颜色
     if color:
