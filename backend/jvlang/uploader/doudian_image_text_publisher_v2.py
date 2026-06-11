@@ -656,6 +656,11 @@ async def _ensure_cart_title_generated(page: Page, max_attempts: int = 3) -> boo
                         break
                 saw_generating = saw_generating or generating_visible
                 if saw_generating and not generating_visible:
+                    await asyncio.sleep(3)
+                    value = await _get_cart_title_value(page)
+                    if value:
+                        logger.info(f"[抖店v2] 小黄车标题已生成: {value}")
+                        return True
                     break
             except Exception:
                 pass
@@ -730,6 +735,29 @@ async def _select_ai_generated_declaration(page: Page) -> bool:
             break
         except Exception:
             continue
+    if not selected:
+        try:
+            selected = bool(await page.evaluate("""() => {
+                const visible = (el) => {
+                    const r = el.getBoundingClientRect();
+                    const style = window.getComputedStyle(el);
+                    return r.width > 0 && r.height > 0 && style.visibility !== 'hidden' && style.display !== 'none';
+                };
+                const modals = Array.from(document.querySelectorAll('.auxo-modal-content'))
+                    .filter((el) => visible(el) && (el.innerText || el.textContent || '').includes('作者自主声明'));
+                const modal = modals[modals.length - 1];
+                if (!modal) return false;
+                const input = modal.querySelector('input[value="aigc"]');
+                const label = input?.closest('label') || Array.from(modal.querySelectorAll('label, [role="radio"], div, span'))
+                    .find((el) => visible(el) && (el.innerText || el.textContent || '').trim().includes('内容由AI生成'));
+                if (!label) return false;
+                label.click();
+                return true;
+            }"""))
+            if selected:
+                logger.info("[抖店v2] 已选择「内容由AI生成」(JS兜底)")
+        except Exception as e:
+            logger.warning(f"[抖店v2] 自主声明 JS 选择失败: {e}")
     if not selected:
         logger.warning("[抖店v2] 未找到「内容由AI生成」选项")
         return False
@@ -1294,23 +1322,6 @@ async def publish(
             else:
                 await _select_nolink_card(page)
 
-            # 4. 上传图片
-            uploaded = await _upload_images(page, images)
-            if uploaded == 0:
-                await _close_browser_context(ctx, browser)
-                return {"ok": False, "error": "所有图片上传失败"}
-
-            # 5. 填标题/正文
-            # 挂车图文选商品后，抖店会自动生成作品描述和小黄车标题；
-            # 使用平台自动生成内容，避免本系统文案覆盖或残留混入。
-            if product_keyword:
-                logger.info("[抖店v2] 挂车图文使用抖店自动生成的作品描述和小黄车标题")
-            else:
-                if title:
-                    await _fill_title(page, title)
-                if content:
-                    await _fill_body(page, content)
-
             # 7. 选择音乐（发布必填）
             selected_music_keyword = _pick_music_keyword(music_keyword)
             logger.info(f"[抖店v2] 本次音乐搜索词: {selected_music_keyword}")
@@ -1323,7 +1334,24 @@ async def publish(
                 await _close_browser_context(ctx, browser)
                 return {"ok": False, "error": "自主声明选择失败，未点击发布"}
 
-            if product_keyword and not await _ensure_cart_title_generated(page, max_attempts=1):
+            # 5. 上传图片
+            uploaded = await _upload_images(page, images)
+            if uploaded == 0:
+                await _close_browser_context(ctx, browser)
+                return {"ok": False, "error": "所有图片上传失败"}
+
+            # 6. 填标题/正文
+            # 挂车图文选商品后，抖店会自动生成作品描述和小黄车标题；
+            # 使用平台自动生成内容，避免本系统文案覆盖或残留混入。
+            if product_keyword:
+                logger.info("[抖店v2] 挂车图文使用抖店自动生成的作品描述和小黄车标题")
+            else:
+                if title:
+                    await _fill_title(page, title)
+                if content:
+                    await _fill_body(page, content)
+
+            if product_keyword and not await _ensure_cart_title_generated(page, max_attempts=3):
                 await _close_browser_context(ctx, browser)
                 return {"ok": False, "error": "发布前检查失败: 小黄车标题为空"}
 
