@@ -276,6 +276,98 @@ def _parse_tracking_number(text: str) -> str | None:
     return match.group() if match else None
 
 
+def _xpath_literal(value: str) -> str:
+    if '"' not in value:
+        return f'"{value}"'
+    if "'" not in value:
+        return f"'{value}'"
+    return "concat(" + ', "\'", '.join(f'"{part}"' for part in value.split("'")) + ")"
+
+
+def _row_key_candidates(row_key: str | None) -> list[str]:
+    if not row_key:
+        return []
+    keys = [row_key]
+    if row_key.startswith("child_"):
+        parts = row_key.split("_")
+        if len(parts) >= 2 and parts[1]:
+            keys.extend([parts[1], f"parent_{parts[1]}"])
+    return list(dict.fromkeys(keys))
+
+
+async def _get_row_key(row) -> str:
+    try:
+        row_key = await row.evaluate("""(row) => {
+            const tr = row.closest('tr') || row;
+            return tr && tr.getAttribute('data-row-key') || '';
+        }""")
+        return row_key if isinstance(row_key, str) else ""
+    except Exception as e:
+        logger.debug(f"[tracking-unmarked] 读取售后行 row-key 失败，将使用当前 locator 兜底：{e}")
+        return ""
+
+
+def _row_relocate_selectors(row_key: str | None) -> list[str]:
+    selectors = []
+    for key in _row_key_candidates(row_key):
+        literal = _xpath_literal(key)
+        selectors.extend([
+            f"xpath=//tr[@data-row-key={literal}]",
+            f"xpath=//*[@data-row-key={literal} and contains(@class,'auxo-table-row')]",
+        ])
+    if row_key and row_key.startswith("child_"):
+        literal = _xpath_literal(row_key)
+        selectors.extend([
+            (
+                f"xpath=//tr[@data-row-key={literal}]/preceding-sibling::tr"
+                "[.//*[contains(@class,'flagIcon')]][1]"
+            ),
+            (
+                f"xpath=//*[@data-row-key={literal} and contains(@class,'auxo-table-row')]"
+                "/preceding-sibling::*[.//*[contains(@class,'flagIcon')]][1]"
+            ),
+        ])
+    return list(dict.fromkeys(selectors))
+
+
+async def _scroll_row_to_center(row, sleep=asyncio.sleep):
+    try:
+        await row.evaluate("""(row) => {
+            const target = row.closest('tr') || row;
+            target.scrollIntoView({block: 'center', inline: 'nearest'});
+        }""")
+    except Exception:
+        await row.scroll_into_view_if_needed()
+    await sleep(0.5)
+
+
+async def _restore_row_for_red_mark(row, page, row_key: str | None, sleep=asyncio.sleep):
+    try:
+        await page.keyboard.press("Escape")
+        await sleep(0.2)
+    except Exception:
+        pass
+
+    for selector in _row_relocate_selectors(row_key):
+        candidate = page.locator(selector).first
+        try:
+            if await candidate.count() == 0:
+                continue
+            await candidate.wait_for(state="attached", timeout=3000)
+            await _scroll_row_to_center(candidate, sleep=sleep)
+            logger.info(f"[tracking-unmarked] 补红旗前已按 row-key 回定位售后行：{row_key or '-'}")
+            return candidate
+        except Exception as e:
+            logger.debug(f"[tracking-unmarked] 按 row-key 回定位售后行失败，selector={selector}，原因：{e}")
+
+    try:
+        await _scroll_row_to_center(row, sleep=sleep)
+        logger.info("[tracking-unmarked] 补红旗前已使用原始行 locator 回滚动")
+    except Exception as e:
+        logger.warning(f"[tracking-unmarked] 补红旗前回滚动失败，将直接尝试点击红旗：{e}")
+    return row
+
+
 async def _find_tracking_number(page) -> str | None:
     return await page.evaluate("""() => {
         const all = document.querySelectorAll('*');
@@ -485,30 +577,29 @@ async def _select_red_flag_and_confirm(page, sleep=asyncio.sleep):
     raise RuntimeError(f"绾㈣壊璁㈠崟鏍囪纭澶辫触: {last_error}")
 
 
-async def _mark_row_red(row, page, sleep=asyncio.sleep):
+async def _mark_row_red(row, page, sleep=asyncio.sleep, row_key: str | None = None):
     global_selectors = []
     try:
-        row_key = await row.evaluate("""(row) => {
-            const tr = row.closest('tr') || row;
-            return tr && tr.getAttribute('data-row-key') || '';
-        }""")
+        if not row_key:
+            row_key = await _get_row_key(row)
+        row = await _restore_row_for_red_mark(row, page, row_key, sleep=sleep)
         if isinstance(row_key, str) and row_key:
-            keys = [row_key]
-            if row_key.startswith("child_"):
-                parts = row_key.split("_")
-                if len(parts) >= 2 and parts[1]:
-                    keys.append(parts[1])
-            for key in dict.fromkeys(keys):
+            for key in _row_key_candidates(row_key):
+                literal = _xpath_literal(key)
                 global_selectors.extend([
-                    f'xpath=//tr[@data-row-key="{key}"]//i[contains(@class,"flagIcon") and @data-btm="d088818"]',
-                    f'xpath=//tr[@data-row-key="{key}"]//*[contains(@class,"flagIcon")]',
+                    f'xpath=//tr[@data-row-key={literal}]//i[contains(@class,"flagIcon") and @data-btm="d088818"]',
+                    f'xpath=//tr[@data-row-key={literal}]//*[contains(@class,"flagIcon")]',
                     (
-                        f'xpath=//tr[@data-row-key="{key}"]/preceding-sibling::tr'
+                        f'xpath=//*[@data-row-key={literal} and contains(@class,"auxo-table-row")]'
+                        '//*[contains(@class,"flagIcon")]'
+                    ),
+                    (
+                        f'xpath=//tr[@data-row-key={literal}]/preceding-sibling::tr'
                         '[.//*[contains(@class,"flagIcon") and @data-btm="d088818"]][1]'
                         '//*[contains(@class,"flagIcon") and @data-btm="d088818"]'
                     ),
                     (
-                        f'xpath=//tr[@data-row-key="{key}"]/preceding-sibling::tr'
+                        f'xpath=//tr[@data-row-key={literal}]/preceding-sibling::tr'
                         '[.//*[contains(@class,"flagIcon")]][1]//*[contains(@class,"flagIcon")]'
                     ),
                 ])
@@ -525,8 +616,19 @@ async def _mark_row_red(row, page, sleep=asyncio.sleep):
                 continue
             await flag.wait_for(state="visible", timeout=3000)
             await flag.scroll_into_view_if_needed()
+            try:
+                await page.keyboard.press("Escape")
+                await sleep(0.2)
+            except Exception:
+                pass
             await flag.click(timeout=10000, force=True)
             await sleep(0.5)
+            try:
+                modal = page.locator(FLAG_MODAL_SELECTOR).first
+                if await modal.count() > 0:
+                    await modal.wait_for(state="visible", timeout=3000)
+            except Exception as e:
+                logger.debug(f"[tracking-unmarked] 等待红旗弹窗时继续兜底选择红旗：{e}")
 
             await _select_red_flag_and_confirm(page, sleep=sleep)
             return True
@@ -540,8 +642,19 @@ async def _mark_row_red(row, page, sleep=asyncio.sleep):
                 continue
             await flag.wait_for(state="visible", timeout=3000)
             await flag.scroll_into_view_if_needed()
+            try:
+                await page.keyboard.press("Escape")
+                await sleep(0.2)
+            except Exception:
+                pass
             await flag.click(timeout=10000, force=True)
             await sleep(0.5)
+            try:
+                modal = page.locator(FLAG_MODAL_SELECTOR).first
+                if await modal.count() > 0:
+                    await modal.wait_for(state="visible", timeout=3000)
+            except Exception as e:
+                logger.debug(f"[tracking-unmarked] 等待红旗弹窗时继续兜底选择红旗：{e}")
 
             await _select_red_flag_and_confirm(page, sleep=sleep)
             return True
@@ -556,15 +669,13 @@ async def _process_tracking_page(
     new_list: list[str],
     save_seen,
     sleep=asyncio.sleep,
-    max_rows: int = 0,
 ) -> int:
     page_t0 = time.perf_counter()
     count = 0
     rows = page.locator(ORDER_SHIPMENT_ROW_SELECTOR)
     total = await rows.count()
 
-    row_limit = min(total, max_rows) if max_rows > 0 else total
-    for idx in range(row_limit):
+    for idx in range(total):
         row_num = idx + 1
         row_t0 = time.perf_counter()
         row = rows.nth(idx)
@@ -572,6 +683,7 @@ async def _process_tracking_page(
         await sleep(0.5)
 
         red_detail = await _row_red_tag_detail(row)
+        row_key = red_detail.get("rowKey") or await _get_row_key(row)
         logger.info(f"[tracking-unmarked][第{row_num}条] 红旗检查：{_format_red_tag_detail(red_detail)}")
         if red_detail.get("hasRed"):
             logger.info(f"[tracking-unmarked][第{row_num}条] 已有红旗，跳过，不导出物流单号")
@@ -602,7 +714,7 @@ async def _process_tracking_page(
             if recorded:
                 count += 1
                 try:
-                    await _mark_row_red(row, page, sleep=sleep)
+                    await _mark_row_red(row, page, sleep=sleep, row_key=row_key)
                     logger.info(f"[tracking-unmarked][第{row_num}条] 导出后已补红旗")
                 except Exception as e:
                     logger.warning(f"[tracking-unmarked][第{row_num}条] 导出后补红旗失败：{e}")
@@ -719,8 +831,6 @@ async def rpc_tracking_export_unmarked(params: dict) -> dict:
     seen = load_seen()
     new_numbers: list[str] = []
     total_new = 0
-    max_rows = int(params.get("max_rows") or 0)
-
     try:
         async with async_playwright() as playwright:
             browser = None
@@ -760,13 +870,9 @@ async def rpc_tracking_export_unmarked(params: dict) -> dict:
                         seen,
                         new_numbers,
                         save_seen,
-                        max_rows=max_rows,
                     )
                     total_new += count
                     logger.info(f"[tracking-unmarked][分页] 第 {page_num} 页处理完成，新导出 {count} 个物流单号")
-                    if max_rows > 0:
-                        break
-
                     next_button = page.locator(
                         'xpath=//li[@title="下一页" and not(contains(@class,"disabled"))]/button'
                     )
