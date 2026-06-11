@@ -47,11 +47,12 @@ class _FakeRows:
 
 
 class _FakeRow:
-    def __init__(self, page, status_text, tracking_number, red=False):
+    def __init__(self, page, status_text, tracking_number, red=False, red_detail=None):
         self.page = page
         self.status_text = status_text
         self.tracking_number = tracking_number
         self.red = red
+        self.red_detail = red_detail
         self.clicked = False
         self.flag_clicked = False
 
@@ -59,6 +60,8 @@ class _FakeRow:
         return None
 
     async def evaluate(self, _script):
+        if self.red_detail is not None:
+            return self.red_detail
         return self.red
 
     def locator(self, selector):
@@ -166,7 +169,46 @@ async def test_unmarked_tracking_export_skips_manual_red_tag_before_clicking_log
 
 
 @pytest.mark.asyncio
-async def test_unmarked_tracking_export_does_not_save_already_seen_numbers_again():
+async def test_unmarked_tracking_export_skips_red_tag_detail_before_clicking_logistics():
+    saved = []
+    page = _FakePage([])
+    rows = [
+        _FakeRow(
+            page,
+            "1/1已签收",
+            "SF0000000001",
+            red_detail={
+                "hasRed": True,
+                "rowKey": "child_1",
+                "parentKey": "parent_1",
+                "flags": [{"owner": "related", "reason": "red_style", "className": "flagIcon"}],
+                "redFlags": [{"owner": "related", "reason": "red_style", "className": "flagIcon"}],
+            },
+        ),
+        _FakeRow(
+            page,
+            "1/1已签收",
+            "SF0000000002",
+            red_detail={"hasRed": False, "rowKey": "child_2", "flags": [], "redFlags": []},
+        ),
+    ]
+    page.rows = rows
+
+    seen = set()
+    new_numbers = []
+    count = await _process_tracking_page(page, seen, new_numbers, saved.append, sleep=_no_sleep)
+
+    assert count == 1
+    assert new_numbers == ["SF0000000002"]
+    assert saved == new_numbers
+    assert [row.clicked for row in rows] == [False, True]
+    assert [row.flag_clicked for row in rows] == [False, True]
+    assert page.red_radio_clicked == 1
+    assert page.confirm_clicked == 1
+
+
+@pytest.mark.asyncio
+async def test_unmarked_tracking_export_exports_already_seen_numbers_without_red_tag():
     saved = []
     page = _FakePage([])
     rows = [_FakeRow(page, "1/1退回中", "SF1234567890", red=False)]
@@ -176,9 +218,9 @@ async def test_unmarked_tracking_export_does_not_save_already_seen_numbers_again
     new_numbers = []
     count = await _process_tracking_page(page, seen, new_numbers, saved.append, sleep=_no_sleep)
 
-    assert count == 0
-    assert new_numbers == []
-    assert saved == []
+    assert count == 1
+    assert new_numbers == ["SF1234567890"]
+    assert saved == new_numbers
     assert rows[0].clicked is True
     assert rows[0].flag_clicked is True
     assert page.red_radio_clicked == 1

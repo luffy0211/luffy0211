@@ -135,6 +135,136 @@ MANUAL_RED_TAG_JS = """(row) => {
 }"""
 
 
+RED_TAG_DETAIL_JS = """(row) => {
+    const candidates = [];
+    const candidateOwners = [];
+    const push = (el, owner = 'current') => {
+        if (el && !candidates.includes(el)) {
+            candidates.push(el);
+            candidateOwners.push(owner);
+        }
+    };
+    const findRowByKey = (key) => {
+        if (!key) return null;
+        return document.querySelector(`tr[data-row-key="${key}"]`);
+    };
+    const short = (value) => String(value || '').slice(0, 180);
+    const isRed = (value) => {
+        if (!value || value === 'transparent') return false;
+        const m = String(value).match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/i);
+        if (!m) return false;
+        const r = Number(m[1]);
+        const g = Number(m[2]);
+        const b = Number(m[3]);
+        return r >= 170 && r > g * 1.35 && r > b * 1.35;
+    };
+    const flagInfo = (flag, owner) => {
+        const style = window.getComputedStyle(flag);
+        const className = String(flag.className || '');
+        const byClass = className.includes('flag_5');
+        const byStyle = (
+            isRed(style.color) ||
+            isRed(style.backgroundColor) ||
+            isRed(style.borderColor) ||
+            isRed(style.fill) ||
+            isRed(style.stroke)
+        );
+        return {
+            owner,
+            className: short(className),
+            color: style.color,
+            fill: style.fill,
+            stroke: style.stroke,
+            isRed: byClass || byStyle,
+            reason: byClass ? 'flag_5' : (byStyle ? 'red_style' : 'not_red'),
+        };
+    };
+
+    const baseTr = row.closest('tr') || row;
+    const rowKey = baseTr && baseTr.getAttribute('data-row-key') || '';
+    let parentKey = '';
+    let parentRow = null;
+    push(row, 'current');
+    push(baseTr, 'current');
+    if (rowKey) {
+        push(findRowByKey(rowKey), 'current');
+        if (rowKey.startsWith('child_')) {
+            const parts = rowKey.split('_');
+            if (parts.length >= 2 && parts[1]) {
+                push(findRowByKey(parts[1]), 'parent');
+                push(findRowByKey(`parent_${parts[1]}`), 'parent');
+            }
+        }
+    }
+    if (rowKey.startsWith('child_')) {
+        const parts = rowKey.split('_');
+        if (parts.length >= 2 && parts[1]) {
+            parentKey = `parent_${parts[1]}`;
+            parentRow = findRowByKey(parentKey) || findRowByKey(parts[1]);
+        }
+    }
+    const prev = baseTr && baseTr.previousElementSibling;
+    if (!parentRow && prev && parentKey && prev.getAttribute('data-row-key') === parentKey) {
+        parentRow = prev;
+    }
+    push(parentRow, 'parent');
+
+    const tableRow = row.closest('[class*="auxo-table-row"]');
+    push(tableRow, 'current');
+
+    const logisticsRoots = Array.from(row.querySelectorAll(
+        '[class*="logisticsWrapper"], [class*="LogisticsTagtext"], [class*="logisticsText"]'
+    )).map((el) => el.closest('[class*="logisticsWrapper"]') || el);
+    const insideLogistics = (el) => logisticsRoots.some((root) => root && root.contains(el));
+    const tagSelector = [
+        '[class*="tag"]', '[class*="Tag"]',
+        '[class*="label"]', '[class*="Label"]',
+        '[class*="flag"]', '[class*="Flag"]',
+        '[class*="mark"]', '[class*="Mark"]',
+        '[class*="badge"]', '[class*="Badge"]',
+    ].join(',');
+
+    const flags = [];
+    for (const [idx, candidate] of candidates.entries()) {
+        const owner = candidateOwners[idx] || 'current';
+        for (const flag of candidate.querySelectorAll('[class*="flagIcon"], [class*="FlagIcon"]')) {
+            flags.push(flagInfo(flag, owner));
+        }
+        for (const el of candidate.querySelectorAll(tagSelector)) {
+            if (insideLogistics(el)) continue;
+            const style = window.getComputedStyle(el);
+            const byStyle = (
+                isRed(style.color) ||
+                isRed(style.backgroundColor) ||
+                isRed(style.borderColor) ||
+                isRed(style.fill) ||
+                isRed(style.stroke)
+            );
+            if (byStyle) {
+                flags.push({
+                    owner,
+                    className: short(String(el.className || '')),
+                    color: style.color,
+                    fill: style.fill,
+                    stroke: style.stroke,
+                    isRed: true,
+                    reason: 'red_style',
+                });
+            }
+        }
+    }
+    const redFlags = flags.filter((flag) => flag.isRed);
+
+    return {
+        hasRed: redFlags.length > 0,
+        rowKey,
+        parentKey,
+        flags,
+        redFlags,
+    };
+}"""
+
+
 if getattr(sys, "frozen", False):
     BASE_DIR = os.path.dirname(sys.executable)
 else:
@@ -168,10 +298,43 @@ async def _find_tracking_number(page) -> str | None:
 
 async def _row_has_manual_red_tag(row) -> bool:
     try:
-        return bool(await row.evaluate(MANUAL_RED_TAG_JS))
+        return bool((await _row_red_tag_detail(row)).get("hasRed"))
     except Exception as e:
-        logger.warning(f"[tracking-unmarked] red tag check failed; treating row as unmarked: {e}")
+        logger.warning(f"[tracking-unmarked] 红旗检查失败，按“无红旗”继续处理：{e}")
         return False
+
+
+async def _row_red_tag_detail(row) -> dict:
+    try:
+        detail = await row.evaluate(RED_TAG_DETAIL_JS)
+        if isinstance(detail, dict):
+            return detail
+        return {"hasRed": bool(detail), "rowKey": "", "parentKey": "", "flags": [], "redFlags": []}
+    except Exception as e:
+        logger.warning(f"[tracking-unmarked] 读取红旗详情失败，按“无红旗”继续处理：{e}")
+        return {"hasRed": False, "rowKey": "", "parentKey": "", "flags": [], "redFlags": [], "error": str(e)}
+
+
+def _format_red_tag_detail(detail: dict) -> str:
+    flags = detail.get("flags") or []
+    flag_parts = []
+    for flag in flags[:4]:
+        owner = "父行" if flag.get("owner") == "parent" else "当前行"
+        reason = {
+            "flag_5": "红旗",
+            "red_style": "红色旗帜样式",
+            "not_red": "非红旗",
+        }.get(flag.get("reason") or "", flag.get("reason") or "未知")
+        class_name = (flag.get("className") or "").replace("\n", " ")[:80]
+        flag_parts.append(f"{owner}={reason}({class_name or '无class'})")
+    flags_text = "；".join(flag_parts) if flag_parts else "未找到旗帜图标"
+    state = "有红旗" if detail.get("hasRed") else "无红旗"
+    return (
+        f"结果={state}；"
+        f"当前行={detail.get('rowKey') or '-'}；"
+        f"父行={detail.get('parentKey') or '-'}；"
+        f"旗帜={flags_text}"
+    )
 
 
 async def _row_has_export_red_flag(row) -> bool:
@@ -183,7 +346,7 @@ async def _row_has_export_red_flag(row) -> bool:
             class_name = await flag.get_attribute("class") or ""
             if "flag_5" in class_name:
                 return True
-            return bool(await flag.evaluate("""(el) => {
+            if await flag.evaluate("""(el) => {
                 const isRed = (value) => {
                     if (!value || value === 'transparent') return false;
                     const m = String(value).match(/rgba?\\((\\d+),\\s*(\\d+),\\s*(\\d+)/i);
@@ -194,8 +357,15 @@ async def _row_has_export_red_flag(row) -> bool:
                     return r >= 170 && r > g * 1.35 && r > b * 1.35;
                 };
                 const style = window.getComputedStyle(el);
-                return isRed(style.color) || isRed(style.backgroundColor) || isRed(style.borderColor);
-            }"""))
+                return (
+                    isRed(style.color) ||
+                    isRed(style.backgroundColor) ||
+                    isRed(style.borderColor) ||
+                    isRed(style.fill) ||
+                    isRed(style.stroke)
+                );
+            }"""):
+                return True
         except Exception:
             continue
     return False
@@ -239,13 +409,12 @@ def _record_tracking_number(
     save_seen,
     row_num: int,
 ) -> bool:
-    if number in seen:
-        logger.info(f"[tracking-unmarked][{row_num}] already exported, skip: {number}")
-        return False
+    # The red flag on the after-sale row is the only skip marker. Keep writing
+    # the local history file for traceability, but never use it to suppress export.
     seen.add(number)
     new_list.append(number)
     save_seen(number)
-    logger.info(f"[tracking-unmarked][{row_num}] exported tracking number: {number}")
+    logger.info(f"[tracking-unmarked][第{row_num}条] 已导出物流单号：{number}")
     return True
 
 
@@ -271,12 +440,13 @@ async def _close_tracking_dialog(page, sleep=asyncio.sleep):
 
 async def _select_red_flag_and_confirm(page, sleep=asyncio.sleep):
     red_radio = page.locator(RED_FLAG_RADIO_SELECTOR).first
-    await red_radio.wait_for(state="visible", timeout=5000)
     try:
+        await red_radio.wait_for(state="attached", timeout=5000)
         red_class = await red_radio.get_attribute("class") or ""
     except Exception:
         red_class = ""
     if "checked" not in red_class:
+        await red_radio.wait_for(state="visible", timeout=5000)
         await red_radio.click(timeout=5000, force=True)
 
     last_error = None
@@ -292,7 +462,7 @@ async def _select_red_flag_and_confirm(page, sleep=asyncio.sleep):
             return
         except Exception as e:
             last_error = e
-            logger.debug(f"[tracking-unmarked] confirm red flag selector skipped: {selector}; {e}")
+        logger.debug(f"[tracking-unmarked] 确认红旗弹窗时跳过选择器：{selector}；原因：{e}")
 
     try:
         clicked = await page.evaluate("""() => {
@@ -310,7 +480,7 @@ async def _select_red_flag_and_confirm(page, sleep=asyncio.sleep):
             return
     except Exception as e:
         last_error = e
-        logger.debug(f"[tracking-unmarked] confirm red flag js fallback skipped: {e}")
+        logger.debug(f"[tracking-unmarked] 确认红旗弹窗 JS 兜底失败：{e}")
 
     raise RuntimeError(f"绾㈣壊璁㈠崟鏍囪纭澶辫触: {last_error}")
 
@@ -343,7 +513,7 @@ async def _mark_row_red(row, page, sleep=asyncio.sleep):
                     ),
                 ])
     except Exception as e:
-        logger.debug(f"[tracking-unmarked] row key lookup for flag skipped: {e}")
+        logger.debug(f"[tracking-unmarked] 查找行旗帜入口失败，准备使用兜底选择器：{e}")
 
     last_error = None
     tried = []
@@ -401,42 +571,48 @@ async def _process_tracking_page(
         await row.scroll_into_view_if_needed()
         await sleep(0.5)
 
-        if await _row_has_export_red_flag(row) or await _row_has_manual_red_tag(row):
-            logger.info(f"[tracking-unmarked][{row_num}] manual red tag found, skip row")
-            logger.info(f"[tracking-unmarked][perf] row {row_num} elapsed={time.perf_counter() - row_t0:.2f}s")
+        red_detail = await _row_red_tag_detail(row)
+        logger.info(f"[tracking-unmarked][第{row_num}条] 红旗检查：{_format_red_tag_detail(red_detail)}")
+        if red_detail.get("hasRed"):
+            logger.info(f"[tracking-unmarked][第{row_num}条] 已有红旗，跳过，不导出物流单号")
+            logger.info(f"[tracking-unmarked][耗时] 第{row_num}条处理完成，用时={time.perf_counter() - row_t0:.2f}秒")
             continue
+        logger.info(f"[tracking-unmarked][第{row_num}条] 没有红旗，开始点击“订单发货”导出物流单号")
 
         try:
             await _click_order_shipment_logistics(row)
             await sleep(2)
         except Exception as e:
-            logger.warning(f"[tracking-unmarked][{row_num}] click logistics entry failed: {e}")
-            logger.info(f"[tracking-unmarked][perf] row {row_num} elapsed={time.perf_counter() - row_t0:.2f}s")
+            logger.warning(f"[tracking-unmarked][第{row_num}条] 点击“订单发货/查看物流”失败：{e}")
+            logger.info(f"[tracking-unmarked][耗时] 第{row_num}条处理完成，用时={time.perf_counter() - row_t0:.2f}秒")
             continue
 
         number = None
         try:
             number = await _extract_tracking_number_from_modal(page)
             if not number:
-                logger.info(f"[tracking-unmarked][{row_num}] no valid tracking number")
+                logger.info(f"[tracking-unmarked][第{row_num}条] 未读取到有效物流单号")
         except Exception as e:
-            logger.warning(f"[tracking-unmarked][{row_num}] read tracking number failed: {e}")
+            logger.warning(f"[tracking-unmarked][第{row_num}条] 读取物流单号失败：{e}")
 
         await _close_tracking_dialog(page, sleep=sleep)
 
         if number:
-            if _record_tracking_number(number, seen, new_list, save_seen, row_num):
+            recorded = _record_tracking_number(number, seen, new_list, save_seen, row_num)
+            if recorded:
                 count += 1
-            try:
-                await _mark_row_red(row, page, sleep=sleep)
-                logger.info(f"[tracking-unmarked][{row_num}] red flag applied after export")
-            except Exception as e:
-                logger.warning(f"[tracking-unmarked][{row_num}] red flag failed after export: {e}")
-        logger.info(f"[tracking-unmarked][perf] row {row_num} elapsed={time.perf_counter() - row_t0:.2f}s")
+                try:
+                    await _mark_row_red(row, page, sleep=sleep)
+                    logger.info(f"[tracking-unmarked][第{row_num}条] 导出后已补红旗")
+                except Exception as e:
+                    logger.warning(f"[tracking-unmarked][第{row_num}条] 导出后补红旗失败：{e}")
+            else:
+                logger.info(f"[tracking-unmarked][第{row_num}条] 单号未记录为新导出，跳过补红旗")
+        logger.info(f"[tracking-unmarked][耗时] 第{row_num}条处理完成，用时={time.perf_counter() - row_t0:.2f}秒")
 
     logger.info(
-        f"[tracking-unmarked][perf] page processed_rows={total} new_count={count} "
-        f"elapsed={time.perf_counter() - page_t0:.2f}s"
+        f"[tracking-unmarked][汇总] 本页共识别到 {total} 条可处理售后，"
+        f"本页新导出 {count} 个物流单号，用时={time.perf_counter() - page_t0:.2f}秒"
     )
     return count
 
@@ -451,7 +627,7 @@ async def _open_after_sale_workbench(page, foreground: bool, force_page_foregrou
         await force_page_foreground(page, "tracking-unmarked after-sale workspace")
     if page.is_closed():
         raise RuntimeError("抖店售后页面在筛选前被关闭")
-    logger.info(f"[tracking-unmarked][perf] after_sale_opened elapsed={time.perf_counter() - step_t0:.2f}s")
+    logger.info(f"[tracking-unmarked][步骤] 已打开抖店售后工作台，用时={time.perf_counter() - step_t0:.2f}秒")
 
 
 async def _select_shipped_refund_tab(page):
@@ -466,12 +642,12 @@ async def _select_shipped_refund_tab(page):
                 break
         if clicked:
             break
-        logger.info(f"[tracking-unmarked] shipped refund tab not ready, retry {retry + 1}/10")
+        logger.info(f"[tracking-unmarked][步骤] “已发货退款”标签还没加载好，重试 {retry + 1}/10")
         await asyncio.sleep(2)
     if not clicked:
-        logger.warning("[tracking-unmarked] shipped refund tab not found, continue with current after-sale list")
+        logger.warning("[tracking-unmarked][步骤] 没找到“已发货退款”标签，将继续使用当前售后列表")
     await asyncio.sleep(2)
-    logger.info(f"[tracking-unmarked][perf] shipped_refund_tab_ready elapsed={time.perf_counter() - step_t0:.2f}s")
+    logger.info(f"[tracking-unmarked][步骤] 已进入“已发货退款”列表，用时={time.perf_counter() - step_t0:.2f}秒")
 
 
 async def _set_after_sale_page_size_20(page):
@@ -489,10 +665,10 @@ async def _set_after_sale_page_size_20(page):
             if await option_20.is_visible(timeout=2000):
                 await option_20.click(timeout=3000, force=True)
                 await asyncio.sleep(2)
-                logger.info("[tracking-unmarked] selected 20 rows per page")
+                logger.info("[tracking-unmarked][步骤] 已设置每页显示 20 条")
     except Exception as e:
-        logger.warning(f"[tracking-unmarked] set page size failed: {e}")
-    logger.info(f"[tracking-unmarked][perf] page_size_setup elapsed={time.perf_counter() - step_t0:.2f}s")
+        logger.warning(f"[tracking-unmarked][步骤] 设置每页 20 条失败，将继续按当前页处理：{e}")
+    logger.info(f"[tracking-unmarked][步骤] 分页设置完成，用时={time.perf_counter() - step_t0:.2f}秒")
 
 
 async def rpc_tracking_export_unmarked(params: dict) -> dict:
@@ -530,7 +706,7 @@ async def rpc_tracking_export_unmarked(params: dict) -> dict:
             for number in numbers:
                 f.write(f"{number}\n")
 
-    logger.info("[RPC] tracking_export_unmarked: start")
+    logger.info("[tracking-unmarked][开始] 已发货退款单号导出任务开始")
     rpc_t0 = time.perf_counter()
 
     if not os.path.exists(state_file):
@@ -549,11 +725,8 @@ async def rpc_tracking_export_unmarked(params: dict) -> dict:
         async with async_playwright() as playwright:
             browser = None
             context = None
-            logger.info(
-                "[tracking-unmarked] starting browser... browser_mode=%s foreground=%s",
-                params.get("browser_mode", "foreground"),
-                foreground,
-            )
+            mode_label = "后台" if params.get("browser_mode") == "hidden" else "前台"
+            logger.info(f"[tracking-unmarked][步骤] 正在启动浏览器，模式={mode_label}")
             step_t0 = time.perf_counter()
             browser, context = await open_isolated_task_context(
                 playwright,
@@ -562,7 +735,7 @@ async def rpc_tracking_export_unmarked(params: dict) -> dict:
                 foreground=foreground,
                 no_viewport=True,
             )
-            logger.info(f"[tracking-unmarked][perf] browser_ready elapsed={time.perf_counter() - step_t0:.2f}s")
+            logger.info(f"[tracking-unmarked][步骤] 浏览器已启动，用时={time.perf_counter() - step_t0:.2f}秒")
             try:
                 page = await context.new_page()
                 if foreground:
@@ -573,7 +746,7 @@ async def rpc_tracking_export_unmarked(params: dict) -> dict:
                 await asyncio.sleep(3)
                 if foreground:
                     await force_page_foreground(page, "tracking-unmarked homepage")
-                logger.info(f"[tracking-unmarked][perf] homepage_loaded elapsed={time.perf_counter() - step_t0:.2f}s")
+                logger.info(f"[tracking-unmarked][步骤] 抖店首页已打开，用时={time.perf_counter() - step_t0:.2f}秒")
 
                 await _open_after_sale_workbench(page, foreground, force_page_foreground)
                 await _select_shipped_refund_tab(page)
@@ -581,7 +754,7 @@ async def rpc_tracking_export_unmarked(params: dict) -> dict:
 
                 page_num = 1
                 while True:
-                    logger.info(f"[tracking-unmarked] page {page_num}")
+                    logger.info(f"[tracking-unmarked][分页] 开始处理第 {page_num} 页")
                     count = await _process_tracking_page(
                         page,
                         seen,
@@ -590,7 +763,7 @@ async def rpc_tracking_export_unmarked(params: dict) -> dict:
                         max_rows=max_rows,
                     )
                     total_new += count
-                    logger.info(f"[tracking-unmarked] page {page_num} new_count={count}")
+                    logger.info(f"[tracking-unmarked][分页] 第 {page_num} 页处理完成，新导出 {count} 个物流单号")
                     if max_rows > 0:
                         break
 
@@ -601,7 +774,7 @@ async def rpc_tracking_export_unmarked(params: dict) -> dict:
                         step_t0 = time.perf_counter()
                         await next_button.first.click()
                         await asyncio.sleep(3)
-                        logger.info(f"[tracking-unmarked][perf] next_page elapsed={time.perf_counter() - step_t0:.2f}s")
+                        logger.info(f"[tracking-unmarked][分页] 已进入下一页，用时={time.perf_counter() - step_t0:.2f}秒")
                         page_num += 1
                     else:
                         break
@@ -610,22 +783,22 @@ async def rpc_tracking_export_unmarked(params: dict) -> dict:
                     try:
                         await context.close()
                     except Exception as close_err:
-                        logger.warning(f"[tracking-unmarked] close context failed: {close_err}")
+                        logger.warning(f"[tracking-unmarked] 关闭任务浏览器上下文失败：{close_err}")
                 if browser is not None:
                     try:
                         await browser.close()
                     except Exception as close_err:
-                        logger.debug(f"[tracking-unmarked] close browser failed: {close_err}")
+                        logger.debug(f"[tracking-unmarked] 关闭浏览器失败：{close_err}")
     except Exception as e:
-        logger.exception(f"[tracking-unmarked] failed: {e}")
-        logger.info(f"[tracking-unmarked][perf] total elapsed={time.perf_counter() - rpc_t0:.2f}s")
+        logger.exception(f"[tracking-unmarked][失败] 已发货退款单号导出任务失败：{e}")
+        logger.info(f"[tracking-unmarked][耗时] 任务结束，用时={time.perf_counter() - rpc_t0:.2f}秒")
         return {"ok": False, "error": str(e)[:500], "tracking_numbers": new_numbers}
 
     if new_numbers:
         append_history(new_numbers)
 
-    logger.info(f"[RPC] tracking_export_unmarked done: new={total_new}")
-    logger.info(f"[tracking-unmarked][perf] total elapsed={time.perf_counter() - rpc_t0:.2f}s")
+    logger.info(f"[tracking-unmarked][完成] 已发货退款单号导出任务完成，本次新导出 {total_new} 个物流单号")
+    logger.info(f"[tracking-unmarked][耗时] 任务结束，用时={time.perf_counter() - rpc_t0:.2f}秒")
     return {
         "ok": True,
         "total_new": total_new,
