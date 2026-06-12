@@ -499,23 +499,16 @@ async def _set_pdd_image_files_in_order(
     label: str,
     initial_count: int = 0,
 ) -> bool:
-    """Upload images in normal order, then upload img_06.jpg last when present."""
-    regular, tail = _split_img_06_last(image_files)
-    uploaded_count = initial_count
+    """Upload images once, keeping img_06.jpg as the last selected file."""
+    ordered_files = _ordered_pdd_image_files(image_files)
+    if not ordered_files:
+        return False
 
-    if regular:
-        await file_input.set_input_files(regular)
-        uploaded_count += len(regular)
-        logger.info(f"{label}已选择 {len(regular)} 张，等待上传状态...")
-        if not await wait_for_upload_ready(page, root_selector, uploaded_count, label):
-            return False
-
-    if tail:
-        await file_input.set_input_files(tail)
-        uploaded_count += len(tail)
-        logger.info(f"{label}已将 img_06.jpg 作为最后一批上传")
-        if not await wait_for_upload_ready(page, root_selector, uploaded_count, label):
-            return False
+    await file_input.set_input_files(ordered_files)
+    uploaded_count = initial_count + len(ordered_files)
+    logger.info(f"{label}已按顺序选择 {len(ordered_files)} 张，img_06.jpg 保持最后")
+    if not await wait_for_upload_ready(page, root_selector, uploaded_count, label):
+        return False
 
     return uploaded_count > initial_count
 
@@ -593,21 +586,29 @@ async def _choose_files_from_pdd_upload_button(page: Page, upload_area, files: l
 
 
 async def _upload_pdd_main_images_like_user(page: Page, upload_area, image_files: list[str]) -> bool:
-    regular, tail = _split_img_06_last(image_files)
     root_selector = 'section[class*="goodsCarousel_uploadImgEnter"], section[class*="goodsCarousel"]'
-    uploaded_count = 0
+    ordered_files = _ordered_pdd_image_files(image_files)
+    if not ordered_files:
+        return False
 
-    for batch, note in ((regular, "主图"), (tail, "主图 img_06.jpg 最后一批")):
-        if not batch:
-            continue
-        if not await _choose_files_from_pdd_upload_button(page, upload_area, batch, note):
-            return False
-        uploaded_count += len(batch)
-        if not await wait_for_upload_ready(page, root_selector, uploaded_count, "主图"):
-            return False
-        await _human_pause_ms(1200, 3200)
+    if not await _choose_files_from_pdd_upload_button(page, upload_area, ordered_files, "主图"):
+        return False
 
-    return uploaded_count > 0
+    uploaded_count = len(ordered_files)
+    if not await wait_for_upload_ready(page, root_selector, uploaded_count, "主图"):
+        failed_count = await get_pdd_upload_failure_count(page, root_selector)
+        if failed_count:
+            return False
+        current_count = await get_pdd_uploaded_image_count(page, root_selector)
+        if current_count >= uploaded_count:
+            logger.info(f"主图已检测到 {current_count} 张，继续后续流程")
+        else:
+            logger.warning(
+                f"主图已选择 {uploaded_count} 张但完成状态未确认，"
+                "为避免重复上传，不再回退 input 重传"
+            )
+
+    return True
 
 
 def _remaining_pdd_upload_files(image_files: list[str], uploaded_delta: int) -> list[str]:
@@ -2215,24 +2216,40 @@ async def upload_sku_images_pdd(page: Page, colors: list[str], sku_files: list[s
             logger.warning(f"  SKU 图片不存在: {img_file}")
             continue
         try:
-            # 用 .first：上传后图标变成 img，下一个空图标自动成为新的 .first
-            preview = page.locator(
+            previews = page.locator(
                 'xpath=//div[contains(@class,"new-color-standard")]//span[contains(@class,"sku-preview-img")]'
-            ).first
+            )
+            preview_count = await previews.count()
+            if preview_count == 0:
+                logger.warning(f"  SKU「{color_name}」图片格未找到")
+                continue
+            preview = previews.nth(i) if i < preview_count else previews.first
             await preview.wait_for(state="visible", timeout=5000)
-            await preview.hover()
-            await page.wait_for_timeout(800)
 
-            upload_btn = page.locator(
-                'xpath=//*[contains(@class,"PP_popoverContent")]//button[.//span[text()="本地上传"]]'
-            ).first
-            await upload_btn.wait_for(state="visible", timeout=5000)
-            async with page.expect_file_chooser(timeout=10000) as fc:
-                await upload_btn.click()
-            chooser = await fc.value
-            await chooser.set_files(img_file)
-            logger.info(f"  SKU「{color_name}」← {os.path.basename(img_file)}")
-            await wait_for_sku_image_count(page, i + 1)
+            uploaded = await _choose_files_from_pdd_upload_button(
+                page,
+                preview,
+                [img_file],
+                f"SKU「{color_name}」",
+            )
+            if not uploaded:
+                sku_inputs = page.locator(
+                    'xpath=//div[contains(@class,"new-color-standard")]//input[@type="file" and contains(@accept,"image")]'
+                )
+                input_count = await sku_inputs.count()
+                if input_count:
+                    file_input = sku_inputs.nth(i) if i < input_count else sku_inputs.first
+                else:
+                    file_input = page.locator('input[type="file"][accept*="image"]').last
+                await file_input.wait_for(state="attached", timeout=5000)
+                await file_input.set_input_files(img_file)
+                uploaded = True
+                logger.info(f"  SKU「{color_name}」已通过 input 兜底上传 {os.path.basename(img_file)}")
+
+            if uploaded:
+                logger.info(f"  SKU「{color_name}」← {os.path.basename(img_file)}")
+                if not await wait_for_sku_image_count(page, i + 1):
+                    logger.warning(f"  SKU「{color_name}」图片预览未确认，继续后续流程")
         except Exception as e:
             logger.warning(f"  SKU「{color_name}」上传异常: {e}")
 
