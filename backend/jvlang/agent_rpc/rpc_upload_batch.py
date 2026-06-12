@@ -667,6 +667,16 @@ async def rpc_upload_batch(params: dict) -> dict:
                             logger.info(f"[RPC] upload [{idx}] published_title={published_title}")
                         platform_product_id = ""
                         submit_blocked_error = ""
+                        if publish_result.get("ok") is False:
+                            submit_blocked_error = str(
+                                publish_result.get("error") or "process_single_item 返回失败"
+                            )
+                            if foreground and (
+                                publish_result.get("keep_browser_open")
+                                or publish_result.get("leave_page_open")
+                            ):
+                                keep_browser_open = True
+                                leave_page_open = True
                         platform_product_id = str(
                             publish_result.get("platform_product_id")
                             or publish_result.get("product_id")
@@ -677,7 +687,7 @@ async def rpc_upload_batch(params: dict) -> dict:
                                 f"[RPC] upload [{idx}] using returned platform_product_id={platform_product_id}"
                             )
                         try:
-                            if not platform_product_id:
+                            if not submit_blocked_error and not platform_product_id:
                                 if platform_code == "pinduoduo":
                                     platform_product_id = _extract_pinduoduo_goods_id_from_url(page.url or "")
                                     if platform_product_id:
@@ -694,7 +704,11 @@ async def rpc_upload_batch(params: dict) -> dict:
                         except Exception as e:
                             logger.warning(f"[RPC] upload [{idx}] 提取 platform_product_id 失败: {e}")
                         if submit_blocked_error:
-                            if platform_code == "doudian" and foreground:
+                            if foreground and (
+                                platform_code == "doudian"
+                                or publish_result.get("keep_browser_open")
+                                or publish_result.get("leave_page_open")
+                            ):
                                 keep_browser_open = True
                                 leave_page_open = True
                             results.append({"ok": False, "error": submit_blocked_error})

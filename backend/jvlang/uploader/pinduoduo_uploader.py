@@ -9,6 +9,7 @@
 import asyncio
 import hashlib
 import os
+import random
 import re
 import sys
 
@@ -43,6 +44,7 @@ PDD_SIZE_CHART_DEFAULT_RANGES = {
     "140": ("135", "145"),
     "150": ("145", "155"),
 }
+PDD_CAPTCHA_ERROR = "拼多多出现滑块验证码，已保留浏览器等待人工处理"
 
 
 def extract_pdd_goods_id_from_url(url: str) -> str:
@@ -195,6 +197,101 @@ async def wait_for_pdd_idle(page: Page, timeout: int = 10000):
         await page.wait_for_load_state("networkidle", timeout=timeout)
     except Exception:
         pass
+
+
+async def detect_pdd_captcha(page: Page) -> dict:
+    """Detect Pinduoduo slider captcha without trying to solve it."""
+    try:
+        if await is_page_closed(page):
+            return {"found": False}
+        return await page.evaluate(
+            """() => {
+                const visible = (el) => {
+                    if (!el) return false;
+                    const style = window.getComputedStyle(el);
+                    const rect = el.getBoundingClientRect();
+                    return style.display !== 'none'
+                        && style.visibility !== 'hidden'
+                        && Number(style.opacity || 1) !== 0
+                        && rect.width > 0
+                        && rect.height > 0;
+                };
+                const selectors = [
+                    '#slide-captcha-dialog',
+                    '.captcha-wrapper__slider',
+                    '.captcha-source.slider-img',
+                    '#slide-button',
+                    '.slide-bg',
+                ];
+                for (const selector of selectors) {
+                    const el = document.querySelector(selector);
+                    if (visible(el)) {
+                        const root = el.closest('[data-testid="beast-core-modal-body"], .captcha-wrapper, body') || el;
+                        const text = String(root.innerText || root.textContent || '').replace(/\\s+/g, ' ').trim();
+                        return {found: true, type: 'slider', selector, text: text.slice(0, 160)};
+                    }
+                }
+                const bodyText = String(document.body?.innerText || '').replace(/\\s+/g, ' ').trim();
+                const captchaWords = ['请向右滑块完成拼图', '滑块完成拼图', '安全验证', '验证码'];
+                const word = captchaWords.find((item) => bodyText.includes(item));
+                if (word) return {found: true, type: 'slider', selector: 'text', text: word};
+                return {found: false};
+            }"""
+        )
+    except Exception as e:
+        logger.debug(f"检测拼多多验证码失败: {e}")
+        return {"found": False}
+
+
+async def pause_on_pdd_captcha(page: Page, stage: str) -> dict | None:
+    info = await detect_pdd_captcha(page)
+    if not info.get("found"):
+        return None
+    try:
+        await page.bring_to_front()
+    except Exception:
+        pass
+    logger.warning(
+        f"{PDD_CAPTCHA_ERROR} stage={stage} selector={info.get('selector')} text={info.get('text', '')}"
+    )
+    return {
+        "ok": False,
+        "error": PDD_CAPTCHA_ERROR,
+        "keep_browser_open": True,
+        "leave_page_open": True,
+        "captcha": info,
+    }
+
+
+async def _gentle_pdd_human_motion(page: Page):
+    try:
+        await page.evaluate(
+            """() => {
+                const maxY = Math.max(0, Math.min(260, document.body.scrollHeight - innerHeight));
+                window.scrollBy({top: Math.floor(Math.random() * maxY / 3), behavior: 'smooth'});
+            }"""
+        )
+    except Exception:
+        pass
+    try:
+        await page.mouse.move(
+            random.randint(180, 680),
+            random.randint(180, 520),
+            steps=random.randint(10, 24),
+        )
+    except Exception:
+        pass
+
+
+async def pdd_human_pause(page: Page, stage: str, min_ms: int, max_ms: int) -> dict | None:
+    captcha_result = await pause_on_pdd_captcha(page, stage)
+    if captcha_result:
+        return captcha_result
+    await _gentle_pdd_human_motion(page)
+    delay_ms = random.randint(min_ms, max_ms)
+    logger.info(f"{stage} 真人节奏等待 {delay_ms / 1000:.1f}s")
+    await page.wait_for_timeout(delay_ms)
+    return await pause_on_pdd_captcha(page, f"{stage}后")
 
 
 async def wait_for_upload_ready(
@@ -1137,7 +1234,7 @@ async def click_ai_use_immediately(page: Page):
             try:
                 btn = page.locator(selector).first
                 if await btn.count() > 0 and await btn.is_visible(timeout=1200):
-                    await btn.scroll_into_view_if_needed(timeout=3000)
+                    await _hover_like_user(page, btn)
                     await btn.click(timeout=3000)
                     logger.info("已点击「立即使用」")
                     await wait_for_pdd_idle(page, timeout=8000)
@@ -1214,8 +1311,7 @@ async def click_next_step(page: Page):
                 if await btn.count() == 0:
                     continue
                 await btn.wait_for(state="visible", timeout=5000)
-                await btn.scroll_into_view_if_needed(timeout=3000)
-                await page.wait_for_timeout(500)
+                await _hover_like_user(page, btn)
                 before_pages = list(page.context.pages)
                 try:
                     await btn.click(timeout=5000)
@@ -1287,7 +1383,7 @@ async def click_next_to_reveal_pdd_category(page: Page) -> Page | None:
             btn = page.locator(selector).first
             if await btn.count() == 0 or not await btn.is_visible(timeout=1200):
                 continue
-            await btn.scroll_into_view_if_needed(timeout=3000)
+            await _hover_like_user(page, btn)
             try:
                 await btn.click(timeout=3000)
             except Exception:
@@ -2382,9 +2478,19 @@ async def process_single_item(page: Page, item: dict, index: int):
         uploaded = await upload_main_images(page, image_files)
         if not uploaded:
             return False
+        captcha_result = await pdd_human_pause(page, "主图上传后", 6000, 12000)
+        if captcha_result:
+            return captcha_result
 
     # 步骤3: 上传完图片后优先点击「立即使用」，没有 AI 结果再手动填写标题
+    if image_files:
+        captcha_result = await pdd_human_pause(page, "点击立即使用前", 2000, 5000)
+        if captcha_result:
+            return captcha_result
     used_ai_title = await click_ai_use_immediately(page) if image_files else False
+    captcha_result = await pause_on_pdd_captcha(page, "点击立即使用后")
+    if captcha_result:
+        return captcha_result
     if not used_ai_title:
         await fill_product_title(page, str(title or ""))
 
@@ -2393,6 +2499,9 @@ async def process_single_item(page: Page, item: dict, index: int):
     next_page = None
     category_state = await get_pdd_category_state(page)
     if "category" in page.url and not category_state.get("ok") and not str(category_state.get("selectedText") or "").strip():
+        captcha_result = await pdd_human_pause(page, "类目未显示点击下一步前", 4000, 8000)
+        if captcha_result:
+            return captcha_result
         maybe_edit_page = await click_next_to_reveal_pdd_category(page)
         if maybe_edit_page:
             next_page = maybe_edit_page
@@ -2404,6 +2513,9 @@ async def process_single_item(page: Page, item: dict, index: int):
             return False
 
         # 步骤4: 点击「下一步, 完善商品信息」
+        captcha_result = await pdd_human_pause(page, "点击下一步完善商品信息前", 4000, 8000)
+        if captcha_result:
+            return captcha_result
         next_page = await click_next_step(page)
         if not next_page:
             return False
