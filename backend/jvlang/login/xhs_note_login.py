@@ -19,7 +19,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import config
 from playwright.async_api import async_playwright
-from utils.browser import _find_edge_exe
+from utils.browser import _find_edge_debug_ports_for_profile, _find_edge_exe
 
 logging.basicConfig(
     level=logging.INFO,
@@ -51,6 +51,23 @@ async def _launch_visible_context(playwright, profile_dir: str):
     if not edge_exe:
         raise RuntimeError("未找到 Microsoft Edge")
 
+    async def connect_context(connect_port: int):
+        browser = await playwright.chromium.connect_over_cdp(f"http://127.0.0.1:{connect_port}")
+        context = browser.contexts[0] if browser.contexts else await browser.new_context(
+            locale="zh-CN",
+            timezone_id="Asia/Shanghai",
+            no_viewport=True,
+        )
+        return browser, context
+
+    last_err = None
+    for existing_port in _find_edge_debug_ports_for_profile(profile_dir):
+        try:
+            logger.info("复用已打开的小红书笔记登录浏览器: port=%s", existing_port)
+            return await connect_context(existing_port)
+        except Exception as e:
+            last_err = e
+
     port = _pick_login_port()
     args = [
         edge_exe,
@@ -64,19 +81,14 @@ async def _launch_visible_context(playwright, profile_dir: str):
     ]
     subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
-    last_err = None
     for _ in range(60):
         await asyncio.sleep(0.5)
-        try:
-            browser = await playwright.chromium.connect_over_cdp(f"http://127.0.0.1:{port}")
-            context = browser.contexts[0] if browser.contexts else await browser.new_context(
-                locale="zh-CN",
-                timezone_id="Asia/Shanghai",
-                no_viewport=True,
-            )
-            return browser, context
-        except Exception as e:
-            last_err = e
+        ports = [port, *_find_edge_debug_ports_for_profile(profile_dir)]
+        for candidate_port in dict.fromkeys(ports):
+            try:
+                return await connect_context(candidate_port)
+            except Exception as e:
+                last_err = e
     raise RuntimeError(f"小红书笔记登录浏览器连接超时: {last_err!r}")
 
 
@@ -102,7 +114,7 @@ async def _wait_login_ready(page, timeout_seconds: int = 180) -> bool:
     return False
 
 
-async def login_and_save_state(account_name=None):
+async def login_and_save_state(account_name=None, timeout_seconds: int = 180):
     """Login to creator center and save note-publishing storage state."""
     state_file = config.get_state_file("xhs_note", account_name)
     os.makedirs(os.path.dirname(state_file), exist_ok=True)
@@ -122,9 +134,22 @@ async def login_and_save_state(account_name=None):
         logger.info("登录成功后会自动保存到: %s", state_file)
         logger.info("=" * 60)
 
-        login_ok = await _wait_login_ready(page)
+        login_ok = await _wait_login_ready(page, timeout_seconds=timeout_seconds)
         if not login_ok:
-            logger.warning("未自动确认登录完成，仍会尝试保存当前登录态")
+            message = "未确认小红书笔记账号登录完成，未保存登录态"
+            current_url = page.url
+            logger.warning(message)
+            await browser.close()
+            return {
+                "ok": False,
+                "error": message,
+                "state_file": state_file,
+                "identity": {
+                    "xhs_note_login_confirmed": False,
+                    "xhs_note_login_url": current_url,
+                    "xhs_note_profile_dir": _profile_dir(account_name),
+                },
+            }
 
         await context.storage_state(path=state_file)
         logger.info("小红书笔记登录态已保存到: %s", state_file)

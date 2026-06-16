@@ -59,7 +59,7 @@ async def _extract_shop_identity(page, account_name=None):
     return identity
 
 
-async def login_and_save_state(account_name=None):
+async def login_and_save_state(account_name=None, timeout_minutes: int = 10):
     """抖店商家后台扫码登录并保存状态"""
     state_file = config.get_state_file("doudian", account_name)
     os.makedirs(os.path.dirname(state_file), exist_ok=True)
@@ -86,11 +86,12 @@ async def login_and_save_state(account_name=None):
         logger.info("=" * 60)
         logger.info("请在浏览器中使用抖音APP扫码登录")
         logger.info("登录成功后，脚本会自动保存登录状态")
-        logger.info("等待时间不限，扫码完成后自动继续...")
+        logger.info(f"最长等待 {timeout_minutes} 分钟，扫码完成后自动继续...")
         logger.info("=" * 60)
 
-        # 无限等待登录成功
-        while True:
+        deadline = asyncio.get_running_loop().time() + max(1, timeout_minutes) * 60
+        login_ok = False
+        while asyncio.get_running_loop().time() < deadline:
             try:
                 await page.wait_for_selector(
                     ".sidebar, .menu, [class*='avatar'], [class*='user'], [class*='shop-name'], [class*='header-right']",
@@ -102,6 +103,8 @@ async def login_and_save_state(account_name=None):
                 break
             except Exception:
                 await asyncio.sleep(1)
+        if not login_ok:
+            logger.warning("登录超时或未检测到登录成功")
 
         identity = {}
         if login_ok:

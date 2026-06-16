@@ -19,7 +19,7 @@ SHIPINHAO_LOGIN_URL = jvlang_config.SHIPINHAO_LOGIN_URL
 logger = setup_logger("shipinhao_login")
 
 
-async def login_and_save_state(account_name=None):
+async def login_and_save_state(account_name=None, timeout_seconds: int = 300):
     """视频号小店扫码登录并保存状态"""
     state_file = get_state_file("shipinhao", account_name)
     os.makedirs(STATE_DIR, exist_ok=True)
@@ -37,7 +37,7 @@ async def login_and_save_state(account_name=None):
         await page.goto(SHIPINHAO_LOGIN_URL, timeout=60000)
 
         logger.info("=" * 60)
-        logger.info("请在浏览器中完成登录（扫码或账号密码，最长5分钟）")
+        logger.info(f"请在浏览器中完成登录（扫码或账号密码，最长{max(1, int(timeout_seconds / 60))}分钟）")
         logger.info("=" * 60)
 
         login_ok = False
@@ -52,7 +52,7 @@ async def login_and_save_state(account_name=None):
                     // 确认有后台管理特征
                     return document.querySelector('.sidebar, .menu, [class*="goods"], [class*="header"], [class*="nav"], [class*="tab"]') !== null;
                 }""",
-                timeout=300000,
+                timeout=max(30, timeout_seconds) * 1000,
             )
             await asyncio.sleep(2)
             logger.info("检测到登录成功！正在保存状态...")

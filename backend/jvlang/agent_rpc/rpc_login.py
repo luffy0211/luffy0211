@@ -1,4 +1,5 @@
 """Agent RPC: rpc_login"""
+import inspect
 import logging
 import os
 
@@ -15,6 +16,11 @@ async def rpc_login(params: dict) -> dict:
     account_name = params.get("account_name", "") or None
     capability = params.get("capability", "") or ""
     scope = params.get("scope", "") or ("shop" if account_name else "collector")
+    try:
+        timeout_seconds = int(params.get("timeout_seconds") or params.get("timeoutSeconds") or 300)
+    except (TypeError, ValueError):
+        timeout_seconds = 300
+    timeout_minutes = max(1, int((timeout_seconds + 59) / 60))
     logger.info(f"[RPC] login: platform={platform_code} account={account_name}")
 
     login_map = {
@@ -35,15 +41,48 @@ async def rpc_login(params: dict) -> dict:
 
     import importlib
 
-    mod = importlib.import_module(module_path)
-    login_result = await mod.login_and_save_state(account_name=account_name)
-    logger.info(f"[RPC] login 完成: {platform_code} account={account_name}")
-
     from config import get_state_file
     state_path = get_state_file(platform_code, account_name)
     state_key = f"{platform_code}:{account_name}" if account_name else f"{platform_code}:default"
+
+    mod = importlib.import_module(module_path)
+    login_kwargs = {"account_name": account_name}
+    signature = inspect.signature(mod.login_and_save_state)
+    if "timeout_seconds" in signature.parameters:
+        login_kwargs["timeout_seconds"] = timeout_seconds
+    elif "timeout_minutes" in signature.parameters:
+        login_kwargs["timeout_minutes"] = timeout_minutes
+    try:
+        login_result = await mod.login_and_save_state(**login_kwargs)
+    except Exception as exc:
+        message = str(exc) or exc.__class__.__name__
+        logger.exception("[RPC] login 失败: platform=%s account=%s", platform_code, account_name or "-")
+        return {
+            "ok": False,
+            "error": message,
+            "platform": platform_code,
+            "account_name": account_name or "",
+            "state_key": state_key,
+            "state_path": state_path,
+            "scope": scope,
+            "capability": capability,
+        }
+    logger.info(f"[RPC] login 完成: {platform_code} account={account_name}")
+
     identity = {}
     if isinstance(login_result, dict):
+        if login_result.get("ok") is False:
+            return {
+                "ok": False,
+                "error": str(login_result.get("error") or f"{platform_code} login failed"),
+                "platform": platform_code,
+                "account_name": account_name or "",
+                "state_key": state_key,
+                "state_path": login_result.get("state_file") or login_result.get("state_path") or state_path,
+                "scope": scope,
+                "capability": capability,
+                "identity": login_result.get("identity") or {},
+            }
         identity = login_result.get("identity") or {}
         state_path = login_result.get("state_file") or state_path
     elif isinstance(login_result, str):

@@ -113,6 +113,49 @@ def _find_edge_exe() -> Optional[str]:
     return None
 
 
+def _find_edge_debug_ports_for_profile(user_data_dir: str | Path) -> list[int]:
+    """Return remote-debugging ports for already-open Edge processes using a profile."""
+    if sys.platform != "win32":
+        return []
+    profile_path = str(Path(user_data_dir)).lower()
+    marker = "\\jvlang\\login-profiles\\"
+    profile_query = profile_path
+    if marker in profile_path:
+        profile_query = marker + profile_path.split(marker, 1)[1]
+    if not profile_query:
+        return []
+    script = r"""
+$targetProfile = $env:JVLANG_EDGE_PROFILE_QUERY.ToLowerInvariant()
+Get-CimInstance Win32_Process -Filter "Name = 'msedge.exe'" |
+  Where-Object { $_.CommandLine -and $_.CommandLine.ToLowerInvariant().Contains($targetProfile) } |
+  ForEach-Object {
+    if ($_.CommandLine -match '--remote-debugging-port=([0-9]+)') {
+      $Matches[1]
+    }
+  } | Sort-Object -Unique
+"""
+    try:
+        env = os.environ.copy()
+        env["JVLANG_EDGE_PROFILE_QUERY"] = profile_query
+        result = subprocess.run(
+            ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", script],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            env=env,
+            timeout=5,
+        )
+    except Exception:
+        return []
+    ports: list[int] = []
+    for line in result.stdout.splitlines():
+        value = line.strip()
+        if value.isdigit():
+            ports.append(int(value))
+    return ports
+
+
 def _pick_free_port(default: int = 9222) -> int:
     import socket
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
