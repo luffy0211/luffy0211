@@ -24,6 +24,7 @@ from jvlang.config import (
     PINDUODUO_STATE_FILE, BROWSER_CHANNEL,
     PINDUODUO_GOODS_URL, PINDUODUO_LOGIN_URL, DEFAULT_SALE_PRICE, DEFAULT_SKU_FIRST_PRICE,
 )
+from jvlang.login import pinduoduo_login as pinduoduo_login_module
 
 logger = setup_logger("pinduoduo_uploader")
 
@@ -33,6 +34,10 @@ FIXED_PDD_SIZES = ["80", "90", "100", "110", "120", "130", "140", "150"]
 PINDUODUO_DEFAULT_STOCK = "100"
 PINDUODUO_DEFAULT_CATEGORY = "童装/婴儿装/亲子装>套装>套装"
 PINDUODUO_DEFAULT_CATEGORY_KEYWORDS = ["童装", "婴儿装", "亲子装"]
+PINDUODUO_DIRECT_GOODS_ADD_URL = os.getenv(
+    "PDD_DIRECT_GOODS_ADD_URL",
+    "https://mms.pinduoduo.com/goods/goods_add/index?type=add&from=category&id=194461608724&msfrom=mms_sidenav",
+)
 PDD_SIZE_CHART_TEMPLATE_FILE = r"C:\Users\郭雷A\Desktop\新建 文本文档 (6).txt"
 PDD_SIZE_CHART_DEFAULT_RANGES = {
     "80": ("75", "85"),
@@ -143,6 +148,18 @@ async def random_delay():
     await asyncio.sleep(delay)
 
 
+def get_pdd_state_file() -> str:
+    desktop_22_state = os.path.join(os.path.expanduser("~"), "Desktop", "state", "pinduoduo_22_state.json")
+    local_22_state = os.path.join(os.path.dirname(PINDUODUO_STATE_FILE), "pinduoduo_22_state.json")
+    return (
+        os.getenv("PDD_STATE_FILE")
+        or os.getenv("PINDUODUO_STATE_FILE_OVERRIDE")
+        or (desktop_22_state if os.path.exists(desktop_22_state) else "")
+        or (local_22_state if os.path.exists(local_22_state) else "")
+        or PINDUODUO_STATE_FILE
+    )
+
+
 async def check_and_relogin(page: Page, context):
     try:
         current_url = page.url
@@ -162,7 +179,7 @@ async def check_and_relogin(page: Page, context):
                 }""",
                 timeout=300000,
             )
-            await context.storage_state(path=PINDUODUO_STATE_FILE)
+            await context.storage_state(path=get_pdd_state_file())
             logger.info("登录状态已保存")
             return True
         return True
@@ -248,9 +265,46 @@ async def pause_on_pdd_captcha(page: Page, stage: str) -> dict | None:
     if not info.get("found"):
         return None
     try:
+        if await pinduoduo_login_module.solve_pdd_slider_captcha(page, info):
+            return None
+    except Exception as e:
+        logger.debug(f"pdd uploader: solve_pdd_slider_captcha failed: {e}")
+    try:
         await page.bring_to_front()
     except Exception:
         pass
+    manual_timeout = int(os.getenv("PDD_CAPTCHA_MANUAL_TIMEOUT_MS", "180000"))
+    if manual_timeout > 0:
+        logger.warning(
+            f"{PDD_CAPTCHA_ERROR} auto solve failed; waiting for manual solve "
+            f"stage={stage} timeout={manual_timeout}ms"
+        )
+        try:
+            await page.wait_for_function(
+                """() => {
+                    const text = document.body?.innerText || '';
+                    const hasWords = text.includes('请向右滑块完成拼图')
+                        || text.includes('滑块完成拼图')
+                        || text.includes('安全验证')
+                        || text.includes('验证码');
+                    const hasSlider = [...document.querySelectorAll(
+                        '#slide-captcha-dialog, .captcha-wrapper__slider, .captcha-source.slider-img'
+                    )].some((el) => {
+                        const style = window.getComputedStyle(el);
+                        const rect = el.getBoundingClientRect();
+                        return style.display !== 'none'
+                            && style.visibility !== 'hidden'
+                            && rect.width > 0
+                            && rect.height > 0;
+                    });
+                    return !hasWords && !hasSlider;
+                }""",
+                timeout=manual_timeout,
+            )
+            await page.wait_for_timeout(1000)
+            return None
+        except Exception:
+            info = await detect_pdd_captcha(page)
     logger.warning(
         f"{PDD_CAPTCHA_ERROR} stage={stage} selector={info.get('selector')} text={info.get('text', '')}"
     )
@@ -887,6 +941,14 @@ async def upload_main_images(page: Page, image_files: list[str]):
         return False
     logger.info(f"准备上传 {len(image_files)} 张主图...")
     try:
+        direct_input = page.locator('input[type="file"][accept*="image"]').first
+        if await direct_input.count() > 0:
+            await direct_input.wait_for(state="attached", timeout=8000)
+            await direct_input.set_input_files(image_files[:10])
+            await page.wait_for_timeout(5000)
+            logger.info(f"主图已通过直接 input 上传 {len(image_files[:10])} 张")
+            return True
+
         upload_area = page.locator(
             'xpath=//section[contains(@class,"goodsCarousel_uploadImgEnter")]'
         ).first
@@ -1618,6 +1680,92 @@ async def select_pdd_recent_category(page: Page, category_text: str = PINDUODUO_
         if "category" not in page.url:
             return True
 
+        captcha_result = await pause_on_pdd_captcha(page, "选择类目前")
+        if captcha_result:
+            return False
+        try:
+            await page.wait_for_function(
+                """() => {
+                    const text = document.body?.innerText || '';
+                    const hasConfirmText = text.includes('确认发布该类商品');
+                    const hasPrimaryButton = [...document.querySelectorAll('button')].some((button) => {
+                        const className = String(button.className || '');
+                        const rect = button.getBoundingClientRect();
+                        return className.includes('BTN_primary_5-188') && rect.width > 0 && rect.height > 0;
+                    });
+                    return hasConfirmText || hasPrimaryButton;
+                }""",
+                timeout=10000,
+            )
+        except Exception:
+            pass
+
+        direct_clicked = await page.evaluate(
+            """() => {
+                const visible = (el) => {
+                    if (!el) return false;
+                    const style = window.getComputedStyle(el);
+                    const rect = el.getBoundingClientRect();
+                    return style.display !== 'none'
+                        && style.visibility !== 'hidden'
+                        && rect.width > 0
+                        && rect.height > 0;
+                };
+                const textOf = (el) => String(el.innerText || el.textContent || '')
+                    .replace(/\\s+/g, ' ')
+                    .trim();
+                const clickElement = (el) => {
+                    el.scrollIntoView({block: 'center', inline: 'nearest'});
+                    const rect = el.getBoundingClientRect();
+                    for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) {
+                        el.dispatchEvent(new MouseEvent(type, {
+                            bubbles: true,
+                            cancelable: true,
+                            clientX: rect.x + rect.width / 2,
+                            clientY: rect.y + rect.height / 2,
+                            view: window,
+                        }));
+                    }
+                };
+                const recent = [...document.querySelectorAll('div,span,button,a,li')]
+                    .filter(visible)
+                    .find((el) => {
+                        const text = textOf(el);
+                        return text.includes('童装/婴儿装/亲子装')
+                            && text.includes('套装')
+                            && !text.includes('请选择');
+                    });
+                if (recent) clickElement(recent);
+                const button = [...document.querySelectorAll('button,a,[role="button"],span')]
+                    .filter(visible)
+                    .find((el) => {
+                        const text = textOf(el).replace(/\\s+/g, '');
+                        return text.includes('确认发布该类商品') || text === '下一步';
+                    }) || [...document.querySelectorAll('button')]
+                    .filter(visible)
+                    .find((el) => {
+                        const className = String(el.className || '');
+                        const rect = el.getBoundingClientRect();
+                        return className.includes('BTN_primary_5-188') && rect.y > 400;
+                    });
+                if (!button) return false;
+                clickElement(button.closest('button,a,[role="button"]') || button);
+                return true;
+            }"""
+        )
+        if direct_clicked:
+            logger.info("已按最近使用类目直接确认发布该类商品")
+            captcha_result = await pause_on_pdd_captcha(page, "确认发布该类商品后")
+            if captcha_result:
+                return False
+            await wait_for_pdd_idle(page, timeout=8000)
+            await page.wait_for_timeout(1200)
+            for candidate in reversed(page.context.pages):
+                if not candidate.is_closed() and "goods_add/index" in (candidate.url or ""):
+                    await candidate.bring_to_front()
+                    return True
+            return True
+
         category_state = await get_pdd_category_state(page, category_text)
 
         selected_text = str(category_state.get("selectedText") or "")
@@ -2251,7 +2399,77 @@ async def fill_pdd_important_attributes_fallback(page: Page, item: dict):
     return True
 
 
-async def fill_colors_pdd(page: Page, colors: list[str]):
+async def wait_for_sku_color_pdd(page: Page, color: str):
+    """Wait until PDD accepts a color value and rebuilds the SKU area."""
+    await page.wait_for_function(
+        """(color) => {
+            const root = document.querySelector('#goods-spec-sku');
+            if (!root) return false;
+            const inputs = [...root.querySelectorAll('input')];
+            const hasInputValue = inputs.some((input) => String(input.value || '').trim() === color);
+            const hasRenderedText = String(root.innerText || root.textContent || '').includes(color);
+            return hasInputValue || hasRenderedText;
+        }""",
+        arg=color,
+        timeout=10000,
+    )
+    await page.wait_for_timeout(1800)
+
+
+async def _pdd_color_sku_file_index(page: Page, color: str) -> dict:
+    return await page.evaluate(
+        """(color) => {
+            const root = document.querySelector('#goods-spec-sku');
+            if (!root) return {status: 'no-root', index: -1};
+            const textOf = (el) => String(el?.innerText || el?.textContent || '')
+                .replace(/\\s+/g, ' ')
+                .trim();
+            const rows = [...root.querySelectorAll('.new-spec-single-color')];
+            const row = rows.find((candidate) => {
+                return [...candidate.querySelectorAll('input')]
+                    .some((input) => String(input.value || '').trim() === color);
+            });
+            if (!row) return {status: 'row-not-found', index: -1};
+            const file = row.querySelector('input[type="file"][accept*="image"]');
+            if (!file) return {status: 'already-uploaded-or-no-input', index: -1, rowText: textOf(row)};
+            const files = [...root.querySelectorAll('input[type="file"][accept*="image"]')];
+            return {status: 'ok', index: files.indexOf(file), rowText: textOf(row)};
+        }""",
+        color,
+    )
+
+
+async def upload_color_sku_image_pdd(page: Page, color: str, img_file: str) -> bool:
+    if not os.path.isfile(img_file):
+        logger.warning(f"  SKU image not found for {color}: {img_file}")
+        return False
+    try:
+        await page.locator("#goods-spec-sku").scroll_into_view_if_needed(timeout=5000)
+    except Exception:
+        pass
+
+    info: dict = {}
+    for _ in range(15):
+        info = await _pdd_color_sku_file_index(page, color)
+        if info.get("status") == "ok" and info.get("index", -1) >= 0:
+            break
+        if info.get("status") == "already-uploaded-or-no-input":
+            logger.info(f"  SKU image already present for {color}: {info.get('rowText', '')}")
+            return True
+        await page.wait_for_timeout(500)
+
+    if info.get("status") != "ok" or info.get("index", -1) < 0:
+        logger.warning(f"  SKU upload input not found for {color}: {info}")
+        return False
+
+    file_input = page.locator('#goods-spec-sku input[type="file"][accept*="image"]').nth(info["index"])
+    await file_input.set_input_files(img_file)
+    await page.wait_for_timeout(3000)
+    logger.info(f"  SKU {color} <- {os.path.basename(img_file)} (color row input {info['index']})")
+    return True
+
+
+async def fill_colors_pdd(page: Page, colors: list[str], sku_files: list[str] | None = None):
     """步骤7：填入颜色 — 优先找已存在的颜色输入框，找不到则尝试添加"""
     if not colors:
         return
@@ -2292,6 +2510,9 @@ async def fill_colors_pdd(page: Page, colors: list[str]):
             await page.keyboard.press("Backspace")
             await page.keyboard.type(color_name, delay=40)
             await page.keyboard.press("Enter")
+            await wait_for_sku_color_pdd(page, color_name)
+            if sku_files and i < len(sku_files):
+                await upload_color_sku_image_pdd(page, color_name, sku_files[i])
             logger.info(f"  颜色 {i+1}: {color_name}")
             await page.wait_for_timeout(800)
         except Exception as e:
@@ -2308,6 +2529,11 @@ async def upload_sku_images_pdd(page: Page, colors: list[str], sku_files: list[s
             logger.warning(f"  SKU 图片不足: 颜色「{color_name}」无对应图片")
             continue
         img_file = sku_files[i]
+        uploaded_by_color_row = await upload_color_sku_image_pdd(page, color_name, img_file)
+        if uploaded_by_color_row:
+            if not await wait_for_sku_image_count(page, i + 1):
+                logger.warning(f"  SKU image preview not confirmed for {color_name}, continuing")
+            continue
         if not os.path.isfile(img_file):
             logger.warning(f"  SKU 图片不存在: {img_file}")
             continue
@@ -2416,6 +2642,66 @@ async def fill_price_stock_pdd(page: Page):
 
 
 async def patch_table_prices(page: Page, colors_count: int, sizes_count: int):
+    try:
+        await page.wait_for_timeout(2500)
+        result = await page.evaluate(
+            """({firstPrice, colorsCount, sizesCount}) => {
+                const root = document.querySelector('#goods-spec-sku') || document.body;
+                const setValue = (input, value) => {
+                    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+                    if (setter) setter.call(input, value);
+                    else input.value = value;
+                    input.dispatchEvent(new Event('input', {bubbles: true}));
+                    input.dispatchEvent(new Event('change', {bubbles: true}));
+                    input.dispatchEvent(new Event('blur', {bubbles: true}));
+                };
+                const textOf = (el) => String(el?.innerText || el?.textContent || '')
+                    .replace(/\\s+/g, ' ')
+                    .trim();
+                const rowInputs = (row) => [...row.querySelectorAll('input')]
+                    .filter((input) => input.type !== 'file' && input.type !== 'checkbox' && !input.disabled);
+                const rows = [...root.querySelectorAll('tbody tr, tr')]
+                    .map((row, index) => ({index, row, text: textOf(row), inputs: rowInputs(row)}))
+                    .filter((item) => item.inputs.length >= 3)
+                    .filter((item) => !/[0-9]+\\s*～/.test(item.text));
+                const skuRows = rows.filter((item) => {
+                    const values = item.inputs.slice(0, 3).map((input) => String(input.value || '').trim());
+                    return values.length >= 3
+                        && /^\\d+$/.test(values[0])
+                        && /^\\d+(\\.\\d+)?$/.test(values[1])
+                        && /^\\d+(\\.\\d+)?$/.test(values[2]);
+                });
+                const step = Math.max(Number(sizesCount) || 1, 1);
+                const targets = [];
+                for (let colorIndex = 0; colorIndex < Number(colorsCount || 0); colorIndex += 1) {
+                    const row = skuRows[colorIndex * step];
+                    if (row) targets.push(row);
+                }
+                const patched = targets.map((item) => {
+                    setValue(item.inputs[1], String(firstPrice));
+                    setValue(item.inputs[2], '30');
+                    return {
+                        index: item.index,
+                        text: item.text,
+                        values: item.inputs.slice(0, 4).map((input) => input.value),
+                    };
+                });
+                const ok = patched.length === Number(colorsCount || 0)
+                    && patched.every((item) => item.values[1] === String(firstPrice) && item.values[2] === '30');
+                return {rowCount: skuRows.length, patched, ok};
+            }""",
+            {
+                "firstPrice": DEFAULT_SKU_FIRST_PRICE,
+                "colorsCount": colors_count,
+                "sizesCount": sizes_count,
+            },
+        )
+        logger.info(f"PDD first SKU row price patch result: {result}")
+        return bool(result.get("ok"))
+    except Exception as e:
+        logger.warning(f"PDD first SKU row price patch failed: {e}")
+        return False
+
     """步骤11：每个颜色第一个尺码行 — td[4]=29, td[5]=30（每 sizes_count 行一组颜色）"""
     logger.info("修改表格中各颜色首行价格...")
     try:
@@ -2474,6 +2760,27 @@ async def process_single_item(page: Page, item: dict, index: int):
 
     # 步骤2: 上传主图
     image_files = get_images_from_folder(str(image_path)) if image_path else []
+    if "goods_add/index" not in (page.url or ""):
+        if not await select_pdd_recent_category(page):
+            return False
+        if "goods_add/index" in (page.url or ""):
+            next_page = page
+        else:
+            next_page = None
+        if next_page is None:
+            latest_page = next((p for p in reversed(page.context.pages) if not p.is_closed() and "goods_add/index" in (p.url or "")), None)
+            if latest_page:
+                page = latest_page
+                next_page = latest_page
+        if next_page is None:
+            captcha_result = await pdd_human_pause(page, "点击下一步完善商品信息前", 4000, 8000)
+            if captcha_result:
+                return captcha_result
+            next_page = await click_next_step(page)
+            if not next_page:
+                return False
+        page = next_page
+
     if image_files:
         uploaded = await upload_main_images(page, image_files)
         if not uploaded:
@@ -2496,7 +2803,7 @@ async def process_single_item(page: Page, item: dict, index: int):
 
     # 步骤3.5: 拼多多未自动识别分类时，选择最近使用的童装套装分类。
     # 有些账号上传图片后类目区暂不显示，先点一次「下一步」会触发 AI 类目渲染。
-    next_page = None
+    next_page = page
     category_state = await get_pdd_category_state(page)
     if "category" in page.url and not category_state.get("ok") and not str(category_state.get("selectedText") or "").strip():
         captcha_result = await pdd_human_pause(page, "类目未显示点击下一步前", 4000, 8000)
@@ -2540,7 +2847,7 @@ async def process_single_item(page: Page, item: dict, index: int):
 
     # 步骤6.1: 拼多多说明未编辑详情时会用轮播图自动填充商详。
     # 快捷编辑上传偶发红色“上传失败”，默认跳过，避免影响主上架链路。
-    upload_detail_enabled = os.getenv("PDD_UPLOAD_DETAIL_IMAGES", "0").lower() in {"1", "true", "yes", "on"}
+    upload_detail_enabled = os.getenv("PDD_UPLOAD_DETAIL_IMAGES", "1").lower() not in {"0", "false", "no", "off"}
     if image_files and upload_detail_enabled:
         if not await upload_detail_images_pdd(page, image_files):
             logger.warning("拼多多详情图上传失败，停止提交")
@@ -2549,14 +2856,9 @@ async def process_single_item(page: Page, item: dict, index: int):
         logger.info("跳过拼多多快捷编辑详情图上传，发布后由轮播图自动填充商详")
 
     # 步骤7: 填写颜色
+    all_sku: list[str] = []
     if color:
         colors_list = [c.strip() for c in str(color).split() if c.strip()]
-        await fill_colors_pdd(page, colors_list)
-    else:
-        colors_list = []
-
-    # 步骤8: 上传 SKU 图片 — 先文件后目录去重合并
-    if colors_list:
         all_sku = list(sku_image_paths) if sku_image_paths else []
         fallback_dir = color_image_paths.split()[0].strip() if color_image_paths else ""
         if fallback_dir and os.path.isdir(fallback_dir):
@@ -2564,8 +2866,13 @@ async def process_single_item(page: Page, item: dict, index: int):
             for f in sorted(get_images_from_folder(fallback_dir)):
                 if os.path.basename(f) not in existing:
                     all_sku.append(f)
-        if all_sku:
-            await upload_sku_images_pdd(page, colors_list, all_sku)
+        await fill_colors_pdd(page, colors_list, all_sku)
+    else:
+        colors_list = []
+
+    # 步骤8: 上传 SKU 图片 — 先文件后目录去重合并
+    if colors_list and all_sku:
+        logger.info("SKU images were uploaded immediately after each color was accepted")
 
     # 步骤9: 点选尺码。按拼多多上架流程固定点选 80-150，不跟随采集尺码。
     size_list = FIXED_PDD_SIZES
@@ -2582,7 +2889,9 @@ async def process_single_item(page: Page, item: dict, index: int):
     await fill_price_stock_pdd(page)
 
     # 步骤11: 表格内按颜色改价
-    await patch_table_prices(page, n_colors, n_sizes)
+    if not await patch_table_prices(page, n_colors, n_sizes):
+        logger.warning("PDD first SKU row prices were not patched to 29/30, stop submit")
+        return False
 
     if os.getenv("PDD_DRY_RUN", "").lower() in {"1", "true", "yes"}:
         logger.info("PDD_DRY_RUN=1，测试模式已停在提交前")
@@ -2606,7 +2915,8 @@ async def process_single_item(page: Page, item: dict, index: int):
 
 async def run_uploader():
     """拼多多批量上架入口"""
-    if not os.path.exists(PINDUODUO_STATE_FILE):
+    state_file = get_pdd_state_file()
+    if not os.path.exists(state_file):
         logger.error(f"未找到登录状态文件: {PINDUODUO_STATE_FILE}")
         logger.error("请先执行登录: python main.py login pinduoduo")
         return
@@ -2625,12 +2935,12 @@ async def run_uploader():
     results = []
     async with async_playwright() as p:
         browser = await launch_browser(p, channel=BROWSER_CHANNEL)
-        context = await create_context(browser, state_file=PINDUODUO_STATE_FILE, no_viewport=True)
+        context = await create_context(browser, state_file=state_file, no_viewport=True)
         page = await context.new_page()
 
         for i, item in enumerate(data, 1):
             try:
-                await page.goto(PINDUODUO_GOODS_URL, wait_until="domcontentloaded")
+                await page.goto(PINDUODUO_DIRECT_GOODS_ADD_URL, wait_until="domcontentloaded")
                 await page.wait_for_load_state("domcontentloaded", timeout=10000)
 
                 login_ok = await check_and_relogin(page, context)
@@ -2640,7 +2950,7 @@ async def run_uploader():
 
                 # 登录后可能跳到首页，重新导航到分类页
                 if "category" not in page.url:
-                    await page.goto(PINDUODUO_GOODS_URL, wait_until="domcontentloaded")
+                    await page.goto(PINDUODUO_DIRECT_GOODS_ADD_URL, wait_until="domcontentloaded")
                     await page.wait_for_load_state("domcontentloaded", timeout=10000)
 
                 await handle_popups(page)
