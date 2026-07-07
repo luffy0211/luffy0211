@@ -1,0 +1,11 @@
+[tool.ruff.lint]
+select = ["E", "F"]
+ignore = [
+    "E501",  # line-too-long — 暂不强制，太多遗留
+    "E402",  # import-not-at-top — 某些模块有延迟导入需求
+]
+
+[tool.ruff.lint.per-file-ignores]
+"backend/jvlang/agent_main.py" = ["F401"]  # 热重载动态导入
+"backend/jvlang/routers/*.py" = ["F401"]   # SQLAlchemy 模型导入
+"backend/jvlang/services/*.py" = ["F401"]  # 同上
