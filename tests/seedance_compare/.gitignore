@@ -1,0 +1,16 @@
+# 本地素材, 不入库
+inputs/*.jpg
+inputs/*.jpeg
+inputs/*.png
+inputs/*.webp
+inputs/*.mp4
+inputs/*.mov
+inputs/*.mp3
+inputs/*.wav
+inputs/task.json
+
+# 输出
+outputs/
+
+# API Key — 永远不能提交
+.env

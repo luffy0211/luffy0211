@@ -1,0 +1,15 @@
+Testing /api/text-template/apply with local paths...
+Payload: {
+  "main_image_url": "/outputs/024bebcc_hero_1.png",
+  "template_url": "/outputs/template_library/variant_07_rose_gold.png",
+  "position_x": 0.5,
+  "position_y": 0.15,
+  "scale": 0.4
+}
+Status: 200
+Result: {
+  "success": false,
+  "error": "Invalid URL '/outputs/024bebcc_hero_1.png': No scheme supplied. Perhaps you meant https:///outputs/024bebcc_hero_1.png?"
+}
+
+Failed: Invalid URL '/outputs/024bebcc_hero_1.png': No scheme supplied. Perhaps you meant https:///outputs/024bebcc_hero_1.png?
